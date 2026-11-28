@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props=defineProps<{name:'plus'|'save'|'upload'|'file-down'|'archive'|'settings'|'ellipsis'|'play'|'play-from-start'|'square'|'x'|'music'|'pencil'|'layers'|'list-check'|'refresh-cw'|'copy'|'trash'|'info'|'chevron-down'|'folder-open'|'volume-2'|'sliders-horizontal'|'circle-help'|'presentation'|'arrow-left'|'maximize'|'minimize'|'headphones'|'volume-x'|'metronome'|'count-in'|'repeat'|'record'|'file-plus-2'|'arrow-left-right'|'clipboard-copy'|'clipboard-paste'|'mouse-pointer-2'|'move'|'alert-circle'|'check-circle'|'check'|'graduation-cap'|'staff'|'fingerboard'|'split-view'|'tuning-fork'|'home'|'undo'|'redo'}>();
+const props=defineProps<{name:'plus'|'save'|'upload'|'file-down'|'archive'|'settings'|'ellipsis'|'play'|'play-from-start'|'square'|'x'|'music'|'pencil'|'layers'|'list-check'|'refresh-cw'|'copy'|'trash'|'info'|'chevron-down'|'folder-open'|'volume-2'|'sliders-horizontal'|'circle-help'|'presentation'|'arrow-left'|'maximize'|'minimize'|'headphones'|'volume-x'|'metronome'|'count-in'|'repeat'|'record'|'file-plus-2'|'arrow-left-right'|'clipboard-copy'|'clipboard-paste'|'mouse-pointer-2'|'move'|'alert-circle'|'check-circle'|'check'|'graduation-cap'|'staff'|'fingerboard'|'lyrics'|'split-view'|'tuning-fork'|'home'|'undo'|'redo'}>();
 const paths:Record<typeof props.name,string>={
   home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
   'tuning-fork':'M12 3v9 M8 3v7a4 4 0 0 0 8 0V3 M12 14v7 M8 21h8',
@@ -18,6 +18,7 @@ const paths:Record<typeof props.name,string>={
   pencil:'M12 20h9 M16 4l4 4-12 12-5 1 1-5z',
   staff:'M3 5h18 M3 9h18 M3 13h18 M3 17h18 M3 21h18 M8 11v7a2 2 0 1 1-2-2h2 M17 6v7a2 2 0 1 1-2-2h2',
   fingerboard:'M3 5h18v14H3z M3 10h18 M3 14h18 M8 5v14 M14 5v14 M18 5v14',
+  lyrics:'M4 5h16v11h-8l-5 4v-4H4z M8 9h8 M8 12h6',
   'split-view':'M3 4h18v16H3z M12 4v16 M6 8h3 M6 12h3 M6 16h3 M15 8h3 M15 12h3 M15 16h3',
   layers:'M12 2 2 7l10 5 10-5z M2 12l10 5 10-5 M2 17l10 5 10-5',
   'list-check':'M9 6h12 M9 12h12 M9 18h12 M3 6l1 1 2-2 M3 12l1 1 2-2 M3 18l1 1 2-2',

@@ -1,3 +1,8 @@
+## [Feature] Lyrics in Voice practice (2026-11-28)
+
+- **Voice → Lyrics** replaces the generic instrument diagram with a karaoke view that follows the current practice note or playback. **Play on screen** still offers pitch pads.
+- The orange note-guide badge uses dark text for contrast.
+
 ## Bandoneon keyboard view and bellows position (2026-11-28)
 
 - Turn each Bandoneon keyboard bank to match the player's view, without editing the song or keyboard layout. Chart remains the default.

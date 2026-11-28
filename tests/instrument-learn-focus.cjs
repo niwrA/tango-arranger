@@ -28,7 +28,7 @@ assert.match(component,/v-if="settingsOpen" id="learn-settings"/);
 assert.match(component,/aria-label="Practice display"/);
 assert.match(component,/:aria-pressed="option.value==='score'\?scoreEnabled:/);
 assert.match(component,/@click="toggleDisplay\(option.value\)"/);
-assert.match(component,/<AppIcon :name="option.icon"\/>/);
+assert.match(component,/<AppIcon :name="[^"]*tutorEnabled\?'lyrics':option\.icon"\/>/);
 assert.doesNotMatch(component,/<AppIcon :name="option.icon"\/><span>{{option.label}}<\/span>/);
 assert.match(component,/function toggleDisplay\(which:'score'\|'diagram'\|'guide'\)/);
 assert.match(component,/if\(score&&diagram\)next=guide\?'overlay-guide':'overlay'/);

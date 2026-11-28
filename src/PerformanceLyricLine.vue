@@ -13,7 +13,8 @@ const props=withDefaults(defineProps<{
  instrument:string;
  count?:number|null;
  overlay?:boolean;
-}>(),{count:null,overlay:false});
+ highlight?:boolean;
+}>(),{count:null,overlay:false,highlight:true});
 const surface=ref<HTMLElement|null>(null);
 const availableWidth=ref(800);
 const availableHeight=ref(100);
@@ -143,7 +144,7 @@ watch(()=>[page.value.startMeasure,page.value.endMeasure,props.notes,props.chord
      <template v-if="tokens.length">
        <span v-for="(row,rowIndex) in lyricRows" :key="rowIndex" class="stage-lyric-row">
          <span v-for="(word,i) in row" :key="i" class="stage-lyric-word">
-           <span v-for="(token,j) in word" :key="j" class="stage-lyric-token" :class="{'is-current':token.active}" :data-lyric-start="token.start" :data-lyric-duration="token.duration">{{token.text}}</span>
+           <span v-for="(token,j) in word" :key="j" class="stage-lyric-token" :class="{'is-current':highlight&&token.active}" :aria-current="highlight&&token.active?'true':undefined" :data-lyric-start="token.start" :data-lyric-duration="token.duration">{{token.text}}</span>
          </span>
        </span>
      </template>

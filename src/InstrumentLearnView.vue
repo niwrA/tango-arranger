@@ -18,6 +18,8 @@ import {playBandoneonNote,stopBandoneonVoices} from './bandoneonAudio';
 import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
 import TutorPlayableSurface from './TutorPlayableSurface.vue';
 import TutorPracticeCue from './TutorPracticeCue.vue';
+import PerformanceLyricLine from './PerformanceLyricLine.vue';
+import {voicePracticeLineStarts,voicePracticeLyricPosition} from './voicePracticeLyrics';
 import type {BandoneonButton,BellowsDirection} from './bandoneonLayout';
 import {matchTutorPress,tutorBandoneonPress,type TutorLocation,type TutorTarget} from './onscreenTutor';
 import {stopVoiceGuide,usesModeledAudio} from './voiceGuideAudio';
@@ -161,7 +163,7 @@ const intonationFeedback=computed(()=>{
 const done=computed(()=>targets.value.length>0&&cursor.value>=targets.value.length);
 const physicalLayout=computed(()=>family.value==='Bandoneon'?physicalBandoneonLayoutForPart(props.project,props.instrument):undefined);
 const provisionalLayout=computed(()=>Boolean(physicalLayout.value&&!authoritativeBandoneonLayoutForPart(props.project,props.instrument)));
-const overlayScore=computed(()=>scoreEnabled.value&&diagramEnabled.value&&!disableOverlay.value&&!physicalLayout.value);
+const overlayScore=computed(()=>scoreEnabled.value&&diagramEnabled.value&&!disableOverlay.value&&!physicalLayout.value&&family.value!=='Voice');
 const showScore=scoreEnabled;
 const combinedScore=computed(()=>scoreEnabled.value&&diagramEnabled.value&&!overlayScore.value);
 const showDiagram=diagramEnabled;
@@ -171,6 +173,18 @@ const takeBeat=ref<number|null>(null);
 const demoBeat=ref<number|null>(null);
 const midiTimedBeat=ref<number|null>(null);
 const midiTimed=ref(false);
+const voiceKaraoke=computed(()=>{
+ if(family.value!=='Voice'||!props.notes.some(note=>Boolean(note.lyric?.trim()||note.lyric2?.trim())))return null;
+ return {
+  notes:props.notes,
+  lineStarts:voicePracticeLineStarts(props.notes,props.project?.leadLyrics,props.beatsPerMeasure),
+ };
+});
+const voiceKaraokePosition=computed(()=>voicePracticeLyricPosition(
+ from.value,to.value,props.beatsPerMeasure,current.value?.start,targets.value.at(-1)?.start,
+ demoBeat.value??takeBeat.value??midiTimedBeat.value,demoPlaying.value
+));
+const voiceDiagramLabel=computed(()=>tutorEnabled.value?'Pitch pads':'Lyrics');
 const scoreMeasure=computed(()=>{
  const timedBeat=demoBeat.value??takeBeat.value??midiTimedBeat.value;
  if(timedBeat!==null)return Math.min(to.value,from.value+Math.floor(Math.max(0,timedBeat)/props.beatsPerMeasure));
@@ -825,8 +839,9 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <div class="learn-view-controls">
     <div class="learn-display-options" role="group" aria-label="Practice display">
      <button v-for="option in displayOptions" :key="option.value" type="button"
-      :class="(option.value==='score'?scoreEnabled:option.value==='diagram'?diagramEnabled:guideEnabled)?'primary':'secondary'" :aria-pressed="option.value==='score'?scoreEnabled:option.value==='diagram'?diagramEnabled:guideEnabled" :aria-label="option.label" :title="option.label" @click="toggleDisplay(option.value)">
-      <AppIcon :name="option.icon"/>
+      :class="[(option.value==='score'?scoreEnabled:option.value==='diagram'?diagramEnabled:guideEnabled)?'primary':'secondary',{'learn-lyrics-toggle':option.value==='diagram'&&family==='Voice'&&!tutorEnabled}]" :aria-pressed="option.value==='score'?scoreEnabled:option.value==='diagram'?diagramEnabled:guideEnabled" :aria-label="option.value==='diagram'&&family==='Voice'?voiceDiagramLabel:option.label" :title="option.value==='diagram'&&family==='Voice'?voiceDiagramLabel:option.label" @click="toggleDisplay(option.value)">
+      <AppIcon :name="option.value==='diagram'&&family==='Voice'&&!tutorEnabled?'lyrics':option.icon"/>
+      <span v-if="option.value==='diagram'&&family==='Voice'&&!tutorEnabled">Lyrics</span>
      </button>
     </div>
     <button v-if="tutorAvailable" type="button" class="secondary learn-tutor-toggle" :class="{'primary':tutorEnabled}"
@@ -869,7 +884,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <BandoneonViewOptions v-if="physicalLayout" inline :disabled="tutorHeldButtons.length>0"/>
    <fieldset v-else class="learn-settings-group">
     <legend>Display</legend>
-    <label v-if="!physicalLayout" class="learn-check learn-setting-wide"><input v-model="disableOverlay" type="checkbox"/> Disable overlay · separate score and diagram</label>
+    <label v-if="!physicalLayout&&family!=='Voice'" class="learn-check learn-setting-wide"><input v-model="disableOverlay" type="checkbox"/> Disable overlay · separate score and diagram</label>
     <label v-if="overlayScore" class="learn-setting-wide"><span class="learn-setting-inline">Score opacity <strong>{{overlayPaper}}%</strong></span><input type="range" min="42" max="92" v-model.number="overlayPaper"/></label>
    </fieldset>
   </div>
@@ -941,7 +956,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    </div>
   </div>
   </Teleport>
-  <div class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout}"
+  <div class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout,'learn-display-voice-lyrics':family==='Voice'&&showDiagram&&!tutorEnabled}"
    :style="overlayScore?{'--score-paper':`rgb(248 250 252 / ${overlayPaper/100})`}:undefined">
    <div v-if="showGuide" class="learn-guide" aria-label="Expected notes">
     <div class="learn-progress">{{done?'Pass complete':'Note '+Math.min(cursor+1,targets.length)+' of '+targets.length}} · measures {{from}}–{{to}}</div>
@@ -991,6 +1006,14 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
       @down="tutorKeyDown" @up="tutorKeyUp" @tap="tutorKeyTap">
        <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
      </TutorPlayableSurface>
+    </template>
+    <template v-else-if="family==='Voice'">
+     <PerformanceLyricLine v-if="voiceKaraoke" class="learn-voice-karaoke" :instrument="instrument" :notes="voiceKaraoke.notes"
+      :beat="voiceKaraokePosition.beat" :highlight="voiceKaraokePosition.highlight" :beats-per-measure="beatsPerMeasure"
+      :measure-count="totalMeasures" :effective-bpm="bpm" :line-starts="voiceKaraoke.lineStarts" :chords="project?.bars"/>
+     <div v-else class="learn-no-voice-lyrics">
+      <strong>No lyrics in this part</strong><span>Practise with the score or note guide, or use Play on screen.</span>
+     </div>
     </template>
     <BandoneonPhysicalKeyboard v-else-if="physicalLayout" :layout="physicalLayout" :frame="activeBellowsFrame" :opening="practiceBellowsOpening" :active="activeBellowsButtons.active" :focus="activeBellowsButtons.focus" :provisional="provisionalLayout"/>
     <template v-else>
@@ -1216,7 +1239,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 .learn-display-overlay :deep(.diagram-open-label strong){font-size:clamp(12px,2.3vw,28px);color:#132f41}
 .learn-display-overlay :deep(.diagram-violin-position){display:none}
 .learn-overlay-cue{min-height:36px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#132f41}
-.learn-overlay-cue strong{background:#ffe0a2;border:1px solid #9b5a21;border-radius:6px;padding:2px 7px;font-size:clamp(18px,3vw,29px);line-height:1.1}
+.learn-overlay-cue strong{background:#ffe0a2;color:#211a13;border:1px solid #9b5a21;border-radius:6px;padding:2px 7px;font-size:clamp(18px,3vw,29px);line-height:1.1}
 .learn-overlay-detected,.learn-detected-pitch{display:inline-flex;align-items:center;gap:6px;padding:3px 7px;border:1px solid #a6b8c5;border-radius:6px;background:#223948;color:#eaf3fa}
 .learn-overlay-detected{margin-left:auto}
 .learn-detected-pitch{align-self:flex-start;font-size:12px}
@@ -1549,4 +1572,20 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 @media(max-height:760px),(max-width:660px){
  .learn-display.learn-bandoneon-playing.learn-display-both{grid-template-areas:"diagram" "guide"}
 }
+</style>
+
+<style scoped>
+.learn-view-controls .learn-lyrics-toggle{width:auto;min-width:42px;gap:4px;padding-inline:6px!important}
+@media(max-width:355px){.learn-lyrics-toggle>span{display:none}}
+/* Karaoke uses a wide, readable line above the solo score, never the
+   short overlay designed for a fingerboard. */
+.learn-display.learn-display-voice-lyrics{grid-template-columns:minmax(0,1fr);grid-template-areas:"diagram" "guide";grid-template-rows:auto minmax(0,1fr)}
+.learn-display.learn-display-voice-lyrics>.learn-guide{grid-area:guide}
+.learn-display.learn-display-voice-lyrics>.learn-diagram{
+ grid-area:diagram;align-self:start;min-height:0;max-height:none;width:100%;padding:0;
+ border:0;background:transparent;overflow:visible;
+}
+.learn-voice-karaoke{--stage-lyrics-height:clamp(85px,14dvh,130px)}
+.learn-no-voice-lyrics{display:grid;gap:4px;width:100%;padding:10px 12px;border:1px solid #5a7394;border-radius:9px;background:#22364b;color:#e4edf5}
+.learn-no-voice-lyrics span{font-size:.83rem;color:#c6d9e5}
 </style>
