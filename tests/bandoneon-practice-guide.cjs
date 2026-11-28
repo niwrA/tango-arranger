@@ -70,3 +70,60 @@ console.log('PASS keyboard banks preserve scale and find safe corner labels incl
  assert.match(learn,/\.learn-display\.learn-bandoneon-playing>\.learn-diagram\{[\s\S]*?flex-direction:column/);
  console.log('PASS shared playable keys retain their centering and Learn gives the keyboard its own full-width row');
 }
+
+{
+ const geo=geometryLoader('src/bandoneonKeyboardGeometry.ts');
+ assert.deepEqual(geo.normalizeBandoneonKeyboardView(undefined),{left:0,right:0});
+ assert.deepEqual(geo.normalizeBandoneonKeyboardView({left:90,right:'180'}),{left:90,right:0});
+ const view={left:90,right:270};
+ const layout=PHYSICAL_LAYOUTS[0],original=JSON.stringify(layout);
+ const banks=geo.bandoneonKeyboardBanks(layout,view);
+ for(const bank of banks){
+  const source=layout.buttons.filter(b=>b.hand===bank.hand);
+  const [vx,vy,vw,vh]=bank.viewBox.split(' ').map(Number);
+  assert.deepEqual(bank.buttons.map(b=>b.id),source.map(b=>b.id));
+  for(const [i,button] of bank.buttons.entries()){
+   const prior=source[i];
+   assert.deepEqual([button.x,button.y],bank.hand==='left'?[0-prior.y,prior.x]:[prior.y,0-prior.x]);
+   assert.deepEqual([button.pull,button.push], [prior.pull,prior.push]);
+   assert.ok(button.x>=vx+.5&&button.x<=vx+vw-.5&&button.y>=vy+.5&&button.y<=vy+vh-.5);
+  }
+ }
+ assert.equal(JSON.stringify(layout),original,'view rotation must never write to a factory or custom layout');
+ assert.equal(geo.bandoneonDisplayButton(layout.buttons[0]),layout.buttons[0],'chart view preserves original coordinates');
+ assert.deepEqual(geo.bandoneonDisplayButton({...a,x:1,y:-2},{left:180,right:0}),{...a,x:-1,y:2});
+ console.log('PASS independent display rotations preserve layout data, pitches, button order and IDs');
+}
+
+{
+ const {bellowsOpeningAt}=geometryLoader('src/bandoneonPracticeGuide.ts');
+ const {simulateBellowsCapacity}=geometryLoader('src/bandoneonLayout.ts');
+ const {indexedScoreClock}=geometryLoader('src/tempoExpressions.ts');
+ const frame=(start,end,direction,reversalGap)=>({start,end,direction,reversalGap,buttons:[],targetIds:['one']});
+ const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-7,`${actual} should be ${expected}`);
+
+ const decisions=simulateBellowsCapacity([
+  frame(1,2,'pull',.1),frame(3,4,'push'),frame(4.5,5,null),frame(6,7,'pull')
+ ],1,{capacitySeconds:2,initialExtension:.25});
+ assert.equal(bellowsOpeningAt(decisions,-1,1),undefined,'no nominal before the first playable beat');
+ near(bellowsOpeningAt(decisions,1,1),.25);
+ near(bellowsOpeningAt(decisions,1.5,1),.5);
+ near(bellowsOpeningAt(decisions,1.95,1),.7); // silent reversal gap
+ near(bellowsOpeningAt(decisions,2.9,1),.7); // hold across the rest
+ near(bellowsOpeningAt(decisions,3.5,1),.45); // push lowers the opening
+ assert.equal(bellowsOpeningAt(decisions,4.6,1),undefined,'conflicting direction is not a position reading');
+ assert.equal(bellowsOpeningAt(decisions,5.6,1),undefined,'no stale reading after the conflict');
+ near(bellowsOpeningAt(decisions,6.4,1),.4);
+ near(bellowsOpeningAt(decisions,12,1),.7); // trailing rest
+
+ const tempoClock=indexedScoreClock([{beat:2,bpm:60}],120);
+ const expressive=simulateBellowsCapacity([frame(0,4,'pull')],tempoClock,{capacitySeconds:4,initialExtension:.14});
+ near(bellowsOpeningAt(expressive,2,tempoClock),.39); // first two beats took 1, not 1.5 seconds
+ near(bellowsOpeningAt(expressive,3,tempoClock),.64);
+ const overflowing=simulateBellowsCapacity([frame(0,4,'pull')],1,{capacitySeconds:2,initialExtension:.5});
+ assert.equal(overflowing[0].capacityExceeded,true);
+ near(bellowsOpeningAt(overflowing,.5,1),.75);
+ near(bellowsOpeningAt(overflowing,1.01,1),1,'hold at the physical limit without stretching the ramp');
+ near(bellowsOpeningAt(overflowing,4.5,1),1);
+ console.log('PASS opening estimates follow the planning clock and hold through releases, rests and travel limits without reporting conflicts');
+}

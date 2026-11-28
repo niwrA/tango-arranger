@@ -1,3 +1,4 @@
+import {bellowsOpeningAt} from './bandoneonPracticeGuide';
 import {authoritativeBandoneonLayoutForPart} from './bandoneon';
 import {customBandoneonLayoutForPart} from './bandoneonLayoutFormat';
 import {planCapacityAwareBellows,bellowsNotePressure,bellowsGapBeats,bellowsElapsed,type BellowsClock,type CapacityFrame,type BellowsDirection,type BandoneonButton} from './bandoneonLayout';
@@ -122,7 +123,7 @@ export function bandoneonPlaybackPlan(project:Project,inst:Instrument,notes:read
  const segments=new Map<Note,BellowsPlaybackSegment[]>();
  const custom=customBandoneonLayoutForPart(project,inst);
  const layout=authoritativeBandoneonLayoutForPart(project,inst);
- if(!layout)return {assignments,segments,decisions:[] as CapacityFrame[]};
+ if(!layout)return {assignments,segments,decisions:[] as CapacityFrame[],openingAt:(_beat:number):number|undefined=>undefined};
  const shift=project.transposeSemitones??0;
  const targets=notes.flatMap((n,i)=>{
   const staff=n.staffOverride??n.xmlStaff,hand=staff===1?'right' as const:staff===2?'left' as const:undefined;
@@ -160,7 +161,7 @@ export function bandoneonPlaybackPlan(project:Project,inst:Instrument,notes:read
   if(!assignments.has(n))assignments.set(n,list[0]);
   segments.set(n,list);
  });
- return {assignments,segments,decisions};
+ return {assignments,segments,decisions,openingAt:(beat:number)=>bellowsOpeningAt(decisions,beat,clock)};
 }
 
 export type BellowsGuideMark={beat:number;direction:BellowsDirection;reversal:boolean;rearticulated?:boolean};

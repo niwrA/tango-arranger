@@ -6,13 +6,14 @@ export type PracticeDisplay='notes'|'diagram'|'both'|'score'|'score-diagram'|'ov
 import {computed,ref,shallowRef,watch,onBeforeUnmount} from 'vue';
 import {enableMidi,midiSupported,midiInputId,midiStatus,subscribeMidi} from './midiSession';
 import {assessTimedMidi,normalizeMidiTargets,recordMidiPracticeKey,type PlayedMidiNote,type ExpectedMidiNote} from './timedMidiPractice';
-import {buildPracticePreview,loadPreviewBank,renderPracticePreview} from './practicePreviewAudio';
+import {buildPracticePreview,practicePreviewNotes,loadPreviewBank,renderPracticePreview} from './practicePreviewAudio';
 import {stringPitchAtBeat,type Project} from './music';
 import {usesPizzicatoBank} from './pizzicatoSamples';
 import {bandoneonProfileForPart,physicalBandoneonLayoutForPart,authoritativeBandoneonLayoutForPart} from './bandoneon';
 import {bandoneonPlaybackPlan,playbackNotesInRange} from './arrangementPlayback';
 import {practiceBellowsButtons,practiceBellowsFrame} from './bandoneonPracticeGuide';
 import BandoneonPhysicalKeyboard from './BandoneonPhysicalKeyboard.vue';
+import BandoneonViewOptions from './BandoneonViewOptions.vue';
 import {playBandoneonNote,stopBandoneonVoices} from './bandoneonAudio';
 import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
 import TutorPlayableSurface from './TutorPlayableSurface.vue';
@@ -210,12 +211,19 @@ const practiceBellowsBeat=computed(()=>{
  if(timed!==null)return timed>=0?(from.value-1)*props.beatsPerMeasure+timed:null;
  return demoPlaying.value||midiTimed.value?null:current.value?.start??null;
 });
-const activeBellowsFrame=computed(()=>practiceBellowsFrame(bellowsPractice.value?.plan.decisions??[],practiceBellowsBeat.value));
+const demoBellowsSetup=shallowRef<NonNullable<typeof bellowsPractice.value>>();
+const practiceBellowsSetup=computed(()=>demoPlaying.value?demoBellowsSetup.value:bellowsPractice.value);
+const activeBellowsFrame=computed(()=>practiceBellowsFrame(practiceBellowsSetup.value?.plan.decisions??[],practiceBellowsBeat.value));
+const practiceBellowsOpening=computed(()=>{
+ const beat=demoBeat.value;
+ if(!demoPlaying.value||beat===null||beat<0)return undefined;
+ return demoBellowsSetup.value?.plan.openingAt((from.value-1)*props.beatsPerMeasure+beat);
+});
 const activeBellowsButtons=computed(()=>{
  const n=guideNote.value,explicitStaff=n?.staffOverride??n?.xmlStaff;
  const hand=props.grandStaff&&staff.value!=='all'?(staff.value==='upper'?'right':'left'):undefined;
  const targetHand=explicitStaff===1?'right':explicitStaff===2?'left':undefined;
- const setup=bellowsPractice.value;
+ const setup=practiceBellowsSetup.value;
  const source=n&&setup?.notes.find(item=>item.pitch===n.pitch&&Math.abs(item.start-n.start)<1e-6&&
   (item.staffOverride??item.xmlStaff)===explicitStaff&&item.xmlVoice===n.xmlVoice);
  const id=source&&setup?.plan.assignments.get(source)?.button.id;
@@ -343,6 +351,7 @@ function stopDemo(){
  clearTimeout(demoTimer);
  cancelAnimationFrame(demoFrame);
  demoBeat.value=null;
+ demoBellowsSetup.value=undefined;
  const previous=demoAudio;
  demoAudio=null;
  if(previous){stopBandoneonVoices(previous);stopVoiceGuide(previous);demoTailUntil=performance.now()+180;void previous.close().catch(()=>{});}
@@ -361,7 +370,12 @@ async function listenToNotes(){
   const rangeStart=(from.value-1)*props.beatsPerMeasure;
   const rangeEnd=to.value*props.beatsPerMeasure;
   const selected=targets.value.map(note=>({...note,pitch:targetPitch(note),technique:props.resolveTechnique?.(note)??note.technique}));
-  const events=buildPracticePreview(selected,rangeStart,rangeEnd,props.bpm,props.beatsPerMeasure,props.concertTranspose,previewDuration.value==='written',props.instrument,props.project);
+  const written=previewDuration.value==='written';
+  if(props.project&&family.value==='Bandoneon'&&physicalLayout.value&&!provisionalLayout.value){
+   const notes=practicePreviewNotes(selected,rangeStart,rangeEnd,props.concertTranspose,written);
+   demoBellowsSetup.value={notes,plan:bandoneonPlaybackPlan({...props.project,bpm:props.bpm,transposeSemitones:props.concertTranspose},props.instrument,notes,'fixed')};
+  }
+  const events=buildPracticePreview(selected,rangeStart,rangeEnd,props.bpm,props.beatsPerMeasure,props.concertTranspose,written,props.instrument,props.project);
   const sampleMode=props.audioEngine!=='synth'&&!usesModeledAudio(props.instrument);
   const [ordinary,pizzicato]=sampleMode?await Promise.all([
    loadPreviewBank(ctx,props.instrument),
@@ -852,7 +866,8 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     <label>Chord target<select v-model="chordTarget"><option value="highest">Highest note</option><option value="lowest">Lowest note</option></select></label>
     <label v-if="family==='Voice'" class="learn-check"><input v-model="voiceAnyOctave" type="checkbox" :disabled="takeBeat!==null"/> Allow any octave</label>
    </fieldset>
-   <fieldset v-if="!physicalLayout" class="learn-settings-group">
+   <BandoneonViewOptions v-if="physicalLayout" inline :disabled="tutorHeldButtons.length>0"/>
+   <fieldset v-else class="learn-settings-group">
     <legend>Display</legend>
     <label v-if="!physicalLayout" class="learn-check learn-setting-wide"><input v-model="disableOverlay" type="checkbox"/> Disable overlay · separate score and diagram</label>
     <label v-if="overlayScore" class="learn-setting-wide"><span class="learn-setting-inline">Score opacity <strong>{{overlayPaper}}%</strong></span><input type="range" min="42" max="92" v-model.number="overlayPaper"/></label>
@@ -977,7 +992,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
        <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
      </TutorPlayableSurface>
     </template>
-    <BandoneonPhysicalKeyboard v-else-if="physicalLayout" :layout="physicalLayout" :frame="activeBellowsFrame" :active="activeBellowsButtons.active" :focus="activeBellowsButtons.focus" :provisional="provisionalLayout"/>
+    <BandoneonPhysicalKeyboard v-else-if="physicalLayout" :layout="physicalLayout" :frame="activeBellowsFrame" :opening="practiceBellowsOpening" :active="activeBellowsButtons.active" :focus="activeBellowsButtons.focus" :provisional="provisionalLayout"/>
     <template v-else>
     <small v-if="family==='Bandoneon'" class="learn-bellows-unavailable">No physical button layout available for this model.</small>
     <slot name="diagram" :target-pitch="diagramTarget" :current-beat="guideNote?Math.floor(guideNote.start%beatsPerMeasure)+1:1"

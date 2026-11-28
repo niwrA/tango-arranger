@@ -1,5 +1,29 @@
 import type {BandoneonButton,PhysicalBandoneonLayout} from './bandoneonLayout';
 
+export type KeyboardQuarterTurn=0|90|180|270;
+export type BandoneonKeyboardView=Readonly<{left:KeyboardQuarterTurn;right:KeyboardQuarterTurn}>;
+export const CHART_KEYBOARD_VIEW:BandoneonKeyboardView=Object.freeze({left:0,right:0});
+
+function quarterTurn(value:unknown):KeyboardQuarterTurn{
+ return value===90||value===180||value===270?value:0;
+}
+export function normalizeBandoneonKeyboardView(value:unknown):BandoneonKeyboardView{
+ const view=value&&typeof value==='object'?value as {left?:unknown;right?:unknown}:{};
+ return {left:quarterTurn(view.left),right:quarterTurn(view.right)};
+}
+
+/** A display-only rotation in screen coordinates; don't rotate the ink,
+ * reorder IDs, change either pitch, or overwrite the saved chart positions. */
+export function bandoneonDisplayButton(button:BandoneonButton,view:BandoneonKeyboardView=CHART_KEYBOARD_VIEW):BandoneonButton{
+ const {x,y}=button;
+ switch(view[button.hand]){
+  case 90:return {...button,x:0-y,y:x};
+  case 180:return {...button,x:0-x,y:0-y};
+  case 270:return {...button,x:y,y:0-x};
+  default:return button;
+ }
+}
+
 const pad=.56;
 const radius=.52; // Outer edge of a highlighted button plus a little breathing room.
 const labelWidth=.64,labelHeight=.39,labelInset=.07;
@@ -16,9 +40,9 @@ function bounds(buttons:readonly BandoneonButton[]){
 /** Keep both hands at the same scale and retain the chart's physical geometry.
  * Use a free top corner for the hand mark when possible; arbitrary custom
  * charts can fall back to a small reserved margin without covering a reed. */
-export function bandoneonKeyboardBanks(layout:PhysicalBandoneonLayout|undefined){
+export function bandoneonKeyboardBanks(layout:PhysicalBandoneonLayout|undefined,view:BandoneonKeyboardView=CHART_KEYBOARD_VIEW){
  const hands=(['left','right'] as const).map(hand=>{
-  const buttons=layout?.buttons.filter(button=>button.hand===hand)??[];
+  const buttons=layout?.buttons.filter(button=>button.hand===hand).map(button=>bandoneonDisplayButton(button,view))??[];
   return {hand,buttons,...bounds(buttons)};
  });
  const width=Math.max(4,...hands.map(hand=>hand.width+2*pad));

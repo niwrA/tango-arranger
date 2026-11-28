@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,watch,nextTick,onBeforeUnmount} from 'vue';
+import BellowsOpeningMeter from './BellowsOpeningMeter.vue';
 import type {PhysicalBandoneonLayout,CapacityFrame,BellowsDirection} from './bandoneonLayout';
 import {chordTones,instrumentFamily,parsePitch,type Instrument} from './music';
 import {suggestViolinPosition,violinStopOffsets,type ViolinPosition} from './violinPositions';
@@ -8,12 +9,14 @@ import {fingerboardStrings} from './stringFingerboard';
 import {positionWindow,type StringPositionGuide} from './stringPositionGuide';
 import {pianoWindowCovering} from './pianoRegisters';
 import {bandoneonKeyboardBanks} from './bandoneonKeyboardGeometry';
+import {useBandoneonKeyboardView} from './bandoneonKeyboardView';
 
 /** All highlighted notes are concert-pitch chord tones, not a generated fingering or the
  * exact notes currently being played by this part until live note highlighting is enabled. Physical stopped-note locations are
  * schematic; bandoneon systems and wind fingerings need an instrument-specific chart. */
-const props=defineProps<{instrument:Instrument;chord:string;nextChord:string;currentBeats:string[];upcomingBeats:string[];activeBeat:number;activePitches:number[];activeStringNotes?:{pitch:number;stringMidi?:number}[];dimUnplayedChordTones:boolean;violinPosition?:ViolinPosition|null;positionGuide?:StringPositionGuide|null;shiftDuration?:number;measurePitches?:number[];registerPitches?:number[];splitPitch?:number;focus?:boolean;learn?:boolean;showTargetLabel?:boolean;targetPitch?:number|null;feedbackProgress?:number;feedbackState?:string;feedbackCents?:number|null;bandoneonHands?:{left:number[];right:number[];inferred:boolean};bandoneonTargetHand?:'left'|'right';physicalLayout?:PhysicalBandoneonLayout;bellowsFrame?:CapacityFrame;bellowsReferenceDirection?:BellowsDirection;layoutProvisional?:boolean;countInBeat?:number}>();
-const physicalHands=computed(()=>bandoneonKeyboardBanks(props.physicalLayout));
+const props=defineProps<{instrument:Instrument;chord:string;nextChord:string;currentBeats:string[];upcomingBeats:string[];activeBeat:number;activePitches:number[];activeStringNotes?:{pitch:number;stringMidi?:number}[];dimUnplayedChordTones:boolean;violinPosition?:ViolinPosition|null;positionGuide?:StringPositionGuide|null;shiftDuration?:number;measurePitches?:number[];registerPitches?:number[];splitPitch?:number;focus?:boolean;learn?:boolean;showTargetLabel?:boolean;targetPitch?:number|null;feedbackProgress?:number;feedbackState?:string;feedbackCents?:number|null;bandoneonHands?:{left:number[];right:number[];inferred:boolean};bandoneonTargetHand?:'left'|'right';physicalLayout?:PhysicalBandoneonLayout;bellowsFrame?:CapacityFrame;bellowsOpening?:number;bellowsReferenceDirection?:BellowsDirection;layoutProvisional?:boolean;countInBeat?:number}>();
+const bandoneonView=useBandoneonKeyboardView();
+const physicalHands=computed(()=>bandoneonKeyboardBanks(props.physicalLayout,bandoneonView.value));
 const physicalActiveIds=computed(()=>new Set(props.bellowsFrame?.buttons.map(b=>b.id)??[]));
 const family=computed(()=>instrumentFamily(props.instrument));
 const showPhysicalKeyboard=computed(()=>family.value==='Bandoneon'&&!!props.physicalLayout&&!props.learn);
@@ -277,8 +280,6 @@ const diagramDescription=computed(()=>{
        <div class="physical-bellows-cues">
          <small v-if="props.bellowsFrame?.rearticulated?.length" title="Reverse and reattack held notes">Reattack</small>
          <small v-if="props.bellowsFrame?.capacityExceeded" title="Estimated travel limit exceeded" role="status">Travel limit</small>
-         <meter v-if="props.bellowsFrame?.direction" class="physical-capacity" min="0" max="1"
-           :value="props.bellowsFrame.extensionStart" aria-label="Estimated bellows extension" title="Estimated bellows extension"/>
        </div>
      </header>
      <div class="physical-hands">
@@ -301,6 +302,7 @@ const diagramDescription=computed(()=>{
          <span v-if="!physicalCountIn&&nextChord&&nextChord!=='—'" :title="'Next: '+nextChord" class="physical-next-chord">→ {{nextChord}}</span>
        </div>
        <span v-if="unmappedSoundingPitches.length" class="physical-unmapped" :title="livePitchesLabel" :aria-label="'Additional sounding pitches: '+livePitchesLabel">{{visibleUnmappedPitches.map(midiLabel).join(' · ')}}{{extraUnmappedCount?' +'+extraUnmappedCount:''}}</span>
+       <BellowsOpeningMeter :opening="props.bellowsOpening"/>
      </footer>
    </div>
    <div v-else-if="props.learn&&family==='Bandoneon'" class="diagram-bandoneon-practice" role="group" aria-label="Bandoneon notes in the current measure">
@@ -345,7 +347,6 @@ const diagramDescription=computed(()=>{
 .physical-direction{margin-right:auto;font-size:clamp(11px,1.2vw,16px);font-weight:800;color:#ffdfa9;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .physical-bellows-cues{display:flex;align-items:center;justify-content:flex-end;gap:4px;color:#ffe0ae;white-space:nowrap}
 .physical-bellows-cues small{font-size:clamp(9px,.9vw,12px)}
-.physical-capacity{width:clamp(20px,3vw,68px);height:.65rem}
 .physical-harmony{display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 auto;color:#c8d9e3;font-size:clamp(10px,1.1vw,15px);white-space:nowrap}
 .physical-harmony b,.physical-next-chord,.physical-unmapped{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .physical-harmony b{color:#f6d49d}

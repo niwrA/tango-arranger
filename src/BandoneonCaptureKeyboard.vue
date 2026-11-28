@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import {computed} from 'vue';
+import {computed,shallowRef,watch} from 'vue';
 import {isPlayableKeyActivation} from './playableKeyActivation';
 import {midiName} from './music';
+import {bandoneonDisplayButton,type BandoneonKeyboardView} from './bandoneonKeyboardGeometry';
+import {useBandoneonKeyboardView} from './bandoneonKeyboardView';
 import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from './bandoneonLayout';
 
 const props=defineProps<{layout:PhysicalBandoneonLayout;direction:BellowsDirection;held:readonly string[];transpose:number;disabled?:boolean}>();
@@ -11,13 +13,22 @@ const emit=defineEmits<{
  (event:'up',pointer:PointerEvent):void;
  (event:'tap',pointer:MouseEvent,button:BandoneonButton):void;
 }>();
+const view=useBandoneonKeyboardView();
+const heldView=shallowRef<BandoneonKeyboardView>();
+watch(()=>props.held.length,count=>{
+ if(!count)heldView.value=undefined;
+ else heldView.value??=view.value;
+},{flush:'sync',immediate:true});
 const banks=computed(()=>(['left','right'] as const).map(hand=>{
- const buttons=props.layout.buttons.filter(b=>b.hand===hand);
+ const buttons=props.layout.buttons.filter(button=>button.hand===hand).map(button=>{
+  const {x,y}=bandoneonDisplayButton(button,heldView.value??view.value);
+  return {button,x,y};
+ });
  if(!buttons.length)return {hand,buttons:[],cols:1,rows:1};
  const xs=buttons.map(b=>b.x),ys=buttons.map(b=>b.y),minX=Math.min(...xs),minY=Math.min(...ys);
  const cols=Math.max(...xs)-minX+1,rows=Math.max(...ys)-minY+1;
- return {hand,cols,rows,buttons:buttons.map(button=>({
-  button,x:(button.x-minX+.5)/cols,y:(button.y-minY+.5)/rows
+ return {hand,cols,rows,buttons:buttons.map(({button,x,y})=>({
+  button,x:(x-minX+.5)/cols,y:(y-minY+.5)/rows
  }))};
 }));
 const directions=['pull','push'] as const;

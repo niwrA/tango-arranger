@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import {computed} from 'vue';
+import BellowsOpeningMeter from './BellowsOpeningMeter.vue';
 import type {BandoneonButton,CapacityFrame,PhysicalBandoneonLayout} from './bandoneonLayout';
 import {midiName} from './music';
 import {bandoneonKeyboardBanks} from './bandoneonKeyboardGeometry';
+import {useBandoneonKeyboardView} from './bandoneonKeyboardView';
 
-const props=defineProps<{layout:PhysicalBandoneonLayout;frame?:CapacityFrame;active:readonly BandoneonButton[];focus:readonly BandoneonButton[];provisional?:boolean}>();
+const props=defineProps<{layout:PhysicalBandoneonLayout;frame?:CapacityFrame;opening?:number;active:readonly BandoneonButton[];focus:readonly BandoneonButton[];provisional?:boolean}>();
 const direction=computed(()=>props.frame?.direction);
 const reattacks=computed(()=>{
  const frame=props.frame;if(!frame?.rearticulated?.length)return [];
@@ -13,7 +15,8 @@ const reattacks=computed(()=>{
 });
 const activeIds=computed(()=>new Set(props.active.map(button=>button.id)));
 const focusIds=computed(()=>new Set(props.focus.map(button=>button.id)));
-const banks=computed(()=>bandoneonKeyboardBanks(props.layout));
+const bandoneonView=useBandoneonKeyboardView();
+const banks=computed(()=>bandoneonKeyboardBanks(props.layout,bandoneonView.value));
 const buttonNumber=(button:BandoneonButton)=>button.id.startsWith(button.hand+':')?button.id.slice(button.hand.length+1):button.id;
 const directionLabel=computed(()=>direction.value==='pull'?'Pull · open':direction.value==='push'?'Push · close':
  props.frame?'No shared assignment':props.provisional?'Provisional chart':'No note at cursor');
@@ -38,6 +41,7 @@ const assignedDescription=computed(()=>props.active.map(description).join(' · '
    </span>
    <small v-if="reattacks.length" class="learn-bellows-warning" :title="'Release, reverse and re-attack '+reattacks.map(description).join(' · ')">Reattack</small>
    <small v-if="frame?.capacityExceeded" class="learn-bellows-warning" title="Estimated bellows travel limit exceeded">Travel limit</small>
+   <BellowsOpeningMeter :opening="opening"/>
   </header>
   <div class="learn-bellows-hands">
    <div v-for="bank in banks" :key="bank.hand" class="learn-bellows-bank">

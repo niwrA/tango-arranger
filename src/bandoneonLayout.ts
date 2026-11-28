@@ -265,7 +265,7 @@ function planBellowsReattacks(layout:PhysicalBandoneonLayout,targets:readonly Ti
  * from fully closed to fully open. Not a calibrated air-volume measurement. */
 export type BellowsCapacitySettings={capacitySeconds:number;initialExtension:number};
 export const DEFAULT_BELLOWS_CAPACITY:BellowsCapacitySettings={capacitySeconds:20,initialExtension:.5};
-export type CapacityFrame=SustainedBellowsDecision & {extensionStart:number;extensionEnd:number;pressure:number;capacityExceeded:boolean};
+export type CapacityFrame=SustainedBellowsDecision & {extensionStart:number;extensionEnd:number;extensionRawEnd:number;pressure:number;capacityExceeded:boolean};
 export function simulateBellowsCapacity(frames:readonly SustainedBellowsDecision[],clock:BellowsClock,settings:BellowsCapacitySettings=DEFAULT_BELLOWS_CAPACITY,pressureForTarget:(id:string)=>number=()=>1):CapacityFrame[]{
  let extension=settings.initialExtension;
  return frames.map(frame=>{
@@ -273,7 +273,7 @@ export function simulateBellowsCapacity(frames:readonly SustainedBellowsDecision
   const pressure=demands.length?demands.reduce((a,b)=>a+b,0)/demands.length:1;
   const travel=frame.direction?bellowsElapsed(clock,frame.start,frame.end-(frame.reversalGap??0))*demands.length*pressure/settings.capacitySeconds:0;
   const raw=extension+(frame.direction==='pull'?travel:frame.direction==='push'?-travel:0);
-  const result={...frame,extensionStart:extension,extensionEnd:Math.max(0,Math.min(1,raw)),pressure,capacityExceeded:raw>1+1e-7||raw< -1e-7};
+  const result={...frame,extensionStart:extension,extensionEnd:Math.max(0,Math.min(1,raw)),extensionRawEnd:raw,pressure,capacityExceeded:raw>1+1e-7||raw< -1e-7};
   extension=result.extensionEnd;return result;
  });
 }
