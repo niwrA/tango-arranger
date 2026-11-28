@@ -1,3 +1,7 @@
+## [Feature] Fill blank chords from notes (2026-11-28)
+
+- Applying a piano take in **Note Editor → Record** can fill blank chord measures when the recorded notes give a clear match. **Generate** can also fill blank chords from existing written notes before arranging. Existing chords are never replaced, and uncertain measures stay blank.
+
 ## [Feature] On-screen instrument practice (2026-11-28)
 
 - **Practice → Play on screen** works without a microphone or MIDI device. Use the physical bandoneon buttons and bellows direction, a piano keyboard, a string fingerboard, or pitch pads for other parts. Practice checks the selected note at each attack and respects marked physical positions; it does not assess intonation, rhythm, or complete chords.

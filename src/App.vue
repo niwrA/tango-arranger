@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {fillBlankMeasureChords,fillChordsBeforeGenerate,chordSuggestionSummary} from './measureChordInference';
 import {canRefineArrangementFinding,diagnoseArrangement,dismissedReviewIds,refineArrangement,type Diagnostic} from "./arrangementDiagnostics";
 import {isOrchestraStyle,phraseStyleKey,styleStrength} from './orchestraStyle';
 import {enableMidi,midiSupported,midiInputId,midiStatus,subscribeMidi,midiOutput,midiOutputEnabled,sendMidiNote,sendMidiPedal,panicMidi} from "./midiSession";
@@ -2802,17 +2803,21 @@ function applyCapturedMelody(){
   const alignVoice=noteInst.value.startsWith('Voice')&&vocalAlignmentEnabled.value&&vocalAlignmentSource.value.length>0;
   const lyricAssignments=vocalAlignmentPreview.value.map((n,i)=>alignedLyric(n.lyricIndex,i?vocalAlignmentPreview.value[i-1].lyricIndex:-1,vocalAlignmentSource.value));
   let appliedAlignmentIndex=0;
+  const harmony=instrumentFamily(noteInst.value)==='Piano'
+    ?fillBlankMeasureChords(project.value,recorded.map(note=>({...note,start:note.start+captureFirst.value*project.value.beats})),bars)
+    :{project:project.value,suggestions:[]};
+  const chordSummary=chordSuggestionSummary(harmony.suggestions);
   const emptyBars=bars.filter(b=>!takeByBar.get(b)?.length);
   const session=instrumentCaptureSession.value;
   const pedalAssignments=session?.source==='midi'&&instrumentCaptureRangeMatches.value&&instrumentFamily(noteInst.value)==='Piano'
     ?assignCapturedPedal(recorded,capturedPedalSpans(midiPedalEvents.value,bars.length*project.value.beats,session.loop,captureTakeMode.value==='replace',captureRecordedPass))
     :new Map<number,{offset:number;beats:number}>();
   let noteIndex=0;
-  if(!window.confirm(`Replace ALL existing ${noteInst.value} notes in measures ${bars[0]+1}–${bars.at(-1)!+1} with this take? ${emptyBars.length} unrecorded measure(s) will be cleared. ${protectedBars.length} measure(s) contain protected edits. The lead sheet and other instruments are unchanged.`))return;
+  if(!window.confirm(`Replace ALL existing ${noteInst.value} notes in measures ${bars[0]+1}–${bars.at(-1)!+1} with this take? ${emptyBars.length} unrecorded measure(s) will be cleared. ${protectedBars.length} measure(s) contain protected edits. ${chordSummary?'Add guessed chords only to blank measures ('+chordSummary+'). Existing chords and other instruments are unchanged.':'The lead sheet and other instruments are unchanged.'}`))return;
   try{
     // Every measure in the recording range is replaced, including measures with no
     // captured notes. Never append to the previous generated/imported score.
-    let next=project.value,source=score.value,count=0;
+    let next=harmony.project,source=score.value,count=0;
     for(const b of bars){
       const notes=takeByBar.get(b)!.map(t=>{
         const note=suggestedEditorNote(next,noteInst.value,b,t.beat,t.pitch,t.duration);
@@ -2855,6 +2860,7 @@ function applyCapturedMelody(){
     }
     noteSelected.value=-1;noteStep.value=0.25;
     captureFeedback.value=`Replaced ${noteInst.value} notes in ${bars.length} measures with ${count} recorded notes (${emptyBars.length} cleared measures).`;
+    if(chordSummary)captureFeedback.value+=` Guessed chords in ${harmony.suggestions.length} blank measures (${chordSummary}).`;
     message.value=captureFeedback.value;
   }catch(error){captureFeedback.value=`Could not apply melody: ${String(error)}`;}
 }
@@ -4333,8 +4339,11 @@ function applyArrangementReview(){
 function visitReviewIssue(issue:Diagnostic){closeArrangementReview(false);openNoteEditor(issue.instrument,issue.measure);}
 function regenerate(){
  stopPlayback();
- project.value=regenerateActiveArrangement(project.value);
- message.value=`Generated ${scoreStats(project.value.generatedScore!)} notes across ${activeRoster.value.length} parts. Protected measures retained.`;
+ const harmony=fillChordsBeforeGenerate(project.value);
+ project.value=regenerateActiveArrangement(harmony.project);
+ const chordSummary=chordSuggestionSummary(harmony.suggestions);
+ message.value=`Generated ${scoreStats(project.value.generatedScore!)} notes across ${activeRoster.value.length} parts. Protected measures retained.`
+  +(chordSummary?` Guessed chords in ${harmony.suggestions.length} blank measures (${chordSummary}).`:'');
 }
 function setRole(inst:Instrument,e:Event){
   const sec=chosenSection.value;
