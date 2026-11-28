@@ -1,3 +1,7 @@
+## Steadier Bandoneon Performance keyboard (2026-11-28)
+
+- The physical keyboard stays in place when the bellows direction, reattack cue or travel warning changes. Sounding notes highlighted on physical buttons no longer appear twice.
+
 ## [Feature] Bandoneon keyboards and bellows guidance (2026-11-28)
 
 - Learn and performance views can show physical button banks, highlight the assigned buttons, and show when to pull or push. Choose a factory keyboard or save a custom layout with the song in **Structure, Keys & Ensemble → Ensemble**.

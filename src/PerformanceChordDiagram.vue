@@ -20,6 +20,15 @@ const physicalHands=computed(()=>(['left','right'] as const).map(hand=>{
 }));
 const physicalActiveIds=computed(()=>new Set(props.bellowsFrame?.buttons.map(b=>b.id)??[]));
 const family=computed(()=>instrumentFamily(props.instrument));
+const showPhysicalKeyboard=computed(()=>family.value==='Bandoneon'&&!!props.physicalLayout&&!props.learn);
+const assignedPhysicalPitches=computed(()=>{
+ const frame=props.bellowsFrame,direction=frame?.direction;
+ return new Set(direction?frame.buttons.map(button=>button[direction]):[]);
+});
+const physicalDirection=computed(()=>props.layoutProvisional?'Provisional chart':
+ props.bellowsFrame?.direction==='pull'?'← Pull · Open →':
+ props.bellowsFrame?.direction==='push'?'→ Push · Close ←':
+ props.bellowsFrame?'No assignment':'Bellows —');
 const sharpNames=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const flatNames=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const flatSpelling=computed(()=>/^[A-G]b/.test(props.chord));
@@ -148,6 +157,7 @@ const isStringInstrument=computed(()=>openStrings.value.length>0);
  * seven-semitone string segment. Show those pitches explicitly instead of
  * pretending their octave is on the visible keyboard/fingerboard. */
 const unmappedSoundingPitches=computed(()=>props.activePitches.filter(midi=>{
+ if(showPhysicalKeyboard.value)return !assignedPhysicalPitches.value.has(midi);
  if(family.value==='Piano')return !pianoPitchVisible(midi);
  if(isStringInstrument.value&&props.positionGuide)return !props.positionGuide.fingerings.some(f=>
    f.pitch===midi&&(f.offset===0||displayedStops.value.includes(f.offset)));
@@ -183,7 +193,7 @@ const diagramDescription=computed(()=>{
       <strong>{{symbol}}</strong>
     </span>
    </div>
-   <div class="diagram-visual-stage" :class="{'diagram-target-visual':!isStringInstrument&&family!=='Piano'}">
+   <div class="diagram-visual-stage" :class="{'diagram-target-visual':!isStringInstrument&&family!=='Piano','diagram-physical-stage':showPhysicalKeyboard}">
    <div v-if="family==='Piano'" class="diagram-piano diagram-piano-split"
       :aria-label="'Two hand piano reference · left '+midiLabel(pianoHands[0].view.start)+' to '+midiLabel(pianoHands[0].view.end)+'; right '+midiLabel(pianoHands[1].view.start)+' to '+midiLabel(pianoHands[1].view.end)">
       <div v-for="hand in pianoHands" :key="hand.id" class="diagram-piano-register"
@@ -260,10 +270,16 @@ const diagramDescription=computed(()=>{
        </span>
      </div>
    </div>
-   <div v-else-if="family==='Bandoneon'&&props.physicalLayout&&!props.learn" class="physical-bandoneon" role="group" aria-label="Physical bandoneon keyboard">
-     <strong class="physical-direction">{{props.layoutProvisional?'Provisional chart':props.bellowsFrame?.direction==='pull'?'← PULL · OPEN →':props.bellowsFrame?.direction==='push'?'→ PUSH · CLOSE ←':props.bellowsFrame?'No continuous assignment':'Bellows direction —'}}</strong>
-     <small v-if="props.bellowsFrame?.rearticulated?.length" class="physical-reattack">Reverse and reattack held notes</small>
-     <div v-if="props.bellowsFrame" class="physical-capacity"><label>Estimated extension <meter min="0" max="1" :value="props.bellowsFrame.extensionStart"/></label><small v-if="props.bellowsFrame.capacityExceeded" role="status">Estimated travel limit exceeded</small></div>
+   <div v-else-if="showPhysicalKeyboard" class="physical-bandoneon" role="group" aria-label="Physical bandoneon keyboard">
+     <div class="physical-bellows-status">
+       <strong class="physical-direction" :title="physicalDirection">{{physicalDirection}}</strong>
+       <meter v-if="props.bellowsFrame?.direction" class="physical-capacity" min="0" max="1"
+         :value="props.bellowsFrame.extensionStart" aria-label="Estimated bellows extension" title="Estimated bellows extension"/>
+     </div>
+     <div class="physical-bellows-cues">
+       <small v-if="props.bellowsFrame?.rearticulated?.length" title="Reverse and reattack held notes">Reattack</small>
+       <small v-if="props.bellowsFrame?.capacityExceeded" title="Estimated travel limit exceeded" role="status">Travel limit</small>
+     </div>
      <div class="physical-hands">
       <section v-for="hand in physicalHands" :key="hand.hand">
        <small>{{hand.hand==='left'?'Left hand':'Right hand'}}</small>
@@ -309,7 +325,14 @@ const diagramDescription=computed(()=>{
 </template>
 
 <style scoped>
-.physical-bandoneon{display:grid;gap:4px;width:100%;min-width:0}.physical-direction{text-align:center;font-size:.85em}.physical-hands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;text-align:center}.physical-hands svg{width:100%;height:clamp(85px,15vw,180px)}.is-focus .physical-hands svg{height:clamp(150px,30vw,340px)}.physical-hands circle{fill:#626a76;stroke:#9aa3ae;stroke-width:.025}.physical-hands circle.physical-active{fill:#178f83;stroke:#ffe0ae;stroke-width:.075}.physical-hands text{fill:white;font-size:.16px;pointer-events:none}
+.physical-bandoneon{display:grid;gap:4px;width:100%;min-width:0}/* These two rows keep the keys still at rests, reversals and travel warnings. */
+.physical-bellows-status{display:grid;grid-template-columns:minmax(0,1fr) clamp(26px,14%,72px);align-items:center;gap:4px;height:1.25rem}
+.physical-direction{font-size:.8rem;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.physical-capacity{width:100%;min-width:0;height:.65rem}
+.physical-bellows-cues{display:flex;align-items:center;gap:.5rem;height:1rem;white-space:nowrap;color:#ffe0ae;font-size:.75rem}
+.physical-bellows-cues small{font-size:inherit}
+.diagram-target-visual.diagram-physical-stage .diagram-live-pitches{top:auto;bottom:3px}
+.physical-hands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;text-align:center}.physical-hands svg{width:100%;height:clamp(85px,15vw,180px)}.is-focus .physical-hands svg{height:clamp(150px,30vw,340px)}.physical-hands circle{fill:#626a76;stroke:#9aa3ae;stroke-width:.025}.physical-hands circle.physical-active{fill:#178f83;stroke:#ffe0ae;stroke-width:.075}.physical-hands text{fill:white;font-size:.16px;pointer-events:none}
 .performance-instrument-diagram{width:100%;min-width:0;display:flex;flex-direction:column;gap:8px;flex:1}
 .diagram-harmony-pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;min-width:0;align-items:start}
 .diagram-harmony-pair>div{min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
