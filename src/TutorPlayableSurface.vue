@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,nextTick,ref,watch} from 'vue';
+import {isPlayableKeyActivation} from './playableKeyActivation';
 import {instrumentFamily,instrumentRange,midiName,type Instrument} from './music';
 import {PIANO_HIGH,PIANO_LOW,movePianoWindow} from './pianoRegisters';
 import {fingerboardMidi,fingerboardStrings,MAX_VISUAL_FRET,visibleFingerboardFrets} from './stringFingerboard';
@@ -8,10 +9,15 @@ import {tutorFretStart,tutorPianoKeys,tutorPitchPads,type TutorInputLocation} fr
 const props=defineProps<{
  instrument:Instrument;targetPitch?:number|null;registerPitches:readonly number[];
  heldPitches?:readonly number[];disabled?:boolean;targetStringMidi?:number;showTarget?:boolean;
+ /** Record uses its explicit written-pitch bounds, not the score-following tutor window. */
+ pianoCapture?:{bounds:readonly [number,number]};
 }>();
 const emit=defineEmits<{
  down:[event:PointerEvent,pitch:number,location?:TutorInputLocation];
  up:[event:PointerEvent];
+ move:[event:PointerEvent];
+ 'piano-range-shift':[semitones:number];
+ 'piano-range-toggle':[];
  tap:[event:MouseEvent,pitch:number,location?:TutorInputLocation];
 }>();
 const family=computed(()=>instrumentFamily(props.instrument));
@@ -41,7 +47,8 @@ const pointerIds=new Set<number>();
 const pointerCount=ref(0);
 // Do not move keys underneath a held chord when advancing to the next target.
 const fixedPiano=ref<ReturnType<typeof tutorPianoKeys>|null>(null),fixedFrets=ref<number[]|null>(null),fixedPads=ref<number[]|null>(null);
-const piano=computed(()=>fixedPiano.value??tutorPianoKeys(props.registerPitches,props.targetPitch??null,pianoStart.value));
+const piano=computed(()=>fixedPiano.value??tutorPianoKeys(props.registerPitches,props.targetPitch??null,pianoStart.value,props.pianoCapture?.bounds));
+const allCaptureKeys=computed(()=>!!props.pianoCapture&&piano.value.start===PIANO_LOW&&piano.value.end===PIANO_HIGH);
 const fretCount=computed(()=>Math.min(9,Math.max(4,Math.floor((stringWidth.value-36)/42)-1)));
 const physicalFrets=computed(()=>fixedFrets.value??visibleFingerboardFrets(fretStart.value??tutorFretStart(strings.value,scorePitch.value,props.targetStringMidi,fretCount.value,range.value),fretCount.value));
 const frets=computed(()=>[0,...physicalFrets.value]);
@@ -62,7 +69,7 @@ watch(()=>props.instrument,()=>{pianoStart.value=null;fretStart.value=null;padSt
 
 function keepPianoTargetVisible(){
  const pitch=props.targetPitch,el=pianoPan.value;
- if(pitch!==null&&pitch!==undefined&&el&&pianoStart.value===null&&!pointerCount.value){
+ if(pitch!==null&&pitch!==undefined&&el&&!props.pianoCapture&&pianoStart.value===null&&!pointerCount.value){
   const key=el.querySelector<HTMLElement>('[data-pitch="'+pitch+'"]');
   if(key){
    const margin=Math.min(22,el.clientWidth*.08);
@@ -83,7 +90,8 @@ function adjustPiano(delta:number){
   return;
  }
  // Overlap adjacent register pages so that all black keys are reachable.
- pianoStart.value=movePianoWindow(delta<0?current.start:current.end-15,delta,10);
+ if(props.pianoCapture)emit('piano-range-shift',delta);
+ else pianoStart.value=movePianoWindow(delta<0?current.start:current.end-15,delta,10);
  void nextTick(()=>{
   if(viewport)viewport.scrollLeft=delta<0?viewport.scrollWidth:0;
   syncPianoPan();
@@ -108,6 +116,7 @@ function down(event:PointerEvent,pitch:number|null,location?:TutorInputLocation)
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer may have ended before the browser captures it. */}
  emit('down',event,pitch,location);
 }
+function move(event:PointerEvent){if(pointerIds.has(event.pointerId))emit('move',event);}
 function up(event:PointerEvent){
  if(!pointerIds.delete(event.pointerId))return;
  pointerCount.value=pointerIds.size;
@@ -116,15 +125,16 @@ function up(event:PointerEvent){
 }
 function tap(event:MouseEvent,pitch:number|null,location?:TutorInputLocation){
  // Pointer activation went through down/up. Native keyboard/AT click uses detail 0.
- if(!props.disabled&&event.detail===0&&pitch!==null)emit('tap',event,pitch,location);
+ if(!props.disabled&&isPlayableKeyActivation(event)&&pitch!==null)emit('tap',event,pitch,location);
 }
 function label(pitch:number){return midiName(pitch).replace('#','♯');}
 </script>
 
 <template>
  <section v-if="mode!=='none'" class="tutor-playable" aria-label="On-screen instrument">
-  <div class="tutor-playable-header">
-   <strong>{{mode==='piano'?'Piano keyboard':mode==='strings'?'Playable fingerboard':'Pitch pads'}}</strong>
+  <div class="tutor-playable-header" :class="{'has-practice-cue':!!$slots['practice-cue']}">
+   <slot name="practice-cue"/>
+   <strong v-if="!$slots['practice-cue']">{{mode==='piano'?'Piano keyboard':mode==='strings'?'Playable fingerboard':'Pitch pads'}}</strong>
    <span v-if="mode==='piano'" class="tutor-playable-range">{{label(piano.start)}}–{{label(piano.end)}}</span>
    <span v-else-if="mode==='strings'" class="tutor-playable-range">Open + {{physicalFrets[0]}}–{{physicalFrets.at(-1)}}</span>
    <span v-else class="tutor-playable-range">{{label(pads[0])}}–{{label(pads.at(-1)!)}}</span>
@@ -135,7 +145,10 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
       :disabled="disabled||pointerCount>0||physicalFrets[0]===1" @click="adjustFrets(-Math.max(3,fretCount-2))">‹</button>
     <button v-else type="button" class="secondary" aria-label="Lower pitch pads" title="Lower register"
       :disabled="disabled||pointerCount>0||pads[0]===padRange[0]" @click="adjustPads(-9)">‹</button>
-    <button type="button" class="secondary tutor-follow-button" aria-label="Follow the score register" title="Follow the score register"
+    <button v-if="pianoCapture" type="button" class="secondary tutor-follow-button"
+      :aria-label="allCaptureKeys?'Fit piano keys to screen':'Show all 88 piano keys'"
+      :disabled="disabled||pointerCount>0" :aria-pressed="allCaptureKeys" @click="emit('piano-range-toggle')">{{allCaptureKeys?'Fit keys':'All keys'}}</button>
+    <button v-else type="button" class="secondary tutor-follow-button" aria-label="Follow the score register" title="Follow the score register"
       :aria-pressed="pianoStart===null&&fretStart===null&&padStart===null" :disabled="disabled||pointerCount>0" @click="follow">Follow</button>
     <button v-if="mode==='piano'" type="button" class="secondary" aria-label="Higher piano register" title="Higher register"
       :disabled="disabled||pointerCount>0||(panLeft>=panMax-1&&piano.end>=PIANO_HIGH)" @click="adjustPiano(12)">›</button>
@@ -152,7 +165,7 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
       :class="{'tutor-black-key':key.black,'is-held':held.has(key.pitch),'is-target':showTarget(key.pitch)}"
       :data-pitch="key.pitch" :style="{left:key.left+'%',width:key.width+'%'}"
       :aria-label="label(key.pitch)+' piano key'" :aria-pressed="held.has(key.pitch)" :disabled="disabled"
-      @pointerdown.prevent="down($event,key.pitch)" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
+      @pointerdown.prevent="down($event,key.pitch)" @pointermove.prevent="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
       @click="tap($event,key.pitch)"><span>{{label(key.pitch)}}</span></button>
    </div>
   </div>
@@ -187,6 +200,14 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
 </template>
 
 <style scoped>
+.tutor-playable-header.has-practice-cue{flex-wrap:nowrap;gap:clamp(3px,1vw,8px);min-width:0}
+.has-practice-cue .tutor-playable-range,.has-practice-cue .tutor-playable-register{order:1;flex:none}
+@media(max-width:500px){
+ .has-practice-cue .tutor-playable-range{display:none}
+ .has-practice-cue .tutor-playable-register{gap:2px}
+ .has-practice-cue .tutor-playable-register button{padding-inline:4px}
+}
+
 .tutor-playable{display:grid;gap:6px;min-width:0;width:100%;max-width:100%;margin-inline:auto}
 .tutor-playable-header,.tutor-playable-register{display:flex;align-items:center;gap:6px;min-width:0}
 .tutor-playable-header{flex-wrap:wrap}
@@ -198,7 +219,7 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
 .tutor-input-key{touch-action:none;user-select:none;-webkit-user-select:none;border-radius:5px;box-sizing:border-box;min-width:0;padding:0;font-weight:750;white-space:nowrap}
 .tutor-input-key:focus-visible{outline:2px solid #ffe5ab;outline-offset:-3px;z-index:4}
 .tutor-piano-pan{border:1px solid #748a9b;border-radius:7px;min-width:0;overflow:auto;overscroll-behavior-x:contain}
-.tutor-piano{position:relative;width:100%;height:clamp(105px,19dvh,168px);background:#172936}
+.tutor-piano{position:relative;width:100%;height:var(--piano-key-height,clamp(105px,19dvh,168px));background:#172936}
 .tutor-piano-key{position:absolute;top:0;height:100%;display:flex;align-items:flex-end;justify-content:center;color:#26384a;background:#f4f0e7;border:0;border-right:1px solid #8594a2;border-radius:0 0 4px 4px;padding-bottom:7px;font-size:.76rem}
 .tutor-piano-key.tutor-black-key{z-index:2;height:62%;color:#edf1f5;background:#233543;border:1px solid #697e90;border-top:0;font-size:.65rem}
 .tutor-piano-key.tutor-black-key:focus-visible{z-index:3}

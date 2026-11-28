@@ -1,3 +1,7 @@
+## [Feature] Fill blank chords from notes (2026-11-28)
+
+- Applying a piano take in **Note Editor → Record** can fill blank chord measures when the recorded notes give a clear match. **Generate** can also fill blank chords from existing written notes before arranging. Existing chords are never replaced, and uncertain measures stay blank.
+
 ## [Feature] On-screen instrument practice (2026-11-28)
 
 - **Practice → Play on screen** works without a microphone or MIDI device. Use the physical bandoneon buttons and bellows direction, a piano keyboard, a string fingerboard, or pitch pads for other parts. Practice checks the selected note at each attack and respects marked physical positions; it does not assess intonation, rhythm, or complete chords.
@@ -12,7 +16,8 @@
 
 - The physical keyboard stays in place when the bellows direction, reattack cue or travel warning changes. Sounding notes highlighted on physical buttons no longer appear twice. Between notes, the chart retains the last bellows direction; before a part enters, it shows the upcoming direction.
 - Bandoneon keyboards use more of the available space in Learn and Performance. Bellows, hand, and chord cues sit at the edges, and the buttons stay fixed during playback.
-- In on-screen Bandoneon practice, the keyboard has the full width below the note feedback. Playing either keyboard now lights the button in place instead of moving it.
+- In on-screen Bandoneon practice, the keyboard uses the full width. Note feedback shares the existing controls above the keys. Playing lights the button in place instead of moving it.
+- Quick taps now sound in Piano and Bandoneon recording and on-screen practice, including while audio first starts. Piano recording shares the practice key layout and still offers the full 88-key range.
 
 ## [Feature] Bandoneon keyboards and bellows guidance (2026-11-28)
 

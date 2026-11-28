@@ -14,15 +14,15 @@ const ast=ts.createSourceFile('App.ts',script,ts.ScriptTarget.ES2022,true,ts.Scr
 const functions=['stopPlayback','startCaptureTransport','beginMelodyPassOnNote',
  'prepareInstrumentCapture','updateInstrumentCaptureDraft','recordInstrumentCapture','reprocessInstrumentTiming',
  'captureGrid','captureElapsedBeats','capturedMelodyForBar','ensureCaptureKeySynth',
- 'heldCaptureKeysHasPitch','updateCaptureHeldDisplay','monitorCapturePitch','releaseCaptureMonitorPitch',
- 'capturePianoKey','captureBandoneonWrittenPitch','captureBandoneonDown','releaseCapturePianoKey','capturePianoKeyClick','captureTap',
+ 'heldCaptureKeysHasPitch','updateCaptureHeldDisplay','releaseCaptureSynthPitch','monitorCapturePitch','releaseCaptureMonitorPitch',
+ 'captureKeyEventBeat','startCaptureKeyAudio','capturePianoKey','captureBandoneonWrittenPitch','captureBandoneonDown','releaseCapturePianoKey','capturePianoKeyClick','captureTap',
  'captureViolinFingerDown','captureViolinFingerMove','auditionDraft','playDraftMeasure','playDraftAll',
  'editorAuditionCurrent','auditionEvent'];
 const states=['capturePlaying','captureRecording','captureLoopEnabled','rhythmCaptureTaps','melodyCaptureTaps','captureTaps',
  'captureFrom','captureTo','captureLatency','captureMetronome','captureCountIn','captureCountingIn',
  'captureSpeed','captureTranspose','captureQuantize','captureDurationQuantize','captureTakeMode','captureRecordedPass',
  'instrumentCaptureEvents','instrumentCaptureBase','instrumentCaptureSession','instrumentCaptureRangeMatches',
- 'heldCaptureKeys','captureMonitorPitches','captureModeledVoices','captureHeldDisplay','captureHeldButtons','captureBellowsDirection','captureViolinMode','captureViolinTraces','captureLastExpression',
+ 'heldCaptureKeys','captureMonitorPitches','captureMonitorStarts','CAPTURE_MONITOR_TAP_SECONDS','captureModeledVoices','captureHeldDisplay','captureHeldButtons','captureBellowsDirection','captureViolinMode','captureViolinTraces','captureLastExpression',
  'capturePlayBar','capturePlayBeat','captureFeedback','capturePitch','captureSelectedString','captureEditedRhythms',
  'captureSession','captureKeySynth','captureClickSynth','rhythmAuditionPlaying','captureKind','captureFirst','captureLast',
  'captureBarNumbers','captureInputSource','captureMuteBacking','midiCapturePattern','midiCaptureStrength',
@@ -47,7 +47,7 @@ const load=createDomainLoader();
 const {quantizeInstrumentCapture}=load('src/instrumentCaptureTiming.ts');
 const {classifyViolinCapture}=load('src/violinCapture.ts');
 const {capturePosition,addCapturedTap,melodyFromTaps}=load('src/tapCapture.ts');
-const {demoProject,measureArticulation,chordAt,chordTones,midiName,projectInstruments}=load('src/music.ts');
+const {demoProject,measureArticulation,chordAt,chordTones,midiName,projectInstruments,instrumentFamily}=load('src/music.ts');
 const {playbackNotesInRange,pianoPedalWindows}=load('src/arrangementPlayback.ts');
 const {measureLoopEvents}=load('src/measureLoop.ts');
 const ref=value=>({value});
@@ -70,22 +70,22 @@ function harness(){
   triggerAttackRelease(pitch,duration,time,velocity){this.calls.push({pitch,duration,time,velocity});}
   releaseAll(){this.allReleases++;}
  }
- const tone={Synth,PolySynth:Synth,getTransport:()=>transport,getContext:()=>({rawContext:{}}),now:()=>100,
+ const tone={Synth,PolySynth:Synth,getTransport:()=>transport,getContext:()=>({state:'running',rawContext:{}}),now:()=>100,
   getDraw:()=>({schedule:callback=>callback()}),Frequency:pitch=>({toFrequency:()=>pitch})};
  const project=demoProject();project.bpm=120;project.beats=4;project.bars=project.bars.slice(0,4);
- const reeds=[],attacks=[],backing=[],banks=[],midiNotes=[],pedals=[];
+ const reeds=[],attacks=[],backing=[],banks=[],midiNotes=[],pedals=[],timers=[];
  const ctx={console,module:{exports:{}},ref,computed,project:ref(project),reeds,attacks,backing,banks,midiNotes,pedals,
   homeOpen:ref(false),performanceMode:ref(false),
   prepareSamples:async parts=>banks.push([...parts]),
   triggerInstrument(inst,pitch,duration,time,velocity){attacks.push({inst,pitch,duration,time,velocity});},
   renderArrangementNote(inst,note,event,duration,time,gain){backing.push({inst,note,event,duration,time,gain});},
-  focusInstrumentAudible:()=>true,projectInstruments,playbackNotesInRange,pianoPedalWindows,
+  performance:{now:()=>10_000},focusInstrumentAudible:()=>true,projectInstruments,instrumentFamily,setTimeout:(job,ms)=>{timers.push({job,ms});},playbackNotesInRange,pianoPedalWindows,
   midiEnabled:false,midiPianoAvailable:inst=>ctx.midiEnabled&&inst.startsWith('Piano'),
   midiTransportDelay:time=>time-100,
   sendMidiPedal:(duration,delay)=>pedals.push({duration,delay}),
   sendMidiNote:(pitch,velocity,duration,delay)=>{midiNotes.push({pitch,velocity,duration,delay});return true;},
   usesModeledAudio:load('src/voiceGuideAudio.ts').usesModeledAudio,
-  renderModeledPart(inst,event,time,staff,_destination,held,direction){const reed={inst,event,time,staff,held,direction,released:false,release(){this.released=true;}};reeds.push(reed);return reed;},
+  renderModeledPart(inst,event,time,staff,_destination,held,direction){const reed={inst,event,time,staff,held,direction,released:false,release(at){this.released=true;this.releaseAt=at;}};reeds.push(reed);return reed;},
   active:ref('notes'),noteInst:ref('Piano'),noteLoopFrom:ref(1),noteLoopTo:ref(1),
   plannedPhrasesByMeasure:ref({}),score:ref({Piano:[],'Violin I':[]}),INSTRUMENTS:['Piano','Violin I'],Tone:tone,
   startAudioFromGesture:async()=>tone,stopMicrophoneCapture(){},playExpressiveEvent(){},
@@ -112,12 +112,71 @@ function harness(){
   api.captureViolinFingerMove(event(id,'pointermove',{timeStamp,clientX:x}));
  }
  function notes(){return plain(state().melodyCaptureTaps.value);}
- return {api,state,ctx,transport,tone,beat,event,down,up,move,notes};
+ return {api,state,ctx,transport,tone,beat,event,down,up,move,notes,timers};
 }
 
 (async()=>{
  let count=0;
  async function check(name,run){await run();count++;console.log('PASS '+name);}
+ await check('first Piano tap plays after audio unlock, even if the finger is gone',async()=>{
+  const h=harness();h.ctx.Tone=undefined;
+  let unlock;h.ctx.startAudioFromGesture=()=>new Promise(resolve=>{unlock=resolve;});
+  h.down(1,60,0);h.up(1,0);
+  assert.equal(h.state().captureKeySynth,null);
+  unlock(h.tone);await settle();
+  const synth=h.state().captureKeySynth;
+  assert.deepEqual(synth.attacks,[60]);assert.deepEqual(synth.releases,[]);
+  assert.equal(h.timers.length,1);assert.equal(h.timers[0].ms,85);
+  h.timers[0].job();assert.deepEqual(synth.releases,[60]);
+ });
+ await check('touch release retries audio unlock and pending callbacks play the note once',async()=>{
+  const h=harness();h.ctx.noteInst.value='Bandoneon I';h.ctx.Tone=undefined;
+  const starts=[];h.ctx.startAudioFromGesture=()=>new Promise(resolve=>starts.push(resolve));
+  h.api.capturePianoKey(h.event(1,'pointerdown',{pointerType:'touch'}),40);
+  h.up(1,0,'pointerup',{pointerType:'touch'});
+  assert.equal(starts.length,2);
+  starts[1](h.tone);starts[0](h.tone);await settle();
+  assert.equal(h.ctx.reeds.length,1);
+  assert.equal(h.ctx.reeds[0].held,false);
+ });
+ await check('a quick tap stays audible but does not rewrite raw timing',async()=>{
+  const h=harness();
+  await h.api.startCaptureTransport(true);
+  h.down(1,60,.5);h.up(1,.5);
+  assert.equal(h.state().instrumentCaptureEvents.value[0].durationBeats,undefined);
+  assert.equal(h.notes()[0].pitch,60);
+  assert.ok(h.notes()[0].duration>0);
+  const synth=h.state().captureKeySynth;
+  assert.equal(synth.attacks.length,1); assert.equal(synth.releases.length,0);
+  assert.equal(h.timers.length,1);
+  h.api.stopPlayback();
+  h.timers[0].job();
+  assert.equal(synth.releases.length,0,'old delayed release must not hit a new take');
+ });
+ await check('two contacts keep a shared recorded onset even when the first delays the second',async()=>{
+  const h=harness();
+  h.state().captureQuantize.value='0';
+  await h.api.startCaptureTransport(true);
+  h.beat(.8);
+  h.api.capturePianoKey(h.event(1,'pointerdown',{pointerType:'touch',timeStamp:10000}),60);
+  h.ctx.performance.now=()=>10040;h.beat(.88);
+  h.api.capturePianoKey(h.event(2,'pointerdown',{pointerType:'touch',timeStamp:10000}),64);
+  h.up(1,1.1);h.up(2,1.2);
+  const [first,second]=h.state().instrumentCaptureEvents.value;
+  assert.ok(Math.abs(first.startBeat-second.startBeat)<1e-8);
+ });
+ await check('Bandoneon cold and warm taps sound, but a cancelled cold tap stays silent',async()=>{
+  const h=harness();h.ctx.noteInst.value='Bandoneon I';h.ctx.Tone=undefined;
+  let unlock;h.ctx.startAudioFromGesture=()=>new Promise(resolve=>{unlock=resolve;});
+  h.down(1,40,0);h.up(1,0,'pointercancel');unlock(h.tone);await settle();
+  assert.equal(h.ctx.reeds.length,0);
+  h.ctx.Tone=undefined;
+  h.down(2,39,0);h.up(2,0);unlock(h.tone);await settle();
+  assert.equal(h.ctx.reeds[0].held,false);assert.equal(h.ctx.reeds[0].event.durationSeconds,.085);
+  h.down(3,40,0);h.up(3,0);
+  assert.equal(h.ctx.reeds[1].held,true);
+  assert.ok(Math.abs(h.ctx.reeds[1].releaseAt-100.085)<1e-8);
+ });
  await check('Physical buttons record the written pitch and chosen hand while monitoring concert pitch and direction',async()=>{
   const h=harness();
   h.ctx.noteInst.value='Bandoneon I';h.ctx.project.value.transposeSemitones=2;

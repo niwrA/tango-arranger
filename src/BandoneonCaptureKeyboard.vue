@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed} from 'vue';
+import {isPlayableKeyActivation} from './playableKeyActivation';
 import {midiName} from './music';
 import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from './bandoneonLayout';
 
@@ -23,14 +24,24 @@ const directions=['pull','push'] as const;
 const label=(button:BandoneonButton)=>midiName(button[props.direction]);
 const valid=(button:BandoneonButton)=>Number.isInteger(button[props.direction]-props.transpose)&&button[props.direction]-props.transpose>=0&&button[props.direction]-props.transpose<=127;
 const idLabel=(button:BandoneonButton)=>button.id.replace(/^(left|right):/,'');
+function keyClick(event:MouseEvent,button:BandoneonButton){
+ if(isPlayableKeyActivation(event))emit('tap',event,button);
+}
 </script>
 
 <template>
  <div class="capture-bandoneon" role="group" aria-label="Playable bandoneon keyboard">
-  <div class="capture-bandoneon-bellows" role="group" aria-label="Bellows direction">
-   <button v-for="dir in directions" :key="dir" type="button" class="secondary"
-    :disabled="disabled||held.length>0" :aria-pressed="direction===dir"
-    @click="emit('direction',dir)">{{dir==='pull'?'← Pull · Open →':'→ Push · Close ←'}}</button>
+  <div class="capture-bandoneon-toolbar" :class="{'has-practice-cue':!!$slots['practice-cue']}">
+   <slot name="practice-cue"/>
+   <div class="capture-bandoneon-bellows" role="group" aria-label="Bellows direction">
+    <button v-for="dir in directions" :key="dir" type="button" class="secondary"
+     :disabled="disabled||held.length>0" :aria-pressed="direction===dir"
+     :aria-label="dir==='pull'?'← Pull · Open →':'→ Push · Close ←'"
+     @click="emit('direction',dir)">
+     <template v-if="$slots['practice-cue']"><span>{{dir==='pull'?'Pull':'Push'}}</span><span class="capture-bandoneon-dir-detail">{{dir==='pull'?' · Open':' · Close'}}</span></template>
+     <template v-else>{{dir==='pull'?'← Pull · Open →':'→ Push · Close ←'}}</template>
+    </button>
+   </div>
   </div>
   <div class="capture-bandoneon-banks">
    <section v-for="bank in banks" :key="bank.hand" class="capture-bandoneon-bank" :aria-label="bank.hand+' hand'">
@@ -44,7 +55,7 @@ const idLabel=(button:BandoneonButton)=>button.id.replace(/^(left|right):/,'');
        :title="idLabel(entry.button)+' · pull '+midiName(entry.button.pull)+' / push '+midiName(entry.button.push)"
        @pointerdown.prevent.stop="emit('down',$event,entry.button)" @pointerup="emit('up',$event)"
        @pointercancel="emit('up',$event)" @lostpointercapture="emit('up',$event)"
-       @click="emit('tap',$event,entry.button)"><span>{{label(entry.button)}}</span></button>
+       @click="keyClick($event,entry.button)"><span>{{label(entry.button)}}</span></button>
      </div>
     </div>
     <small v-else>No buttons in this hand</small>
@@ -55,7 +66,14 @@ const idLabel=(button:BandoneonButton)=>button.id.replace(/^(left|right):/,'');
 
 <style scoped>
 .capture-bandoneon{display:grid;gap:7px;min-width:0;max-width:1020px;width:100%;margin-inline:auto}
+.capture-bandoneon-toolbar.has-practice-cue{display:flex;align-items:center;gap:clamp(3px,1vw,8px);min-width:0}
 .capture-bandoneon-bellows{display:flex;justify-content:center;gap:5px}
+.has-practice-cue .capture-bandoneon-bellows{order:1;flex:none;gap:3px}
+.has-practice-cue .capture-bandoneon-bellows button{min-height:40px;white-space:nowrap}
+@media(max-width:500px){
+ .has-practice-cue .capture-bandoneon-dir-detail{display:none}
+ .has-practice-cue .capture-bandoneon-bellows button{padding-inline:6px}
+}
 .capture-bandoneon-bellows button{font-size:.86rem;min-height:38px;padding:4px 8px}
 .capture-bandoneon-bellows button[aria-pressed=true]{background:#eed49e;color:#17272d;border-color:#ffebb9;opacity:1}
 .capture-bandoneon-banks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
