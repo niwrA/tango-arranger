@@ -6705,6 +6705,16 @@ function updatePianoExpression(field:'target'|'keys'|'beats'|'pedal',raw:string)
   commitInspectedNote(old,next);
  }catch(error){message.value=String(error);}
 }
+function updateSelectedPianoFinger(raw:string){
+ const old=selectedEvent.value;
+ if(!old||instrumentFamily(noteInst.value)!=='Piano')return;
+ const next={...old};
+ if(!raw)delete next.pianoFinger;
+ else if(/^[1-5]$/.test(raw))next.pianoFinger=Number(raw) as NonNullable<Note['pianoFinger']>;
+ else return;
+ try{commitInspectedNote(old,next);}
+ catch(error){message.value='Fingering edit rejected: '+String(error);}
+}
 function updateSelectedFingering(field:'stringMidi'|'handPosition'|'finger',raw:string){
  const old=selectedEvent.value;
  if(!old)return;
@@ -8872,6 +8882,9 @@ async function homePractise(inst:Instrument){
        <label v-if="noteInst.startsWith('Violin')"><input type="checkbox" :checked="selectedEvent.vibrato??false" @change="updateSelectedNote('vibrato',String(($event.target as HTMLInputElement).checked))"/> Mark vibrato (notation only)</label>
        <label v-if="slideSupported">Slide to pitch (MIDI)<select :value="selectedEvent.slideTo??'inherit'" @change="updateSelectedNote('slideTo',($event.target as HTMLSelectElement).value)"><option value="inherit">No slide</option><option v-for="pitch in Array.from({length:noteCtx.range[1]-noteCtx.range[0]+1},(_,i)=>i+noteCtx.range[0])" :key="pitch" :value="pitch">{{displayPitch(pitch)}} ({{pitch}})</option></select></label>
 
+      <label v-if="instrumentFamily(noteInst)==='Piano'">Written piano finger<select :value="selectedEvent.pianoFinger??''" @change="updateSelectedPianoFinger(($event.target as HTMLSelectElement).value)">
+       <option value="">Unmarked</option><option v-for="finger in 5" :key="finger" :value="finger">{{finger}}</option>
+      </select></label>
       <div v-if="instrumentFamily(noteInst)==='Piano'" class="tango-gesture-editor" aria-label="Piano glissando and sustain pedal">
         <h4>Piano expression</h4>
         <label>Glissando destination<select :value="selectedEvent.pianoGlissando?selectedEvent.pitch+selectedEvent.pianoGlissando.interval:''" @change="updatePianoExpression('target',($event.target as HTMLSelectElement).value)">
