@@ -4,11 +4,13 @@ import {isPlayableKeyActivation} from './playableKeyActivation';
 import {instrumentFamily,instrumentRange,midiName,type Instrument} from './music';
 import {PIANO_HIGH,PIANO_LOW,movePianoWindow} from './pianoRegisters';
 import {fingerboardMidi,fingerboardStrings,fingerboardMaxFret,visibleFingerboardFrets} from './stringFingerboard';
-import {tutorFretStart,tutorPianoKeys,tutorPitchPads,type TutorInputLocation} from './tutorPlayableSurface';
+import {isTutorHarmonicTouch,tutorFretStart,tutorPianoKeys,tutorPitchPads,tutorStringPress,type TutorHarmonicTouch,type TutorInputLocation} from './tutorPlayableSurface';
 
 const props=defineProps<{
  instrument:Instrument;targetPitch?:number|null;registerPitches:readonly number[];
  heldPitches?:readonly number[];disabled?:boolean;targetStringMidi?:number;showTarget?:boolean;pianoPracticeFeedback?:ReadonlyMap<number,boolean>;
+ /** Only Learn can temporarily expose an authored natural-harmonic touch. */
+ harmonicTouch?:TutorHarmonicTouch;
  /** Record uses its explicit written-pitch bounds, not the score-following tutor window. */
  pianoCapture?:{bounds:readonly [number,number]};
 }>();
@@ -51,7 +53,7 @@ const fixedPiano=ref<ReturnType<typeof tutorPianoKeys>|null>(null),fixedFrets=re
 const piano=computed(()=>fixedPiano.value??tutorPianoKeys(props.registerPitches,props.targetPitch??null,pianoStart.value,props.pianoCapture?.bounds));
 const allCaptureKeys=computed(()=>!!props.pianoCapture&&piano.value.start===PIANO_LOW&&piano.value.end===PIANO_HIGH);
 const fretCount=computed(()=>Math.min(9,Math.max(4,Math.floor((stringWidth.value-36)/42)-1)));
-const physicalFrets=computed(()=>fixedFrets.value??visibleFingerboardFrets(fretStart.value??tutorFretStart(strings.value,scorePitch.value,props.targetStringMidi,fretCount.value,range.value,maxFret.value),fretCount.value));
+const physicalFrets=computed(()=>fixedFrets.value??visibleFingerboardFrets(fretStart.value??tutorFretStart(strings.value,scorePitch.value,props.targetStringMidi,fretCount.value,range.value,maxFret.value,props.harmonicTouch),fretCount.value));
 const frets=computed(()=>[0,...physicalFrets.value]);
 const padRange=computed<[number,number]>(()=>{
  const relevant=[...props.registerPitches,...(scorePitch.value===null?[]:[scorePitch.value])].filter(p=>Number.isInteger(p)&&p>=0&&p<=127);
@@ -59,6 +61,11 @@ const padRange=computed<[number,number]>(()=>{
 });
 const pads=computed(()=>fixedPads.value??tutorPitchPads(scorePitch.value,padStart.value,padRange.value));
 const stringPitch=(open:number,semitone:number)=>fingerboardMidi(open,semitone,range.value,maxFret.value);
+const stringKeys=computed(()=>strings.value.map(string=>({string,keys:frets.value.map(fret=>{
+ const {pitch,location}=tutorStringPress(string.midi,fret,stringPitch(string.midi,fret),props.harmonicTouch);
+ return {fret,pitch,location,target:props.targetStringMidi!==undefined&&props.harmonicTouch
+  ?isTutorHarmonicTouch(props.harmonicTouch,string.midi,fret):pitch!==null&&showTarget(pitch,string.midi)};
+})})));
 watch(stringPanel,(el,_old,onCleanup)=>{
  if(!el)return;
  if(el.clientWidth)stringWidth.value=el.clientWidth;
@@ -177,15 +184,15 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
    <div class="tutor-string-row tutor-fret-labels" aria-hidden="true">
     <span>String</span><span v-for="fret in frets" :key="fret">{{fret===0?'Open':fret}}</span>
    </div>
-   <div v-for="string in strings" :key="string.midi" class="tutor-string-row">
+   <div v-for="{string,keys} in stringKeys" :key="string.midi" class="tutor-string-row">
     <strong>{{label(string.midi)}}</strong>
-    <template v-for="fret in frets" :key="fret">
-     <button v-if="stringPitch(string.midi,fret)!==null" type="button" class="tutor-input-key tutor-string-key"
-       :class="{'is-open':fret===0,'is-held':held.has(string.midi+fret),'is-target':showTarget(string.midi+fret,string.midi)}"
-       :aria-label="label(string.midi+fret)+' on '+label(string.midi)+' string'+(fret===0?' (open)':family==='Guitar'?' · fret '+fret:' · '+fret+' semitones')"
-       :aria-pressed="held.has(string.midi+fret)" :disabled="disabled"
-       @pointerdown.prevent="down($event,string.midi+fret,{stringMidi:string.midi})" @pointerup="up"
-       @pointercancel="up" @lostpointercapture="up" @click="tap($event,string.midi+fret,{stringMidi:string.midi})">{{label(string.midi+fret)}}</button>
+    <template v-for="{fret,pitch,location,target} in keys" :key="fret">
+     <button v-if="pitch!==null" type="button" class="tutor-input-key tutor-string-key"
+       :class="{'is-open':fret===0,'is-held':held.has(pitch),'is-target':target}"
+       :aria-label="label(pitch)+' on '+label(string.midi)+' string'+(location.harmonic?' · touch harmonic at fret '+fret:fret===0?' (open)':family==='Guitar'?' · fret '+fret:' · '+fret+' semitones')"
+       :aria-pressed="held.has(pitch)" :disabled="disabled"
+       @pointerdown.prevent="down($event,pitch,location)" @pointerup="up"
+       @pointercancel="up" @lostpointercapture="up" @click="tap($event,pitch,location)">{{label(pitch)}}<span v-if="location.harmonic" aria-hidden="true"> ◇</span></button>
      <span v-else class="tutor-unavailable-stop" aria-hidden="true">·</span>
     </template>
    </div>

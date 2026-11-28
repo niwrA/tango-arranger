@@ -1,5 +1,5 @@
 import {noteSoundingDuration,type Note} from './music';
-import {guitarPitchCandidates,guitarPosition} from './guitarFretboard';
+import {guitarNaturalHarmonicPosition,guitarPitchCandidates,guitarPosition} from './guitarFretboard';
 export {isGuitarInstrument as isGuitarPart} from './guitarFretboard';
 
 // Kept structural so an audio-only copy never has to rewrite the persisted note.
@@ -39,6 +39,8 @@ export function guitarPlaybackNotes(notes:readonly Note[],end=Infinity,beatsPerM
   // No invented fingering for ambiguous pitches. Open notes can also be
   // fretted on another string; only the lowest notes have one possibility.
   const pitch=n.pitch+transpose;
+  if(n.guitarTechnique==='natural-harmonic')
+   return n.stringMidi===undefined||n.guitarFret===undefined?undefined:guitarNaturalHarmonicPosition(pitch,n.stringMidi,n.guitarFret)?.stringMidi;
   if(n.stringMidi!==undefined)return guitarPosition(pitch,n.stringMidi)?.stringMidi;
   const candidates=guitarPitchCandidates(pitch);
   return candidates.length===1?candidates[0].stringMidi:undefined;
@@ -63,7 +65,7 @@ export function guitarPlaybackNotes(notes:readonly Note[],end=Infinity,beatsPerM
    const a=line[i-1],b=line[i];
    if(b.start<a.start+EPS)continue;
    const previousEnd=decayEnds.get(a)!;
-   if((b.guitarTechnique==='hammer-on'||b.guitarTechnique==='pull-off')&&a.guitarTechnique!=='damp'&&a.start>=from-EPS&&previousEnd>=b.start-.09&&
+   if((b.guitarTechnique==='hammer-on'||b.guitarTechnique==='pull-off')&&a.guitarTechnique!=='damp'&&a.guitarTechnique!=='natural-harmonic'&&a.start>=from-EPS&&previousEnd>=b.start-.09&&
       (b.guitarTechnique==='hammer-on'?b.pitch>a.pitch:b.pitch<a.pitch)){
     b.guitarConnected=true;
     decayEnds.set(a,b.start);

@@ -65,6 +65,24 @@ const rms=(data,start,end)=>Math.sqrt(data.slice(start,end).reduce((sum,x)=>sum+
   assert.equal(guitarPlaybackNotes([first],4,4,1).length,0);
   assert.equal(guitarPlaybackNotes([first],.7,4)[0].duration,.7);
  });
+ await check('a natural harmonic rings on its touch string, not a stopped fret at the sounding pitch',()=>{
+  const harmonic={pitch:64,start:0,duration:2,gate:1,stringMidi:40,guitarFret:5,guitarTechnique:'natural-harmonic'};
+  const next={pitch:41,start:1,duration:.5,gate:1,stringMidi:40};
+  for(const note of [harmonic,{...harmonic,pitch:52,guitarFret:12}]){
+   const [cut]=guitarPlaybackNotes([note,next],4,4);
+   assert.equal(cut.duration,1);assert.equal(cut.guitarCut,true);
+   const [ring]=guitarPlaybackNotes([note,{...next,pitch:65,stringMidi:64}],4,4);
+   assert.equal(ring.duration,2);
+  }
+  const [unison]=guitarPlaybackNotes([{pitch:64,start:0,duration:2,gate:1,stringMidi:64},next],4,4);
+  assert.equal(unison.duration,2);
+  const [transposed]=guitarPlaybackNotes([{...harmonic,pitch:63},{...next,pitch:40}],4,4,-Infinity,1);
+  assert.equal(transposed.duration,1,'validate the touch against the concert pitch');
+  const [bad]=guitarPlaybackNotes([{...harmonic,guitarFret:7},next],4,4);
+  assert.equal(bad.duration,2,'invalid touch must not invent a string assignment');
+  const [cut,hammer]=guitarPlaybackNotes([{...harmonic,pitch:52,guitarFret:12},{...next,pitch:53,guitarTechnique:'hammer-on'}],4,4);
+  assert.equal(cut.guitarCut,true);assert.notEqual(hammer.guitarConnected,true);
+ });
  await check('actual Learn and editor preview clocks keep strum order, transpose and rehearsal speed',()=>{
   const p={...blankProject({sections:1,measuresPerSection:1,beats:4}),bpm:120,roster:['Guitar'],transposeSemitones:2};
   const learn=buildPracticePreview(chord(),0,4,120,4,2,false,'Guitar',p);

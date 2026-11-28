@@ -21,7 +21,7 @@ import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
 import TutorPlayableSurface from './TutorPlayableSurface.vue';
 import GuitarFretboardView from './GuitarFretboardView.vue';
 import GuitarStringTuner from './GuitarStringTuner.vue';
-import {guitarPosition} from './guitarFretboard';
+import {guitarNaturalHarmonicPosition,guitarPosition} from './guitarFretboard';
 import {planGuitarPassage} from './guitarPassagePlan';
 import {guitarAttackBeats,guitarViewCue} from './guitarPracticeCues';
 import TutorPracticeCue from './TutorPracticeCue.vue';
@@ -254,6 +254,8 @@ const guitarTargetPosition=computed(()=>{
  const planned=guitarPracticePlan.value,n=guideNote.value,pitch=guideMidi.value;
  if(!planned||!n||pitch===null)return undefined;
  const plannedPosition=planned.plan.assignments.get(n);
+ if(n.guitarTechnique==='natural-harmonic')
+  return n.stringMidi===undefined||n.guitarFret===undefined?undefined:guitarNaturalHarmonicPosition(pitch,n.stringMidi,n.guitarFret);
  return plannedPosition?.pitch===pitch?plannedPosition:n.stringMidi===undefined?undefined:guitarPosition(pitch,n.stringMidi);
 });
 const bandoneonHands=computed(()=>family.value==='Bandoneon'
@@ -825,6 +827,10 @@ const pianoFingering=computed(()=>{
  });
  return {current:hints(current.value),next:hints(targets.value[cursor.value+1])};
 });
+const tutorHarmonicTouch=computed(()=>{
+ const position=family.value==='Guitar'?guitarTargetPosition.value:undefined;
+ return position?.harmonic&&position.pitch===targetMidi.value?position:undefined;
+});
 const tutorExpected=computed<TutorTarget|undefined>(()=>{
  const n=current.value,pitch=targetMidi.value;
  if(!n||pitch===null)return undefined;
@@ -841,7 +847,7 @@ const tutorPrompt=computed(()=>{
  const target=tutorExpected.value;
  if(!target)return done.value?'Pass complete':'No practice notes';
  const position=family.value==='Guitar'&&followGuitarFret.value?guitarTargetPosition.value:undefined;
- return 'Play '+pitchLabel(target.pitch)+(position?' · string '+position.stringNumber+' · '+(position.fret?'fret '+position.fret:'open'):'');
+ return 'Play '+pitchLabel(target.pitch)+(position?' · string '+position.stringNumber+' · '+(position.harmonic?'touch harmonic at fret '+position.fret:position.fret?'fret '+position.fret:'open'):'');
 });
 let tutorAudio:AudioContext|undefined;
 let tutorAcceptedTarget:Note|null=null;
@@ -897,7 +903,8 @@ function soundTutorKey(key:HeldTutorKey,pointer?:number){
    if(pointer!==undefined&&!held&&!key.tapReleased)return;
    key.audioPlayed=true;
    const now=ctx.currentTime;
-   const event={pitch:key.pitch,onsetSeconds:0,durationSeconds:.25,velocity:84};
+   const event={pitch:key.pitch,onsetSeconds:0,durationSeconds:.25,velocity:84,
+    guitarTechnique:key.location?.harmonic?'natural-harmonic' as const:undefined};
    if(family.value==='Bandoneon'){
     const voice=playBandoneonNote(ctx,instrument,event,now,{hand:key.location?.hand,direction:key.location?.direction,referenceHz:referenceHz.value,held,gainDb:-4});
     if(held){key.release=voice?.release;key.audioStart=now;}
@@ -1125,7 +1132,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
       :transpose="concertTranspose" :disabled="tutorInputBlocked" @direction="tutorBellowsDirection" @down="tutorBandoneonDown" @up="tutorKeyUp" @tap="tutorBandoneonTap">
        <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
      </BandoneonCaptureKeyboard>
-     <TutorPlayableSurface v-else :instrument="instrument" :piano-practice-feedback="family==='Piano'?pianoTutorHeldFeedback:undefined" :show-target="family==='Piano'||family==='Guitar'" :target-pitch="targetMidi" :target-string-midi="tutorExpected?.stringMidi"
+     <TutorPlayableSurface v-else :instrument="instrument" :piano-practice-feedback="family==='Piano'?pianoTutorHeldFeedback:undefined" :show-target="family==='Piano'||family==='Guitar'" :target-pitch="targetMidi" :target-string-midi="tutorExpected?.stringMidi" :harmonic-touch="tutorHarmonicTouch"
       :register-pitches="tutorRegisterPitches" :held-pitches="tutorHeld" :disabled="tutorInputBlocked"
       @down="tutorKeyDown" @up="tutorKeyUp" @tap="tutorKeyTap">
        <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>

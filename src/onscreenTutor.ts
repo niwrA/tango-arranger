@@ -1,6 +1,6 @@
 import type {BandoneonButton,BellowsDirection} from './bandoneonLayout';
 
-export type TutorLocation={hand?:'left'|'right';stringMidi?:number;buttonId?:string;direction?:BellowsDirection};
+export type TutorLocation={hand?:'left'|'right';stringMidi?:number;harmonic?:true;buttonId?:string;direction?:BellowsDirection};
 export type TutorTarget={pitch:number;hand?:TutorLocation['hand'];stringMidi?:number;buttonId?:string;direction?:BellowsDirection};
 export type TutorMatch='correct'|'pitch'|'direction'|'hand'|'string'|'button';
 
