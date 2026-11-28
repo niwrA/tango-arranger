@@ -20,6 +20,7 @@ import TutorPlayableSurface from './TutorPlayableSurface.vue';
 import TutorPracticeCue from './TutorPracticeCue.vue';
 import PerformanceLyricLine from './PerformanceLyricLine.vue';
 import {voicePracticeLineStarts,voicePracticeLyricPosition} from './voicePracticeLyrics';
+import {VOICE_DEFAULT_TOLERANCE,VOICE_VIBRATO_MIN_MS,VOICE_RELEASE_GAP_MS,VOICE_MAX_EXCURSION_CENTS,VoiceSustainPitch} from './voicePracticePitch';
 import type {BandoneonButton,BellowsDirection} from './bandoneonLayout';
 import {matchTutorPress,tutorBandoneonPress,type TutorLocation,type TutorTarget} from './onscreenTutor';
 import {stopVoiceGuide,usesModeledAudio} from './voiceGuideAudio';
@@ -91,6 +92,12 @@ const inputThreshold=computed(()=>sensitivityThresholdDb(sensitivity.value));
 const settingsOpen=ref(false);
 const autoTuner=ref(false);
 const tolerance=ref(20);
+const voiceTolerance=ref(VOICE_DEFAULT_TOLERANCE);
+const allowVoiceVibrato=ref(true);
+const voiceSustain=new VoiceSustainPitch();
+const voiceCenter=ref<number|null>(null);
+const voiceDifferentNote=ref(false);
+function resetVoiceSustain(){voiceSustain.reset();voiceCenter.value=null;voiceDifferentNote.value=false;}
 const holdMs=ref(-1); // 0 = written note duration; -1 = tango sounding duration
 const previewDuration=ref<'tango'|'written'>('tango');
 const analysisDuration=ref<'tango'|'written'>('tango');
@@ -130,7 +137,8 @@ const targetHz=computed(()=>targetMidi.value===null?null:expectedFrequency(targe
 const autoTunerMidi=computed(()=>frequency.value!==null&&Number.isFinite(frequency.value)&&frequency.value>0?Math.round(practiceMidi(frequency.value,referenceHz.value)):null);
 const autoTunerCents=computed(()=>autoTunerMidi.value!==null&&frequency.value!==null?Math.round(deviationCents(frequency.value,autoTunerMidi.value,referenceHz.value)??0):null);
 const displayedCents=computed(()=>autoTuner.value?autoTunerCents.value:cents.value);
-const nearTarget=computed(()=>cents.value!==null&&Math.abs(cents.value)<=tolerance.value);
+const practiceTolerance=computed(()=>family.value==='Voice'?voiceTolerance.value:tolerance.value);
+const nearTarget=computed(()=>cents.value!==null&&Math.abs(cents.value)<=practiceTolerance.value);
 const tunerInTune=computed(()=>displayedCents.value!==null&&Math.abs(displayedCents.value)<=tolerance.value);
 const requiredHoldMs=computed(()=>{
  if(!current.value)return holdMs.value>0?holdMs.value:400;
@@ -146,6 +154,12 @@ const slideSpec=computed(()=>{
  if(n.approachSlideFrom!==undefined)return {start:n.approachSlideFrom+props.concertTranspose,end:m,durationMs:requiredHoldMs.value};
  return null;
 });
+const voiceVibratoActive=computed(()=>family.value==='Voice'&&allowVoiceVibrato.value&&
+ !autoTuner.value&&!slideSpec.value&&!!current.value&&!current.value.vibrato&&
+ requiredHoldMs.value>=VOICE_VIBRATO_MIN_MS&&noteSoundingDuration(current.value)*60000/props.bpm>=VOICE_VIBRATO_MIN_MS);
+const assessedCents=computed(()=>voiceVibratoActive.value?voiceCenter.value:cents.value);
+const feedbackCents=computed(()=>assessedCents.value===null?null:Math.round(assessedCents.value));
+const feedbackPitchMatches=computed(()=>voiceVibratoActive.value?!voiceDifferentNote.value&&voiceCenter.value!==null:detectedPitchMatches.value);
 const gestureStatus=ref('');
 let gestureTrace:GestureSample[]=[];
 let gestureNote:Note|null=null;
@@ -154,10 +168,11 @@ function clearGesture(){gestureTrace=[];gestureStatus.value='';}
 const intonationFeedback=computed(()=>{
  if(tutorEnabled.value)return tutorFeedbackCorrect.value?'Correct note':'Waiting for note';
  if(gestureStatus.value&&!autoTuner.value)return gestureStatus.value;
- if(!listening.value||cents.value===null||detectedMidi.value===null)return 'Waiting for note';
- if(!detectedPitchMatches.value)return 'Different note';
- if(cents.value < -tolerance.value)return 'Too low';
- if(cents.value > tolerance.value)return 'Too high';
+ if(!listening.value||detectedMidi.value===null)return 'Waiting for note';
+ if(voiceVibratoActive.value?voiceDifferentNote.value:!detectedPitchMatches.value)return 'Different note';
+ if(assessedCents.value===null)return 'Waiting for note';
+ if(assessedCents.value < -practiceTolerance.value)return 'Too low';
+ if(assessedCents.value > practiceTolerance.value)return 'Too high';
  return 'In tune';
 });
 const done=computed(()=>targets.value.length>0&&cursor.value>=targets.value.length);
@@ -330,6 +345,7 @@ let frame=0;
 let generation=0;
 let stableSince=0;
 let armed=true;
+let lastVoiceAttack:{pitch:number;time:number}|null=null;
 let lastAnalyzed=0;
 let repeatTimer:ReturnType<typeof setTimeout>|undefined;
 let demoAudio:AudioContext|null=null;
@@ -341,25 +357,30 @@ let take:{startMs:number;msPerBeat:number;totalBeats:number;frames:PitchFrame[];
 watch([targets,()=>props.referenceHz,()=>props.concertTranspose,()=>props.bpm],()=>{
  stopDemo();cancelTake();takeResult.value=null;takeExport.value=null;restart();
 });
+watch([current,voiceVibratoActive],resetVoiceSustain,{flush:'sync'});
+watch([voiceTolerance,allowVoiceVibrato,allowAnyOctave,holdMs],()=>{
+ if(family.value!=='Voice')return;
+ resetVoiceSustain();lastVoiceAttack=null;heldProgress.value=0;stableSince=0;accepted.value=false;armed=true;
+});
 watch(allowAnyOctave,()=>{
  cancelTake();takeResult.value=null;takeExport.value=null;stableSince=0;heldProgress.value=0;armed=true;accepted.value=false;
 });
 watch([done,autoRepeat,demoPlaying,midiTimed],([complete,repeat,preview,midiTaking])=>{
  clearTimeout(repeatTimer);
  if(complete&&repeat&&!preview&&!midiTaking)repeatTimer=setTimeout(()=>{
-  const readyForAttack=armed;
+  const readyForAttack=armed, previousVoiceAttack=lastVoiceAttack;
   restart();
-  armed=readyForAttack;
+  armed=readyForAttack;lastVoiceAttack=previousVoiceAttack;
  },900);
 });
 function moveCursor(direction:number){
  cursor.value=Math.max(0,Math.min(targets.value.length,cursor.value+direction));
- stableSince=0;heldProgress.value=0;armed=false;accepted.value=false;clearGesture();
+ lastVoiceAttack=null;stableSince=0;heldProgress.value=0;armed=false;accepted.value=false;clearGesture();
 }
 function restart(){
  clearTimeout(repeatTimer);
  completedTargets.value.clear();
- cursor.value=0;stableSince=0;heldProgress.value=0;armed=true;accepted.value=false;clearGesture();
+ cursor.value=0;lastVoiceAttack=null;resetVoiceSustain();stableSince=0;heldProgress.value=0;armed=true;accepted.value=false;clearGesture();
 }
 function stopDemo(){
  clearTimeout(demoTimer);
@@ -472,6 +493,7 @@ function stopMicrophone(){
  if(previous)void previous.close().catch(()=>{});
  listening.value=false;busy.value=false;inputDb.value=null;
  frequency.value=null;detectedMidi.value=null;
+ resetVoiceSustain();lastVoiceAttack=null;heldProgress.value=0;
  stableSince=0;armed=true;accepted.value=false;
  micStatus.value='Microphone off';
 }
@@ -528,7 +550,14 @@ async function startMicrophone(){
     const midi=reading?practiceMidi(reading.frequency,referenceHz.value):null;
     detectedMidi.value=midi!==null&&reading&&reading.clarity>=0.7?Math.round(midi):null;
     if(gestureNote!==current.value){gestureNote=current.value;clearGesture();}
-    if(take||autoTuner.value||demoPlaying.value||time<demoTailUntil)clearGesture();
+    if(take||autoTuner.value||demoPlaying.value||time<demoTailUntil){clearGesture();resetVoiceSustain();lastVoiceAttack=null;}
+    if(lastVoiceAttack){
+     const lastCents=reading&&detectedMidi.value!==null?
+      deviationCents(reading.frequency,lastVoiceAttack.pitch,referenceHz.value,allowAnyOctave.value):null;
+     if(time-lastVoiceAttack.time>VOICE_RELEASE_GAP_MS||lastCents!==null&&Math.abs(lastCents)>=VOICE_MAX_EXCURSION_CENTS){
+      lastVoiceAttack=null;armed=true;accepted.value=false;heldProgress.value=0;resetVoiceSustain();
+     }else if(lastCents!==null)lastVoiceAttack.time=time;
+    }
     if(take){
      const beat=(time-take.startMs)/take.msPerBeat;
      const sampleBeat=beat-analysisHalfWindowMs/take.msPerBeat;
@@ -546,11 +575,12 @@ async function startMicrophone(){
      }
     }else if(autoTuner.value){stableSince=0;heldProgress.value=0;accepted.value=false;armed=true;}
     else if(demoPlaying.value||time<demoTailUntil){stableSince=0;heldProgress.value=0;}
+    else if(lastVoiceAttack){ /* Wait for a new sung attack, even if the next note is short. */ }
     else if(!current.value){
      stableSince=0;
      const last=targets.value.at(-1);
      const lastCents=last&&reading?deviationCents(reading.frequency,targetPitch(last)+props.concertTranspose,referenceHz.value,allowAnyOctave.value):null;
-     if(detectedMidi.value===null||lastCents===null||Math.abs(lastCents)>tolerance.value)armed=true;
+     if(detectedMidi.value===null||lastCents===null||Math.abs(lastCents)>practiceTolerance.value)armed=true;
     }
     else if(slideSpec.value||current.value.vibrato){
      const note=current.value,spec=slideSpec.value;
@@ -580,6 +610,24 @@ async function startMicrophone(){
         completedTargets.value.add(note);
         if(autoAdvance.value&&cursor.value<targets.value.length){cursor.value++;clearGesture();}
        }
+      }
+     }
+    }
+    else if(voiceVibratoActive.value){
+     const raw=detectedMidi.value!==null&&reading&&targetMidi.value!==null?
+      deviationCents(reading.frequency,targetMidi.value,referenceHz.value,allowAnyOctave.value):null;
+     const evidence=voiceSustain.sample(time,raw,practiceTolerance.value);
+     voiceCenter.value=evidence.center;
+     voiceDifferentNote.value=evidence.differentNote;
+     if(evidence.release){
+      armed=true;accepted.value=false;heldProgress.value=0;
+     }else if(armed){
+      heldProgress.value=Math.min(1,evidence.heldMs/requiredHoldMs.value);
+      if(evidence.heldMs>=requiredHoldMs.value){
+       accepted.value=true;armed=false;
+       if(targetMidi.value!==null)lastVoiceAttack={pitch:targetMidi.value,time};
+       completedTargets.value.add(current.value);
+       if(autoAdvance.value&&cursor.value<targets.value.length){cursor.value++;if(current.value)heldProgress.value=0;}
       }
      }
     }
@@ -864,7 +912,9 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <fieldset class="learn-settings-group">
     <legend>Microphone &amp; intonation</legend>
     <label>Stable pitch duration<select v-model.number="holdMs"><option :value="-1">Tango sounding length</option><option :value="0">Written note length</option><option :value="300">300 ms</option><option :value="400">400 ms</option><option :value="650">650 ms</option><option :value="1000">1 second</option></select></label>
-    <label>Intonation tolerance<select v-model.number="tolerance"><option :value="35">Getting started · ±35¢</option><option :value="20">Normal · ±20¢</option><option :value="10">Precise · ±10¢</option><option :value="5">Very precise · ±5¢</option></select></label>
+    <label v-if="family==='Voice'&&!autoTuner">Intonation tolerance<select v-model.number="voiceTolerance"><option :value="48">Very forgiving · ±48¢</option><option :value="42">Forgiving · ±42¢</option><option :value="35">Getting started · ±35¢</option><option :value="20">Normal · ±20¢</option><option :value="10">Precise · ±10¢</option><option :value="5">Very precise · ±5¢</option></select></label>
+    <label v-else>Intonation tolerance<select v-model.number="tolerance"><option :value="35">Getting started · ±35¢</option><option :value="20">Normal · ±20¢</option><option :value="10">Precise · ±10¢</option><option :value="5">Very precise · ±5¢</option></select></label>
+    <label v-if="family==='Voice'&&!autoTuner" class="learn-check learn-setting-wide"><input v-model="allowVoiceVibrato" type="checkbox"/> Allow vibrato on longer notes</label>
     <label class="learn-setting-wide"><span class="learn-setting-inline">Input sensitivity <strong>{{sensitivity}}% · {{inputThreshold.toFixed(0)}} dBFS</strong></span><input v-model.number="sensitivity" type="range" min="0" max="100" step="5" aria-label="Microphone input sensitivity"/></label>
     <div class="learn-reference-readout learn-setting-wide" title="Change the project reference or instrument override under Structure, Keys &amp; Ensemble → Orchestra roster.">Reference pitch <strong>A4 = {{referenceHz}} Hz</strong></div>
    </fieldset>
@@ -929,17 +979,17 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      <div class="learn-bar-content"><span>Note length<span v-if="current"> · {{Math.round(requiredHoldMs)}} ms</span></span><strong>{{Math.round(heldProgress*100)}}%</strong></div>
     </div>
     <div class="learn-live-feedback" :class="{'is-flat':intonationFeedback==='Too low','is-sharp':intonationFeedback==='Too high','is-correct':intonationFeedback==='In tune'}" role="status">
-     <div class="learn-bar-content"><span>Pitch feedback</span>
+     <div class="learn-bar-content"><span>{{voiceVibratoActive?'Pitch center':'Pitch feedback'}}</span>
       <template v-if="intonationFeedback==='Different note'">
        <strong class="learn-pitch-comparison"><span>{{targetMidi===null?'—':pitchLabel(targetMidi)}}</span><span aria-hidden="true"> / </span><span class="learn-pitch-mismatch">{{detectedMidi===null?'—':pitchLabel(detectedMidi)}}</span></strong>
        <span>Expected / Detected</span>
       </template>
-      <template v-else><strong>{{intonationFeedback==='Waiting for note'?(targetMidi===null?'—':pitchLabel(targetMidi)):intonationFeedback}}</strong><span>{{cents!==null&&detectedPitchMatches?(cents>0?'+':'')+cents+'¢':'—'}}</span></template>
+      <template v-else><strong>{{intonationFeedback==='Waiting for note'?(targetMidi===null?'—':pitchLabel(targetMidi)):intonationFeedback}}</strong><span>{{feedbackCents!==null&&feedbackPitchMatches?(feedbackCents>0?'+':'')+feedbackCents+'¢':'—'}}</span></template>
      </div>
-     <div class="learn-live-pitch-scale" role="meter" aria-label="Pitch deviation from expected note" aria-valuemin="-50" aria-valuemax="50" :aria-valuenow="cents!==null&&detectedPitchMatches?Math.max(-50,Math.min(50,cents)):undefined" :aria-valuetext="cents!==null&&detectedPitchMatches?cents+' cents':intonationFeedback" :class="{'has-pitch':cents!==null&&detectedPitchMatches}">
-      <div class="learn-live-pitch-window" :style="{left:(50-tolerance)+'%',width:(2*tolerance)+'%'}"></div>
+     <div class="learn-live-pitch-scale" role="meter" aria-label="Pitch deviation from expected note" aria-valuemin="-50" aria-valuemax="50" :aria-valuenow="feedbackCents!==null&&feedbackPitchMatches?Math.max(-50,Math.min(50,feedbackCents)):undefined" :aria-valuetext="feedbackCents!==null&&feedbackPitchMatches?feedbackCents+' cents':intonationFeedback" :class="{'has-pitch':feedbackCents!==null&&feedbackPitchMatches}">
+      <div class="learn-live-pitch-window" :style="{left:(50-practiceTolerance)+'%',width:(2*practiceTolerance)+'%'}"></div>
       <div class="learn-live-pitch-center"></div>
-      <div v-if="cents!==null&&detectedPitchMatches" class="learn-live-pitch-marker" :style="{left:Math.max(0,Math.min(100,50+cents))+'%',backgroundColor:'hsl('+Math.round(145*(1-Math.min(1,Math.abs(cents)/50)))+' 78% 72%)'}"></div>
+      <div v-if="feedbackCents!==null&&feedbackPitchMatches" class="learn-live-pitch-marker" :style="{left:Math.max(0,Math.min(100,50+feedbackCents))+'%',backgroundColor:'hsl('+Math.round(145*(1-Math.min(1,Math.abs(feedbackCents)/50)))+' 78% 72%)'}"></div>
      </div>
      <div class="learn-live-pitch-ends" aria-hidden="true"><span>−50¢</span><span>0</span><span>+50¢</span></div>
     </div>
