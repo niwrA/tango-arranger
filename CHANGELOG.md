@@ -1,3 +1,7 @@
+## [Feature] On-screen instrument practice (2026-11-28)
+
+- **Practice → Play on screen** works without a microphone or MIDI device. Use the physical bandoneon buttons and bellows direction, a piano keyboard, a string fingerboard, or pitch pads for other parts. Practice checks the selected note at each attack and respects marked physical positions; it does not assess intonation, rhythm, or complete chords.
+
 ## [Feature] Focused note recording and take previews (2026-11-28)
 
 - **Note Editor → Record** can open a full-screen recording view with a shortcut to stop and review the take. Bandoneon parts can use their physical keyboard with both hands and push/pull controls.
@@ -13,6 +17,7 @@
 - Learn and performance views can show physical button banks, highlight the assigned buttons, and show when to pull or push. Choose a factory keyboard or save a custom layout with the song in **Structure, Keys & Ensemble → Ensemble**.
 - Automatic Pull/Push and release-and-reattack cues appear on engraved scores. The **Bellows guide** toggle hides automatic cues in the preview without changing authored marks.
 - Note Editor gives each note optional pressure and shake controls. A planned reversal releases the reeds before reattacking with buttons that keep the same pitch. Arrangement Review flags unplayable combinations and estimated travel limits. Travel and reed response are modeled estimates, not physical calibration.
+- Bellows travel estimates now follow the score’s ritardandos, tempo returns and timed fermatas, so a slower passage can call for a reversal the straight-tempo version does not need.
 
 ## Repeats and singer credits in pasted lead sheets (2026-11-28)
 

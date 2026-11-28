@@ -188,3 +188,21 @@ assert.ok(learnUi.includes('feedbackOpen.value=true'));
 assert.ok(traceUi.includes('--trace-lane'));
 assert.ok(traceUi.includes('v-if="showVolumeTrace"><path'));
 assert.ok(traceUi.includes('v-if="showPitchTrace"><path'));
+
+{
+ const {matchTutorPress,tutorBandoneonPress}=createDomainLoader()('src/onscreenTutor.ts');
+ const button={id:'left:4',hand:'left',pull:60,push:61};
+ const pull=tutorBandoneonPress(button,'pull');
+ const push=tutorBandoneonPress(button,'push');
+ assert.equal(pull.pitch,60);assert.equal(push.pitch,61);
+ const expected={pitch:61,direction:'push',hand:'left'};
+ assert.equal(matchTutorPress(pull.pitch,pull.location,expected),'direction');
+ assert.equal(matchTutorPress(push.pitch,push.location,expected),'correct');
+ assert.equal(matchTutorPress(61,{...push.location,hand:'right'},expected),'hand');
+ assert.equal(matchTutorPress(61,push.location,{...expected,buttonId:'left:5'}),'button');
+ assert.equal(matchTutorPress(64,{}, {pitch:65}),'pitch');
+ assert.equal(matchTutorPress(64,{}, {pitch:64}),'correct');
+ assert.equal(matchTutorPress(71,{stringMidi:62},{pitch:71,stringMidi:55}),'string');
+ assert.equal(matchTutorPress(71,{stringMidi:62},{pitch:71}),'correct');
+ console.log('PASS on-screen practice compares concert pitch and honors physical hand, string and bellows direction');
+}

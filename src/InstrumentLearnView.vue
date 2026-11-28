@@ -13,7 +13,11 @@ import {bandoneonProfileForPart,physicalBandoneonLayoutForPart,authoritativeBand
 import {bandoneonPlaybackPlan,playbackNotesInRange} from './arrangementPlayback';
 import {practiceBellowsButtons,practiceBellowsFrame} from './bandoneonPracticeGuide';
 import BandoneonPhysicalKeyboard from './BandoneonPhysicalKeyboard.vue';
-import {stopBandoneonVoices} from './bandoneonAudio';
+import {playBandoneonNote,stopBandoneonVoices} from './bandoneonAudio';
+import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
+import TutorPlayableSurface from './TutorPlayableSurface.vue';
+import type {BandoneonButton,BellowsDirection} from './bandoneonLayout';
+import {matchTutorPress,tutorBandoneonPress,type TutorLocation,type TutorTarget} from './onscreenTutor';
 import {stopVoiceGuide,usesModeledAudio} from './voiceGuideAudio';
 import {instrumentFamily,partStaffForNote,noteSoundingDuration,type Instrument,type Note} from './music';
 import {detectMonophonicPitch} from './microphonePitch';
@@ -95,6 +99,9 @@ const busy=ref(false);
 const frequency=ref<number|null>(null);
 const detectedMidi=ref<number|null>(null);
 const accepted=ref(false);
+const tutorEnabled=ref(false);
+const tutorFeedback=ref('');
+const tutorFeedbackCorrect=ref(false);
 const family=computed(()=>instrumentFamily(props.instrument));
 const voiceAnyOctave=ref(true);
 const allowAnyOctave=computed(()=>family.value==='Voice'&&voiceAnyOctave.value);
@@ -141,6 +148,7 @@ let gestureNote:Note|null=null;
 function clearGesture(){gestureTrace=[];gestureStatus.value='';}
 
 const intonationFeedback=computed(()=>{
+ if(tutorEnabled.value)return tutorFeedbackCorrect.value?'Correct note':'Waiting for note';
  if(gestureStatus.value&&!autoTuner.value)return gestureStatus.value;
  if(!listening.value||cents.value===null||detectedMidi.value===null)return 'Waiting for note';
  if(!detectedPitchMatches.value)return 'Different note';
@@ -191,10 +199,10 @@ const bandoneonHands=computed(()=>family.value==='Bandoneon'
 const bandoneonTargetHand=computed<'right'|'left'|undefined>(()=>family.value==='Bandoneon'&&guideNote.value
  ?partStaffForNote(guideNote.value,props.instrument,props.staffSplit,0,bandoneonProfileForPart(props.project,props.instrument))===1?'right':'left':undefined);
 const bellowsPractice=computed(()=>{
- if(!props.project||!physicalLayout.value||provisionalLayout.value||!showDiagram.value)return undefined;
+ if(!props.project||!physicalLayout.value||provisionalLayout.value||(!showDiagram.value&&!tutorEnabled.value))return undefined;
  const start=(from.value-1)*props.beatsPerMeasure,end=to.value*props.beatsPerMeasure;
  const notes=playbackNotesInRange(props.notes,start,end,props.concertTranspose);
- return {notes,plan:bandoneonPlaybackPlan({...props.project,bpm:props.bpm,transposeSemitones:props.concertTranspose},props.instrument,notes)};
+ return {notes,plan:bandoneonPlaybackPlan({...props.project,bpm:props.bpm,transposeSemitones:props.concertTranspose},props.instrument,notes,'fixed')};
 });
 const practiceBellowsBeat=computed(()=>{
  const timed=demoBeat.value??takeBeat.value??midiTimedBeat.value;
@@ -439,6 +447,7 @@ function stopMicrophone(){
  micStatus.value='Microphone off';
 }
 async function startMicrophone(){
+ disableTutor();
  midiRequest++;midiRequestPending.value=false;midiPractice.value=false;clearMidiPractice();
  if(listening.value){stopMicrophone();return;}
  if(!microphoneSupported.value||busy.value)return;
@@ -635,6 +644,7 @@ function clearMidiKeys(){midiKeys.clear();midiHeld.value=[];freshMidiKeys.clear(
 function clearMidiPractice(){clearMidiKeys();cancelMidiTimed();midiTimingResult.value='';}
 let midiRequest=0;
 async function toggleMidiPractice(){
+ disableTutor();
  if(midiPractice.value||midiRequestPending.value){midiRequest++;midiRequestPending.value=false;midiPractice.value=false;clearMidiPractice();return;}
  stopMicrophone();
  const request=++midiRequest;
@@ -668,7 +678,117 @@ const unsubscribeMidi=subscribeMidi(event=>{
  accepted.value=true;heldProgress.value=1;
  if(autoAdvance.value)cursor.value++;
 });
-onBeforeUnmount(()=>{midiRequest++;cancelMidiTimed();unsubscribeMidi();clearTimeout(repeatTimer);stopDemo();stopMicrophone();});
+// Step practice without microphone or MIDI. It trains note choice and
+// physical position, not acoustic intonation, bellows pressure or bowing.
+type HeldTutorKey={pitch:number;location?:TutorLocation;release?:()=>void};
+const tutorDirections=ref<BellowsDirection>('pull');
+const tutorPointers=new Map<number,HeldTutorKey>();
+const tutorHeld=ref<number[]>([]);
+const tutorHeldButtons=ref<string[]>([]);
+const tutorAvailable=computed(()=>family.value!=='Bandoneon'||!!physicalLayout.value&&!provisionalLayout.value);
+const tutorRegisterPitches=computed(()=>[...new Set(practiceRange.value.map(n=>n.pitch+props.concertTranspose))]);
+const tutorInputBlocked=computed(()=>demoPlaying.value||takeBeat.value!==null||!tutorEnabled.value);
+const tutorExpected=computed<TutorTarget|undefined>(()=>{
+ const n=current.value,pitch=targetMidi.value;
+ if(!n||pitch===null)return undefined;
+ if(family.value==='Bandoneon'){
+  const authored=n.staffOverride??n.xmlStaff,chosen=props.grandStaff?staff.value:'all';
+  const hand=chosen==='upper'?'right':chosen==='lower'?'left':authored===1?'right':authored===2?'left':undefined;
+  return {pitch,hand,direction:n.bellowsDirection??activeBellowsFrame.value?.direction??undefined,buttonId:n.bandoneonButtonId};
+ }
+ const stringMidi=pitch===n.pitch+props.concertTranspose&&['Violin','Contrabass'].includes(family.value)?n.stringMidi:undefined;
+ return {pitch,stringMidi};
+});
+let tutorAudio:AudioContext|undefined;
+let tutorAcceptedTarget:Note|null=null;
+function syncTutorHeld(){
+ tutorHeld.value=[...tutorPointers.values()].map(n=>n.pitch);
+ tutorHeldButtons.value=[...tutorPointers.values()].flatMap(n=>n.location?.buttonId?[n.location.buttonId]:[]);
+}
+function resetTutorHeld(){
+ for(const key of tutorPointers.values())key.release?.();
+ tutorPointers.clear();syncTutorHeld();
+}
+function disableTutor(){
+ tutorEnabled.value=false;resetTutorHeld();tutorFeedback.value='';tutorFeedbackCorrect.value=false;
+ const previous=tutorAudio;tutorAudio=undefined;
+ if(previous){stopBandoneonVoices(previous);stopVoiceGuide(previous);void previous.close().catch(()=>{});}
+}
+function toggleTutor(){
+ if(tutorEnabled.value){disableTutor();return;}
+ if(!tutorAvailable.value||demoPlaying.value||takeBeat.value!==null||busy.value)return;
+ stopMicrophone();
+ midiRequest++;midiRequestPending.value=false;midiPractice.value=false;clearMidiPractice();
+ tutorFeedback.value='';tutorFeedbackCorrect.value=false;tutorAcceptedTarget=null;
+ tutorEnabled.value=true;
+ if(!showDiagram.value)toggleDisplay('diagram');
+ if(tutorExpected.value?.direction)tutorDirections.value=tutorExpected.value.direction;
+}
+function judgeTutorKey(pitch:number,location?:TutorLocation){
+ const target=current.value,expected=tutorExpected.value;
+ if(!target||!expected)return;
+ const match=matchTutorPress(pitch,location,expected);
+ tutorFeedbackCorrect.value=match==='correct';
+ if(match!=='correct'){
+  accepted.value=false;heldProgress.value=0;
+  tutorFeedback.value=match==='direction'?'Use '+expected.direction+' for '+pitchLabel(expected.pitch):
+   match==='hand'?'Use the '+expected.hand+' hand':
+   match==='string'?'Use the '+pitchLabel(expected.stringMidi!)+' string':
+   match==='button'?'Use the marked button':'Played '+pitchLabel(pitch)+' · try '+pitchLabel(expected.pitch);
+  return;
+ }
+ tutorFeedback.value='Correct · '+pitchLabel(pitch);
+ accepted.value=true;heldProgress.value=1;
+ if(tutorAcceptedTarget===target)return;
+ tutorAcceptedTarget=target;completedTargets.value.add(target);
+ if(autoAdvance.value)cursor.value++;
+}
+function soundTutorKey(key:HeldTutorKey,pointer?:number){
+ try{
+  const ctx=tutorAudio??=new AudioContext(),instrument=props.instrument;
+  void ctx.resume().then(()=>{
+   if(tutorAudio!==ctx||(pointer!==undefined&&tutorPointers.get(pointer)!==key))return;
+   const event={pitch:key.pitch,onsetSeconds:0,durationSeconds:.25,velocity:84};
+   if(family.value==='Bandoneon'){
+    const voice=playBandoneonNote(ctx,instrument,event,ctx.currentTime,{hand:key.location?.hand,direction:key.location?.direction,referenceHz:referenceHz.value,held:pointer!==undefined,gainDb:-4});
+    key.release=voice?.release;
+   }else renderPracticePreview(ctx,event,ctx.currentTime,instrument,referenceHz.value,[],[]);
+  }).catch(()=>{/* Pitch feedback does not require a working audio device. */});
+ }catch{/* Audio can be unavailable; step practice still works. */}
+}
+function tutorKeyDown(event:PointerEvent,pitch:number,location?:TutorLocation){
+ if(tutorInputBlocked.value||event.button!==0||tutorPointers.has(event.pointerId))return;
+ const key:HeldTutorKey={pitch,location};
+ tutorPointers.set(event.pointerId,key);syncTutorHeld();
+ try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already lifted. */}
+ soundTutorKey(key,event.pointerId);judgeTutorKey(pitch,location);
+}
+function tutorKeyUp(event:PointerEvent){
+ const key=tutorPointers.get(event.pointerId);
+ if(!key)return;
+ key.release?.();tutorPointers.delete(event.pointerId);syncTutorHeld();
+}
+function tutorKeyTap(event:MouseEvent,pitch:number,location?:TutorLocation){
+ if(tutorInputBlocked.value||event.detail!==0)return;
+ soundTutorKey({pitch,location});judgeTutorKey(pitch,location);
+}
+function tutorBandoneonDown(event:PointerEvent,button:BandoneonButton){
+ const {pitch,location}=tutorBandoneonPress(button,tutorDirections.value);tutorKeyDown(event,pitch,location);
+}
+function tutorBandoneonTap(event:MouseEvent,button:BandoneonButton){
+ const {pitch,location}=tutorBandoneonPress(button,tutorDirections.value);tutorKeyTap(event,pitch,location);
+}
+function tutorBellowsDirection(direction:BellowsDirection){if(!tutorPointers.size)tutorDirections.value=direction;}
+function resetTutorStep(){
+ resetTutorHeld();tutorAcceptedTarget=null;tutorFeedback.value='';tutorFeedbackCorrect.value=false;
+}
+function restartTutor(){resetTutorStep();restart();}
+function skipTutorNote(){resetTutorStep();moveCursor(1);}
+
+watch(cursor,()=>{tutorAcceptedTarget=null;},{flush:'sync'});
+watch([targets,()=>props.concertTranspose,demoPlaying],resetTutorStep);
+watch([showDiagram,tutorAvailable],([diagram,available])=>{if(!diagram||!available)disableTutor();});
+onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeMidi();clearTimeout(repeatTimer);stopDemo();stopMicrophone();});
 </script>
 <template>
  <section class="learn-workspace" :class="{'learn-workspace-score':showScore}" aria-label="Learn instrument notes">
@@ -681,6 +801,9 @@ onBeforeUnmount(()=>{midiRequest++;cancelMidiTimed();unsubscribeMidi();clearTime
       <AppIcon :name="option.icon"/>
      </button>
     </div>
+    <button v-if="tutorAvailable" type="button" class="secondary learn-tutor-toggle" :class="{'primary':tutorEnabled}"
+      :aria-pressed="tutorEnabled" :disabled="busy||demoPlaying||takeBeat!==null||midiTimed"
+      aria-label="Play on screen" title="Play on screen" @click="toggleTutor"><AppIcon name="fingerboard"/><span>Play on screen</span></button>
     <div class="learn-transport-controls" role="group" aria-label="Exercise playback and recording">
       <button type="button" class="secondary" :disabled="!targets.length||takeBeat!==null||midiTimed||busy" :aria-pressed="demoPlaying" :aria-label="demoPlaying?'Stop preview':'Listen to notes'" :title="demoPlaying?'Stop preview':'Listen to notes'" @click="listenToNotes"><AppIcon :name="demoPlaying?'square':'play'"/></button>
       <button v-if="microphoneSupported" type="button" class="secondary learn-record-toggle" :class="{'is-recording':takeBeat!==null}" :disabled="!targets.length||demoPlaying||midiTimed||busy" :aria-pressed="takeBeat!==null" :aria-label="takeBeat===null?'Record for feedback':'Cancel recording'" :title="takeBeat===null?'Record for feedback':'Cancel recording'" @click="startTake"><AppIcon :name="takeBeat===null?'record':'square'"/></button>
@@ -721,7 +844,8 @@ onBeforeUnmount(()=>{midiRequest++;cancelMidiTimed();unsubscribeMidi();clearTime
     <label v-if="overlayScore" class="learn-setting-wide"><span class="learn-setting-inline">Score opacity <strong>{{overlayPaper}}%</strong></span><input type="range" min="42" max="92" v-model.number="overlayPaper"/></label>
    </fieldset>
   </div>
-  <p v-if="midiPractice" class="learn-mic-instructions">Use a new key press for each expected attack, including repeated pitches.</p>
+  <p v-if="tutorEnabled" class="learn-mic-instructions">Play the expected note on the screen. This checks note choice and physical position, not intonation or rhythm.</p>
+  <p v-else-if="midiPractice" class="learn-mic-instructions">Use a new key press for each expected attack, including repeated pitches.</p>
   <p v-else-if="family==='Voice'" class="learn-mic-instructions">{{allowAnyOctave?'Sing the written note in any octave.':'Sing each note in its written octave.'}}</p>
   <p v-else-if="microphoneSupported" class="learn-mic-instructions">Play one note at a time for feedback. Chords and double stops use the {{chordTarget}} note{{grandStaff&&staff!=='all'?' on the '+staff+' staff':''}}. The score shows the full part.</p>
   <Teleport v-if="recordingClock" to="#practice-recording-beat">
@@ -740,7 +864,7 @@ onBeforeUnmount(()=>{midiRequest++;cancelMidiTimed();unsubscribeMidi();clearTime
     </template>
     <p v-else class="hint">{{midiStatus}}</p>
   </div>
-  <div class="learn-tuner" :class="{'is-live-practice':listening&&!demoPlaying&&!autoTuner}" role="region" :aria-label="autoTuner?'Automatic chromatic tuner':'Target-aware pitch tuner'">
+  <div v-show="!tutorEnabled" class="learn-tuner" :class="{'is-live-practice':listening&&!demoPlaying&&!autoTuner}" role="region" :aria-label="autoTuner?'Automatic chromatic tuner':'Target-aware pitch tuner'">
    <div class="learn-tuner-title"><div class="learn-navigation learn-practice-controls" role="group" aria-label="Note practice controls">
      <button v-if="microphoneSupported" type="button" class="learn-mic-toggle" :class="{'is-listening':listening}" :aria-label="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :title="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :aria-pressed="listening" :disabled="busy||takeBeat!==null" @click="startMicrophone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
      <button type="button" class="secondary" :disabled="cursor===0||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(-1)" aria-label="Previous note" title="Previous note"><AppIcon name="arrow-left"/></button>
@@ -828,7 +952,22 @@ onBeforeUnmount(()=>{midiRequest++;cancelMidiTimed();unsubscribeMidi();clearTime
     </div>
    </div>
    <div v-if="showDiagram" class="learn-diagram" :class="{'learn-physical-diagram':physicalLayout}">
-    <BandoneonPhysicalKeyboard v-if="physicalLayout" :layout="physicalLayout" :frame="activeBellowsFrame" :active="activeBellowsButtons.active" :focus="activeBellowsButtons.focus" :provisional="provisionalLayout"/>
+    <template v-if="tutorEnabled">
+     <div class="learn-onscreen-header" aria-label="On-screen practice feedback">
+      <strong>{{tutorExpected?'Play '+pitchLabel(tutorExpected.pitch):done?'Pass complete':'No practice notes'}}</strong>
+      <span class="learn-onscreen-result" :class="{'is-correct':tutorFeedbackCorrect}" role="status">{{tutorFeedback}}</span>
+      <div class="learn-onscreen-actions">
+       <button type="button" class="secondary" aria-label="Restart on-screen practice" title="Restart practice" :disabled="demoPlaying" @click="restartTutor"><AppIcon name="refresh-cw"/></button>
+       <button type="button" class="secondary" aria-label="Skip note in on-screen practice" title="Skip note" :disabled="demoPlaying||!tutorExpected" @click="skipTutorNote"><span class="learn-arrow-next"><AppIcon name="arrow-left"/></span></button>
+      </div>
+     </div>
+     <BandoneonCaptureKeyboard v-if="physicalLayout" :layout="physicalLayout" :direction="tutorDirections" :held="tutorHeldButtons"
+      :transpose="concertTranspose" :disabled="tutorInputBlocked" @direction="tutorBellowsDirection" @down="tutorBandoneonDown" @up="tutorKeyUp" @tap="tutorBandoneonTap"/>
+     <TutorPlayableSurface v-else :instrument="instrument" :target-pitch="targetMidi" :target-string-midi="tutorExpected?.stringMidi"
+      :register-pitches="tutorRegisterPitches" :held-pitches="tutorHeld" :disabled="tutorInputBlocked"
+      @down="tutorKeyDown" @up="tutorKeyUp" @tap="tutorKeyTap"/>
+    </template>
+    <BandoneonPhysicalKeyboard v-else-if="physicalLayout" :layout="physicalLayout" :frame="activeBellowsFrame" :active="activeBellowsButtons.active" :focus="activeBellowsButtons.focus" :provisional="provisionalLayout"/>
     <template v-else>
     <small v-if="family==='Bandoneon'" class="learn-bellows-unavailable">No physical button layout available for this model.</small>
     <slot name="diagram" :target-pitch="diagramTarget" :current-beat="guideNote?Math.floor(guideNote.start%beatsPerMeasure)+1:1"
@@ -1369,4 +1508,13 @@ onBeforeUnmount(()=>{midiRequest++;cancelMidiTimed();unsubscribeMidi();clearTime
 @media(max-width:760px){
  .learn-display-combined>.learn-diagram.learn-physical-diagram{padding:5px}
 }
+.learn-view-controls .learn-tutor-toggle{width:auto;min-width:40px;min-height:40px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.learn-tutor-toggle svg{width:16px;height:16px}
+.learn-onscreen-header{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;max-width:1020px;width:100%;margin:0 auto}
+.learn-onscreen-header>strong{white-space:nowrap}
+.learn-onscreen-actions{display:flex;gap:3px}
+.learn-onscreen-actions button{width:40px;height:40px;min-width:40px;padding:5px}
+.learn-onscreen-result{font-size:.82rem;color:#ffcfab}
+.learn-onscreen-result.is-correct{color:#88e6b7}
+@media(max-width:590px){.learn-view-controls .learn-tutor-toggle{width:38px;min-width:38px}.learn-tutor-toggle span{display:none}.learn-tutor-toggle svg{width:20px;height:20px}.learn-onscreen-header{gap:5px}}
 </style>

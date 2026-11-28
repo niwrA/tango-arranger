@@ -3,7 +3,7 @@ import {computed} from 'vue';
 import {midiName} from './music';
 import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from './bandoneonLayout';
 
-const props=defineProps<{layout:PhysicalBandoneonLayout;direction:BellowsDirection;held:readonly string[];transpose:number}>();
+const props=defineProps<{layout:PhysicalBandoneonLayout;direction:BellowsDirection;held:readonly string[];transpose:number;disabled?:boolean}>();
 const emit=defineEmits<{
  (event:'direction',direction:BellowsDirection):void;
  (event:'down',pointer:PointerEvent,button:BandoneonButton):void;
@@ -29,7 +29,7 @@ const idLabel=(button:BandoneonButton)=>button.id.replace(/^(left|right):/,'');
  <div class="capture-bandoneon" role="group" aria-label="Playable bandoneon keyboard">
   <div class="capture-bandoneon-bellows" role="group" aria-label="Bellows direction">
    <button v-for="dir in directions" :key="dir" type="button" class="secondary"
-    :disabled="held.length>0" :aria-pressed="direction===dir"
+    :disabled="disabled||held.length>0" :aria-pressed="direction===dir"
     @click="emit('direction',dir)">{{dir==='pull'?'← Pull · Open →':'→ Push · Close ←'}}</button>
   </div>
   <div class="capture-bandoneon-banks">
@@ -38,7 +38,7 @@ const idLabel=(button:BandoneonButton)=>button.id.replace(/^(left|right):/,'');
     <div v-if="bank.buttons.length" class="capture-bandoneon-scroll">
      <div class="capture-bandoneon-board" :style="{'--board-cols':bank.cols,'--board-rows':bank.rows}">
       <button v-for="entry in bank.buttons" :key="entry.button.id" type="button" class="capture-bandoneon-key"
-       :class="{'is-held':held.includes(entry.button.id)}" :disabled="!valid(entry.button)"
+       :class="{'is-held':held.includes(entry.button.id)}" :disabled="disabled||!valid(entry.button)"
        :style="{left:entry.x*100+'%',top:entry.y*100+'%'}"
        :aria-label="(bank.hand==='left'?'Left':'Right')+' button '+idLabel(entry.button)+' · '+label(entry.button)"
        :title="idLabel(entry.button)+' · pull '+midiName(entry.button.pull)+' / push '+midiName(entry.button.push)"

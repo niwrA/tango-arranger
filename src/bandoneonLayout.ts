@@ -194,11 +194,29 @@ export function planSustainedBellows(layout:PhysicalBandoneonLayout,targets:read
  return result;
 }
 
+/** Capacity is measured in seconds, while button changes and score marks
+ * remain in beats. A numeric clock keeps fixed-tempo callers inexpensive. */
+export type BellowsClock=number|((startBeat:number,endBeat:number)=>number);
+export function bellowsElapsed(clock:BellowsClock,start:number,end:number):number{
+ return end<=start?0:typeof clock==='number'?(end-start)*clock:clock(start,end);
+}
+export function bellowsGapBeats(clock:BellowsClock,end:number,seconds:number,maxBeats:number):number{
+ if(seconds<=0||maxBeats<=0)return 0;
+ if(typeof clock==='number')return Math.min(maxBeats,seconds/clock);
+ if(bellowsElapsed(clock,end-maxBeats,end)<=seconds)return maxBeats;
+ let lo=0,hi=maxBeats;
+ for(let i=0;i<32;i++){
+  const span=(lo+hi)/2;
+  if(bellowsElapsed(clock,end-span,end)<seconds)lo=span;else hi=span;
+ }
+ return hi;
+}
+
 /** Rescue an overlapping phrase only when a playable reattack is possible.
  * A button cannot silently change pitch on reversal. Release all active
  * reeds before reversing and find a fresh, distinct fingering for both hands. */
-function planBellowsReattacks(layout:PhysicalBandoneonLayout,targets:readonly TimedButtonTarget[],initial:BellowsDirection,secondsPerBeat:number):SustainedBellowsDecision[]{
- const eps=1e-7,minGap=.025/secondsPerBeat, minVoice=.04/secondsPerBeat;
+function planBellowsReattacks(layout:PhysicalBandoneonLayout,targets:readonly TimedButtonTarget[],initial:BellowsDirection,clock:BellowsClock):SustainedBellowsDecision[]{
+ const eps=1e-7;
  const edges=[...new Set(targets.flatMap(t=>[t.start,t.end]))].sort((a,b)=>a-b);
  const result:SustainedBellowsDecision[]=[];
  let direction=initial, previous=new Map<string,BandoneonButton>();
@@ -213,7 +231,7 @@ function planBellowsReattacks(layout:PhysicalBandoneonLayout,targets:readonly Ti
    const reversing=dir!==direction;
    // Never restart a pitch gesture. At an overlap, leave a short but
    // audible release on the previous reed and enough room for the new attack.
-   if(reversing&&prior?.direction&&(prior.end-prior.start<minGap+minVoice||end-start<minVoice||continuing.some(t=>t.noReattack)))continue;
+   if(reversing&&prior?.direction&&(bellowsElapsed(clock,prior.start,prior.end)<.065||bellowsElapsed(clock,start,end)<.04||continuing.some(t=>t.noReattack)))continue;
    const candidates=active.map(t=>({t,options:layout.buttons.filter(b=>
     (!t.direction||t.direction===dir)&&(!t.buttonId||t.buttonId===b.id)&&b[dir]===t.pitch&&(!t.hand||b.hand===t.hand)&&
     (reversing||!previous.has(t.id)||previous.get(t.id)?.id===b.id))}));
@@ -231,7 +249,7 @@ function planBellowsReattacks(layout:PhysicalBandoneonLayout,targets:readonly Ti
    selected=dir;buttons=matching;
    if(reversing&&prior?.direction&&continuing.length){
     rearticulated=continuing.map(t=>t.id);
-    prior.reversalGap=minGap;
+    prior.reversalGap=bellowsGapBeats(clock,prior.end,.025,prior.end-prior.start);
    }
    break;
   }
@@ -248,36 +266,37 @@ function planBellowsReattacks(layout:PhysicalBandoneonLayout,targets:readonly Ti
 export type BellowsCapacitySettings={capacitySeconds:number;initialExtension:number};
 export const DEFAULT_BELLOWS_CAPACITY:BellowsCapacitySettings={capacitySeconds:20,initialExtension:.5};
 export type CapacityFrame=SustainedBellowsDecision & {extensionStart:number;extensionEnd:number;pressure:number;capacityExceeded:boolean};
-export function simulateBellowsCapacity(frames:readonly SustainedBellowsDecision[],secondsPerBeat:number,settings:BellowsCapacitySettings=DEFAULT_BELLOWS_CAPACITY,pressureForTarget:(id:string)=>number=()=>1):CapacityFrame[]{
+export function simulateBellowsCapacity(frames:readonly SustainedBellowsDecision[],clock:BellowsClock,settings:BellowsCapacitySettings=DEFAULT_BELLOWS_CAPACITY,pressureForTarget:(id:string)=>number=()=>1):CapacityFrame[]{
  let extension=settings.initialExtension;
  return frames.map(frame=>{
   const demands=frame.targetIds.map(id=>Math.max(.05,Math.min(1.5,pressureForTarget(id))));
   const pressure=demands.length?demands.reduce((a,b)=>a+b,0)/demands.length:1;
-  const travel=frame.direction?(frame.end-frame.start-(frame.reversalGap??0))*secondsPerBeat*demands.length*pressure/settings.capacitySeconds:0;
+  const travel=frame.direction?bellowsElapsed(clock,frame.start,frame.end-(frame.reversalGap??0))*demands.length*pressure/settings.capacitySeconds:0;
   const raw=extension+(frame.direction==='pull'?travel:frame.direction==='push'?-travel:0);
   const result={...frame,extensionStart:extension,extensionEnd:Math.max(0,Math.min(1,raw)),pressure,capacityExceeded:raw>1+1e-7||raw< -1e-7};
   extension=result.extensionEnd;return result;
  });
 }
 
-type CapacityReversalSite={beat:number;before:number;after:number;reattacks:string[];outward:number;returning:number};
+type CapacityReversalSite={beat:number;gap:number;before:number;after:number;reattacks:string[];outward:number;returning:number};
 
 /** One optional reversal in a group that already has uninterrupted physical
  * assignments in both directions. Bounded candidates on score boundaries or
  * whole beats; never start a new pitch trajectory or ignore authored pins. */
-function capacityReversalSites(frames:readonly SustainedBellowsDecision[],group:readonly TimedButtonTarget[],secondsPerBeat:number,capacitySeconds:number,pressureForTarget:(id:string)=>number){
- const epsilon=1e-7, gap=.025/secondsPerBeat, minVoice=.04/secondsPerBeat;
+function capacityReversalSites(frames:readonly SustainedBellowsDecision[],group:readonly TimedButtonTarget[],clock:BellowsClock,capacitySeconds:number,pressureForTarget:(id:string)=>number){
+ const epsilon=1e-7;
  const fixed=new Set(group.filter(t=>t.noReattack).map(t=>t.id));
- const demand=frames.map(f=>f.targetIds.reduce((sum,id)=>sum+Math.max(.05,Math.min(1.5,pressureForTarget(id))),0)*secondsPerBeat/capacitySeconds);
+ const demand=frames.map(f=>f.targetIds.reduce((sum,id)=>sum+Math.max(.05,Math.min(1.5,pressureForTarget(id))),0)/capacitySeconds);
  const prefix=[0];
- for(const [i,f] of frames.entries())prefix.push(prefix[i]+(f.end-f.start)*demand[i]);
+ for(const [i,f] of frames.entries())prefix.push(prefix[i]+bellowsElapsed(clock,f.start,f.end)*demand[i]);
  const total=prefix.at(-1)!;
  const sites:CapacityReversalSite[]=[];
  function add(beat:number,before:number,after:number,reattacks:string[]){
-  if(!reattacks.length||frames[before].targetIds.some(id=>fixed.has(id))||beat-frames[before].start<gap+minVoice-epsilon||frames[after].end-beat<minVoice-epsilon)return;
-  const outward=prefix[before]+(beat-frames[before].start-gap)*demand[before];
-  const returning=total-(prefix[after]+(beat-frames[after].start)*demand[after]);
-  sites.push({beat,before,after,reattacks,outward,returning});
+  if(!reattacks.length||frames[before].targetIds.some(id=>fixed.has(id))||bellowsElapsed(clock,frames[before].start,beat)<.065-epsilon||bellowsElapsed(clock,beat,frames[after].end)<.04-epsilon)return;
+  const gap=bellowsGapBeats(clock,beat,.025,beat-frames[before].start);
+  const outward=prefix[before]+bellowsElapsed(clock,frames[before].start,beat-gap)*demand[before];
+  const returning=total-(prefix[after]+bellowsElapsed(clock,frames[after].start,beat)*demand[after]);
+  sites.push({beat,gap,before,after,reattacks,outward,returning});
  }
  for(const [i,f] of frames.entries()){
   if(i>0){
@@ -286,7 +305,7 @@ function capacityReversalSites(frames:readonly SustainedBellowsDecision[],group:
   }
   // Bound even an extremely long tied/imported note. In normal passages the
   // existing frame boundaries and all interior whole beats are considered.
-  const first=Math.ceil(f.start+gap+minVoice-epsilon),last=Math.floor(f.end-minVoice+epsilon);
+  const first=Math.floor(f.start+epsilon)+1,last=Math.ceil(f.end-epsilon)-1;
   const steps=Math.min(16,last-first);
   for(let k=0;k<=steps;k++){
    const beat=k===0?first:first+Math.floor((last-first)*(k/steps));
@@ -298,15 +317,15 @@ function capacityReversalSites(frames:readonly SustainedBellowsDecision[],group:
  return Array.from({length:cap},(_,i)=>sites[Math.round(i*(sites.length-1)/(cap-1))]);
 }
 
-function capacityReversalFrames<T extends SustainedBellowsDecision>(outward:readonly T[],returning:readonly T[],site:CapacityReversalSite,gap:number):SustainedBellowsDecision[]{
- return [...outward.slice(0,site.before),{...outward[site.before],end:site.beat,reversalGap:gap},
+function capacityReversalFrames<T extends SustainedBellowsDecision>(outward:readonly T[],returning:readonly T[],site:CapacityReversalSite):SustainedBellowsDecision[]{
+ return [...outward.slice(0,site.before),{...outward[site.before],end:site.beat,reversalGap:site.gap},
   {...returning[site.after],start:site.beat,rearticulated:site.reattacks},...returning.slice(site.after+1)];
 }
 
 // Bounded beam search. Keep exact extension; bin only to prune equivalent
 // paths. Try existing assignments first, and add capacity reversals only if
 // no baseline path fits the modeled travel limits.
-export function planCapacityAwareBellows(layout:PhysicalBandoneonLayout,targets:readonly TimedButtonTarget[],secondsPerBeat:number,settings:BellowsCapacitySettings=DEFAULT_BELLOWS_CAPACITY,pressureForTarget:(id:string)=>number=()=>1):CapacityFrame[]{
+export function planCapacityAwareBellows(layout:PhysicalBandoneonLayout,targets:readonly TimedButtonTarget[],clock:BellowsClock,settings:BellowsCapacitySettings=DEFAULT_BELLOWS_CAPACITY,pressureForTarget:(id:string)=>number=()=>1):CapacityFrame[]{
  const sorted=targets.filter(t=>Number.isFinite(t.start)&&Number.isFinite(t.end)&&t.end>t.start+1e-7).sort((a,b)=>a.start-b.start||a.end-b.end);
  const groups:TimedButtonTarget[][]=[];let end=-Infinity;
  for(const t of sorted){
@@ -318,7 +337,7 @@ export function planCapacityAwareBellows(layout:PhysicalBandoneonLayout,targets:
   const options=(['pull','push'] as const).map(dir=>planSustainedBellows(layout,group,dir));
   const feasible=options.filter(frames=>frames.every(f=>f.direction!==null));
   // An impossible group remains visible as a conflict; never fabricate a direction.
-  const rescued=feasible.length?[]:(['pull','push'] as const).map(dir=>planBellowsReattacks(layout,group,dir,secondsPerBeat)).filter(frames=>frames.length);
+  const rescued=feasible.length?[]:(['pull','push'] as const).map(dir=>planBellowsReattacks(layout,group,dir,clock)).filter(frames=>frames.length);
   const candidates=feasible.length?feasible:rescued;
   const choices=candidates.length?candidates.filter((frames,i,a)=>a.findIndex(x=>x[0]?.direction===frames[0]?.direction)===i):[options[0]];
   return {group,choices,canSplit:feasible.length===2&&feasible[0][0]?.direction!==feasible[1][0]?.direction};
@@ -329,7 +348,7 @@ export function planCapacityAwareBellows(layout:PhysicalBandoneonLayout,targets:
  function search(allowSplit:boolean){
   let states:State[]=[{extension:settings.initialExtension,direction:'pull',overflow:0,reversals:0,capacityReversals:0,capacityReattacks:0,betweenBoundaries:0,frames:()=>[]}];
   for(const {group,choices,canSplit} of plans){
-   const sites=allowSplit&&canSplit?capacityReversalSites(choices[0],group,secondsPerBeat,settings.capacitySeconds,pressureForTarget):[];
+   const sites=allowSplit&&canSplit?capacityReversalSites(choices[0],group,clock,settings.capacitySeconds,pressureForTarget):[];
    const bins=new Map<string,State>();
    function add(next:State){
     const key=next.direction+':'+Math.round(next.extension*100);
@@ -339,12 +358,12 @@ export function planCapacityAwareBellows(layout:PhysicalBandoneonLayout,targets:
    for(const previous of states){
     const local={...settings,initialExtension:previous.extension};
     for(const choice of choices){
-     const frames=simulateBellowsCapacity(choice,secondsPerBeat,local,pressureForTarget);
+     const frames=simulateBellowsCapacity(choice,clock,local,pressureForTarget);
      const direction=frames.at(-1)?.direction??previous.direction;
      const reversals=frames.reduce((count,f,i)=>count+Number(!!f.direction&&f.direction!==(i?frames[i-1].direction:previous.direction)),0);
      const overflow=frames.reduce((sum,f)=>{
       if(!f.direction)return sum;
-      const travel=(f.end-f.start-(f.reversalGap??0))*secondsPerBeat*f.targetIds.length*f.pressure/settings.capacitySeconds;
+      const travel=bellowsElapsed(clock,f.start,f.end-(f.reversalGap??0))*f.targetIds.length*f.pressure/settings.capacitySeconds;
       return sum+Math.max(0,travel-Math.abs(f.extensionEnd-f.extensionStart));
      },0);
      add({extension:frames.at(-1)?.extensionEnd??previous.extension,direction,overflow:previous.overflow+overflow,reversals:previous.reversals+reversals,capacityReversals:previous.capacityReversals,capacityReattacks:previous.capacityReattacks,betweenBoundaries:previous.betweenBoundaries,previous,frames:()=>frames});
@@ -359,7 +378,7 @@ export function planCapacityAwareBellows(layout:PhysicalBandoneonLayout,targets:
       // A split must make this entire group fit; do not add a futile reattack.
       if(turnaround>1+epsilon||turnaround< -epsilon||extension>1+epsilon||extension< -epsilon)continue;
       add({extension:Math.max(0,Math.min(1,extension)),direction:finish,overflow:previous.overflow,reversals:previous.reversals+1+Number(direction!==previous.direction),capacityReversals:previous.capacityReversals+1,capacityReattacks:previous.capacityReattacks+site.reattacks.length,betweenBoundaries:previous.betweenBoundaries+Number(site.before===site.after),previous,
-       frames:()=>simulateBellowsCapacity(capacityReversalFrames(outward,returning,site,.025/secondsPerBeat),secondsPerBeat,local,pressureForTarget)});
+       frames:()=>simulateBellowsCapacity(capacityReversalFrames(outward,returning,site),clock,local,pressureForTarget)});
      }
     }
    }

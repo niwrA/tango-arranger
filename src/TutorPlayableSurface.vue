@@ -1,0 +1,216 @@
+<script setup lang="ts">
+import {computed,nextTick,ref,watch} from 'vue';
+import {instrumentFamily,instrumentRange,midiName,type Instrument} from './music';
+import {PIANO_HIGH,PIANO_LOW,movePianoWindow} from './pianoRegisters';
+import {fingerboardMidi,fingerboardStrings,MAX_VISUAL_FRET,visibleFingerboardFrets} from './stringFingerboard';
+import {tutorFretStart,tutorPianoKeys,tutorPitchPads,type TutorInputLocation} from './tutorPlayableSurface';
+
+const props=defineProps<{
+ instrument:Instrument;targetPitch?:number|null;registerPitches:readonly number[];
+ heldPitches?:readonly number[];disabled?:boolean;targetStringMidi?:number;showTarget?:boolean;
+}>();
+const emit=defineEmits<{
+ down:[event:PointerEvent,pitch:number,location?:TutorInputLocation];
+ up:[event:PointerEvent];
+ tap:[event:MouseEvent,pitch:number,location?:TutorInputLocation];
+}>();
+const family=computed(()=>instrumentFamily(props.instrument));
+const strings=computed(()=>fingerboardStrings(props.instrument));
+const range=computed(()=>instrumentRange(props.instrument));
+const mode=computed(()=>family.value==='Piano'?'piano':strings.value.length?'strings':family.value==='Bandoneon'?'none':'pads');
+const scorePitch=computed(()=>props.targetPitch??props.registerPitches.find(p=>Number.isInteger(p))??null);
+const held=computed(()=>new Set(props.heldPitches??[]));
+const showTarget=(pitch:number,stringMidi?:number)=>props.showTarget&&pitch===props.targetPitch&&
+ (stringMidi===undefined||props.targetStringMidi===undefined||stringMidi===props.targetStringMidi);
+const pianoStart=ref<number|null>(null),fretStart=ref<number|null>(null),padStart=ref<number|null>(null);
+const pianoPan=ref<HTMLElement|null>(null),stringPanel=ref<HTMLElement|null>(null);
+const panLeft=ref(0),panMax=ref(0);
+function syncPianoPan(){
+ const el=pianoPan.value;
+ panLeft.value=el?.scrollLeft??0;
+ panMax.value=el?Math.max(0,el.scrollWidth-el.clientWidth):0;
+}
+watch(pianoPan,(el,_old,onCleanup)=>{
+ syncPianoPan();
+ if(!el||typeof ResizeObserver==='undefined')return;
+ const observer=new ResizeObserver(syncPianoPan);
+ observer.observe(el);onCleanup(()=>observer.disconnect());
+},{flush:'post'});
+const stringWidth=ref(320);
+const pointerIds=new Set<number>();
+const pointerCount=ref(0);
+// Do not move keys underneath a held chord when advancing to the next target.
+const fixedPiano=ref<ReturnType<typeof tutorPianoKeys>|null>(null),fixedFrets=ref<number[]|null>(null),fixedPads=ref<number[]|null>(null);
+const piano=computed(()=>fixedPiano.value??tutorPianoKeys(props.registerPitches,props.targetPitch??null,pianoStart.value));
+const fretCount=computed(()=>Math.min(9,Math.max(4,Math.floor((stringWidth.value-36)/42)-1)));
+const physicalFrets=computed(()=>fixedFrets.value??visibleFingerboardFrets(fretStart.value??tutorFretStart(strings.value,scorePitch.value,props.targetStringMidi,fretCount.value,range.value),fretCount.value));
+const frets=computed(()=>[0,...physicalFrets.value]);
+const padRange=computed<[number,number]>(()=>{
+ const relevant=[...props.registerPitches,...(scorePitch.value===null?[]:[scorePitch.value])].filter(p=>Number.isInteger(p)&&p>=0&&p<=127);
+ return [Math.min(range.value[0],...relevant),Math.max(range.value[1],...relevant)];
+});
+const pads=computed(()=>fixedPads.value??tutorPitchPads(scorePitch.value,padStart.value,padRange.value));
+const stringPitch=(open:number,semitone:number)=>fingerboardMidi(open,semitone,range.value);
+watch(stringPanel,(el,_old,onCleanup)=>{
+ if(!el)return;
+ if(el.clientWidth)stringWidth.value=el.clientWidth;
+ if(typeof ResizeObserver==='undefined')return;
+ const observer=new ResizeObserver(([entry])=>{if(entry?.contentRect.width)stringWidth.value=entry.contentRect.width;});
+ observer.observe(el);onCleanup(()=>observer.disconnect());
+},{flush:'post'});
+watch(()=>props.instrument,()=>{pianoStart.value=null;fretStart.value=null;padStart.value=null;});
+
+function keepPianoTargetVisible(){
+ const pitch=props.targetPitch,el=pianoPan.value;
+ if(pitch!==null&&pitch!==undefined&&el&&pianoStart.value===null&&!pointerCount.value){
+  const key=el.querySelector<HTMLElement>('[data-pitch="'+pitch+'"]');
+  if(key){
+   const margin=Math.min(22,el.clientWidth*.08);
+   if(key.offsetLeft<el.scrollLeft+margin)el.scrollLeft=Math.max(0,key.offsetLeft-margin);
+   else if(key.offsetLeft+key.offsetWidth>el.scrollLeft+el.clientWidth-margin)
+    el.scrollLeft=key.offsetLeft+key.offsetWidth-el.clientWidth+margin;
+  }
+ }
+ syncPianoPan();
+}
+watch([()=>props.targetPitch,pianoPan,piano,pointerCount],()=>void nextTick(keepPianoTargetVisible),{flush:'post'});
+function adjustPiano(delta:number){
+ const viewport=pianoPan.value,current=piano.value;
+ // First pan over the current set of full-size keys (including on phones).
+ if(viewport&&(delta<0?panLeft.value>1:panLeft.value<panMax.value-1)){
+  viewport.scrollLeft+=Math.sign(delta)*viewport.clientWidth*.8;
+  syncPianoPan();
+  return;
+ }
+ // Overlap adjacent register pages so that all black keys are reachable.
+ pianoStart.value=movePianoWindow(delta<0?current.start:current.end-15,delta,10);
+ void nextTick(()=>{
+  if(viewport)viewport.scrollLeft=delta<0?viewport.scrollWidth:0;
+  syncPianoPan();
+ });
+}
+function adjustFrets(delta:number){
+ fretStart.value=Math.max(1,Math.min(MAX_VISUAL_FRET-fretCount.value+1,physicalFrets.value[0]+delta));
+}
+function adjustPads(delta:number){padStart.value=pads.value[0]+delta;}
+function follow(){
+ pianoStart.value=null;fretStart.value=null;padStart.value=null;
+ void nextTick(keepPianoTargetVisible);
+}
+function down(event:PointerEvent,pitch:number|null,location?:TutorInputLocation){
+ if(props.disabled||event.button!==0||pitch===null||pointerIds.has(event.pointerId))return;
+ if(!pointerIds.size){
+  if(mode.value==='piano')fixedPiano.value=piano.value;
+  if(mode.value==='strings')fixedFrets.value=physicalFrets.value;
+  if(mode.value==='pads')fixedPads.value=pads.value;
+ }
+ pointerIds.add(event.pointerId);pointerCount.value=pointerIds.size;
+ try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer may have ended before the browser captures it. */}
+ emit('down',event,pitch,location);
+}
+function up(event:PointerEvent){
+ if(!pointerIds.delete(event.pointerId))return;
+ pointerCount.value=pointerIds.size;
+ if(!pointerIds.size){fixedPiano.value=null;fixedFrets.value=null;fixedPads.value=null;}
+ emit('up',event);
+}
+function tap(event:MouseEvent,pitch:number|null,location?:TutorInputLocation){
+ // Pointer activation went through down/up. Native keyboard/AT click uses detail 0.
+ if(!props.disabled&&event.detail===0&&pitch!==null)emit('tap',event,pitch,location);
+}
+function label(pitch:number){return midiName(pitch).replace('#','♯');}
+</script>
+
+<template>
+ <section v-if="mode!=='none'" class="tutor-playable" aria-label="On-screen instrument">
+  <div class="tutor-playable-header">
+   <strong>{{mode==='piano'?'Piano keyboard':mode==='strings'?'Playable fingerboard':'Pitch pads'}}</strong>
+   <span v-if="mode==='piano'" class="tutor-playable-range">{{label(piano.start)}}–{{label(piano.end)}}</span>
+   <span v-else-if="mode==='strings'" class="tutor-playable-range">Open + {{physicalFrets[0]}}–{{physicalFrets.at(-1)}}</span>
+   <span v-else class="tutor-playable-range">{{label(pads[0])}}–{{label(pads.at(-1)!)}}</span>
+   <div class="tutor-playable-register" role="group" :aria-label="mode==='strings'?'Fingerboard positions':'Pitch register'">
+    <button v-if="mode==='piano'" type="button" class="secondary" aria-label="Lower piano register" title="Lower register"
+      :disabled="disabled||pointerCount>0||(panLeft<=1&&piano.start<=PIANO_LOW)" @click="adjustPiano(-12)">‹</button>
+    <button v-else-if="mode==='strings'" type="button" class="secondary" aria-label="Lower fingerboard positions" title="Lower positions"
+      :disabled="disabled||pointerCount>0||physicalFrets[0]===1" @click="adjustFrets(-Math.max(3,fretCount-2))">‹</button>
+    <button v-else type="button" class="secondary" aria-label="Lower pitch pads" title="Lower register"
+      :disabled="disabled||pointerCount>0||pads[0]===padRange[0]" @click="adjustPads(-9)">‹</button>
+    <button type="button" class="secondary tutor-follow-button" aria-label="Follow the score register" title="Follow the score register"
+      :aria-pressed="pianoStart===null&&fretStart===null&&padStart===null" :disabled="disabled||pointerCount>0" @click="follow">Follow</button>
+    <button v-if="mode==='piano'" type="button" class="secondary" aria-label="Higher piano register" title="Higher register"
+      :disabled="disabled||pointerCount>0||(panLeft>=panMax-1&&piano.end>=PIANO_HIGH)" @click="adjustPiano(12)">›</button>
+    <button v-else-if="mode==='strings'" type="button" class="secondary" aria-label="Higher fingerboard positions" title="Higher positions"
+      :disabled="disabled||pointerCount>0||physicalFrets.at(-1)===MAX_VISUAL_FRET" @click="adjustFrets(Math.max(3,fretCount-2))">›</button>
+    <button v-else type="button" class="secondary" aria-label="Higher pitch pads" title="Higher register"
+      :disabled="disabled||pointerCount>0||pads.at(-1)===padRange[1]" @click="adjustPads(9)">›</button>
+   </div>
+  </div>
+
+  <div v-if="mode==='piano'" ref="pianoPan" tabindex="0" role="region" aria-label="Scrollable playable piano keyboard" class="tutor-piano-pan" @scroll.passive="syncPianoPan">
+   <div class="tutor-piano" :style="{minWidth:piano.whiteCount*43+'px'}">
+    <button v-for="key in piano.keys" :key="key.pitch" type="button" class="tutor-input-key tutor-piano-key"
+      :class="{'tutor-black-key':key.black,'is-held':held.has(key.pitch),'is-target':showTarget(key.pitch)}"
+      :data-pitch="key.pitch" :style="{left:key.left+'%',width:key.width+'%'}"
+      :aria-label="label(key.pitch)+' piano key'" :aria-pressed="held.has(key.pitch)" :disabled="disabled"
+      @pointerdown.prevent="down($event,key.pitch)" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
+      @click="tap($event,key.pitch)"><span>{{label(key.pitch)}}</span></button>
+   </div>
+  </div>
+
+  <div v-else-if="mode==='strings'" ref="stringPanel" class="tutor-fingerboard" role="group" aria-label="Playable strings and semitone positions"
+    :style="{'--tutor-fret-count':frets.length}">
+   <div class="tutor-string-row tutor-fret-labels" aria-hidden="true">
+    <span>String</span><span v-for="fret in frets" :key="fret">{{fret===0?'Open':fret}}</span>
+   </div>
+   <div v-for="string in strings" :key="string.midi" class="tutor-string-row">
+    <strong>{{label(string.midi)}}</strong>
+    <template v-for="fret in frets" :key="fret">
+     <button v-if="stringPitch(string.midi,fret)!==null" type="button" class="tutor-input-key tutor-string-key"
+       :class="{'is-open':fret===0,'is-held':held.has(string.midi+fret),'is-target':showTarget(string.midi+fret,string.midi)}"
+       :aria-label="label(string.midi+fret)+' on '+label(string.midi)+' string'+(fret===0?' (open)':' · '+fret+' semitones')"
+       :aria-pressed="held.has(string.midi+fret)" :disabled="disabled"
+       @pointerdown.prevent="down($event,string.midi+fret,{stringMidi:string.midi})" @pointerup="up"
+       @pointercancel="up" @lostpointercapture="up" @click="tap($event,string.midi+fret,{stringMidi:string.midi})">{{label(string.midi+fret)}}</button>
+     <span v-else class="tutor-unavailable-stop" aria-hidden="true">·</span>
+    </template>
+   </div>
+  </div>
+
+  <div v-else class="tutor-pitch-pads" role="group" aria-label="Playable concert pitches">
+   <button v-for="pitch in pads" :key="pitch" type="button" class="tutor-input-key tutor-pitch-pad"
+     :class="{'is-held':held.has(pitch),'is-target':showTarget(pitch)}" :aria-label="label(pitch)+' pitch pad'"
+     :aria-pressed="held.has(pitch)" :disabled="disabled"
+     @pointerdown.prevent="down($event,pitch)" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
+     @click="tap($event,pitch)">{{label(pitch)}}</button>
+  </div>
+ </section>
+</template>
+
+<style scoped>
+.tutor-playable{display:grid;gap:6px;min-width:0;width:100%;max-width:100%;margin-inline:auto}
+.tutor-playable-header,.tutor-playable-register{display:flex;align-items:center;gap:6px;min-width:0}
+.tutor-playable-header{flex-wrap:wrap}
+.tutor-playable-header strong{font-size:.9rem}
+.tutor-playable-range{font-size:.75rem;color:#adbfce;white-space:nowrap}
+.tutor-playable-register{margin-left:auto;gap:3px}
+.tutor-playable-register button{padding:4px 8px;min-width:38px;min-height:40px;line-height:1}
+.tutor-playable-register button[aria-pressed=true]{background:#254e4e;color:#e7f9f7;border-color:#5d9c93}
+.tutor-input-key{touch-action:none;user-select:none;-webkit-user-select:none;border-radius:5px;box-sizing:border-box;min-width:0;padding:0;font-weight:750;white-space:nowrap}
+.tutor-input-key:focus-visible{outline:2px solid #ffe5ab;outline-offset:-3px;z-index:4}
+.tutor-piano-pan{border:1px solid #748a9b;border-radius:7px;min-width:0;overflow:auto;overscroll-behavior-x:contain}
+.tutor-piano{position:relative;width:100%;height:clamp(105px,19dvh,168px);background:#172936}
+.tutor-piano-key{position:absolute;top:0;height:100%;display:flex;align-items:flex-end;justify-content:center;color:#26384a;background:#f4f0e7;border:0;border-right:1px solid #8594a2;border-radius:0 0 4px 4px;padding-bottom:7px;font-size:.76rem}
+.tutor-piano-key.tutor-black-key{z-index:2;height:62%;color:#edf1f5;background:#233543;border:1px solid #697e90;border-top:0;font-size:.65rem}
+.tutor-piano-key.tutor-black-key:focus-visible{z-index:3}
+.tutor-fingerboard{padding:5px 3px;display:grid;gap:4px;border:1px solid #425e70;border-radius:7px;background:#152b39}
+.tutor-string-row{display:grid;grid-template-columns:32px repeat(var(--tutor-fret-count),minmax(0,1fr));align-items:center;gap:2px;text-align:center}
+.tutor-string-row strong,.tutor-fret-labels{font-size:.69rem;color:#bfd3e1}
+.tutor-string-key,.tutor-pitch-pad{min-height:43px;color:#eef4f7;background:#29495e;border:1px solid #6b859a;font-size:.74rem}
+.tutor-string-key.is-open{background:#30454c;border-color:#9aab9d}
+.tutor-unavailable-stop{color:#658090}
+.tutor-pitch-pads{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.tutor-input-key.is-target{box-shadow:inset 0 0 0 2px #eab978}
+.tutor-input-key.is-held{color:#133b35;background:#83dfcb;box-shadow:inset 0 0 0 2px #398a79}
+.tutor-input-key:disabled{opacity:.65;cursor:not-allowed}
+@media(max-width:460px){.tutor-playable-header strong{font-size:.84rem}.tutor-playable-range{font-size:.69rem}.tutor-string-key{font-size:.68rem}}
+</style>

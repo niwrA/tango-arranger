@@ -1,8 +1,9 @@
 import {authoritativeBandoneonLayoutForPart} from './bandoneon';
 import {customBandoneonLayoutForPart} from './bandoneonLayoutFormat';
-import {planCapacityAwareBellows,bellowsNotePressure,type CapacityFrame,type BellowsDirection,type BandoneonButton} from './bandoneonLayout';
+import {planCapacityAwareBellows,bellowsNotePressure,bellowsGapBeats,bellowsElapsed,type BellowsClock,type CapacityFrame,type BellowsDirection,type BandoneonButton} from './bandoneonLayout';
 import type {Project,Instrument} from './music';
 import {noteSoundingDuration,stringGlissandoPlayback,type Note} from './music';
+import {indexedScoreClock,tempoAutomationPoints} from './tempoExpressions';
 /** Convert a selected song measure into a transport-relative playback window. */
 export type PlaybackOrigin='beginning'|'selected';
 export interface ArrangementPlaybackWindow {
@@ -116,7 +117,7 @@ export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infi
 }
 
 export type BellowsPlaybackSegment={start:number;end:number;direction:BellowsDirection;button:BandoneonButton;pressure:number;quickRelease?:boolean};
-export function bandoneonPlaybackPlan(project:Project,inst:Instrument,notes:readonly Note[]){
+export function bandoneonPlaybackPlan(project:Project,inst:Instrument,notes:readonly Note[],tempoMode:'score'|'fixed'='score'){
  const assignments=new Map<Note,BellowsPlaybackSegment>();
  const segments=new Map<Note,BellowsPlaybackSegment[]>();
  const custom=customBandoneonLayoutForPart(project,inst);
@@ -128,19 +129,23 @@ export function bandoneonPlaybackPlan(project:Project,inst:Instrument,notes:read
   const start=n.start,end=start+noteSoundingDuration(n);
   return [{id:String(i),pitch:n.pitch+shift,hand,start,end,direction:n.bellowsDirection,buttonId:n.bandoneonButtonId,noReattack:!!n.gesture||n.slideTo!==undefined},...(n.gesture?.partner?.length?[{id:i+':partner',pitch:n.gesture.partner[0].pitch+shift,hand,start,end,noReattack:true}]:[])];
  });
- const secondsPerBeat=60/(project.bpm||120);
- const decisions=planCapacityAwareBellows(layout,targets,secondsPerBeat,custom?.bellowsCapacity,id=>{
+ const bpm=project.bpm||120;
+ const points=tempoMode==='score'&&project.tempoExpressions?tempoAutomationPoints(project):[];
+ // Capacity estimates refer to the written score. Changing rehearsal speed
+ // mid-playback does not move an already-planned physical reversal.
+ const clock:BellowsClock=points.length?indexedScoreClock(points,bpm):60/bpm;
+ const decisions=planCapacityAwareBellows(layout,targets,clock,custom?.bellowsCapacity,id=>{
   const n=notes[Number(id.split(':')[0])];
   return bellowsNotePressure(n);
  });
  for(let i=0;i+1<decisions.length;i++){
   const d=decisions[i],next=decisions[i+1];
   if(!d.direction||!next.direction||d.direction===next.direction||d.reversalGap)continue;
-  const rest=(next.start-d.end)*secondsPerBeat;
+  const rest=bellowsElapsed(clock,d.end,next.start);
   if(rest<.085){
    // Estimate extension before this brief release conservatively. The audio
    // envelope has a separate short tail on every nearby reversal.
-   d.reversalGap=Math.max(0,Math.min((.025-rest)/secondsPerBeat,(d.end-d.start)*.3));
+   d.reversalGap=bellowsGapBeats(clock,d.end,.025-rest,(d.end-d.start)*.3);
    d.reversalRelease=true;
   }
  }

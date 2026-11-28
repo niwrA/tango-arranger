@@ -4825,7 +4825,7 @@ async function previewPart(kind:'lead'|'instrument',fromMeasure:number,toMeasure
        },beatOffsetTicks(span.start-startBeat,transport.PPQ));
       }
       const attacks=playbackNotesInRange(notes,startBeat,endBeat,project.value.transposeSemitones??0,nativePedal);
-      const bellows=bandoneonPlaybackPlan(project.value,inst,attacks);
+      const bellows=bandoneonPlaybackPlan(project.value,inst,attacks,'fixed');
       if(bellows.decisions.length)performanceBellowsPlans.value.set(inst,bellows);
       for(const n of attacks){
         if(n.start<startBeat-1e-7||n.start>=(to+1)*beats)continue;
@@ -4887,7 +4887,7 @@ async function toggleNoteLoop(){
           sendMidiPedal(playbackDuration((span.end-span.start)*60/p.bpm,rehearsalSpeed.value),midiTransportDelay(time+playbackDuration((span.start-bar*beats)*60/p.bpm,rehearsalSpeed.value)));
       }
       const attacks=playbackNotesInRange(notes,range.from*beats,(range.to+1)*beats,transpose,nativePedal);
-      const bellows=bandoneonPlaybackPlan(p,inst,attacks);
+      const bellows=bandoneonPlaybackPlan(p,inst,attacks,'fixed');
       for(const note of attacks){
         for(const event of measureLoopEvents([note],bar,beats,p.bpm,transpose,p.expressionRanges??[],inst,p,true)){
           event.bellowsSegments=bellows.segments.get(note);
