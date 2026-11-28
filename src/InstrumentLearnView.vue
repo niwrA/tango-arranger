@@ -194,7 +194,7 @@ const bellowsPractice=computed(()=>{
  if(!props.project||!physicalLayout.value||provisionalLayout.value||!showDiagram.value)return undefined;
  const start=(from.value-1)*props.beatsPerMeasure,end=to.value*props.beatsPerMeasure;
  const notes=playbackNotesInRange(props.notes,start,end,props.concertTranspose);
- return {notes,plan:bandoneonPlaybackPlan({...props.project,bpm:props.bpm,transposeSemitones:props.concertTranspose},props.instrument,notes)};
+ return {notes,plan:bandoneonPlaybackPlan({...props.project,bpm:props.bpm,transposeSemitones:props.concertTranspose},props.instrument,notes,'fixed')};
 });
 const practiceBellowsBeat=computed(()=>{
  const timed=demoBeat.value??takeBeat.value??midiTimedBeat.value;

@@ -7,6 +7,7 @@
 - Learn and performance views can show physical button banks, highlight the assigned buttons, and show when to pull or push. Choose a factory keyboard or save a custom layout with the song in **Structure, Keys & Ensemble → Ensemble**.
 - Automatic Pull/Push and release-and-reattack cues appear on engraved scores. The **Bellows guide** toggle hides automatic cues in the preview without changing authored marks.
 - Note Editor gives each note optional pressure and shake controls. A planned reversal releases the reeds before reattacking with buttons that keep the same pitch. Arrangement Review flags unplayable combinations and estimated travel limits. Travel and reed response are modeled estimates, not physical calibration.
+- Bellows travel estimates now follow the score’s ritardandos, tempo returns and timed fermatas, so a slower passage can call for a reversal the straight-tempo version does not need.
 
 ## Repeats and singer credits in pasted lead sheets (2026-11-28)
 

@@ -181,7 +181,7 @@ console.log('PASS real Rheinische 142 bass reversal preserves D2 by moving to th
 const fermataNotes=reattackNotes.map(n=>({...n,start:n.start+3}));
 const fermataProject={...reversalProject,beats:4,bars:[{section:'A'},{section:'A'}],instruments:['Bandoneon I'],roles:{A:{}},
  tempoExpressions:{ritardandos:[],aTempoMeasures:[],fermatas:[{measure:0,instrument:'Bandoneon I',stretch:2,waitForCue:false}]}};
-const {tempoAutomationPoints,scoreClockSeconds}=load('src/tempoExpressions.ts');
+const {tempoAutomationPoints,scoreClockSeconds,indexedScoreClock}=load('src/tempoExpressions.ts');
 const tempoPoints=tempoAutomationPoints(fermataProject);
 const {draftAuditionEvents}=load('src/editAudition.ts');
 const audition=draftAuditionEvents(fermataProject,{'Bandoneon I':fermataNotes},'Bandoneon I',0,1,1);
@@ -191,7 +191,7 @@ assert.equal(reattacked.start,pushAudition.note.start);
 assert.equal(heldAudition.event.bellowsSecondsAtBeat(reattacked.start),pushAudition.onset);
 assert.equal(pushAudition.onset-heldAudition.onset,1);
 assert.equal(scoreClockSeconds(tempoPoints,120,reattacked.start,reattacked.end),.5);
-assert.ok(Math.abs(scoreClockSeconds(tempoPoints,120,fermataRelease.start,fermataRelease.end)-.95)<1e-7);
+assert.ok(Math.abs(scoreClockSeconds(tempoPoints,120,fermataRelease.start,fermataRelease.end)-.975)<1e-7);
 assert.equal(fermataRelease.end,pullAudition.event.bellowsSegments[0].end);
 const unmarkedTempo=tempoAutomationPoints({...fermataProject,tempoExpressions:undefined});
 assert.equal(scoreClockSeconds(unmarkedTempo,120,fermataRelease.start,reattacked.start),.5);
@@ -243,3 +243,33 @@ const bisonoric=b.planCapacityAwareBellows(bisonoricCapacity,[heldBisonoric],1,c
 assert.deepEqual(bisonoric.map(f=>[f.direction,f.buttons[0].id]),[['pull','a'],['push','b']]);
 assert.ok(b.planCapacityAwareBellows(bisonoricCapacity,[{...heldBisonoric,buttonId:'a'}],1,capacityFixture.bellowsCapacity).some(f=>f.capacityExceeded));
 console.log('PASS capacity-only reversal with shared pitch and release gap; avoids spare, unplayable and futile reattacks');
+
+// A held pair fits at straight tempo but needs a reversal when the final beat
+// is sustained through a marked fermata. Fixed practice loops remain fixed.
+const clockFixture={...capacityFixture,bellowsCapacity:{capacitySeconds:7.2,initialExtension:.5}};
+const tempoCapacityProject={...fermataProject,bpm:120,customBandoneonLayouts:[clockFixture],customBandoneonParts:{'Bandoneon I':clockFixture.id},
+ tempoExpressions:{...fermataProject.tempoExpressions,fermatas:[{measure:0,instrument:'Bandoneon I',stretch:3,waitForCue:false}]}};
+const stretchedPair=capacityNotes.map(n=>({...n,start:1,duration:3}));
+const plainPlan=playback.bandoneonPlaybackPlan(tempoCapacityProject,'Bandoneon I',stretchedPair,'fixed');
+assert.equal(plainPlan.decisions.length,1);
+assert.ok(!plainPlan.decisions[0].capacityExceeded);
+const tempoPlan=playback.bandoneonPlaybackPlan(tempoCapacityProject,'Bandoneon I',stretchedPair);
+const expressivePoints=tempoAutomationPoints(tempoCapacityProject);
+const elapsed=indexedScoreClock(expressivePoints,120);
+assert.deepEqual(tempoPlan.decisions.map(f=>[f.start,f.end,f.direction]),[[1,3,'pull'],[3,4,'push']]);
+assert.ok(tempoPlan.decisions.every(f=>!f.capacityExceeded));
+for(const n of stretchedPair){
+ const [before,after]=tempoPlan.segments.get(n);
+ assert.ok(Math.abs(elapsed(before.end,after.start)-.025)<1e-7);
+ assert.equal(before.button[before.direction],after.button[after.direction]);
+}
+const tempoPinned=playback.bandoneonPlaybackPlan(tempoCapacityProject,'Bandoneon I',stretchedPair.map(n=>({...n,bellowsDirection:'pull'})));
+assert.ok(tempoPinned.decisions[0].capacityExceeded,'a musician-pinned direction warns instead of inserting a reversal');
+const ritProject={...tempoCapacityProject,tempoExpressions:{ritardandos:[{startMeasure:0,endMeasure:0,toPercent:35}],aTempoMeasures:[1],fermatas:[]}};
+const ritPlan=playback.bandoneonPlaybackPlan(ritProject,'Bandoneon I',stretchedPair);
+assert.equal(ritPlan.decisions.length,2,'ritardando alone can require a reversal');
+const ritPoints=tempoAutomationPoints(ritProject),ritElapsed=indexedScoreClock(ritPoints,120);
+for(const [start,end] of [[0,.25],[1.25,2.75],[2.5,4],[3.5,5],[4,5],[0,8]]){
+ assert.ok(Math.abs(ritElapsed(start,end)-scoreClockSeconds(ritPoints,120,start,end))<1e-8,'capacity and transport share the stepped score clock');
+}
+console.log('PASS expressive capacity, fixed practice fallback, score-clock parity and exact reversal release gap');

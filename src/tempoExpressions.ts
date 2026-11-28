@@ -105,6 +105,23 @@ export function scoreClockSeconds(points:readonly TempoPoint[],initialBpm:number
  }
  return seconds+Math.max(0,end-cursor)*60/(bpm*speed);
 }
+/** Indexed form of the stepped score clock for planners that measure many
+ * overlapping intervals. Tempo points are sorted by tempoAutomationPoints. */
+export function indexedScoreClock(points:readonly TempoPoint[],initialBpm:number):(start:number,end:number)=>number{
+ let last=0,bpm=initialBpm,seconds=0;
+ const indexed=points.map(point=>{
+  seconds+=(point.beat-last)*60/bpm;
+  last=point.beat;bpm=point.bpm;
+  return {...point,seconds};
+ });
+ function timeAt(beat:number){
+  let lo=0,hi=indexed.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(indexed[mid].beat<=beat)lo=mid+1;else hi=mid;}
+  const point=indexed[lo-1];
+  return point?point.seconds+(beat-point.beat)*60/point.bpm:beat*60/initialBpm;
+ }
+ return (start,end)=>end<=start?0:Math.max(0,timeAt(end)-timeAt(start));
+}
 /** Approximate the changing beat duration by integrating 1/4-beat slices, including fermata stretch. */
 export function soundingSeconds(p:TimingProject,startBeat:number,durationBeats:number,speed=1):number{
  if(!Number.isFinite(durationBeats)||durationBeats<0||!Number.isFinite(speed)||speed<=0)throw Error('Invalid playback duration');
