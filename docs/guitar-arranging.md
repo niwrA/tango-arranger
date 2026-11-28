@@ -1,0 +1,23 @@
+# Guitar arranging: current model
+
+The dedicated generator treats the six-string nylon guitar as more than a keyboard voice. It uses discrete string/fret assignments on standard E–A–D–G–B–E tuning, no capo, and a 19-fret classical-dimension model (MIDI 40–83). Generated chord attacks are checked by the shared shape solver. When a shape is not available, it reduces the texture to a feasible single tone rather than inventing an impossible grip. Existing imported or protected notes are retained, including written pitches above the modeled range.
+
+## Roles and writing
+
+- **Melody** keeps the lead pitch classes and written rhythm. A pitch can move by octaves when needed to fit the instrument. A solo guitar can add a bass and chord tone at selected melody attacks if the melody remains the highest note and the whole shape fits. Early releases affect playback rather than fragmenting the printed pulse.
+- **Variation** is a restrained neighbor or chord-tone response, chosen only where a written note leaves time. **Harmony** uses a lower chord tone, favors nearby contrary or stationary motion, and avoids simple unison or octave doubling. This is not a counterpoint rules engine.
+- **Bass, chords and fill** can combine a thumb bass with upper-string strokes and picking. A fill waits for a gap when a lead line is sounding. **Rest** remains silent. Chord quality and changing harmony are evaluated at each pulse; a slash bass is honored in the bass lane. Closing bass figures may lead into the next harmony with a short picked approach.
+- Easy difficulty favors compact dyads, wider gaps and fewer weak-beat ornaments. Higher difficulties can use more notes and subdivisions. Existing section expression, phrase and section styles, activity limits, measure articulation and dynamics still apply.
+- 4/4 defaults emphasize beats 1 and 3 in **marcato en cuatro** or play only those beats in **marcato en dos**. The style profiles can choose **síncopa**, **3-3-2**, **pesante**, or arpeggiated textures. 2/4 **milonga** combines a 3+1+2+2 bass cell with short upper chords. 3/4 **vals** uses a grounded first-beat bass and lighter upper chords on beats 2 and 3. Explicit editor figures also include **bordoneo**, an **arrastre**-inspired approach, **rasgueado**, and cadential strokes. These styles identify editorial models, not a note-for-note reconstruction or a preset for a named player's interpretation.
+- Picked attacks, softened releases, and up/down strokes use the common score model. An **arrastre** here is a timed pickup, not a recorded slide/noise gesture. **Rasgueado** is simplified to a directional string sweep rather than an independently timed finger roll.
+
+## Ensembles and limits
+
+One active guitar owns the low bass lane unless an active piano or contrabass already provides it. Other chord guitars get upper-register interjections in different metric slots instead of simply doubling the same block chord. With three guitars at equal support priority, these two support roles rotate by measure; the remaining part rests. A voice-led arrangement uses reduced chord density and can take advantage of gaps between sung syllables. Explicit musician-specified roles and protected notes are not rewritten. This does not guarantee a particular orchestral balance or avoid every register crossing; the automatic policy looks at functional lanes and selected lead activity, not spectral masking or each compatible accompaniment instrument's exact notes.
+
+The hand-shape check does not certify performance fingering for a complete piece. Held notes within an automatic figure and chord attacks are kept within modeled shape bounds, while a real guitarist should still consider phrasing, shifts, damping and right-hand technique to realize them. The app does not automatically retune or capo a guitar. If the song key changes after generation, stale generated string/fret hints are dropped in the derived view; regenerate for shapes in the new key. Artist-authored placements remain authored and can be reviewed separately.
+
+### References
+
+- [Universidad Nacional de La Plata, *Arreglos para conjuntos de guitarras en el tango*](https://www2.fba.unlp.edu.ar/extension/arreglos-para-conjuntos-de-guitarras-en-el-tango/): tango, milonga and vals rhythmic vocabularies; distributing accompaniment, register and counterlines across multiple guitars.
+- [Fernando Tato, *Una propuesta de traslación del rock al tango*, Universidad Nacional de La Plata](https://sedici.unlp.edu.ar/handle/10915/122553): worked arrangements for guitar trio, including singer accompaniment and division of rhythmic/registral roles. The generator does not reproduce its scores or recordings.

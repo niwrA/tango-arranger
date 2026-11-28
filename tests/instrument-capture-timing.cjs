@@ -155,3 +155,17 @@ check('review rhythm targets stay local and still work on later loop passes',()=
  ]);
  assert.throws(()=>quantize(events,{...options,onsetTarget:()=>4}),/rhythm target/);
 });
+
+{
+ const located=[event(0.5,0.5,64,{stringMidi:64}),event(0.5,0.7,64,{stringMidi:59}),event(0.5,0.6,64,{stringMidi:64})];
+ const opts={...settings(),onsetGrid:()=>0,durationGrid:()=>0};
+ const notes=quantize(located,opts);
+ assert.deepEqual(notes.map(n=>[n.pitch,n.stringMidi,n.duration]),[[64,64,0.6],[64,59,0.7]]);
+ const {captureReviewNotes,captureTimingPreview,captureReviewScore}=createDomainLoader()('src/captureTakeReview.ts');
+ for(const raw of [true,false]){
+  const take=captureReviewNotes(captureTimingPreview(located,[],opts,raw));
+  assert.deepEqual(take.map(n=>n.stringMidi),[64,59]);
+  assert.ok(captureReviewScore(take,4,'Guitar').every(n=>n.technique!=='arco'));
+ }
+ console.log('PASS a recorded guitar unison survives capture and review on two different strings; same string replaces');
+}

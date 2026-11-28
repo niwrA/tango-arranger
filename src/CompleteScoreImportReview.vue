@@ -28,6 +28,7 @@ const notesAtPreview=computed(()=>{
 });
 function inferFamily(index:number):InstrumentFamily{
  const p=props.parsed.parts[index],name=p.name.toLowerCase();
+ if(p.instrumentHint==='Guitar')return 'Guitar';
  for(const family of families)if(name.includes(family.toLowerCase()))return family;
  const pitches=p.notes.map(n=>n.pitch).sort((a,b)=>a-b);
  const median=pitches[Math.floor(pitches.length/2)]??60;
@@ -81,7 +82,7 @@ onBeforeUnmount(()=>{stop();if(context)void context.close();});
 <template>
  <section class="import-panel" aria-label="Import complete score review">
   <h3>Review complete score · {{parsed.parts.length}} parts, {{parsed.measureCount}} measures</h3>
-  <p class="hint">Every source part will be preserved in a new song, independently of your current roster. Instrument suggestions are based on names, staff count and pitch range; verify them. Playback uses simple preview tones, not the final instrument sounds.</p>
+  <p class="hint">Every source part will be preserved in a new song, independently of your current roster. Instrument suggestions use instrument metadata, names, staff count and pitch range; verify them. Playback uses simple preview tones, not the final instrument sounds.</p>
   <label>New song title <input v-model="title"/></label>
   <p v-if="parsed.warnings.length" class="hint" role="status">{{parsed.warnings.slice(0,4).join(' · ')}}</p>
   <p class="hint">{{totalNotes}} pitched notes · {{duration}} quarter beats · {{parsed.measures[0]?.beats??4}} beats per measure</p>

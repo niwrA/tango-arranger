@@ -16,8 +16,8 @@ const functions=['stopPlayback','startCaptureTransport','beginMelodyPassOnNote',
  'captureGrid','captureElapsedBeats','capturedMelodyForBar','ensureCaptureKeySynth',
  'heldCaptureKeysHasPitch','updateCaptureHeldDisplay','releaseCaptureSynthPitch','monitorCapturePitch','releaseCaptureMonitorPitch',
  'captureKeyEventBeat','startCaptureKeyAudio','capturePianoKey','captureBandoneonWrittenPitch','captureBandoneonDown','releaseCapturePianoKey','capturePianoKeyClick','captureTap',
- 'captureViolinFingerDown','captureViolinFingerMove','auditionDraft','playDraftMeasure','playDraftAll',
- 'editorAuditionCurrent','auditionEvent'];
+ 'captureViolinFingerDown','captureViolinFingerMove','captureStringScorePitch','captureStringHeld','auditionDraft','playDraftMeasure','playDraftAll',
+ 'editorAuditionCurrent','stopGuitarNoteAudition','auditionEvent'];
 const states=['capturePlaying','captureRecording','captureLoopEnabled','rhythmCaptureTaps','melodyCaptureTaps','captureTaps',
  'captureFrom','captureTo','captureLatency','captureMetronome','captureCountIn','captureCountingIn',
  'captureSpeed','captureTranspose','captureQuantize','captureDurationQuantize','captureTakeMode','captureRecordedPass',
@@ -25,8 +25,8 @@ const states=['capturePlaying','captureRecording','captureLoopEnabled','rhythmCa
  'heldCaptureKeys','captureMonitorPitches','captureMonitorStarts','CAPTURE_MONITOR_TAP_SECONDS','captureModeledVoices','captureHeldDisplay','captureHeldButtons','captureBellowsDirection','captureViolinMode','captureViolinTraces','captureLastExpression',
  'capturePlayBar','capturePlayBeat','captureFeedback','capturePitch','captureSelectedString','captureEditedRhythms',
  'captureSession','captureKeySynth','captureClickSynth','rhythmAuditionPlaying','captureKind','captureFirst','captureLast',
- 'captureBarNumbers','captureInputSource','captureMuteBacking','midiCapturePattern','midiCaptureStrength',
- 'auditionEnabled','noteSelectionAudition'];
+ 'captureBarNumbers','captureIsGuitar','captureInputSource','captureMuteBacking','midiCapturePattern','midiCaptureStrength',
+ 'auditionEnabled','noteSelectionAudition','guitarNoteAudition'];
 const extracted=[],found=new Set();
 for(const statement of ast.statements){
  if(ts.isFunctionDeclaration(statement)&&functions.includes(statement.name?.text)){
@@ -46,6 +46,7 @@ const code=ts.transpileModule(extracted.join('\n')+`\nmodule.exports={${function
 const load=createDomainLoader();
 const {quantizeInstrumentCapture}=load('src/instrumentCaptureTiming.ts');
 const {classifyViolinCapture}=load('src/violinCapture.ts');
+const {isGuitarInstrument}=load('src/guitarFretboard.ts');
 const {capturePosition,addCapturedTap,melodyFromTaps}=load('src/tapCapture.ts');
 const {demoProject,measureArticulation,chordAt,chordTones,midiName,projectInstruments,instrumentFamily}=load('src/music.ts');
 const {playbackNotesInRange,pianoPedalWindows}=load('src/arrangementPlayback.ts');
@@ -78,19 +79,24 @@ function harness(){
   homeOpen:ref(false),performanceMode:ref(false),
   prepareSamples:async parts=>banks.push([...parts]),
   triggerInstrument(inst,pitch,duration,time,velocity){attacks.push({inst,pitch,duration,time,velocity});},
-  renderArrangementNote(inst,note,event,duration,time,gain){backing.push({inst,note,event,duration,time,gain});},
+  renderArrangementNote(inst,note,event,duration,time,gain){
+   const voice={inst,note,event,duration,time,gain,stopped:false,stop(){this.stopped=true;}};
+   backing.push(voice);
+   return voice;
+  },
   performance:{now:()=>10_000},focusInstrumentAudible:()=>true,projectInstruments,instrumentFamily,setTimeout:(job,ms)=>{timers.push({job,ms});},playbackNotesInRange,pianoPedalWindows,
   midiEnabled:false,midiPianoAvailable:inst=>ctx.midiEnabled&&inst.startsWith('Piano'),
   midiTransportDelay:time=>time-100,
   sendMidiPedal:(duration,delay)=>pedals.push({duration,delay}),
   sendMidiNote:(pitch,velocity,duration,delay)=>{midiNotes.push({pitch,velocity,duration,delay});return true;},
   usesModeledAudio:load('src/voiceGuideAudio.ts').usesModeledAudio,
+  isGuitarPart:load('src/guitarPlayback.ts').isGuitarPart,
   renderModeledPart(inst,event,time,staff,_destination,held,direction){const reed={inst,event,time,staff,held,direction,released:false,release(at){this.released=true;this.releaseAt=at;}};reeds.push(reed);return reed;},
   active:ref('notes'),noteInst:ref('Piano'),noteLoopFrom:ref(1),noteLoopTo:ref(1),
   plannedPhrasesByMeasure:ref({}),score:ref({Piano:[],'Violin I':[]}),INSTRUMENTS:['Piano','Violin I'],Tone:tone,
   startAudioFromGesture:async()=>tone,stopMicrophoneCapture(){},playExpressiveEvent(){},
   quantizeInstrumentCapture,classifyViolinCapture,capturePosition,addCapturedTap,melodyFromTaps,
-  measureArticulation,measureLoopEvents,chordAt,chordTones,midiName,
+  measureArticulation,measureLoopEvents,chordAt,chordTones,midiName,isGuitarInstrument,
   auditionPitch:async()=>{},clearInterval(){},performanceTicker:null,noteLoopSession:0,rhythmLoopSession:0,
   synth:null,loopSynth:null,rhythmLoopSynth:null,instrumentSynths:new Map(),samplePlayers:new Map(),
   hit:null,document:{elementFromPoint:()=>({closest:()=>ctx.hit})}};
@@ -301,6 +307,22 @@ function harness(){
   assert.equal(h.notes()[0].pitch,74);assert.equal(h.notes()[0].approachSlideFrom,69);
   assert.ok(h.notes().every(n=>n.stringMidi===69));
  });
+ await check('guitar fret presses highlight the actual string and preserve distinct raw unison events',async()=>{
+  const h=harness();h.ctx.noteInst.value='Guitar I';h.ctx.project.value.transposeSemitones=1;
+  await h.api.startCaptureTransport(true);h.beat(0.5);
+  const high=h.api.captureStringScorePitch(64,0),fretted=h.api.captureStringScorePitch(59,5);
+  assert.equal(high,63);assert.equal(high,fretted);
+  h.api.captureViolinFingerDown(h.event(11),high,64);
+  assert.equal(h.api.captureStringHeld(64,0),true);
+  assert.equal(h.api.captureStringHeld(59,5),false);
+  h.api.captureViolinFingerDown(h.event(12),fretted,59);
+  assert.equal(h.api.captureStringHeld(64,0),true);
+  assert.equal(h.api.captureStringHeld(59,5),true);
+  h.up(11,0.75);assert.equal(h.api.captureStringHeld(64,0),false);
+  assert.equal(h.api.captureStringHeld(59,5),true);
+  h.up(12,0.8);
+  assert.deepEqual(plain(h.state().instrumentCaptureEvents.value).map(x=>[x.startBeat,x.pitch,x.stringMidi]),[[0.5,63,64],[0.5,63,59]]);
+ });
  await check('raw keyboard activation keeps fractional onsets with provisional tap durations',async()=>{
   const h=harness();h.state().captureQuantize.value='0';h.state().captureDurationQuantize.value='0';
   await h.api.startCaptureTransport(true);h.beat(0.36);h.api.capturePianoKeyClick({detail:0},60);
@@ -377,6 +399,16 @@ function harness(){
   assert.deepEqual(h.ctx.midiNotes.map(n=>n.delay),[0,.25,.5]);
   assert.deepEqual(h.ctx.pedals,[{duration:.75,delay:0}]);
   assert.deepEqual(h.ctx.banks,[]);
+ });
+ await check('Rapid Guitar note auditions cancel the previous pluck without mutating the score',async()=>{
+  const h=harness();h.ctx.noteInst.value='Guitar';
+  const first={pitch:64,start:.5,duration:1,guitarTechnique:'let-ring'};
+  const next={pitch:66,start:1.5,duration:.5,guitarTechnique:'damp'};
+  h.api.auditionEvent(first);await settle();
+  assert.equal(h.ctx.backing.length,1);assert.equal(h.ctx.backing[0].event.guitarTechnique,'let-ring');
+  h.api.auditionEvent(next);await settle();
+  assert.equal(h.ctx.backing.length,2);assert.equal(h.ctx.backing[0].stopped,true);
+  assert.equal(h.ctx.backing[1].event.guitarTechnique,'damp');assert.equal(first.duration,1);
  });
  await check('Stop invalidates a scheduled draft audition still waiting for its samples',async()=>{
   const h=harness();let ready;

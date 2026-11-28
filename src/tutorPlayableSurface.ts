@@ -46,12 +46,12 @@ export function shiftPianoRecordBounds(bounds:readonly [number,number],delta:num
 /** Find an offset window for the score's concert pitch, respecting a supplied
  * string only when that string can actually sound the pitch. The open column
  * always remains available even when the offset viewport follows high notes. */
-export function tutorFretStart(strings:readonly FingerboardString[],target:number|null,targetString:number|undefined,count:number,range:[number,number]):number{
+export function tutorFretStart(strings:readonly FingerboardString[],target:number|null,targetString:number|undefined,count:number,range:[number,number],maxFret=MAX_VISUAL_FRET):number{
  if(target===null)return 1;
- const offsets=strings.map(s=>({offset:target-s.midi,s})).filter(({offset,s})=>fingerboardMidi(s.midi,offset,range)!==null);
+ const offsets=strings.map(s=>({offset:target-s.midi,s})).filter(({offset,s})=>fingerboardMidi(s.midi,offset,range,maxFret)!==null);
  const exact=offsets.find(({s})=>s.midi===targetString);
  const offset=exact?.offset??offsets.reduce((best,n)=>Math.min(best,n.offset),Infinity);
- return Number.isFinite(offset)?clamp(offset-Math.floor(count/2),1,MAX_VISUAL_FRET-count+1):1;
+ return Number.isFinite(offset)?clamp(offset-Math.floor(count/2),1,maxFret-count+1):1;
 }
 
 export function tutorPitchPads(center:number|null,start:number|null,[low,high]:[number,number]){

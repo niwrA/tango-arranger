@@ -19,6 +19,11 @@ import BandoneonViewOptions from './BandoneonViewOptions.vue';
 import {playBandoneonNote,stopBandoneonVoices} from './bandoneonAudio';
 import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
 import TutorPlayableSurface from './TutorPlayableSurface.vue';
+import GuitarFretboardView from './GuitarFretboardView.vue';
+import GuitarStringTuner from './GuitarStringTuner.vue';
+import {guitarPosition} from './guitarFretboard';
+import {planGuitarPassage} from './guitarPassagePlan';
+import {guitarAttackBeats,guitarViewCue} from './guitarPracticeCues';
 import TutorPracticeCue from './TutorPracticeCue.vue';
 import PianoPracticeFingering from './PianoPracticeFingering.vue';
 import {pianoPracticeHints} from './pianoPracticeFingering';
@@ -121,7 +126,7 @@ const family=computed(()=>instrumentFamily(props.instrument));
 const showPianoFingers=ref(false);
 const voiceAnyOctave=ref(true);
 const allowAnyOctave=computed(()=>family.value==='Voice'&&voiceAnyOctave.value);
-const microphoneSupported=computed(()=>['Violin','Voice','Contrabass','Bandoneon','Piano'].includes(family.value));
+const microphoneSupported=computed(()=>['Violin','Voice','Contrabass','Bandoneon','Piano','Guitar'].includes(family.value));
 const staff=ref<PracticeStaff>('all');
 const chordTarget=ref<ChordTarget>('highest');
 const practiceRange=computed(()=>props.notes.filter(note=>
@@ -183,7 +188,7 @@ const intonationFeedback=computed(()=>{
 const done=computed(()=>targets.value.length>0&&cursor.value>=targets.value.length);
 const physicalLayout=computed(()=>family.value==='Bandoneon'?physicalBandoneonLayoutForPart(props.project,props.instrument):undefined);
 const provisionalLayout=computed(()=>Boolean(physicalLayout.value&&!authoritativeBandoneonLayoutForPart(props.project,props.instrument)));
-const overlayScore=computed(()=>scoreEnabled.value&&diagramEnabled.value&&!disableOverlay.value&&!physicalLayout.value&&family.value!=='Piano'&&family.value!=='Voice');
+const overlayScore=computed(()=>scoreEnabled.value&&diagramEnabled.value&&!disableOverlay.value&&!physicalLayout.value&&family.value!=='Piano'&&family.value!=='Voice'&&family.value!=='Guitar');
 const showScore=scoreEnabled;
 const combinedScore=computed(()=>scoreEnabled.value&&diagramEnabled.value&&!overlayScore.value);
 const showDiagram=diagramEnabled;
@@ -224,12 +229,33 @@ const scoreDemoNotes=computed(()=>{
 });
 const guideNote=computed(()=>demoPlaying.value?scoreDemoNotes.value.at(-1)??null:current.value);
 const guideMidi=computed(()=>guideNote.value?Math.round(demoBeat.value!==null&&guideNote.value.stringGlissando?stringPitchAtBeat(guideNote.value,(from.value-1)*props.beatsPerMeasure+demoBeat.value):targetPitch(guideNote.value))+props.concertTranspose:null);
-const diagramTranspose=computed(()=>['Violin','Contrabass','Bandoneon'].includes(family.value)?props.concertTranspose:0);
+const diagramTranspose=computed(()=>['Violin','Contrabass','Bandoneon','Guitar'].includes(family.value)?props.concertTranspose:0);
 const diagramTarget=computed(()=>guideMidi.value===null?null:guideMidi.value-props.concertTranspose+diagramTranspose.value);
 watch([from,to,scoreMeasure],([first,last,measure])=>emit('update:context',{range:[first,last],measure}));
 const diagramPitches=computed(()=>[...new Set(diagramNotes.value
  .flatMap(note=>[note.pitch,...(note.gesture?.partner?.slice(0,1).map(point=>point.pitch)??[])])
  .map(pitch=>pitch+diagramTranspose.value))]);
+const followGuitarFret=ref(true);
+const guitarPracticePlan=computed(()=>{
+ if(family.value!=='Guitar'||!showDiagram.value&&!tutorEnabled.value)return undefined;
+ const notes=props.notes;
+ return {attacks:guitarAttackBeats(notes.filter(n=>!n.xmlTieContinuation)),plan:planGuitarPassage(notes,{transpose:props.concertTranspose,bpm:props.bpm,
+  difficulty:props.project?.instrumentSettings?.[props.instrument]?.difficulty??props.project?.difficulty??'advanced'})};
+});
+const guitarPracticeBeat=computed(()=>{
+ const timed=demoBeat.value??takeBeat.value??midiTimedBeat.value;
+ return timed!==null?(from.value-1)*props.beatsPerMeasure+Math.max(0,timed):guideNote.value?.start??null;
+});
+const guitarPracticeCue=computed(()=>{
+ const planned=guitarPracticePlan.value,beat=guitarPracticeBeat.value;
+ return planned&&beat!==null?guitarViewCue(planned.plan.frames,beat,planned.attacks,(demoBeat.value??takeBeat.value??midiTimedBeat.value??0)<0):undefined;
+});
+const guitarTargetPosition=computed(()=>{
+ const planned=guitarPracticePlan.value,n=guideNote.value,pitch=guideMidi.value;
+ if(!planned||!n||pitch===null)return undefined;
+ const plannedPosition=planned.plan.assignments.get(n);
+ return plannedPosition?.pitch===pitch?plannedPosition:n.stringMidi===undefined?undefined:guitarPosition(pitch,n.stringMidi);
+});
 const bandoneonHands=computed(()=>family.value==='Bandoneon'
  ?bandoneonPracticeHands(diagramNotes.value,props.instrument,props.staffSplit,props.concertTranspose,bandoneonProfileForPart(props.project,props.instrument)):undefined);
 const bandoneonTargetHand=computed<'right'|'left'|undefined>(()=>family.value==='Bandoneon'&&guideNote.value
@@ -521,7 +547,7 @@ async function startMicrophone(){
   if(ctx.state==='suspended')await ctx.resume();
   if(id!==generation){acquired.getTracks().forEach(t=>t.stop());void ctx.close();return;}
   const input=ctx.createMediaStreamSource(acquired);
-  const lowRegister=family.value==='Contrabass'||family.value==='Piano'||family.value==='Bandoneon'||family.value==='Voice';
+  const lowRegister=family.value==='Contrabass'||family.value==='Piano'||family.value==='Bandoneon'||family.value==='Voice'||family.value==='Guitar';
   const sampleRate=ctx.sampleRate;
   const stride=lowRegister?Math.max(2,Math.round(sampleRate/24000)):1;
   const meter=ctx.createAnalyser();meter.fftSize=lowRegister&&sampleRate>50000?8192:4096;meter.smoothingTimeConstant=0;
@@ -807,10 +833,16 @@ const tutorExpected=computed<TutorTarget|undefined>(()=>{
   const hand=chosen==='upper'?'right':chosen==='lower'?'left':authored===1?'right':authored===2?'left':undefined;
   return {pitch,hand,direction:n.bellowsDirection??activeBellowsFrame.value?.direction??undefined,buttonId:n.bandoneonButtonId};
  }
+ if(family.value==='Guitar')return {pitch,stringMidi:followGuitarFret.value?guitarTargetPosition.value?.stringMidi:undefined};
  const stringMidi=pitch===n.pitch+props.concertTranspose&&['Violin','Contrabass'].includes(family.value)?n.stringMidi:undefined;
  return {pitch,stringMidi};
 });
-const tutorPrompt=computed(()=>tutorExpected.value?'Play '+pitchLabel(tutorExpected.value.pitch):done.value?'Pass complete':'No practice notes');
+const tutorPrompt=computed(()=>{
+ const target=tutorExpected.value;
+ if(!target)return done.value?'Pass complete':'No practice notes';
+ const position=family.value==='Guitar'&&followGuitarFret.value?guitarTargetPosition.value:undefined;
+ return 'Play '+pitchLabel(target.pitch)+(position?' · string '+position.stringNumber+' · '+(position.fret?'fret '+position.fret:'open'):'');
+});
 let tutorAudio:AudioContext|undefined;
 let tutorAcceptedTarget:Note|null=null;
 function syncTutorHeld(){
@@ -967,6 +999,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      <input v-model="showPianoFingers" type="checkbox"/> Show hand &amp; written finger hints
     </label>
     <small v-if="family==='Piano'&&showPianoFingers" class="learn-setting-wide">Hand labels follow the staff as a guide. Finger numbers only appear if written in the score.</small>
+    <label v-if="family==='Guitar'" class="learn-check"><input v-model="followGuitarFret" type="checkbox" :disabled="tutorHeld.length>0"/> Follow suggested string and fret when playing on screen</label>
     <label v-if="family==='Voice'" class="learn-check"><input v-model="voiceAnyOctave" type="checkbox" :disabled="takeBeat!==null"/> Allow any octave</label>
    </fieldset>
    <BandoneonViewOptions v-if="physicalLayout" inline :disabled="tutorHeldButtons.length>0"/>
@@ -979,6 +1012,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   <p v-if="tutorEnabled" class="learn-mic-instructions">Play the expected note on the screen. This checks note choice and physical position, not intonation or rhythm.</p>
   <p v-else-if="midiPractice" class="learn-mic-instructions">Use a new key press for each expected attack, including repeated pitches.</p>
   <p v-else-if="family==='Voice'" class="learn-mic-instructions">{{allowAnyOctave?'Sing the written note in any octave.':'Sing each note in its written octave.'}}</p>
+  <p v-else-if="family==='Guitar'" class="learn-mic-instructions">Microphone checks one note at a time, not a chord or string position. For chords and strum timing, use a compatible MIDI controller.</p>
   <p v-else-if="microphoneSupported" class="learn-mic-instructions">Play one note at a time for feedback. Chords and double stops use the {{chordTarget}} note{{grandStaff&&staff!=='all'?' on the '+staff+' staff':''}}. The score shows the full part.</p>
   <Teleport v-if="recordingClock" to="#practice-recording-beat">
    <PracticeRecordingBeat :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from"/>
@@ -1004,11 +1038,11 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      <button type="button" class="secondary" :disabled="takeBeat!==null||demoPlaying||midiTimed" @click="restart" aria-label="Restart" title="Restart"><AppIcon name="refresh-cw"/></button>
     </div>
     
-    <button v-if="microphoneSupported" type="button" class="secondary" :aria-pressed="autoTuner" :title="autoTuner?'Return to score-note intonation':'Automatic chromatic tuner'" :aria-label="autoTuner?'Switch to score-note tuner':'Switch to automatic chromatic tuner'" :disabled="takeBeat!==null" @click="autoTuner=!autoTuner;stableSince=0;heldProgress=0;accepted=false;armed=true"><AppIcon name="tuning-fork"/></button>
-    <strong v-if="autoTuner" class="learn-tuner-pitch">{{autoTuner?'Auto tuner':'Intonation'}} · {{autoTuner?(autoTunerMidi===null?'—':pitchLabel(autoTunerMidi)):(current?pitchLabel(targetMidi??current.pitch):'—')}}</strong>
-    <span v-if="autoTuner" class="learn-tuner-cents" :class="{'learn-in-tune':tunerInTune}">{{displayedCents===null?'—':(displayedCents>0?'+':'')+displayedCents+'¢'}}</span>
+    <button v-if="microphoneSupported" type="button" class="secondary" :aria-pressed="autoTuner" :title="autoTuner?'Return to score-note intonation':'Automatic chromatic tuner'" :aria-label="autoTuner?'Switch to score-note tuner':family==='Guitar'?'Switch to guitar string tuner':'Switch to automatic chromatic tuner'" :disabled="takeBeat!==null" @click="autoTuner=!autoTuner;stableSince=0;heldProgress=0;accepted=false;armed=true"><AppIcon name="tuning-fork"/></button>
+    <strong v-if="autoTuner&&family!=='Guitar'" class="learn-tuner-pitch">{{autoTuner?'Auto tuner':'Intonation'}} · {{autoTuner?(autoTunerMidi===null?'—':pitchLabel(autoTunerMidi)):(current?pitchLabel(targetMidi??current.pitch):'—')}}</strong>
+    <span v-if="autoTuner&&family!=='Guitar'" class="learn-tuner-cents" :class="{'learn-in-tune':tunerInTune}">{{displayedCents===null?'—':(displayedCents>0?'+':'')+displayedCents+'¢'}}</span>
    </div>
-   <div v-if="listening&&!demoPlaying&&autoTuner" class="learn-detected-pitch" :class="{'pitch-matched':detectedPitchMatches}">
+   <div v-if="listening&&!demoPlaying&&autoTuner&&family!=='Guitar'" class="learn-detected-pitch" :class="{'pitch-matched':detectedPitchMatches}">
     <span>Detected note</span><strong>{{detectedMidi===null?'—':pitchLabel(detectedMidi)}}</strong>
    </div>
    <div v-if="listening&&!demoPlaying&&!autoTuner" class="learn-active-bars">
@@ -1032,19 +1066,20 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      <div class="learn-live-pitch-ends" aria-hidden="true"><span>−50¢</span><span>0</span><span>+50¢</span></div>
     </div>
    </div>
-    <div v-if="autoTuner" class="learn-tuner-meter" role="meter" :aria-label="autoTuner?'Pitch deviation from nearest chromatic note':'Pitch deviation from expected note'" :aria-valuemin="-50" :aria-valuemax="50" :aria-valuenow="displayedCents===null?undefined:Math.max(-50,Math.min(50,displayedCents))">
+    <div v-if="autoTuner&&family!=='Guitar'" class="learn-tuner-meter" role="meter" :aria-label="autoTuner?'Pitch deviation from nearest chromatic note':'Pitch deviation from expected note'" :aria-valuemin="-50" :aria-valuemax="50" :aria-valuenow="displayedCents===null?undefined:Math.max(-50,Math.min(50,displayedCents))">
     <div class="learn-accuracy-window" :style="{left:Math.max(0,50-tolerance)+'%',width:Math.min(100,tolerance*2)+'%'}"></div>
     <div class="learn-meter-center"></div>
     <div v-if="displayedCents!==null" class="learn-meter-needle" :style="{left:Math.max(0,Math.min(100,50+displayedCents))+'%'}"></div>
    </div>
-   <div v-if="autoTuner" class="learn-tuner-ends"><span>Flat −50¢</span><span>In tune</span><span>Sharp +50¢</span></div>
+   <div v-if="autoTuner&&family!=='Guitar'" class="learn-tuner-ends"><span>Flat −50¢</span><span>In tune</span><span>Sharp +50¢</span></div>
+   <GuitarStringTuner v-if="autoTuner&&family==='Guitar'" :active="listening&&!demoPlaying" :frequency="detectedMidi===null?null:frequency" :reference-hz="referenceHz"/>
    <div class="learn-mic-row" :class="{'is-compact-mic':listening&&!autoTuner&&!demoPlaying}">
     <meter v-if="microphoneSupported" min="-90" max="0" :value="inputDb??-90" aria-label="Microphone input level" :aria-valuetext="inputDb===null?'Microphone off':inputDb+' dBFS'"/>
     <small role="status">{{micStatus}}{{inputDb!==null?' · '+inputDb+' dBFS':''}}{{frequency!==null?' · '+frequency.toFixed(1)+' Hz':''}}{{!autoTuner&&accepted?(midiPractice?' · MIDI attack matched':' · Correct pitch held'):''}} · A4={{referenceHz}} Hz<span v-if="!autoTuner&&targetHz!==null"> · {{allowAnyOctave?'written pitch':'target'}} {{targetHz.toFixed(1)}} Hz</span></small>
    </div>
   </div>
   </Teleport>
-  <div class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout,'learn-display-voice-lyrics':family==='Voice'&&showDiagram&&!tutorEnabled}"
+  <div class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass'||family==='Guitar','learn-guitar-layout':family==='Guitar','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout,'learn-display-voice-lyrics':family==='Voice'&&showDiagram&&!tutorEnabled}"
    :style="overlayScore?{'--score-paper':`rgb(248 250 252 / ${overlayPaper/100})`}:undefined">
    <div v-if="showGuide" class="learn-guide" aria-label="Expected notes">
     <div class="learn-progress">{{done?'Pass complete':'Note '+Math.min(cursor+1,targets.length)+' of '+targets.length}} · measures {{from}}–{{to}}</div>
@@ -1090,7 +1125,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
       :transpose="concertTranspose" :disabled="tutorInputBlocked" @direction="tutorBellowsDirection" @down="tutorBandoneonDown" @up="tutorKeyUp" @tap="tutorBandoneonTap">
        <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
      </BandoneonCaptureKeyboard>
-     <TutorPlayableSurface v-else :instrument="instrument" :piano-practice-feedback="family==='Piano'?pianoTutorHeldFeedback:undefined" :show-target="family==='Piano'" :target-pitch="targetMidi" :target-string-midi="tutorExpected?.stringMidi"
+     <TutorPlayableSurface v-else :instrument="instrument" :piano-practice-feedback="family==='Piano'?pianoTutorHeldFeedback:undefined" :show-target="family==='Piano'||family==='Guitar'" :target-pitch="targetMidi" :target-string-midi="tutorExpected?.stringMidi"
       :register-pitches="tutorRegisterPitches" :held-pitches="tutorHeld" :disabled="tutorInputBlocked"
       @down="tutorKeyDown" @up="tutorKeyUp" @tap="tutorKeyTap">
        <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
@@ -1105,6 +1140,8 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      </div>
     </template>
     <PianoPracticeKeyboard v-else-if="family==='Piano'" :feedback="pianoFeedback" :harmony="pianoHarmony" :measure-pitches="diagramPitches" :split-pitch="staffSplit" :transpose="concertTranspose" :empty-label="midiTimed?'Timed take · see timing results afterwards':done?'Pass complete':demoPlaying?'Rest':'No practice target'"/>
+    <GuitarFretboardView v-else-if="family==='Guitar'&&guitarPracticeCue" :cue="guitarPracticeCue" :beats="beatsPerMeasure" :live="demoPlaying"
+     :target-pitch="guideMidi" :target-string="guitarTargetPosition?.stringMidi" :heard="listening&&!autoTuner?detectedMidi:null" focused/>
     <BandoneonPhysicalKeyboard v-else-if="physicalLayout" :layout="physicalLayout" :frame="activeBellowsFrame" :opening="practiceBellowsOpening" :active="activeBellowsButtons.active" :focus="activeBellowsButtons.focus" :provisional="provisionalLayout"/>
     <template v-else>
     <small v-if="family==='Bandoneon'" class="learn-bellows-unavailable">No physical button layout available for this model.</small>
@@ -1697,5 +1734,15 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
  }
  .learn-piano-topline .learn-view-controls .learn-tutor-toggle{width:38px;min-width:38px;justify-content:center}
  .learn-piano-topline .learn-tutor-toggle span{display:none}
+}
+.learn-display.learn-guitar-layout .learn-diagram{display:flex;min-height:0;flex-direction:column;align-items:stretch;max-height:none;overflow:visible;justify-content:center}
+.learn-display.learn-guitar-layout.learn-display-combined{grid-template-rows:minmax(140px,1fr) auto}
+.learn-display.learn-guitar-layout.learn-display-combined>.learn-diagram{align-self:start}
+.learn-display.learn-guitar-layout:has(.tutor-playable) .learn-diagram{container-type:inline-size}
+@media(min-width:700px) and (orientation:landscape){
+ .learn-display.learn-guitar-layout.learn-string-layout.learn-display-combined:not(.learn-display-overlay){
+   grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"guide diagram";grid-template-rows:minmax(150px,1fr)
+ }
+ .learn-display.learn-guitar-layout.learn-string-layout.learn-display-combined:not(.learn-display-overlay)>.learn-diagram{grid-column:2;grid-row:1}
 }
 </style>

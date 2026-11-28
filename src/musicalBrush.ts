@@ -1,6 +1,7 @@
 import {brushPitchAt,type BrushStroke} from './brushGesture';
-import {chordAt,chordTones,defaultInstrumentSettings,figureMeasure,generate,instrumentFamily,instrumentRange,keyPitchClasses,sectionKey,suggestedEditorNote,type Instrument,type Note,type Project,type Role} from './music';
+import {chordAt,chordTones,defaultInstrumentSettings,figureMeasure,generate,guitarFigureMeasure,instrumentFamily,instrumentRange,keyPitchClasses,sectionKey,suggestedEditorNote,type Instrument,type Note,type Project,type Role} from './music';
 import {rhythmSlots,type RhythmPreset} from './rhythmEditor';
+import type {GuitarPattern} from './guitarArrangement';
 
 export const musicalBrushes=[
  {id:'melody',label:'Melody'},
@@ -9,14 +10,17 @@ export const musicalBrushes=[
  {id:'voicings',label:'Chord voicings'},
  {id:'repetition',label:'Rhythmic repetition'},
  {id:'diatonic',label:'Diatonic approach'},
- {id:'chromatic',label:'Chromatic approach'}
+ {id:'chromatic',label:'Chromatic approach'},
+ {id:'guitar-bordoneo',label:'Guitar bordoneo'},
+ {id:'guitar-bass-chord',label:'Guitar bass and chord'},
+ {id:'guitar-strum',label:'Guitar rasgueado strum'}
 ] as const;
 export type BrushKind=typeof musicalBrushes[number]['id'];
 export type MusicalBrush={kind:BrushKind;stroke:BrushStroke;rhythm:RhythmPreset;referencePitch:number;replace?:boolean};
 
 export function instrumentBrushes(instrument:Instrument){
  const family=instrumentFamily(instrument);
- return musicalBrushes.filter(brush=>brush.id!=='voicings'||['Piano','Bandoneon','Violin','Guitar'].includes(family));
+ return musicalBrushes.filter(brush=>(!brush.id.startsWith('guitar-')||family==='Guitar')&&(brush.id!=='voicings'||['Piano','Bandoneon','Violin','Guitar'].includes(family)));
 }
 
 function nearestPitch(pitches:readonly number[],target:number):number{
@@ -45,6 +49,26 @@ export function composeMusicalBrush(project:Project,instrument:Instrument,existi
  const clip=(note:Note)=>({...note,duration:Math.min(note.duration,toBeat-note.start)});
  const make=(start:number,pitch:number,length?:number)=>suggestedEditorNote(context,instrument,Math.floor(start/beats),localBeat(start),pitch,Math.min(length??Infinity,toBeat-start));
 
+ const guitarBrush:Partial<Record<BrushKind,GuitarPattern>>={'guitar-bordoneo':'bordoneo','guitar-bass-chord':'marcato-two','guitar-strum':'rasgueado','voicings':'rasgueado','arpeggio':'arpeggio'};
+ const guitarPattern=instrumentFamily(instrument)==='Guitar'?guitarBrush[kind]:undefined;
+ if(guitarPattern){
+  const musicalRole:Role=kind==='guitar-bordoneo'?'bass':'chords';
+  const roleOverrides={...roleMap};
+  for(const bar of bars)roleOverrides[`${instrument}:${bar}`]=musicalRole;
+  const arranged={...context,measureRoles:roleOverrides};
+  // The dedicated texture shapes already fit a physical guitar. Trim the
+  // brush window rather than moving arbitrary notes to match a drawn pitch.
+  const attacks=new Set<string>();
+  return bars.flatMap(bar=>guitarFigureMeasure(arranged,instrument,bar,guitarPattern))
+   .filter(note=>{
+    // The score editor has one note per written onset/pitch, even if a
+    // physical voicing can double it on two strings. Keep one sounding note.
+    const key=note.start+":"+note.pitch;
+    if(!relevant(note.start)||attacks.has(key))return false;
+    attacks.add(key);
+    return true;
+   }).map(clip);
+ }
  if(kind==='bass'||kind==='voicings'||kind==='arpeggio'){
   const descending=contour(toBeat)<contour(fromBeat);
   const piano=instrument.startsWith('Piano'),split=project.pianoSplitPitch??60;

@@ -6,7 +6,7 @@ import {midiName,openingPickupBeats,partStaffForNote,sectionKey,transposeKeySign
 import {authoritativeBandoneonLayoutForPart} from './bandoneon';
 import {effectiveViolinTechnique} from './phrasePlan';
 import {findScoreNoteheads,scoreNoteheadColors} from './scoreNoteheads';
-import {readScoreEntryNotation,scoreEntryBeat,scoreEntryPitch,scoreEntryOctaveShift,scoreStaffSteps,scoreXAtBeat,type EngravedBeat,type MeasureNotation} from './scoreEntry';
+import {readScoreEntryNotation,scoreEntryBeat,scoreEntryPitch,scoreEntryTransposition,scoreEntryOctaveShift,scoreStaffSteps,scoreXAtBeat,type EngravedBeat,type MeasureNotation} from './scoreEntry';
 import type {NoteEntryEdit,NoteNotationEdit} from './musicalEdit';
 import type {EditPreview} from './editPreview';
 import type {BrushPoint} from './brushGesture';
@@ -462,7 +462,7 @@ function paintEditPreview(){
   const geometry=staffGeometry.get(`${bar}:${staff}`);
   if(!geometry||!container.contains(geometry.group))continue;
   const {group,length,columns,top,bottom,startX,endX}=geometry;
-  const {step,octave}=spellMusicXmlPitch(note.pitch+transpose,transposeKeySignature(sectionKey(p,p.bars[bar].section),transpose));
+  const {step,octave}=spellMusicXmlPitch(note.pitch+transpose-scoreEntryTransposition(notation,staff),transposeKeySignature(sectionKey(p,p.bars[bar].section),transpose));
   const steps=scoreStaffSteps(notation,staff,step,octave,note.xmlOctaveShift??0);
   if(steps===undefined)continue;
   const x=scoreXAtBeat(note.start-(bar+1)*p.beats+length,columns,startX,endX,length);

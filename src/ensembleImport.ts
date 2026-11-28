@@ -69,8 +69,15 @@ function alignFeatures(a:Feature[],b:Feature[]){
  return {mapping,uncertain:uncertain.reverse(),omitted:omitted.reverse()};
 }
 export type EnsembleMapping={source:EnsembleSource;mapping:(number|null)[];uncertain:number[];omitted:number[]};
-export function suggestEnsembleInstrument(name:string,roster:Instrument[]){
- const s=name.toLowerCase(),second=/(violin|bandoneon)[\s_-]*(ii|2)(?![i0-9])/.test(s);
+export function suggestEnsembleInstrument(name:string,roster:Instrument[],hint?:'Guitar'){
+ const s=name.toLowerCase();
+ if(hint==='Guitar'||/guitar|guitarra/.test(s)){
+  const guitar=roster.filter(inst=>/^Guitar(?: |$)/.test(inst));
+  const index=s.match(/\bguitar(?:ra)?[\s_-]+([ivx]+)\b/)?.[1];
+  const named=index?guitar.find(inst=>inst.toLowerCase()==='guitar '+index):undefined;
+  return named??guitar[0]??'';
+ }
+ const second=/(violin|bandoneon)[\s_-]*(ii|2)(?![i0-9])/.test(s);
  const suggested=s.includes('violin')?(second?'Violin II':'Violin I'):s.includes('bandoneon')?(second?'Bandoneon II':'Bandoneon I'):/bass|contrabass/.test(s)?'Contrabass':s.includes('piano')?'Piano':'';
  return roster.includes(suggested)?suggested:'';
 }

@@ -1,4 +1,5 @@
 import type {ExpressiveEvent} from './expressiveAudio';
+import {isGuitarPart} from './guitarPlayback';
 
 type GuideOptions={
  gainDb?:number;
@@ -14,7 +15,7 @@ type GuideCache={wave:PeriodicWave;breath:AudioBuffer;active:Set<RunningGuide>};
 type Stage={time:number;level:number};
 
 export function isVoiceGuidePart(part:string):boolean{return part==='Voice'||part.startsWith('Voice ');}
-export function usesModeledAudio(part:string):boolean{return isVoiceGuidePart(part)||part.startsWith('Bandoneon');}
+export function usesModeledAudio(part:string):boolean{return isVoiceGuidePart(part)||part.startsWith('Bandoneon')||isGuitarPart(part);}
 
 const caches=new WeakMap<BaseAudioContext,GuideCache>();
 const clamp=(x:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,x));

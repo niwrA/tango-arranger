@@ -1,3 +1,9 @@
+## [Feature] Six-string guitar arranging and practice (2026-11-29)
+
+- Add nylon guitar to an editable roster or start from three original tango, milonga and vals studies. Guitar generation uses playable fretboard shapes and complementary ensemble roles.
+- Performance and Practice show current and upcoming positions. Play the fretboard on screen, practise chords with MIDI, or tune and practise one note at a time with the microphone.
+- The Note Editor adds guitar-specific brushes, strokes and pitch-preserving position checks, with explicit revoicing kept separate. Playback uses an offline modeled nylon sound. Export standard notation, or MusicXML with optional TAB when the score has a playable string assignment.
+
 ## [Feature] Clearer Piano Practice feedback (2026-11-28)
 
 - The Piano Practice keyboard stays compact and separates the exact target from chord context. If you practise with MIDI, the keys show missing, correct and extra notes in the full attack. Microphone Practice remains one note at a time.

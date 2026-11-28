@@ -6,7 +6,7 @@ const diatonic=(step:string,octave:number)=>(octave+1)*7+steps.indexOf(step);
 type Clef={line:number;position:number};
 type WrittenPitch={beat:number;staff:number;position:number;alter:number};
 type OctaveMark={beat:number;staff:number;number:string;shift:number};
-export type MeasureNotation={fifths:number;clefs:ReadonlyMap<number,Clef>;pitches:WrittenPitch[];octaves:OctaveMark[]};
+export type MeasureNotation={fifths:number;clefs:ReadonlyMap<number,Clef>;pitches:WrittenPitch[];octaves:OctaveMark[];transpositions?:ReadonlyMap<number,number>};
 export type EngravedBeat={x:number;beat:number};
 const children=(parent:Element)=>Array.from(parent.childNodes).filter((node):node is Element=>node.nodeType===1);
 const child=(parent:Element|undefined,tag:string)=>parent&&children(parent).find(element=>element.tagName===tag);
@@ -17,6 +17,7 @@ export function readScoreEntryNotation(xml:Document):MeasureNotation[]{
  let fifths=0,divisions=1;
  const clefs=new Map<number,Clef>([[1,{line:2,position:diatonic('G',4)}]]);
  const activeOctaves=new Map<string,OctaveMark>();
+ const transpositions=new Map<number,number>();
  const part=child(xml.documentElement,'part');
  if(!part)return [];
  return children(part).filter(element=>element.tagName==='measure').map(measure=>{
@@ -28,6 +29,12 @@ export function readScoreEntryNotation(xml:Document):MeasureNotation[]{
     const key=content(child(event,'key'),'fifths'),resolution=content(event,'divisions');
     if(key)fifths=Number(key);
     if(resolution)divisions=Number(resolution);
+    for(const trans of children(event).filter(element=>element.tagName==='transpose')){
+     const number=Number(trans.getAttribute('number'))||0;
+     const offset=Number(content(trans,'chromatic')??0)+12*Number(content(trans,'octave-change')??0);
+     if(number===0)transpositions.clear();
+     transpositions.set(number,offset);
+    }
     for(const clef of children(event).filter(element=>element.tagName==='clef')){
      const sign=content(clef,'sign')??'G';
      const line=Number(content(clef,'line')??2);
@@ -63,7 +70,7 @@ export function readScoreEntryNotation(xml:Document):MeasureNotation[]{
    const key=mark.staff+':'+mark.number;
    if(mark.shift)activeOctaves.set(key,mark);else activeOctaves.delete(key);
   }
-  return {fifths,clefs:new Map(clefs),pitches,octaves};
+  return {fifths,clefs:new Map(clefs),pitches,octaves,transpositions:new Map(transpositions)};
  });
 }
 
@@ -74,6 +81,10 @@ export function scoreEntryOctaveShift(notation:MeasureNotation,staff:number,beat
   if(mark.staff===staff)active.set(mark.number,mark.shift);
  }
  return [...active.values()].reduce((sum,shift)=>sum+shift,0);
+}
+
+export function scoreEntryTransposition(notation:MeasureNotation,staff:number):number{
+ return notation.transpositions?.get(staff)??notation.transpositions?.get(0)??0;
 }
 
 export function scoreEntryPitch(notation:MeasureNotation,staff:number,stepsAboveBottom:number,beat:number,transpose:number):number|undefined{
@@ -88,7 +99,7 @@ export function scoreEntryPitch(notation:MeasureNotation,staff:number,stepsAbove
   if(pitch.beat>beat+1e-7)break;
   if(pitch.staff===staff&&pitch.position===position)alter=pitch.alter;
  }
- return Math.floor(position/7)*12+semitones[degree]+alter-transpose;
+ return Math.floor(position/7)*12+semitones[degree]+alter+scoreEntryTransposition(notation,staff)-transpose;
 }
 
 export function scoreStaffSteps(notation:MeasureNotation,staff:number,step:string,octave:number,octaveShift:number):number|undefined{

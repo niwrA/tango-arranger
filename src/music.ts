@@ -1,3 +1,4 @@
+import {arrangeGuitarMeasure,guitarArrangementLane,GUITAR_PATTERNS,type GuitarMeasureInput,type GuitarPattern,type GuitarShapeCache} from './guitarArrangement';
 import {type CustomBandoneonContext} from './bandoneonLayoutFormat';
 import {isOrchestraStyle,orchestraStyle,orchestraPulses,phraseStyleKey,styleForMeasure,styleStrength,phraseStyleExpression,type OrchestraStyleId} from './orchestraStyle';
 import {bandoneonHandForPitch,bandoneonProfileForPart,bandoneonProfile,isBandoneonPitchPlayable,type BandoneonModelId,type BandoneonPitchSelection} from './bandoneon';
@@ -18,7 +19,7 @@ export const INSTRUMENT_CAPABILITIES:Record<InstrumentFamily,{clef:'G'|'F';stave
   Violin:{clef:'G',staves:1,transposition:0,range:[55,96],polyphonic:false,program:40},
   Bandoneon:{clef:'G',staves:1,transposition:0,range:[...bandoneonProfile().range],polyphonic:true,program:21},
   Voice:{clef:'G',staves:1,transposition:0,range:[24,108],polyphonic:false,program:52},
-  Guitar:{clef:'G',staves:1,transposition:-12,range:[40,88],polyphonic:true,program:24},
+  Guitar:{clef:'G',staves:1,transposition:-12,range:[40,83],polyphonic:true,program:24},
   Clarinet:{clef:'G',staves:1,transposition:-2,range:[50,94],polyphonic:false,program:71},
   Flute:{clef:'G',staves:1,transposition:0,range:[60,96],polyphonic:false,program:73},
   Trumpet:{clef:'G',staves:1,transposition:-2,range:[54,82],polyphonic:false,program:56},
@@ -55,8 +56,9 @@ export const INSTRUMENT_GROUPS:Readonly<Record<InstrumentGroup,readonly Instrume
   harmony:['Violin II','Bandoneon II']
 };
 export function instrumentsForGroup(project:Pick<Project,'orchestralGroups'>,group:InstrumentGroup,available:readonly Instrument[]=INSTRUMENTS):Instrument[]{
-  const configured=project.orchestralGroups?.[group]?.length?project.orchestralGroups[group]!:INSTRUMENT_GROUPS[group];
-  return available.filter(inst=>configured.includes(inst));
+  const saved=project.orchestralGroups?.[group];
+  if(saved?.length)return available.filter(inst=>saved.includes(inst));
+  return available.filter(inst=>INSTRUMENT_GROUPS[group].includes(inst)||(group==='rhythm'&&/(^Guitar)( |$)/.test(inst)));
 }
 
 export type Role = 'melody'|'harmony'|'chords'|'bass'|'fill'|'variation'|'rest';
@@ -67,7 +69,7 @@ export type PianoGlissando={interval:number;keys:'white'|'black'|'chromatic';bea
 export type StringGlissando={interval:number;beats:number};
 export type BowedTremolo={strokes:1|2|3;rateHz?:number;mode?:'measured'|'unmeasured'};
 export type PianoFinger=1|2|3|4|5;
-export type Note = { pianoFinger?:PianoFinger; bellowsDirection?:'pull'|'push'; bellowsPressure?:number; bellowsShake?:number; bandoneonButtonId?:string; editId?:string; staffOverride?:1|2; xmlOctaveShift?:number; pianoPedalOffset?:number; stringGlissando?:StringGlissando; bowedTremolo?:BowedTremolo; pianoGlissando?:PianoGlissando; pianoPedalBeats?:number; leadToken?:string; lyric?:string; lyric2?:string; syllabic2?:'single'|'begin'|'middle'|'end'; melisma?:boolean; melisma2?:boolean; syllabic?:'single'|'begin'|'middle'|'end'; articulation?:Exclude<Articulation,'auto'>; pitch:number; start:number; duration:number; gate?:number; velocity?:number; accent?:boolean; technique?:'pizzicato'|'arco'; source?:'generated'|'imported'|'manual'; slideTo?:number; approachSlideFrom?:number; vibrato?:boolean; swellTo?:number; subito?:DynamicMark; gesture?:TangoGesture; rhythmSource?:RhythmAttachment; xmlStaff?:number; xmlVoice?:string; xmlTieContinuation?:boolean; stringMidi?:number; handPosition?:string; bowDirection?:'up'|'down'; finger?:'0'|'1'|'2'|'3'|'4'|'T' };
+export type Note = { pianoFinger?:PianoFinger; guitarTechnique?:'pluck'|'damp'|'let-ring'|'tremolo'|'hammer-on'|'pull-off'|'natural-harmonic'; guitarStroke?:'down'|'up'; guitarRightFinger?:'p'|'i'|'m'|'a'; guitarFret?:number; guitarBarre?:'start'|'stop'; bellowsDirection?:'pull'|'push'; bellowsPressure?:number; bellowsShake?:number; bandoneonButtonId?:string; editId?:string; staffOverride?:1|2; xmlOctaveShift?:number; pianoPedalOffset?:number; stringGlissando?:StringGlissando; bowedTremolo?:BowedTremolo; pianoGlissando?:PianoGlissando; pianoPedalBeats?:number; leadToken?:string; lyric?:string; lyric2?:string; syllabic2?:'single'|'begin'|'middle'|'end'; melisma?:boolean; melisma2?:boolean; syllabic?:'single'|'begin'|'middle'|'end'; articulation?:Exclude<Articulation,'auto'>; pitch:number; start:number; duration:number; gate?:number; velocity?:number; accent?:boolean; technique?:'pizzicato'|'arco'; source?:'generated'|'imported'|'manual'; slideTo?:number; approachSlideFrom?:number; vibrato?:boolean; swellTo?:number; subito?:DynamicMark; gesture?:TangoGesture; rhythmSource?:RhythmAttachment; xmlStaff?:number; xmlVoice?:string; xmlTieContinuation?:boolean; stringMidi?:number; handPosition?:string; bowDirection?:'up'|'down'; finger?:'0'|'1'|'2'|'3'|'4'|'T' };
 // Imported project JSON is untyped. Only show or engrave explicit integers 1–5.
 export function authoredPianoFinger(note:Pick<Note,'pianoFinger'>):PianoFinger|undefined{
  const finger=note.pianoFinger;
@@ -504,19 +506,33 @@ export function planRegisterTransposition(score:Score,p:Project,semitones:number
 export function planAdaptiveTransposition(score:Score,p:Project,semitones:number,chordToneRhythm=false):TransposeCorrection[]{
  return planRegisterTransposition(score,p,semitones,{},chordToneRhythm).corrections;
 }
-/** Adapt the derived score only. The global transpose is applied separately by playback/export. */
+/** Adapt the derived score only. The global transpose is applied separately
+ * by playback/export. Old generated guitar shapes can become stale when the
+ * song key changes; do not advertise a fret that no longer sounds that pitch. */
 export function adaptTransposedScore(score:Score,project:Project):Score{
- const settings=project.adaptiveTranspose;
- if(!settings?.enabled||settings.semitones!==(project.transposeSemitones??0))return score;
- const {corrections}=planRegisterTransposition(score,project,settings.semitones,settings.parts,settings.chordToneRhythm);
+ const shift=project.transposeSemitones??0,settings=project.adaptiveTranspose;
+ const corrections=settings?.enabled&&settings.semitones===shift
+  ?planRegisterTransposition(score,project,settings.semitones,settings.parts,settings.chordToneRhythm).corrections:[];
  const lookup=new Map(corrections.map(c=>[`${c.instrument}:${c.start}:${c.originalPitch}`,c]));
- return Object.fromEntries(Object.entries(score).map(([inst,notes])=>[inst,notes.map(n=>{
-  const c=lookup.get(`${inst}:${n.start}:${n.pitch}`);
-  if(!c||c.strategy==='unresolved')return n;
-  const delta=c.suggestedPitch-c.intendedPitch;
-  return {...n,pitch:n.pitch+delta,slideTo:n.slideTo===undefined?undefined:n.slideTo+delta,approachSlideFrom:n.approachSlideFrom===undefined?undefined:n.approachSlideFrom+delta,
-   gesture:n.gesture?transposeTangoGesture(n.gesture,delta):undefined};
- })])) as Score;
+ let changed=false;
+ const parts=Object.entries(score).map(([inst,notes])=>{
+  const guitar=inst.startsWith('Guitar');
+  if(!guitar&&!corrections.length)return [inst,notes] as const;
+  const result=notes.map(n=>{
+   const c=lookup.get(`${inst}:${n.start}:${n.pitch}`);
+   const delta=c&&c.strategy!=='unresolved'?c.suggestedPitch-c.intendedPitch:0;
+   const stale=guitar&&n.source==='generated'&&typeof n.guitarFret==='number'&&typeof n.stringMidi==='number'
+     && n.stringMidi+n.guitarFret!==n.pitch+shift+delta;
+   if(!delta&&!stale)return n;
+   changed=true;
+   const staleShape=stale?{stringMidi:undefined,guitarFret:undefined,handPosition:undefined,finger:undefined,guitarBarre:undefined}:{};
+   return {...n,...staleShape,pitch:n.pitch+delta,
+    slideTo:n.slideTo===undefined?undefined:n.slideTo+delta,approachSlideFrom:n.approachSlideFrom===undefined?undefined:n.approachSlideFrom+delta,
+    gesture:delta&&n.gesture?transposeTangoGesture(n.gesture,delta):n.gesture};
+  });
+  return [inst,result];
+ });
+ return changed?Object.fromEntries(parts) as Score:score;
 }
 export const defaultArticulation=()=>({phraseBars:8,enabled:true,overrides:{} as Record<string,Exclude<Articulation,'auto'>>});
 export function transposeScore(score:Score,semitones:number):Score {
@@ -628,6 +644,7 @@ export function changeSectionKey(p:Project,section:string,toKey:string,mode:Sect
 
 export function measureArticulation(p:Project,inst:Instrument,barIndex:number,phrase?:Phrase|null):Exclude<Articulation,'auto'>|undefined {
   const planned=plannedArticulation(p,inst,barIndex,phrase);
+  if(inst.startsWith('Guitar'))return p.articulation?.overrides?.[`${inst}:${barIndex}`]??planned;
   if(!(inst.startsWith('Violin')||inst.startsWith('Bandoneon'))&&!planned)return undefined;
   const override=p.articulation?.overrides?.[`${inst}:${barIndex}`];if(override)return override;
   if(planned)return planned;
@@ -981,15 +998,15 @@ export function instrumentPitchPlayable(inst:Instrument,pitch:number,project?:In
  const [low,high]=INSTRUMENT_CAPABILITIES[family].range;
  return pitch>=low&&pitch<=high;
 }
-/** Only the bandoneon layout has a per-part physical key map. Convert its
- * concert-pitch bounds and note checks to the editor's pre-global-transpose coordinates.
- * Other instruments retain their existing written-range behavior. */
+/** Bandoneon buttons and guitar frets are physical concert pitches. Convert
+ * those families to the editor's pre-global-transpose coordinates. Other
+ * families retain their existing written-range behavior. */
 export function writtenInstrumentRange(inst:Instrument,project?:InstrumentRangeContext):[number,number]{
- const [low,high]=instrumentRange(inst,project),shift=inst.startsWith('Bandoneon')?(project?.transposeSemitones??0):0;
+ const [low,high]=instrumentRange(inst,project),shift=inst.startsWith('Bandoneon')||inst.startsWith('Guitar')?(project?.transposeSemitones??0):0;
  return [Math.max(0,low-shift),Math.min(127,high-shift)];
 }
 export function writtenInstrumentPitchPlayable(inst:Instrument,pitch:number,project?:InstrumentRangeContext):boolean{
- const shift=inst.startsWith('Bandoneon')?(project?.transposeSemitones??0):0;
+ const shift=inst.startsWith('Bandoneon')||inst.startsWith('Guitar')?(project?.transposeSemitones??0):0;
  return Number.isInteger(pitch)&&pitch>=0&&pitch<=127&&instrumentPitchPlayable(inst,pitch+shift,project);
 }
 /** Editing coordinates are pre-global-transpose; adapted/imported pitches can
@@ -1143,11 +1160,53 @@ export function contrabassStyleNotes(p:Project,barIndex:number,technique:BassTec
  }
  return result;
 }
+/** Parse the supported guitar chord colors without changing the shared
+ * chord-tone vocabulary used by existing non-guitar generators. */
+function guitarHarmonies(chord:string,beats:number):GuitarMeasureInput['harmony']{
+ return parseChordSequence(chord,beats).map(({beat,chord:symbol})=>{
+  const slash=symbol.match(/\/([A-Ga-g][#b]?)$/),bare=slash?symbol.slice(0,-slash[0].length):symbol;
+  const symbolParts=/^[A-G][#b]?(.*)$/.exec(bare);
+  const quality=symbolParts?.[1]??'',q=quality.toLowerCase(),root=chordTones(bare)[0];
+  const code=(step:number)=>(root+step)%12;
+  const third=/sus2/.test(q)?2:/sus/.test(q)?5:/^M(?!in)/.test(quality)?4:/^(m(?!aj)|min|-)|dim|°|ø/.test(q)?3:4;
+  const fifth=/b5|dim|°|ø/.test(q)?6:/#5|aug|\+/.test(q)?8:7;
+  const offsets=[0,third,fifth];
+  if(/dim7|°7|o7/.test(q))offsets.push(9);
+  else if(/maj(?:7|9|11|13)|ma7|Δ/i.test(quality)||/^M(?:7|9|11|13)/.test(quality))offsets.push(11);
+  else if(!/^6/.test(q)&&/7|9|11|13/.test(q))offsets.push(10);
+  if(/^6/.test(q))offsets.push(9);
+  if(/b9/.test(q))offsets.push(1);else if(/#9/.test(q))offsets.push(3);else if(/9/.test(q))offsets.push(2);
+  if(/11/.test(q))offsets.push(5);
+  if(/13/.test(q))offsets.push(9);
+  return {beat,symbol,pitchClasses:[...new Set(offsets.map(code))],qualityTone:code(third),
+   ...(slash?{bass:(parsePitch(slash[1]+'4')!+120)%12}:{})};
+ });
+}
+function guitarMeasureInput(p:Project,barIndex:number,phrase:Phrase|null|undefined):Pick<GuitarMeasureInput,'beats'|'bar'|'firstBeat'|'style'|'styleStrength'|'styleLift'|'harmony'|'nextHarmony'|'melody'|'transpose'|'cadence'>{
+ const bar=p.bars[barIndex],next=p.bars[barIndex+1];
+ const strength=styleStrength(p),style=styleForMeasure(p,bar.section,phrase?phraseStyleKey(phrase):undefined);
+ const shape=phraseStyleExpression(style,phrase?(barIndex-phrase.startMeasure)/Math.max(1,phrase.endMeasure-phrase.startMeasure):(barIndex%4)/3,strength);
+ return {bar:barIndex,beats:p.beats,firstBeat:barIndex===0?p.beats-(openingPickupBeats(p)||p.beats):0,
+  style:p.profile==='milonga'?'milonga':style,styleStrength:strength,styleLift:shape.velocity,harmony:guitarHarmonies(bar.chord,p.beats),
+  nextHarmony:next?guitarHarmonies(next.chord,p.beats)[0]:undefined,melody:bar.melody,
+  transpose:p.transposeSemitones??0,cadence:!next||bar.section!==next.section||barIndex===phrase?.endMeasure};
+}
+/** Explicit measure figures reuse the same physical voicing engine. Callers
+ * preview/apply them through the shared editor, which owns protections. */
+export function guitarFigureMeasure(p:Project,inst:Instrument,barIndex:number,pattern:GuitarPattern):Note[]{
+ if(!GUITAR_PATTERNS.includes(pattern)||!projectInstruments(p).includes(inst)||instrumentFamily(inst)!=='Guitar'||!p.bars[barIndex])
+  throw Error('Invalid guitar figure, instrument or measure');
+ return arrangeGuitarMeasure({...guitarMeasureInput(p,barIndex,phraseAt(p,barIndex)),pattern,
+  role:'chords',difficulty:p.instrumentSettings?.[inst]?.difficulty??p.difficulty??'advanced',
+  lane:{bass:'main',chords:'primary',solo:true,singer:false,part:0,response:false}})
+  .map(n=>({...n,start:n.start+barIndex*p.beats}));
+}
 export function generate(p:Project):Score {
   const roster=projectInstruments(p);
   const phrases=phraseMeasureMap(p);
   const score=Object.fromEntries(roster.map(i=>[i,[]])) as unknown as Score;
 
+  const guitarCache:GuitarShapeCache=new Map(),otherRoster=roster.filter(inst=>!inst.startsWith('Guitar'));
   const settings=p.orchestration??defaultOrchestration();
   const expression=p.expression??defaultExpression();
   for(let b=0;b<p.bars.length;b++){
@@ -1172,7 +1231,21 @@ export function generate(p:Project):Score {
     // Generate primary lines first so followers can copy the actual generated notes.
     const leadPriority=(inst:Instrument)=>effectiveRole(p,inst,b,phrase)==='melody'?
       (inst.startsWith('Voice')?2:phrase&&inst==='Violin I'?1:0):0;
-    const order:Instrument[]=[...roster].sort((left,right)=>leadPriority(right)-leadPriority(left));
+    const isGuitar=(inst:Instrument)=>inst.startsWith('Guitar');
+    const order:Instrument[]=[...roster].sort((left,right)=>Number(isGuitar(left))-Number(isGuitar(right))||leadPriority(right)-leadPriority(left));
+    const guitarRoles=roster.some(isGuitar)?roster.flatMap((inst,index)=>{
+      const role=effectiveRole(p,inst,b,phrase),family=instrumentFamily(inst);
+      if(role==='rest'||!bar.chord.trim()&&role!=='melody'&&role!=='variation')return [];
+      const configured=plannedMeasureActive(p,inst,b,phrase);
+      const level=phrase?effectiveActivity(p,inst,b,phrase):Math.max(0,Math.min(1,p.instrumentSettings?.[inst]?.activity??(family==='Voice'?0:.9)));
+      const duet=role==='harmony'&&(inst==='Violin II'&&effectiveRole(p,'Violin I',b,phrase)==='melody'||family==='Voice'&&roster.some(other=>other.startsWith('Voice')&&effectiveRole(p,other,b,phrase)==='melody'));
+      const possible=configured??(level>0&&(duet||((b*7+(family==='Guitar'?index:otherRoster.indexOf(inst))*3)%100)<Math.round(level*100)));
+      // With a protected measure, the authored part, including authored rest,
+      // is the authority for the occupied ensemble lanes.
+      const audible=p.protectedBars[`${inst}:${b}`]&&p.importedScore
+       ?(p.importedScore[inst]??[]).some(n=>n.start<offset+p.beats-1e-7&&n.start+n.duration>offset+1e-7):possible;
+      return audible?[{instrument:inst,role,family}]:[];
+    }):[];
     for(const inst of order){
       const configuredRole=effectiveRole(p,inst,b,phrase),notes=score[inst],range=writtenInstrumentRange(inst,p);
       if(!bar.chord.trim() && configuredRole!=='melody' && configuredRole!=='variation')continue; // No invented harmony before chord entry.
@@ -1187,7 +1260,7 @@ export function generate(p:Project):Score {
       const voiceDuet=inst.startsWith('Voice')&&inst!==voiceLead&&configuredRole==='harmony'&&!!voiceLead;
       const plannedActive=plannedMeasureActive(p,inst,b,phrase);
       const activeBar=plannedActive??(!intentionalRest && activity>0 &&
-        (violinDuet||voiceDuet||((b*7+roster.indexOf(inst)*3)%100)<Math.round(activity*100)));
+        (violinDuet||voiceDuet||((b*7+(isGuitar(inst)?roster.indexOf(inst):otherRoster.indexOf(inst))*3)%100)<Math.round(activity*100)));
       if(!activeBar)continue;
       const role=(configuredRole==='fill' && inst.startsWith('Bandoneon'))?(bar.melody.length?'harmony':'chords'):(configuredRole==='harmony'&&!bar.melody.length&&!violinDuet&&!voiceDuet?'chords':configuredRole);
       const sectionDyn=expression.sections[bar.section]??'mf';
@@ -1207,20 +1280,36 @@ export function generate(p:Project):Score {
         const voicing=choosePlayablePianoVoicing(pcs,target,difficulty,floor,range[1],previous,offset+beat,p.bpm);
         for(const pitch of voicing)put(pitch,beat,duration,velocity,undefined,gate);
       };
-      // Bandoneon chordal playing: limited compact voicings rather than unrestricted piano chords.
-      // A 'fill' part may combine a melodic response with short accompaniment chords.
-      // Optional guitar, woodwinds and brass use instrument-aware arranging rather
-      // than the generic polyphonic accompaniment fallback. Notes remain concert pitch.
       const family=instrumentFamily(inst);
-      if(['Guitar','Clarinet','Flute','Trumpet','Trombone'].includes(family)){
-        const mono=family!=='Guitar';
-        const target=family==='Guitar'?60:family==='Clarinet'?72:family==='Flute'?81:family==='Trumpet'?72:57;
+      if(family==='Guitar'){
+        if(configuredRole==='rest')continue;
+        const lead=guitarRoles.find(item=>item.instrument!==inst&&item.role==='melody'&&item.family!=='Guitar')
+          ??guitarRoles.find(item=>item.instrument!==inst&&item.role==='melody');
+        const leadNotes=lead?
+          (p.protectedBars[`${lead.instrument}:${b}`]&&p.importedScore?p.importedScore[lead.instrument]??[]:score[lead.instrument]??[])
+            .flatMap(n=>{
+              const from=Math.max(n.start,offset),to=Math.min(n.start+n.duration,offset+p.beats);
+              return to>from+1e-7?[{...n,start:from-offset,duration:to-from}]:[];
+            }):undefined;
+        const previous=notes[notes.length-1];
+        const relevant=configuredRole==='harmony'||configuredRole==='fill'
+          ?leadNotes?.length?leadNotes:bar.melody:undefined;
+        for(const n of arrangeGuitarMeasure({...guitarMeasureInput(p,b,phrase),role:configuredRole,
+          lane:guitarArrangementLane(inst,b,guitarRoles),difficulty,accompanimentLead:relevant,
+          previousString:previous?.stringMidi,previousFret:previous?.guitarFret},guitarCache)){
+          notes.push({...n,start:offset+n.start,velocity:Math.max(35,Math.min(127,Math.round((n.velocity??80)*dynamicScale+(cfg?.dynamicsOffset??0))))});
+        }
+        continue;
+      }
+      // Optional winds remain monophonic; guitar has an independent engine.
+      if(['Clarinet','Flute','Trumpet','Trombone'].includes(family)){
+        const target=family==='Clarinet'?72:family==='Flute'?81:family==='Trumpet'?72:57;
         const playable=(pc:number,near=target)=>closest(pc,near,range[0],range[1]);
         if(role==='bass'){
           const at=p.beats===3?[0,2]:milonga?[0,1]:[0,2].filter(x=>x<p.beats);
           for(const beat of at){
             const pcs=harmony(beat);
-            put(playable(pcs[beat===0?0:2]??pcs[0],family==='Trombone'?48:family==='Guitar'?48:target-8),beat,Math.min(0.9,p.beats-beat),76);
+            put(playable(pcs[beat===0?0:2]??pcs[0],family==='Trombone'?48:target-8),beat,Math.min(0.9,p.beats-beat),76);
           }
           continue;
         }
@@ -1239,18 +1328,8 @@ export function generate(p:Project):Score {
           const rhythm=p.beats===3?[1,2]:milonga?[0.5,1.5]:[0,2].filter(x=>x<p.beats);
           for(const beat of rhythm){
             const pcs=harmony(beat);
-            if(mono){
-              // A single playable tone per event, never brass/woodwind block chords.
-              const index=family==='Trombone'?0:family==='Flute'?2:1;
-              put(playable(pcs[index%pcs.length],target),beat,Math.min(family==='Flute'?0.75:0.65,p.beats-beat),72);
-            }else{
-              // Guitar: compact upper-string voicings, no arbitrary piano clusters.
-              const candidates=pcs.slice(0,difficulty==='easy'?2:3).map((pc,j)=>playable(pc,55+j*5));
-              const voicing=[...new Set(candidates)].sort((a,b)=>a-b);
-              // Keep a modest span; detailed fingering depends on tuning/capo.
-              for(const pitch of voicing.filter(pitch=>pitch-voicing[0]<=12))
-                put(pitch,beat,Math.min(0.75,p.beats-beat),74,undefined,0.7);
-            }
+            const index=family==='Trombone'?0:family==='Flute'?2:1;
+            put(playable(pcs[index%pcs.length],target),beat,Math.min(family==='Flute'?0.75:0.65,p.beats-beat),72);
           }
           continue;
         }
@@ -1532,6 +1611,7 @@ export function generate(p:Project):Score {
       }else if(mode==='staccato')n.accent=false;
       else n.accent=false;
     }
+    if(inst.startsWith('Guitar')&&explicit&&n.guitarTechnique)n.guitarTechnique=explicit==='staccato'?'damp':explicit==='legato'?'let-ring':'pluck';
     if(inst.startsWith('Violin')&&mode==='legato'&&n.technique!=='pizzicato'&&n.articulation==='legato')n.technique='arco';
   }
   return score;
@@ -1673,7 +1753,8 @@ export function replaceInstrumentNoteAcrossMeasures(p:Project,current:Score,inst
   if(!Number.isFinite(edited.start)||edited.start<0||edited.start>=total||edited.start+edited.duration>total+1e-8)throw Error('Note would leave the song');
   const sourceBar=Math.floor(original.start/beats),targetBar=Math.floor(edited.start/beats);
   const source=(current[inst]??[]).filter(n=>n.start>=sourceBar*beats&&n.start<(sourceBar+1)*beats).map(n=>({...n}));
-  const index=source.findIndex(n=>n.pitch===original.pitch&&Math.abs(n.start-original.start)<1e-8&&Math.abs(n.duration-original.duration)<1e-8);
+  const index=source.findIndex(n=>n.pitch===original.pitch&&Math.abs(n.start-original.start)<1e-8&&Math.abs(n.duration-original.duration)<1e-8
+    &&(instrumentFamily(inst)!=='Guitar'||n.stringMidi===original.stringMidi));
   if(index<0)throw Error('Original note not found');
   source.splice(index,1);
   if(sourceBar===targetBar){source.push(edited);return replaceInstrumentMeasure(p,current,inst,sourceBar,source);}

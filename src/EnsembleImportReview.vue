@@ -6,7 +6,7 @@ import type {ParsedMusicXml} from './musicXmlImport';
 const props=defineProps<{project:Project;files:{name:string;parsed:ParsedMusicXml}[];busy?:boolean;applyLabel?:string}>();
 const emit=defineEmits<{apply:[project:Project];cancel:[]}>();
 const roster=projectInstruments(props.project);
-const sources=ref<EnsembleSource[]>(props.files.flatMap(file=>file.parsed.parts.map((part,partIndex)=>({name:file.name,parsed:file.parsed,partIndex,instrument:suggestEnsembleInstrument(file.name+' '+part.name,roster)}))));
+const sources=ref<EnsembleSource[]>(props.files.flatMap(file=>file.parsed.parts.map((part,partIndex)=>({name:file.name,parsed:file.parsed,partIndex,instrument:suggestEnsembleInstrument(file.name+' '+part.name,roster,part.instrumentHint)}))));
 const reference=ref(Math.max(0,longestEnsembleReference(sources.value)));
 const infer=ref(false),fill=ref(false),review=ref(false),confirmed=ref(false);
 const overrides=ref<Record<string,number|null>>({});

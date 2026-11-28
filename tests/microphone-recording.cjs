@@ -16,7 +16,7 @@ const stateNames=['capturePlaying','captureRecording','captureLoopEnabled','melo
  'captureSpeed','captureTranspose','captureQuantize','captureTakeMode','captureRecordedPass',
  'heldCaptureKeys','captureMonitorPitches','captureHeldDisplay','captureViolinTraces',
  'capturePlayBar','capturePlayBeat','captureFeedback','captureSession','captureClickSynth',
- 'captureKind','captureFirst','captureLast','captureBarNumbers','captureTaps','rhythmCaptureTaps','instrumentCaptureEvents','instrumentCaptureBase','instrumentCaptureSession','instrumentCaptureRangeMatches','rhythmStart','rhythmEnd','captureInputSource','captureMuteBacking',
+ 'captureKind','captureFirst','captureLast','captureBarNumbers','captureIsGuitar','captureReferenceHz','captureTaps','rhythmCaptureTaps','instrumentCaptureEvents','instrumentCaptureBase','instrumentCaptureSession','instrumentCaptureRangeMatches','rhythmStart','rhythmEnd','captureInputSource','captureMuteBacking',
  'microphoneStatus','microphoneEstimate','microphoneSensitivity','microphoneInputDb',
  'microphoneMonitoring','microphoneListening','microphoneStarting','microphoneSessionShift',
  'microphoneThresholdDb','microphoneScoreShift','microphoneDisplayShift','microphoneStream',
@@ -65,6 +65,9 @@ const {chordAt,chordTones}=loadModule('music');
 const {addCapturedTap,melodyFromTaps}=loadModule('tapCapture');
 const {quantizeInstrumentCapture}=loadModule('instrumentCaptureTiming');
 const {microphoneScoreMidi}=loadModule('microphoneTuner');
+const {practiceMidi,expectedFrequency}=loadModule('learnPitch');
+const {isGuitarInstrument}=loadModule('guitarFretboard');
+const {tuningReferenceFor}=loadModule('instrumentTuning');
 const {reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS}=loadModule('pitchPostprocess');
 const ref=value=>({value});
 const computed=get=>({get value(){return typeof get==='function'?get():get.get();},set value(v){get.set(v);}});
@@ -98,7 +101,7 @@ function harness(){
    return Promise.all([loaded,resume]).then(([module])=>module);
   },
   measureLoopEvents,playbackNotesInRange,chordAt,chordTones,addCapturedTap,melodyFromTaps,microphoneScoreMidi,quantizeInstrumentCapture,
-  reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS,
+  reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS,practiceMidi,isGuitarInstrument,tuningReferenceFor,
   usesModeledAudio,projectInstruments:()=>Object.keys(ctx.score.value),
   prepareSamples:async()=>{},midiPianoAvailable:()=>false,panicMidi(){},
   finishMidiCapture(){},cancelMidiStep(){},cancelPendingMidiCapture(){},
@@ -299,6 +302,19 @@ function harness(){
   assert.equal(exported.mode,'test');assert.equal(exported.sampleRateHz,48000);assert.equal(exported.frames.length,3);
   assert.equal(exported.frames.every(frame=>frame.beat===null),true);
   assert.equal(h.state().microphoneContext,null);assert.equal(h.state().rawPitchFrames.value.length,3);
+ });
+ await check('guitar pitch recording preserves the part A4 reference before mapping the song shift',async()=>{
+  const h=harness();h.ctx.noteInst.value='Guitar I';
+  h.ctx.project.value.tuning={a4Hz:442,overrides:{'Guitar I':432}};
+  h.ctx.project.value.transposeSemitones=1;
+  const frequency=expectedFrequency(40,432);
+  h.ctx.estimate={frequency,midi:practiceMidi(frequency,440),clarity:0.99};
+  await h.api.recordFromMicrophone(true);h.frame(0,0);
+  assert.equal(h.state().microphoneEstimate.value.midi,40);
+  assert.equal(h.state().microphoneDisplayShift.value,1);
+  const trace=JSON.parse(h.state().rawPitchExport.value);
+  assert.equal(trace.referenceA4Hz,432);assert.equal(trace.frames[0].midi,40);
+  h.api.stopPlayback();
  });
  await check('raw timeline samples audio-clock buckets without inventing missing frames and remains bounded',async()=>{
   const h=harness();await h.api.recordFromMicrophone(true);

@@ -91,6 +91,54 @@ Existing backlog entries below remain valid where not superseded.
 
 ---
 
+## Guitar feature parity — TA-GUITAR (initial implementation)
+
+Goal: make six-string nylon-string guitar (guitarra criolla) a first-class instrument across composition, arrangement, notation, editing, rehearsal, Performance, Learn and Tutor. Extend the existing shared architecture; this epic does not supersede urgent regressions/data-loss fixes or the existing shared-editor dependencies.
+
+### Baseline before this implementation (historical, not runtime acceptance)
+
+- `music.ts` registers Guitar and numbered parts, concert MIDI range 40–88, octave transposition -12, polyphony and GM program 24. The optional-instrument generation branch supplies basic melody, harmony, variation, bass, chords and fill; compact pitch spans do not guarantee physical playability.
+- `stringFingerboard.ts` defines standard E2 A2 D3 G3 B3 E4 tuning; `TutorPlayableSurface.vue` and App capture/editor surfaces reuse it. Audit actual interaction parity rather than assuming it.
+- Reuse the Note model's stringMidi, finger, handPosition, xmlVoice, gate, articulation and existing slide semantics where appropriate. Audit import/export, persistence, transpose, copy/paste and edition handling before adding metadata.
+- No guitar-specific solver or passage planner was identified in the reviewed source. TA-AUDIO-LIB-26 already tracks appropriate non-core instrument samples; coordinate rather than duplicate sample infrastructure.
+
+### Ordered work packages
+
+| ID | Status | Work / acceptance criteria |
+|---|---|---|
+| TA-GUITAR-01 | Implemented · standard six strings | Physical domain model: standard tuning, configurable fret limits (distinguish classical instrument from 24-fret schematic), optional capo/tuning design, string/fret candidates and left-hand constraints. Reuse shared fingerboard and sounding/written pitch conventions; deterministic tests for open strings, endpoints and invalid positions. |
+| TA-GUITAR-02 | Implemented · bounded solver | Voicing solver: one sounding pitch per string, feasible fingers/barres, position/span limits, bass/inversion and top melody constraints, open strings, omissions/doublings and difficulty. Enumerate/rank feasible shapes; never silently alter locked pitches. Explicit diagnostic for impossible chords. Test four–six-note shapes, wide voicings, impossible unisons, altered chords, inversions and held notes. |
+| TA-GUITAR-03 | Implemented · bounded passage plan | Passage optimizer: deterministic bounded dynamic programming/beam search across attacks and overlaps, minimize shifts, crossings, finger movement and fatigue with tempo/difficulty; preserve locked assignments, ties and sustaining strings. Preview alternatives without changing pitch or timing; explicit revoice is separate. Test conflicting locks, overlaps, barlines and long passages. |
+| TA-GUITAR-04 | Implemented · editorial heuristics | Extract dedicated guitar generation from optional woodwind/brass branch in music.ts. Implement melody, harmony, variation, bass, chords, fill, rest and combined bass/chord/melody textures; idiomatic marcato en cuatro/en dos, sincopa, 3-3-2, bordoneo, arrastre, arpeggio, rasgueado, portato/pesante, milonga, vals criollo and cadential patterns. Respect beat-level harmony, meter, phrase and section style, accents, difficulty, dynamics and protected notes. Document musical sources and label heuristics as such. |
+| TA-GUITAR-05 | Implemented · role/register heuristics | Ensemble-aware orchestration: avoid redundant bass/chords and register conflicts with piano/contrabass; support dialogue, counterpoint, selective rests and multiple guitars. Test solo, duo, trio, singer accompaniment and mixed orchestra, preserving existing roster defaults and other instruments. |
+| TA-GUITAR-06 | Implemented · offline model; audio acceptance pending | Nylon-string audio, natural attack/decay, velocity, strum direction/timing, pluck, damping, let-ring, tremolo, hammer-on/pull-off, slides and harmonics. Distinguish notation-only techniques from audible ones; use licensed samples with provenance and offline/synth fallback, coordinate TA-AUDIO-LIB-26. Test scheduling, cancellation, rehearsal speed, audition and Safari/Chrome audio. |
+| TA-GUITAR-07 | Implemented · Chromium verified | Dedicated guitar Focus/Performance views using existing score, transport and shared fretboard; actual sounding-note chord diagrams (not theoretical lead chords), current/upcoming position, fingers, string labels, optional tablature, responsive desktop/iPad layouts and accessible non-color cues. Derive cues from arranged notes and sounding durations. |
+| TA-GUITAR-08 | Implemented · shared transactions; device acceptance pending | Integrate guitar-aware score/grid commands and brushes via musicalEdit.ts: strum, arpeggio, bordoneo, bass+chord, tremolo, revoice, position, simplify, stroke direction, damping and let-ring. Reuse generation and solver; preview/audition/apply/cancel, atomic undo/redo, protected rests/notes and edition preservation. No independent editing model. |
+| TA-GUITAR-09 | Implemented · monophonic mic and MIDI; device acceptance pending | Learn/Tutor/recording: reuse interactive fretboard, pitch and optional string/fret targets, chord/strum timing targets for compatible polyphonic MIDI, six-string tuner honoring project A4, single-note microphone capture and practice feedback. Acoustic polyphonic recognition is a distinct research/validation task; never claim it works from monophonic detection. |
+| TA-GUITAR-10 | Implemented · standard notation and optional MusicXML TAB; external acceptance pending | Notation and export: octave-transposing treble, polyphonic voices, ties, string/fret, left/right-hand (p i m a), chord diagrams, optional TAB, barre and technique indications. Audit MusicXML import/export and native MSCZ support; verify sounding pitch, round-trip and visual engraving in MuseScore, including iPad. Preserve unsupported metadata or report limitations. |
+| TA-GUITAR-11 | Implemented · original studies and editable rosters | Add editable roster presets: solo guitar, bandoneon–guitar duo, guitar trio, tango canción with voice/guitars, and mixed guitar tango quartet. Add provenance-labelled example arrangements for tango, milonga and vals; leave factory seven-part roster and old projects unchanged. |
+| TA-GUITAR-12 | Code checks and Chromium · physical acceptance pending | Regression and musical acceptance: integrate guitar tests into npm run test:regression and CI; validate desktop Chrome/Safari, physical iPad Safari/Apple Pencil, offline/audio, MuseScore and musician playability/idiom. Record actual results, unresolved constraints and limitations; no acceptance claims from source inspection alone. |
+
+### Delivery gates and implementation notes
+
+- Foundation: 01 → 02 → 03; start with proposed modules guitarFretboard.ts, guitarVoicing.ts, guitarPassagePlan.ts and corresponding domain tests. Prefer pure functions and shared capability helpers, not hardcoded Guitar I checks.
+- Musical generation: 04 → 05; audio 06 can proceed in parallel once physical metadata is defined. UI 07 and editor 08 consume the same solver; Tutor 09 and export 10 use the same realized note assignments. Presets/examples 11 exercise the integrated pipeline; 12 is continuous, not only a final phase.
+- Preserve concert pitch as canonical; written guitar notes sound one octave lower. Derive fret from pitch and string tuning where valid, avoid redundant persisted data, and version/validate any new technique metadata. Check adapted transposition, import, editing, playback, clipboard, protected bars and difficulty editions.
+- Separate pitch-preserving fingering from explicit revoicing; never silently replace manual notes or regenerate unrelated parts. Unplayable imported/manual material remains editable with actionable diagnostics.
+- Begin with six-string nylon guitar; seven-string/electric variants and advanced acoustic polyphonic recognition are follow-on capabilities. Solo polyphonic arranging is part of this epic, with advanced textures delivered incrementally.
+- Follow project documentation convention: update README.MD and PROJECT-GOALS.MD as functionality ships, maintain this board with actual progress and evidence.
+
+### Definition of done
+
+- [x] Multiple guitar parts and existing roles work across the implemented generation, local editing and orchestration paths.
+- [x] Generated voicings and passages use modeled physical limits and difficulty, with editorial accompaniment and solo textures. Human playability and idiom review remains required.
+- [x] Modeled nylon sound, documented audible and notation-only techniques, position and chord cues, shared preview/undo editing and practice/recording/tuner paths.
+- [ ] Correct written/concert pitch and supported notation checked in MusicXML, browser engraving and portable project tests, including alternate MusicXML TAB. Native MSCZ structure tested; verification in actual MuseScore remains required.
+- [x] Regression coverage for protected notes, legacy rosters/scores, other parts and editions.
+- [ ] Physical iPad/Safari, Apple Pencil and musician acceptance remain open. See [Guitar support](docs/guitar-support.md) for supported paths and limits.
+
+---
+
 ## Active engineering tasks — 2026-11-20
 
 This section records unfinished work even when an initial implementation ships. **Status refers to implemented code, not acceptance on a physical iPad or by professional musicians.** The source of truth for outstanding tasks is this board; linked issues add technical detail.

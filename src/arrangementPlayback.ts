@@ -1,3 +1,4 @@
+import {guitarPlaybackNotes,isGuitarPart} from './guitarPlayback';
 import {bellowsOpeningAt} from './bandoneonPracticeGuide';
 import {authoritativeBandoneonLayoutForPart} from './bandoneon';
 import {customBandoneonLayoutForPart} from './bandoneonLayoutFormat';
@@ -41,10 +42,10 @@ export function arrangementEventTime(absoluteBeat:number,window:ArrangementPlayb
 
 /** Merge only explicitly tied, contiguous notes of the same pitch/staff/voice.
  * Notation remains untouched; the final segment's gate controls release. */
-export function tiedPlaybackNotes(notes:readonly Note[]):Note[]{
+export function tiedPlaybackNotes(notes:readonly Note[],instrument?:Instrument):Note[]{
  const result:Note[]=[],last=new Map<string,Note>();
  for(const note of [...notes].sort((a,b)=>a.start-b.start||a.pitch-b.pitch)){
-  const key=[note.pitch,note.xmlStaff??1,note.xmlVoice??''].join(':');
+  const key=[note.pitch,note.xmlStaff??1,note.xmlVoice??'',instrument&&isGuitarPart(instrument)?note.stringMidi??'':''].join(':');
   const previous=last.get(key);
   if(note.xmlTieContinuation&&previous&&Math.abs(previous.start+previous.duration-note.start)<1e-5){
    const audible=note.start-previous.start+noteSoundingDuration(note);
@@ -103,9 +104,9 @@ export function pianoPedalWindows(notes:readonly Note[],start:number,end:number)
  }
  return merged;
 }
-export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infinity,transpose=0,nativePedal=false):Note[]{
- const tied=tiedPlaybackNotes(notes);
- const sounding=tied.some(n=>n.pianoGlissando||n.pianoPedalBeats)?pianoPlaybackNotes(tied,transpose,!nativePedal):tied;
+export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infinity,transpose=0,nativePedal=false,instrument?:Instrument,beatsPerMeasure?:number):Note[]{
+ const tied=tiedPlaybackNotes(notes,instrument);
+ const sounding=instrument&&isGuitarPart(instrument)?guitarPlaybackNotes(tied,end,beatsPerMeasure,start,transpose):tied.some(n=>n.pianoGlissando||n.pianoPedalBeats)?pianoPlaybackNotes(tied,transpose,!nativePedal):tied;
  return sounding.flatMap(n=>{
   if(n.stringGlissando){if(n.start>=end-1e-7||n.start+n.stringGlissando.beats<=start+1e-7)return [];return [stringGlissandoPlayback(n,start,end)];}
   const audibleEnd=n.start+noteSoundingDuration(n);

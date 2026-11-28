@@ -1,4 +1,6 @@
 import {isVoiceGuidePart,usesModeledAudio,playVoiceGuide} from './voiceGuideAudio';
+import {isGuitarPart} from './guitarPlayback';
+import {playGuitarNote} from './guitarAudio';
 import {playBandoneonNote} from './bandoneonAudio';
 import {measureLoopEvents,type MeasureLoopEvent} from './measureLoop';
 import {playbackNotesInRange} from './arrangementPlayback';
@@ -7,12 +9,12 @@ import {pizzicatoBank,usesPizzicatoBank} from './pizzicatoSamples';
 import {expectedFrequency} from './learnPitch';
 
 export type PreviewEvent=MeasureLoopEvent&{technique?:Note['technique'];vibrato?:boolean};
-export function practicePreviewNotes(notes:readonly Note[],start:number,end:number,transpose:number,written:boolean):Note[]{
- const prepared=notes.map(n=>({...n,...(written?{gate:1}:{}),...(n.approachSlideFrom!==undefined&&!n.gesture?{gesture:{kind:'portamento' as const,contour:n.approachSlideFrom<n.pitch?'up' as const:'down' as const,points:[{at:0,pitch:n.approachSlideFrom},{at:.8,pitch:n.pitch},{at:1,pitch:n.pitch}]}}:{})}));
- return playbackNotesInRange(prepared,start,end,transpose);
+export function practicePreviewNotes(notes:readonly Note[],start:number,end:number,transpose:number,written:boolean,instrument?:Instrument,beatsPerMeasure?:number):Note[]{
+ const prepared=notes.map(n=>({...n,...(written?{gate:1}:{}),...(n.approachSlideFrom!==undefined&&!n.gesture&&(!instrument||!isGuitarPart(instrument))?{gesture:{kind:'portamento' as const,contour:n.approachSlideFrom<n.pitch?'up' as const:'down' as const,points:[{at:0,pitch:n.approachSlideFrom},{at:.8,pitch:n.pitch},{at:1,pitch:n.pitch}]}}:{})}));
+ return playbackNotesInRange(prepared,start,end,transpose,false,instrument,beatsPerMeasure);
 }
 export function buildPracticePreview(notes:readonly Note[],start:number,end:number,bpm:number,beats:number,transpose:number,written:boolean,inst:Instrument,project?:Project):PreviewEvent[]{
- return practicePreviewNotes(notes,start,end,transpose,written).flatMap(n=>{
+ return practicePreviewNotes(notes,start,end,transpose,written,inst,beats).flatMap(n=>{
   const event=measureLoopEvents([n],Math.floor(n.start/beats),beats,bpm,transpose,project?.expressionRanges??[],inst,project,true)[0];
   if(!event)return [];
   const duration=Math.min(noteSoundingDuration(n),end-n.start)*60/bpm;
@@ -40,6 +42,7 @@ export async function loadPreviewBank(ctx:AudioContext,inst:string,pizzicato=fal
  return result.filter((a):a is Anchor=>a!==null);
 }
 export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:number,inst:string,referenceHz:number,ordinary:Anchor[],pizzicato:Anchor[]){
+ if(isGuitarPart(inst)){playGuitarNote(ctx,inst,event,at,{referenceHz});return;}
  if(isVoiceGuidePart(inst)){playVoiceGuide(ctx,inst,event,at,{referenceHz,vibrato:event.vibrato===true});return;}
  if(inst.startsWith('Bandoneon')){
   playBandoneonNote(ctx,inst,event,at,{referenceHz,hand:event.bandoneonStaff===2?'left':event.bandoneonStaff===1?'right':undefined});

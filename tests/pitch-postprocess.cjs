@@ -107,7 +107,8 @@ test('arrangement playback waits for bounded sample loading before starting',()=
  const begin=app.indexOf('async function play(');const end=app.indexOf('async function previewPart(',begin);
  const play=app.slice(begin,end);
  assert.match(play,/await prepareSamples\(/);
- assert.ok(play.indexOf('await prepareSamples(')<play.indexOf('transport.start()'));
+ const transportStart=play.indexOf('transport.start(');
+ assert.ok(transportStart>0&&play.indexOf('await prepareSamples(')<transportStart);
  const match=/setTimeout\(\(\)=>finish\(false\),(bank&&!pizzicato\?\d+:\d+)\)/.exec(app);
  assert.ok(match,'sampler startup must remain bounded');
  const timeout=new Function('bank','pizzicato','return '+match[1]);
