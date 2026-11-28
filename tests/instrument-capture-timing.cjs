@@ -118,3 +118,40 @@ check('MIDI chord velocities survive raw and quantized capture',()=>{
  const notes=quantize(events,settings());assert.deepEqual(notes.map(n=>[n.beat,n.pitch,n.velocity]),[[0,60,42],[.25,64,110]]);
  assert.equal(quantize(events,settings(0,0))[0].beat,.12);assert.equal(events[0].startBeat,.12);
 });
+
+check('physical bandoneon hand survives fixed-grid, raw and barline-split capture',()=>{
+ const events=[event(3.92,.82,57,{staffOverride:2}),event(3.92,.8,72,{staffOverride:1})];
+ for(const grid of [0,.25]){
+  const notes=quantize(events,settings(grid,grid));
+  assert.ok(notes.length>=2);
+  assert.ok(notes.every(n=>n.staffOverride===(n.pitch===57?2:1)));
+ }
+ assert.equal(events[0].startBeat,3.92);
+});
+
+const {captureTimingPreview,captureReviewNotes,captureReviewScore}=createDomainLoader()('src/captureTakeReview.ts');
+check('take review compares raw against current grid and rhythm without editing events or overdub base',()=>{
+ const events=Object.freeze([Object.freeze(event(.38,.7,60,{velocity:42})),Object.freeze(event(4.19,1,64))]);
+ const overdub=Object.freeze([Object.freeze({bar:6,beat:2.44,pitch:57,duration:.32,staffOverride:2})]);
+ const options=settings(.25,.25,{onsetTarget:(bar,beat)=>bar===5?.5:undefined});
+ const raw=captureReviewNotes(captureTimingPreview(events,overdub,options,true));
+ const snapped=captureReviewNotes(captureTimingPreview(events,overdub,options,false));
+ assert.deepEqual(raw.map(n=>[n.bar,n.beat,n.duration,n.pitch]),[[5,.38,.7,60],[6,.19,1,64],[6,2.44,.32,57]]);
+ assert.deepEqual(snapped.map(n=>[n.bar,n.beat,n.duration,n.pitch]),[[5,.5,.75,60],[6,.25,1,64],[6,2.44,.32,57]]);
+ assert.deepEqual(captureReviewNotes(captureTimingPreview(events,overdub,options,true)),raw);
+ assert.equal(snapped[0].velocity,42);
+ const score=captureReviewScore(raw,4);
+ assert.equal(score[2].start,26.44);
+ assert.equal(score[2].staffOverride,2);
+ assert.equal(events[0].startBeat,.38);
+ assert.equal(overdub[0].beat,2.44);
+});
+check('review rhythm targets stay local and still work on later loop passes',()=>{
+ const options=settings(.25,.5,{loop:true,onsetTarget:(bar,beat)=>bar===6?3.5:undefined});
+ const events=[event(15.8,1,60),event(15.8,1,64)];
+ const snapped=captureReviewNotes(captureTimingPreview(events,[],options,false));
+ assert.deepEqual(snapped.map(n=>[n.bar,n.beat,n.duration,n.pitch]),[
+  [5,0,.5,60],[5,0,.5,64],[6,3.5,.5,60],[6,3.5,.5,64]
+ ]);
+ assert.throws(()=>quantize(events,{...options,onsetTarget:()=>4}),/rhythm target/);
+});

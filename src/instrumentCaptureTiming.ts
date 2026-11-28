@@ -4,15 +4,17 @@ import type {TangoGesture} from './tangoGestures';
 /** Original transport timing, before any note grid is applied. Starts are
  * relative to the selected recording range; a missing duration is a tap. */
 export type InstrumentCaptureEvent={
- startBeat:number;durationBeats?:number;pitch:number;velocity?:number;stringMidi?:number;
+ startBeat:number;durationBeats?:number;pitch:number;velocity?:number;stringMidi?:number;staffOverride?:1|2;
  approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;
 };
 export type InstrumentCaptureTimingOptions={
  beatsPerMeasure:number;firstBar:number;lastBar:number;loop:boolean;
  onsetGrid:(bar:number)=>number;durationGrid:(bar:number)=>number;
+ /** Optional rhythm target in the same measure. No matching target uses the onset grid. */
+ onsetTarget?:(bar:number,beat:number)=>number|undefined;
 };
 export type TimedInstrumentCapture=CapturedTap&{
- pitch:number;duration:number;velocity?:number;stringMidi?:number;provisional?:true;
+ pitch:number;duration:number;velocity?:number;stringMidi?:number;staffOverride?:1|2;provisional?:true;
  approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;
 };
 const round=(value:number)=>Math.round(value*1e6)/1e6;
@@ -41,7 +43,10 @@ export function quantizeInstrumentCapture(
   const bar=first+Math.min(last-first,Math.floor(position/beats));
   const onsetGrid=gridValue(options.onsetGrid(bar));
   const durationGrid=gridValue(options.durationGrid(bar));
-  let start=snap(position,onsetGrid);
+  const barStart=(bar-first)*beats;
+  const target=options.onsetTarget?.(bar,position-barStart);
+  if(target!==undefined&&(!Number.isFinite(target)||target<0||target>=beats))throw Error('Invalid capture rhythm target');
+  let start=target===undefined?snap(position,onsetGrid):barStart+target;
   if(loop)start%=total;
   else if(start>=total){
    // A late final attack belongs to the last measure, never the next pass.
@@ -76,6 +81,7 @@ export function quantizeInstrumentCapture(
     ...(event.velocity!==undefined?{velocity:event.velocity}:{}),
     ...(event.durationBeats===undefined?{provisional:true as const}:{}),
     ...(event.stringMidi!==undefined?{stringMidi:event.stringMidi}:{}),
+    ...(event.staffOverride!==undefined?{staffOverride:event.staffOverride}:{}),
     ...(firstSegment&&event.approachSlideFrom!==undefined?{approachSlideFrom:event.approachSlideFrom}:{}),
     ...(firstSegment&&event.vibrato?{vibrato:true}:{}),
     ...(firstSegment&&event.gesture?{gesture:{...event.gesture,

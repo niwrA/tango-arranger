@@ -1940,56 +1940,65 @@ button:not(.song-cell):not(.note-grid-cell):not(.note-beat-swipe-header):not(.pe
 .musical-compact-controls{display:none}
 .musical-tablet-action-slot{position:relative;min-width:0}
 .musical-inline-actions{display:none}
-@media(max-width:700px){
+@media(max-width:1180px), (min-width:1181px) and (max-width:1370px) and (any-pointer:coarse){
  .musical-edit-tools .musical-mode-row,.musical-edit-tools .musical-desktop-actions{display:none!important}
- .musical-compact-controls{display:grid;gap:5px;width:100%;min-width:0}
- .musical-compact-selectors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;min-width:0}
- .musical-compact-selectors select,.musical-compact-status select{width:100%;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box;padding:4px;font-size:13px;margin:0}
- .musical-compact-status{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px;align-items:center;min-width:0}
- .musical-compact-status>span{font-size:11px;white-space:nowrap}
- .musical-compact-status>button{min-height:44px;padding:5px;font-size:12px;min-width:0}
- .musical-compact-options>summary{cursor:pointer;font-size:12px;min-height:32px;display:flex;align-items:center}
- .note-unified-toolbar .note-toolbar-transport{display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%;min-width:0}
- .note-unified-toolbar .note-toolbar-transport>.measure-range-control{flex:1 1 190px;min-width:0;width:auto}
- .note-unified-toolbar .note-toolbar-part{min-width:0;gap:4px}
- .note-unified-toolbar .note-toolbar-actions{gap:4px}
-}
-
-/* The phone workflow also suits tablets. Reserve one cell for either the
-   action dropdown or a single strip of buttons, never both. */
-@media (min-width:701px) and (max-width:1180px), (min-width:1181px) and (max-width:1370px) and (any-pointer:coarse){
- .musical-edit-tools .musical-mode-row,.musical-edit-tools .musical-desktop-actions{display:none!important}
- .musical-compact-controls{display:grid;gap:5px;width:100%;min-width:0}
- .musical-compact-selectors{display:grid;grid-template-columns:minmax(100px,140px) minmax(130px,170px) minmax(0,1fr);gap:6px;min-width:0}
- .musical-compact-selectors select,.musical-compact-status select{width:100%;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box;padding:5px 8px;font-size:13px;margin:0}
- .musical-tablet-action-slot{overflow:clip;overflow-clip-margin:4px}
- .musical-inline-actions{display:flex;position:absolute;inset-inline-start:0;top:0;gap:4px;width:max-content;visibility:hidden;pointer-events:none}
- .musical-inline-actions.actions-fit{position:static;visibility:visible;pointer-events:auto}
- .musical-inline-actions>button{flex:0 0 auto;min-height:44px;padding:5px 8px;white-space:nowrap}
- .musical-compact-status{display:flex;gap:7px;align-items:center;min-width:0}
- .musical-compact-status select{width:140px}
- .musical-compact-status>span{font-size:12px;white-space:nowrap}
- .musical-compact-status>button{min-height:44px}
- .musical-compact-options>summary{cursor:pointer;font-size:12px;min-height:32px;display:flex;align-items:center}
-}
-
-/* Shared phone Note Editor commands. Keep full labels at wider widths. */
-.note-toolbar-actions .note-history-icon,.selection-options-short{display:none}
-@media(max-width:700px){
- .note-editor-section .note-toolbar-actions .note-history-label,.note-editor-section .selection-options-label{display:none}
- .note-editor-section .note-toolbar-actions .note-history-icon,.note-editor-section .selection-options-short{display:inline-block}
- .note-editor-section .musical-compact-controls{grid-template-columns:minmax(0,1fr) auto;align-items:center}
- .note-editor-section .musical-compact-selectors,.note-editor-section .musical-compact-controls>.musical-edit-row{grid-column:1/-1}
- .note-editor-section .musical-compact-status{display:flex;flex-wrap:wrap;gap:4px}
- .note-editor-section .musical-compact-status>select{width:104px;flex:0 0 104px;height:44px!important;min-height:44px!important}
- .note-editor-section .musical-compact-options{position:relative;align-self:start}
- .note-editor-section .musical-compact-options>summary{padding:0 5px;min-height:44px}
- .note-editor-section .musical-compact-options[open]>.musical-edit-row{
+ .musical-compact-controls{display:grid;gap:4px;width:100%;min-width:0}
+ .musical-compact-selectors{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.08fr) minmax(0,1fr) minmax(0,1.15fr) 44px;align-items:center;gap:4px;min-width:0}
+ .note-editor-section .musical-compact-selectors select{width:100%;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box;padding:4px;font-size:13px;margin:0}
+ .musical-selection-count{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .musical-compact-run{display:flex;justify-content:flex-end;gap:4px}
+ .note-editor-section .musical-compact-run>button{height:44px;min-height:44px;padding:5px 10px;font-size:12px}
+ .musical-compact-options{position:relative}
+ .note-editor-section .musical-compact-options>summary{
+  cursor:pointer;display:grid;place-items:center;width:100%;min-height:44px;
+  border:1px solid #405665;border-radius:6px;background:#1a2b36;list-style:none;box-sizing:border-box
+ }
+ .musical-compact-options>summary::-webkit-details-marker{display:none}
+ .musical-compact-options>summary svg{width:20px;height:20px}
+ .musical-compact-options[open]>.musical-edit-row{
   position:absolute;top:100%;inset-inline-end:0;z-index:21;width:max-content;max-width:min(300px,90vw);
   padding:6px;background:#192c39;border:1px solid #405665;border-radius:7px
  }
 }
-@media(max-width:360px){
- .note-editor-section .musical-compact-status>select{width:92px;flex-basis:92px}
- .note-editor-section .musical-compact-options>summary{padding-inline:3px}
+
+/* Reserve one cell for either the dropdown or a strip of action buttons. */
+@media (min-width:701px) and (max-width:1180px), (min-width:1181px) and (max-width:1370px) and (any-pointer:coarse){
+ .musical-compact-selectors{grid-template-columns:80px 95px minmax(112px,145px) minmax(0,1fr) 44px;gap:6px}
+ .musical-tablet-action-slot{overflow:clip;overflow-clip-margin:4px}
+ .musical-inline-actions{display:flex;position:absolute;inset-inline-start:0;top:0;gap:4px;width:max-content;visibility:hidden;pointer-events:none}
+ .musical-inline-actions.actions-fit{position:static;visibility:visible;pointer-events:auto}
+ .note-editor-section .musical-inline-actions>button{flex:0 0 auto;height:44px;min-height:44px;padding:5px 8px;white-space:nowrap}
 }
+
+.note-toolbar-actions .note-history-icon{display:none}
+@media(max-width:700px){
+ .note-unified-toolbar .note-toolbar-transport{display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%;min-width:0}
+ .note-unified-toolbar .note-toolbar-transport>.measure-range-control{flex:1 1 190px;min-width:0;width:auto}
+ .note-unified-toolbar .note-toolbar-part{min-width:0;gap:4px}
+ .note-unified-toolbar .note-toolbar-actions{gap:4px}
+ .note-editor-section .note-toolbar-actions .note-history-label{display:none}
+ .note-editor-section .note-toolbar-actions .note-history-icon{display:inline-block}
+}
+@media(max-width:360px){
+ .musical-compact-selectors{grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr) minmax(0,1fr) minmax(0,1.15fr) 38px;gap:3px}
+ .note-editor-section .musical-compact-selectors select{
+  appearance:none;padding-inline:4px 13px;font-size:12px;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 9 6'%3E%3Cpath d='M1 1l3.5 3.5L8 1' fill='none' stroke='%23dce7f0' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 3px center
+ }
+}
+
+/* Keep the same live input/transport nodes when entering or leaving focus. */
+.live-capture.capture-fullscreen{position:fixed;inset:0;z-index:1600;box-sizing:border-box;max-width:none;max-height:none;margin:0;border:0;border-radius:0;overflow:auto;overscroll-behavior:contain;background:#152a37;color:#ecf3f7;padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(15px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));}
+.capture-focus-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.capture-focus-heading button,.capture-review-shortcut{min-height:36px}
+.capture-fullscreen>.capture-pitch-data,.capture-fullscreen>.capture-postprocess,.capture-fullscreen>.capture-draft-review,.capture-fullscreen>.capture-vocal-phrase{display:none}
+.capture-fullscreen .capture-piano,.capture-fullscreen .capture-fingerboard-scroll{min-height:min(28dvh,220px)}
+
+/* The take browser prioritizes the musical preview; less-used capture tools fold away. */
+.capture-review-controls{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;margin-top:.5rem}
+.capture-review-timing{display:flex;flex-wrap:wrap;gap:.3rem}
+.capture-review-timing button[aria-pressed=true]{border-color:#68b2a3;background:#214c4b;color:#e8fffa}
+.capture-review-hint{color:var(--muted,#afc4d1);font-size:.82rem;margin:.45rem 0}
+.capture-review-settings,.capture-review-utilities{margin-top:.5rem}
+.capture-review-utilities{font-size:.82rem}
