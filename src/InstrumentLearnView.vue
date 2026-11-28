@@ -20,7 +20,7 @@ import TutorPlayableSurface from './TutorPlayableSurface.vue';
 import TutorPracticeCue from './TutorPracticeCue.vue';
 import PerformanceLyricLine from './PerformanceLyricLine.vue';
 import {voicePracticeLineStarts,voicePracticeLyricPosition} from './voicePracticeLyrics';
-import {VOICE_DEFAULT_TOLERANCE,VOICE_VIBRATO_MIN_MS,VOICE_RELEASE_GAP_MS,VOICE_MAX_EXCURSION_CENTS,VoiceSustainPitch} from './voicePracticePitch';
+import {VOICE_DEFAULT_TOLERANCE,VOICE_VIBRATO_MIN_MS,VOICE_RELEASE_GAP_MS,VOICE_MAX_EXCURSION_CENTS,isVoiceLegatoTransition,VoiceSustainPitch} from './voicePracticePitch';
 import type {BandoneonButton,BellowsDirection} from './bandoneonLayout';
 import {matchTutorPress,tutorBandoneonPress,type TutorLocation,type TutorTarget} from './onscreenTutor';
 import {stopVoiceGuide,usesModeledAudio} from './voiceGuideAudio';
@@ -345,7 +345,7 @@ let frame=0;
 let generation=0;
 let stableSince=0;
 let armed=true;
-let lastVoiceAttack:{pitch:number;time:number}|null=null;
+let lastVoiceAttack:{pitch:number;time:number;transitionSince:number|null}|null=null;
 let lastAnalyzed=0;
 let repeatTimer:ReturnType<typeof setTimeout>|undefined;
 let demoAudio:AudioContext|null=null;
@@ -554,7 +554,13 @@ async function startMicrophone(){
     if(lastVoiceAttack){
      const lastCents=reading&&detectedMidi.value!==null?
       deviationCents(reading.frequency,lastVoiceAttack.pitch,referenceHz.value,allowAnyOctave.value):null;
-     if(time-lastVoiceAttack.time>VOICE_RELEASE_GAP_MS||lastCents!==null&&Math.abs(lastCents)>=VOICE_MAX_EXCURSION_CENTS){
+     const nextCents=lastCents!==null&&reading&&targetMidi.value!==null&&
+      !matchesPracticePitch(lastVoiceAttack.pitch,targetMidi.value,allowAnyOctave.value)?
+       deviationCents(reading.frequency,targetMidi.value,referenceHz.value,allowAnyOctave.value):null;
+     const reachesNext=lastCents!==null&&nextCents!==null&&isVoiceLegatoTransition(lastCents,nextCents,practiceTolerance.value);
+     lastVoiceAttack.transitionSince=reachesNext?(lastVoiceAttack.transitionSince??time):null;
+     const legato=lastVoiceAttack.transitionSince!==null&&time-lastVoiceAttack.transitionSince>=50;
+     if(legato||time-lastVoiceAttack.time>VOICE_RELEASE_GAP_MS||lastCents!==null&&Math.abs(lastCents)>=VOICE_MAX_EXCURSION_CENTS){
       lastVoiceAttack=null;armed=true;accepted.value=false;heldProgress.value=0;resetVoiceSustain();
      }else if(lastCents!==null)lastVoiceAttack.time=time;
     }
@@ -625,7 +631,7 @@ async function startMicrophone(){
       heldProgress.value=Math.min(1,evidence.heldMs/requiredHoldMs.value);
       if(evidence.heldMs>=requiredHoldMs.value){
        accepted.value=true;armed=false;
-       if(targetMidi.value!==null)lastVoiceAttack={pitch:targetMidi.value,time};
+       if(targetMidi.value!==null)lastVoiceAttack={pitch:targetMidi.value,time,transitionSince:null};
        completedTargets.value.add(current.value);
        if(autoAdvance.value&&cursor.value<targets.value.length){cursor.value++;if(current.value)heldProgress.value=0;}
       }
