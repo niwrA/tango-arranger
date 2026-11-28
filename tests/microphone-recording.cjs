@@ -10,13 +10,13 @@ const ast=ts.createSourceFile('App.ts',script,ts.ScriptTarget.ES2022,true,ts.Scr
 // Execute the production functions, not copies of their control flow. Only
 // browser/audio boundaries and Vue's ref/watch scheduling are simulated here.
 const functionNames=['stopPlayback','startCaptureTransport','recordFromMicrophone',
- 'stopMicrophoneCapture','finishMicrophoneNote','beginMelodyPassOnNote','captureGrid','captureElapsedBeats','reprocessPitchTake'];
+ 'stopMicrophoneCapture','finishMicrophoneNote','beginMelodyPassOnNote','prepareInstrumentCapture','capturedMelodyForBar','captureGrid','captureElapsedBeats','reprocessPitchTake'];
 const stateNames=['capturePlaying','captureRecording','captureLoopEnabled','melodyCaptureTaps',
  'captureFrom','captureTo','captureLatency','captureMetronome','captureCountIn','captureCountingIn',
  'captureSpeed','captureTranspose','captureQuantize','captureTakeMode','captureRecordedPass',
  'heldCaptureKeys','captureMonitorPitches','captureHeldDisplay','captureViolinTraces',
  'capturePlayBar','capturePlayBeat','captureFeedback','captureSession','captureClickSynth',
- 'captureKind','captureFirst','captureLast','rhythmStart','rhythmEnd','captureInputSource','captureMuteBacking',
+ 'captureKind','captureFirst','captureLast','captureBarNumbers','captureTaps','rhythmCaptureTaps','instrumentCaptureEvents','instrumentCaptureBase','instrumentCaptureSession','instrumentCaptureRangeMatches','rhythmStart','rhythmEnd','captureInputSource','captureMuteBacking',
  'microphoneStatus','microphoneEstimate','microphoneSensitivity','microphoneInputDb',
  'microphoneMonitoring','microphoneListening','microphoneStarting','microphoneSessionShift',
  'microphoneThresholdDb','microphoneScoreShift','microphoneDisplayShift','microphoneStream',
@@ -62,12 +62,12 @@ const {measureLoopEvents}=loadModule('measureLoop');
 const {usesModeledAudio}=loadModule('voiceGuideAudio');
 const {playbackNotesInRange}=loadModule('arrangementPlayback');
 const {chordAt,chordTones}=loadModule('music');
-const {addCapturedTap}=loadModule('tapCapture');
+const {addCapturedTap,melodyFromTaps}=loadModule('tapCapture');
 const {quantizeInstrumentCapture}=loadModule('instrumentCaptureTiming');
 const {microphoneScoreMidi}=loadModule('microphoneTuner');
 const {reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS}=loadModule('pitchPostprocess');
 const ref=value=>({value});
-const computed=get=>({get value(){return get();}});
+const computed=get=>({get value(){return typeof get==='function'?get():get.get();},set value(v){get.set(v);}});
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}
 async function settle(){for(let turn=0;turn<8;turn++)await Promise.resolve();}
 
@@ -97,7 +97,7 @@ function harness(){
    const loaded=unlocks.length?unlocks.shift():Promise.resolve(tone);
    return Promise.all([loaded,resume]).then(([module])=>module);
   },
-  measureLoopEvents,playbackNotesInRange,chordAt,chordTones,addCapturedTap,microphoneScoreMidi,quantizeInstrumentCapture,
+  measureLoopEvents,playbackNotesInRange,chordAt,chordTones,addCapturedTap,melodyFromTaps,microphoneScoreMidi,quantizeInstrumentCapture,
   reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS,
   usesModeledAudio,projectInstruments:()=>Object.keys(ctx.score.value),
   prepareSamples:async()=>{},midiPianoAvailable:()=>false,panicMidi(){},
@@ -248,6 +248,12 @@ function harness(){
   h.api.stopPlayback();
   assert.equal(h.state().melodyCaptureTaps.value.length,1);
   assert.equal(h.state().melodyCaptureTaps.value[0].pitch,69);
+  const rawTake=h.state().instrumentCaptureEvents.value;
+  assert.equal(rawTake.length,1);
+  assert.equal(rawTake[0].pitch,69);
+  assert.ok(Math.abs(rawTake[0].startBeat-.2)<1e-6,'preserve the detected attack before using the .25 grid');
+  assert.equal(h.state().melodyCaptureTaps.value[0].beat,.25);
+  assert.equal(h.state().instrumentCaptureSession.value.source,'microphone');
  });
  await check('backing notes, slides, gesture contours and count-in share microphone transposition',async()=>{
   const h=harness();h.ctx.project.value.transposeSemitones=2;h.state().captureTranspose.value=12;

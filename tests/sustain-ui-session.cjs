@@ -49,7 +49,7 @@ check('note-editor capture pointer sustains outside recording and releases on po
  const start=app.indexOf('function capturePianoKey(event:PointerEvent');
  const end=app.indexOf('function capturePianoKeyClick(event:MouseEvent',start);
  const section=app.slice(start,end);
- assert.ok(section.includes('heldCaptureKeys.set(id,{pitch,started})'));
+ assert.ok(section.includes('heldCaptureKeys.set(id,{pitch,started,bellows})'));
  assert.ok(section.includes('startAudioFromGesture().then(tone=>'));
  assert.ok(section.includes('if(!heldCaptureKeys.has(id))return;'));
  assert.ok(section.includes('monitorCapturePitch('));

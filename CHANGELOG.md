@@ -1,3 +1,13 @@
+## [Feature] On-screen instrument practice (2026-11-28)
+
+- **Practice → Play on screen** works without a microphone or MIDI device. Use the physical bandoneon buttons and bellows direction, a piano keyboard, a string fingerboard, or pitch pads for other parts. Practice checks the selected note at each attack and respects marked physical positions; it does not assess intonation, rhythm, or complete chords.
+
+## [Feature] Focused note recording and take previews (2026-11-28)
+
+- **Note Editor → Record** can open a full-screen recording view with a shortcut to stop and review the take. Bandoneon parts can use their physical keyboard with both hands and push/pull controls.
+- Review a take as a piano roll, score or note list, and compare raw timing with a rhythm-snapped preview before choosing what to use. Previewing does not change the recording or the score.
+- The Note Editor selection toolbar puts Notes/Measures between Select and the action category, without a separate row for the selection scope.
+
 ## Steadier Bandoneon Performance keyboard (2026-11-28)
 
 - The physical keyboard stays in place when the bellows direction, reattack cue or travel warning changes. Sounding notes highlighted on physical buttons no longer appear twice.

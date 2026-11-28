@@ -27,8 +27,13 @@ test('focus grid scrolls independently',()=>assert.match(css,/\.note-focus-mode 
 test('measure navigation keeps the previous range length where possible',()=>{assert.match(vue,/const previousLoopLength=Math.max\(1,noteLoopTo.value-noteLoopFrom.value\+1\)/);assert.match(vue,/Math.min\(previousLoopLength,project.value.bars.length\)/);assert.match(vue,/noteLoopFrom.value=first\+1;\s*noteLoopTo.value=first\+count/);});
 test('focus leaves automatically when switching workspace',()=>assert.match(vue,/if\(tab!=='notes'\)\{noteFocusMode\.value=false;noteFocusMore\.value=false;\}/));
 test('compact mode category and action selectors do not execute on selection',()=>{
- for(const marker of ['aria-label="Interaction mode"','aria-label="Action category"','aria-label="Musical action"','@click="applyQuickNote(compactQuickAction)"'])assert.ok(editor.includes(marker),marker);
- assert.match(css,/\.musical-compact-selectors\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ const compact=editor.slice(editor.indexOf('class="musical-compact-controls"'),editor.indexOf('class="note-subtabs"'));
+ const ordered=['aria-label="Interaction mode"','aria-label="Editing target"','aria-label="Action category"','aria-label="Musical action"','aria-label="Selection options"','@click="applyQuickNote(compactQuickAction)"'];
+ let previous=-1;
+ for(const marker of ordered){const next=compact.indexOf(marker);assert.ok(next>previous,marker);previous=next;}
+ assert.match(compact,/v-if="!tabletInlineActions&&compactQuickAction" class="musical-compact-run"/);
+ assert.match(compact,/class="musical-selection-count" role="status"/);
+ assert.match(css,/\.musical-selection-count\{[^}]*clip-path:inset\(50%\)/);
 });
 test('tablet action buttons use the compact controls and fall back if they cannot fit',()=>{
  assert.match(editor,/ref="tabletActionSlot"/);
@@ -73,7 +78,7 @@ test('shared settings dialog precedes the Score and Edit panels and restores too
 test('regular and focused phone views share the compact controls',()=>{
  assert.match(editor,/class="secondary note-map-control"[^>]*aria-label="Back to arrangement map"/);
  assert.match(editor,/class="secondary note-focus-enter"[^>]*aria-label="Expand note editor to full screen"[^>]*><AppIcon name="maximize"/);
- assert.match(css,/\.note-editor-section \.musical-compact-status>select\{width:104px/);
+ assert.match(css,/\.note-editor-section \.musical-compact-selectors select\{[^}]*min-height:44px/);
  assert.match(css,/\.note-editor-section \.musical-compact-options>summary\{[^}]*min-height:44px/);
  assert.match(vue,/\.note-unified-toolbar\{--note-control-height:44px;gap:4px/);
 });

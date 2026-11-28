@@ -15,14 +15,14 @@ const functions=['stopPlayback','startCaptureTransport','beginMelodyPassOnNote',
  'prepareInstrumentCapture','updateInstrumentCaptureDraft','recordInstrumentCapture','reprocessInstrumentTiming',
  'captureGrid','captureElapsedBeats','capturedMelodyForBar','ensureCaptureKeySynth',
  'heldCaptureKeysHasPitch','updateCaptureHeldDisplay','monitorCapturePitch','releaseCaptureMonitorPitch',
- 'capturePianoKey','releaseCapturePianoKey','capturePianoKeyClick','captureTap',
+ 'capturePianoKey','captureBandoneonWrittenPitch','captureBandoneonDown','releaseCapturePianoKey','capturePianoKeyClick','captureTap',
  'captureViolinFingerDown','captureViolinFingerMove','auditionDraft','playDraftMeasure','playDraftAll',
  'editorAuditionCurrent','auditionEvent'];
 const states=['capturePlaying','captureRecording','captureLoopEnabled','rhythmCaptureTaps','melodyCaptureTaps','captureTaps',
  'captureFrom','captureTo','captureLatency','captureMetronome','captureCountIn','captureCountingIn',
  'captureSpeed','captureTranspose','captureQuantize','captureDurationQuantize','captureTakeMode','captureRecordedPass',
  'instrumentCaptureEvents','instrumentCaptureBase','instrumentCaptureSession','instrumentCaptureRangeMatches',
- 'heldCaptureKeys','captureMonitorPitches','captureModeledVoices','captureHeldDisplay','captureViolinMode','captureViolinTraces','captureLastExpression',
+ 'heldCaptureKeys','captureMonitorPitches','captureModeledVoices','captureHeldDisplay','captureHeldButtons','captureBellowsDirection','captureViolinMode','captureViolinTraces','captureLastExpression',
  'capturePlayBar','capturePlayBeat','captureFeedback','capturePitch','captureSelectedString','captureEditedRhythms',
  'captureSession','captureKeySynth','captureClickSynth','rhythmAuditionPlaying','captureKind','captureFirst','captureLast',
  'captureBarNumbers','captureInputSource','captureMuteBacking','midiCapturePattern','midiCaptureStrength',
@@ -85,7 +85,7 @@ function harness(){
   sendMidiPedal:(duration,delay)=>pedals.push({duration,delay}),
   sendMidiNote:(pitch,velocity,duration,delay)=>{midiNotes.push({pitch,velocity,duration,delay});return true;},
   usesModeledAudio:load('src/voiceGuideAudio.ts').usesModeledAudio,
-  renderModeledPart(inst,event,time,_staff,_destination,held){const reed={inst,event,time,held,released:false,release(){this.released=true;}};reeds.push(reed);return reed;},
+  renderModeledPart(inst,event,time,staff,_destination,held,direction){const reed={inst,event,time,staff,held,direction,released:false,release(){this.released=true;}};reeds.push(reed);return reed;},
   active:ref('notes'),noteInst:ref('Piano'),noteLoopFrom:ref(1),noteLoopTo:ref(1),
   plannedPhrasesByMeasure:ref({}),score:ref({Piano:[],'Violin I':[]}),INSTRUMENTS:['Piano','Violin I'],Tone:tone,
   startAudioFromGesture:async()=>tone,stopMicrophoneCapture(){},playExpressiveEvent(){},
@@ -118,6 +118,22 @@ function harness(){
 (async()=>{
  let count=0;
  async function check(name,run){await run();count++;console.log('PASS '+name);}
+ await check('Physical buttons record the written pitch and chosen hand while monitoring concert pitch and direction',async()=>{
+  const h=harness();
+  h.ctx.noteInst.value='Bandoneon I';h.ctx.project.value.transposeSemitones=2;
+  await h.api.startCaptureTransport(true);
+  h.state().captureBellowsDirection.value='push';
+  h.beat(.2);
+  h.api.captureBandoneonDown(h.event(17),{id:'left:demo',hand:'left',pull:40,push:41});
+  await settle();
+  assert.deepEqual(plain(h.state().captureHeldButtons.value),['left:demo']);
+  assert.equal(h.ctx.reeds.at(-1).event.pitch,41);
+  assert.equal(h.ctx.reeds.at(-1).staff,2);
+  assert.equal(h.ctx.reeds.at(-1).direction,'push');
+  h.up(17,.55);
+  assert.deepEqual(h.notes().map(n=>[n.pitch,n.staffOverride]),[[39,2]]);
+  assert.deepEqual(plain(h.state().captureHeldButtons.value),[]);
+ });
  await check('Bandoneon keyboard monitoring owns a held reed voice until the last touch releases',async()=>{
   const h=harness();h.ctx.noteInst.value='Bandoneon I';
   h.down(1,38,0);await settle();h.down(2,38,0);await settle();
