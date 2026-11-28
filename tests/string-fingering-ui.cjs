@@ -14,7 +14,7 @@ assert.match(app,/updateSelectedFingering\('handPosition'/);
 assert.match(app,/updateSelectedFingering\('finger'/);
 assert.match(app,/noteInst\.startsWith\('Violin'\)\?\['I'/);
 assert.match(app,/noteInst==='Contrabass'\?\['½'/);
-assert.match(app,/captureInputLayout==='keyboard'/);
+assert.match(app,/captureShowsKeys/);
 console.log('PASS string fingering metadata, auto suggestions and instrument input defaults');
 
 assert.match(app,/executeMusicalEdit\(/);

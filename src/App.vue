@@ -24,7 +24,11 @@ import {normalizedTempoExpressions,validateTempoExpressions,tempoAutomationPoint
 import {copyMeasureRange,pasteMeasureRange,clearMeasureRange,insertBlankMeasures,deleteMeasureRange,previewMeasurePaste,previewMeasureMove,moveMeasureRange,ALL_MEASURE_FIELDS,type MeasureRange,type MeasureFields,type MeasureClipboard,type PasteMode} from './measureClipboard';
 import {deleteProjectSection} from './sectionDeletion';
 import LiveCaptureTransport from './LiveCaptureTransport.vue';
+import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
+import type {BandoneonButton,BellowsDirection} from './bandoneonLayout';
 import CaptureTimingControls from './CaptureTimingControls.vue';
+import CaptureTakePreview from './CaptureTakePreview.vue';
+import {captureTimingPreview,captureReviewNotes,type CaptureReviewNote,type CaptureTakeTiming} from './captureTakeReview';
 import MicrophoneTuner from './MicrophoneTuner.vue';
 import {vocalPhrases,suggestVocalAlignment,alignedLyric} from './vocalPhraseAlignment';
 import {detectMonophonicPitch} from './microphonePitch';
@@ -193,7 +197,7 @@ function stopPlayback(){
   playing.value=false;playbackOrigin.value=null;
   if(wasPlayingArrangement||audioStatus.value==='Starting playback…')audioStatus.value='Playback stopped';noteLoopPlaying.value=false;noteLoopBeat.value=-1;
   rhythmLoopPlaying.value=false;rhythmLoopBeat.value=-1;rhythmAuditionPlaying.value=null;
-  capturePlaying.value=false;captureRecording.value=false;captureCountingIn.value=false;capturePlayBar.value=-1;capturePlayBeat.value=-1;heldCaptureKeys.clear();captureMonitorPitches.clear();captureViolinTraces.clear();captureHeldDisplay.value=[];captureRecordedPass=-1;
+  capturePlaying.value=false;captureRecording.value=false;captureCountingIn.value=false;capturePlayBar.value=-1;capturePlayBeat.value=-1;heldCaptureKeys.clear();captureMonitorPitches.clear();captureViolinTraces.clear();captureHeldDisplay.value=[];if(typeof captureHeldButtons!=='undefined')captureHeldButtons.value=[];captureRecordedPass=-1;
 }
 function selectProjectInEditor(p:Project){
   closeRhythmMenu();closeDynamicsContext();
@@ -1468,7 +1472,7 @@ function beginMelodyPassOnNote(elapsedBeats:number){
   melodyCaptureTaps.value=[];
   captureRecordedPass=pass;
 }
-type HeldCapture=CapturedTap&{velocity?:number;duration?:number;provisional?:boolean;approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;stringMidi?:number};
+type HeldCapture=CapturedTap&{staffOverride?:1|2;velocity?:number;duration?:number;provisional?:boolean;approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;stringMidi?:number};
 // Keep original attacks and releases so trying a coarse grid never destroys timing.
 const instrumentCaptureEvents=ref<InstrumentCaptureEvent[]>([]);
 const instrumentCaptureBase=ref<HeldCapture[]>([]);
@@ -1524,23 +1528,29 @@ function reprocessInstrumentTiming(raw=false):void{
  captureFeedback.value=raw?'Restored recorded timing in the draft. The score is unchanged.':
   'Reprocessed recorded starts and durations in the draft. The score is unchanged.';
 }
-type CapturedMelodyNote={beat:number;pitch:number;duration:number;velocity?:number;held:boolean;approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;stringMidi?:number};
-const heldCaptureKeys=new Map<number,{pitch:number;started:number;stringMidi?:number}>();
+type CapturedMelodyNote={staffOverride?:1|2;beat:number;pitch:number;duration:number;velocity?:number;held:boolean;approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;stringMidi?:number};
+type CaptureBellowsKey={id:string;staff:1|2;direction:BellowsDirection};
+const heldCaptureKeys=new Map<number,{pitch:number;started:number;stringMidi?:number;bellows?:CaptureBellowsKey}>();
+const captureHeldButtons=ref<string[]>([]);
 const captureMonitorPitches=new Set<number>();
 const captureModeledVoices=new Map<number,Pick<VoiceGuideHandle,'release'>>();
 const captureHeldDisplay=ref<number[]>([]);
 function heldCaptureKeysHasPitch(pitch:number){return [...heldCaptureKeys.values()].some(held=>held.pitch===pitch);}
-function updateCaptureHeldDisplay(){captureHeldDisplay.value=[...heldCaptureKeys.values()].map(held=>held.pitch);}
+function updateCaptureHeldDisplay(){
+ const held=[...heldCaptureKeys.values()];
+ captureHeldDisplay.value=held.map(key=>key.pitch);
+ captureHeldButtons.value=held.flatMap(key=>key.bellows?[key.bellows.id]:[]);
+}
 const captureViolinMode=ref<ViolinCaptureMode>('auto');
-const captureLargeView=ref(false);
+const captureLargeView=computed(()=>captureFullscreen.value);
 const captureViolinTraces=new Map<number,{stringMidi:number;samples:ViolinCaptureSample[]}>();
 const captureLastExpression=ref('');
-function monitorCapturePitch(pitch:number){
+function monitorCapturePitch(pitch:number,bellows?:CaptureBellowsKey){
  if(!Tone||captureMonitorPitches.has(pitch))return;
  captureMonitorPitches.add(pitch);
  const transposed=Math.max(0,Math.min(127,pitch+(project.value.transposeSemitones??0)));
  if(usesModeledAudio(noteInst.value)){
-  const voice=renderModeledPart(noteInst.value,{pitch:transposed,durationSeconds:1,velocity:91},Tone.now(),undefined,undefined,true);
+  const voice=renderModeledPart(noteInst.value,{pitch:transposed,durationSeconds:1,velocity:91},Tone.now(),bellows?.staff,undefined,true,bellows?.direction);
   if(voice)captureModeledVoices.set(pitch,voice);
   return;
  }
@@ -1569,7 +1579,7 @@ function capturedMelodyForBar(bar:number){
   const inferred=melodyFromTaps(taps.filter(t=>t.duration===undefined),bar,project.value.beats,captureGrid(bar));
   const quick:CapturedMelodyNote[]=inferred.map(t=>({...t,held:false}));
   const held:CapturedMelodyNote[]=taps.filter(t=>t.duration!==undefined).map(t=>({
-   beat:t.beat,pitch:t.pitch!,duration:t.duration!,held:!t.provisional,
+   beat:t.beat,pitch:t.pitch!,duration:t.duration!,held:!t.provisional,staffOverride:t.staffOverride,
    ...(t.velocity!==undefined?{velocity:t.velocity}:{}),
    ...(t.approachSlideFrom!==undefined?{approachSlideFrom:t.approachSlideFrom}:{}),
    ...(t.vibrato?{vibrato:true}:{}),...(t.gesture?{gesture:t.gesture}:{}),...(t.stringMidi!==undefined?{stringMidi:t.stringMidi}:{})
@@ -1637,7 +1647,18 @@ function showAllPianoKeys(){
  captureStartPitch.value=noteInst.value==='Piano'?PIANO_LOW:low;
  captureEndPitch.value=noteInst.value==='Piano'?PIANO_HIGH:high;
 }
-const captureInputLayout=ref<'keyboard'|'fingerboard'>('fingerboard');
+const captureInputLayout=ref<'keyboard'|'fingerboard'|'bandoneon'>('fingerboard');
+const captureBandoneonLayout=computed(()=>authoritativeBandoneonLayoutForPart(project.value,noteInst.value));
+const captureBellowsDirection=ref<BellowsDirection>('pull');
+const captureShowsBandoneon=computed(()=>captureInputLayout.value==='bandoneon'&&!!captureBandoneonLayout.value);
+const captureShowsKeys=computed(()=>!captureShowsBandoneon.value&&(captureInputLayout.value==='keyboard'||!captureFingerboardRows.value.length));
+function setCaptureSurface(layout:typeof captureInputLayout.value){
+ if(heldCaptureKeys.size)return;
+ captureInputLayout.value=layout;
+}
+function setCaptureBellowsDirection(direction:BellowsDirection){
+ if(!heldCaptureKeys.size)captureBellowsDirection.value=direction;
+}
 watch(captureInputLayout,layout=>{if(layout==='keyboard')void nextTick(fitCaptureKeyboardToWidth);});
 const captureFingerboardRows=computed(()=>fingerboardStrings(noteInst.value));
 const captureFretStart=ref(0);
@@ -1922,8 +1943,10 @@ function finishMicrophoneNote(end:number){
  const start=Math.max(0,activeNote.start);
  const duration=Math.max(0,end-start);
  if(duration<0.12||!length)return;
- beginMelodyPassOnNote(start);
- const notes=quantizeInstrumentCapture([{startBeat:start,durationBeats:duration,pitch:activeNote.pitch}],{
+ prepareInstrumentCapture(start);
+ const event:InstrumentCaptureEvent={startBeat:start,durationBeats:duration,pitch:activeNote.pitch};
+ instrumentCaptureEvents.value=[...instrumentCaptureEvents.value,event];
+ const notes=quantizeInstrumentCapture([event],{
   beatsPerMeasure:project.value.beats,firstBar:captureFirst.value,lastBar:captureLast.value,loop:captureLoopEnabled.value,
   onsetGrid:()=>pitchProcessing.value.onsetGridBeats,durationGrid:()=>pitchProcessing.value.durationGridBeats
  });
@@ -2092,6 +2115,42 @@ async function recordFromMicrophone(monitorOnly=false){
 // A hidden tuner must never leave microphone monitoring running.
 watch(captureInputSource,()=>stopPlayback());
 watch(noteEditorTab,tab=>{if(tab!=='capture')stopPlayback();});
+const captureFullscreen=ref(false);
+const captureFocusButton=ref<HTMLButtonElement|null>(null);
+const captureFocusPanel=ref<HTMLElement|null>(null);
+function setCaptureFullscreen(open:boolean,restoreFocus=true){
+ if(captureFullscreen.value===open)return;
+ captureFullscreen.value=open;
+ void nextTick(()=>{
+  if(open)captureFocusPanel.value?.focus();
+  else if(restoreFocus)captureFocusButton.value?.focus();
+ });
+}
+watch([active,noteEditorTab,homeOpen,performanceMode],([view,tab,home,performance])=>{
+ if(view!=='notes'||tab!=='capture'||home||performance)setCaptureFullscreen(false,false);
+});
+watch(captureFullscreen,(open,_previous,onCleanup)=>{
+ if(!open)return;
+ const saved=document.body.style.overflow;
+ document.body.style.overflow='hidden';
+ onCleanup(()=>{document.body.style.overflow=saved;});
+});
+function captureFocusKeys(event:KeyboardEvent){
+ if(!captureFullscreen.value)return;
+ if(event.key==='Escape'){event.stopPropagation();setCaptureFullscreen(false);return;}
+ if(event.key!=='Tab')return;
+ const panel=captureFocusPanel.value;
+ if(!panel)return;
+ const items=[...panel.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled), summary, [tabindex="0"]')].filter(el=>el.getClientRects().length);
+ if(event.shiftKey&&(document.activeElement===items[0]||document.activeElement===panel)){event.preventDefault();items.at(-1)?.focus();}
+ if(!event.shiftKey&&document.activeElement===items.at(-1)){event.preventDefault();items[0]?.focus();}
+}
+async function openCaptureReviewFromFocus(){
+ if(capturePlaying.value||midiCaptureStarting.value||microphoneStarting.value||microphoneListening.value)stopPlayback();
+ setCaptureFullscreen(false,false);
+ await nextTick();
+ showCaptureReview();
+}
 function toggleCapturePlay(){
   if(capturePlaying.value){stopPlayback();return;}
   void startCaptureTransport(false);
@@ -2151,7 +2210,7 @@ function ensureCaptureKeySynth(){
  }
  return captureKeySynth;
 }
-function capturePianoKey(event:PointerEvent,pitch:number){
+function capturePianoKey(event:PointerEvent,pitch:number,bellows?:CaptureBellowsKey){
  captureSelectedString.value=undefined;
   if(captureRecording.value&&captureInputSource.value==='microphone')return;
  if(event.button!==0||heldCaptureKeys.has(event.pointerId))return;
@@ -2160,20 +2219,48 @@ function capturePianoKey(event:PointerEvent,pitch:number){
  if(captureRecording.value&&started<0)return;
  if(started>=0)prepareInstrumentCapture(started);
  const id=event.pointerId;
- heldCaptureKeys.set(id,{pitch,started});
+ heldCaptureKeys.set(id,{pitch,started,bellows});
  updateCaptureHeldDisplay();
  try{(event.currentTarget as HTMLElement).setPointerCapture(id);}catch{/* Released before capture. */}
  // A sounding voice is owned by pitch, not a particular touch. A second
  // pointer holding the same note cannot release it prematurely.
- if(Tone&&(captureKeySynth||usesModeledAudio(noteInst.value)))monitorCapturePitch(pitch);
+ if(Tone&&(captureKeySynth||usesModeledAudio(noteInst.value)))monitorCapturePitch(pitch,bellows);
  else void startAudioFromGesture().then(tone=>{
   Tone=tone;
   if(!heldCaptureKeys.has(id))return;
-  monitorCapturePitch(heldCaptureKeys.get(id)!.pitch);
+  const held=heldCaptureKeys.get(id)!;monitorCapturePitch(held.pitch,held.bellows);
  }).catch(error=>{
   captureFeedback.value='Audio preview unavailable: '+String(error);
   heldCaptureKeys.delete(id);captureViolinTraces.delete(id);updateCaptureHeldDisplay();
  });
+}
+function captureBandoneonWrittenPitch(button:BandoneonButton,direction:BellowsDirection){
+ return button[direction]-(project.value.transposeSemitones??0);
+}
+function captureBandoneonDown(event:PointerEvent,button:BandoneonButton){
+ const direction=captureBellowsDirection.value;
+ const pitch=captureBandoneonWrittenPitch(button,direction);
+ if(!Number.isInteger(pitch)||pitch<0||pitch>127)return;
+ capturePianoKey(event,pitch,{id:button.id,staff:button.hand==='right'?1:2,direction});
+}
+function captureBandoneonTap(event:MouseEvent,button:BandoneonButton){
+ if(event.detail!==0)return;
+ const direction=captureBellowsDirection.value,staff=button.hand==='right'?1:2;
+ const pitch=captureBandoneonWrittenPitch(button,direction);
+ if(!Number.isInteger(pitch)||pitch<0||pitch>127)return;
+ capturePitch.value=pitch;
+ if(captureRecording.value){
+  const startBeat=captureElapsedBeats();
+  if(startBeat<0)return;
+  prepareInstrumentCapture(startBeat);
+  recordInstrumentCapture({startBeat,pitch,staffOverride:staff});
+ }
+ const inst=noteInst.value;
+ void startAudioFromGesture().then(tone=>{
+  if(noteInst.value!==inst||!captureShowsBandoneon.value)return;
+  Tone=tone;
+  renderModeledPart(inst,{pitch:button[direction],durationSeconds:.18,velocity:91},Tone.now(),staff,undefined,false,direction);
+ }).catch(error=>{captureFeedback.value='Audio preview unavailable: '+String(error);});
 }
 /** Violin strings are an instrument-specific input surface. One pointer tracks
  * one string, even when another finger is simultaneously touching another. */
@@ -2264,7 +2351,7 @@ function releaseCapturePianoKey(event:PointerEvent){
  const start=Math.max(0,held.started);
  const end=Math.max(start,captureElapsedBeats());
  recordInstrumentCapture({startBeat:start,durationBeats:end-start,pitch:writtenPitch,
-  ...(held.stringMidi!==undefined?{stringMidi:held.stringMidi}:{}),
+  ...(held.stringMidi!==undefined?{stringMidi:held.stringMidi}:{}),...(held.bellows?{staffOverride:held.bellows.staff}:{}),
   ...(approachSlideFrom!==undefined?{approachSlideFrom}:{}),...(vibrato?{vibrato:true}:{}),...(gesture?{gesture}:{})});
  captureFeedback.value=`Recorded ${midiName(writtenPitch)}${captureLastExpression.value?' · '+captureLastExpression.value:''}. Review timing before applying.`;
 }
@@ -2599,11 +2686,78 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
 }
 function playDraftMeasure(bar:number){void auditionDraft(capturedMelodyForBar(bar).map(n=>({...n,startBeat:n.beat})));}
 function playDraftAll(){void auditionDraft(captureBarNumbers.value.flatMap(b=>capturedMelodyForBar(b).map(n=>({...n,startBeat:(b-captureFirst.value)*project.value.beats+n.beat}))));}
-let draftHoldTimer:ReturnType<typeof setTimeout>|undefined;
-let draftHoldFired=false;
-function cancelDraftHold(){if(draftHoldTimer)clearTimeout(draftHoldTimer);draftHoldTimer=undefined;}
-function startDraftHold(bar:number,n:CapturedMelodyNote,e:PointerEvent){cancelDraftHold();draftHoldFired=false;if(e.button!==0||capturePlaying.value)return;draftHoldTimer=setTimeout(()=>{draftHoldFired=true;editDraftNote(bar,n);},550);}
-function tapDraftNote(n:CapturedMelodyNote){if(draftHoldFired){draftHoldFired=false;return;}void auditionDraft([n]);}
+const captureReviewDetails=ref<HTMLDetailsElement|null>(null);
+const captureReviewOpen=ref(false);
+const captureReviewTiming=ref<CaptureTakeTiming>('draft');
+function showCaptureReview():void{
+ if(capturePlaying.value)return;
+ captureReviewOpen.value=true;
+ void nextTick(()=>{
+  const details=captureReviewDetails.value;
+  if(!details)return;
+  details.open=true;
+  details.querySelector('summary')?.focus({preventScroll:true});
+  details.scrollIntoView({block:'nearest'});
+ });
+}
+const captureReviewSource=computed(()=>{
+ const session=instrumentCaptureSession.value;
+ if(session&&instrumentCaptureRangeMatches.value&&instrumentCaptureEvents.value.length)return {
+  session,events:instrumentCaptureEvents.value,base:instrumentCaptureBase.value,
+ };
+ // Imported microphone analysis has no live note events. The original pitch
+ // frames remain the source, with timing grids disabled while detecting notes.
+ const pitchSession=rawPitchSession.value;
+ if(!pitchSession||!pitchPreviewRangeMatches.value||!rawPitchFrames.value.length||microphoneListening.value||microphoneStarting.value)return null;
+ const total=(captureLast.value-captureFirst.value+1)*project.value.beats;
+ const events=reprocessPitchFrames(rawPitchFrames.value,{...pitchProcessing.value,onsetGridBeats:0,durationGridBeats:0},pitchSession.soundingTransposeSemitones,total);
+ return {session:{source:'microphone' as const,firstBar:captureFirst.value,lastBar:captureLast.value,
+  beatsPerMeasure:project.value.beats,loop:false,instrument:noteInst.value},events,base:[] as HeldCapture[]};
+});
+const capturePreviewTiming=computed(()=>captureReviewTiming.value==='draft'||captureReviewSource.value?captureReviewTiming.value:'draft');
+const captureReviewProposal=computed(()=>{
+ const source=captureReviewSource.value,mode=capturePreviewTiming.value;
+ if(!source||mode==='draft'||capturePlaying.value)return [];
+ const {session,events,base}=source;
+ const microphone=session.source==='microphone';
+ const midiTarget=session.source==='midi'?midiCapturePattern.value:'off';
+ return captureTimingPreview(events,base,{
+  ...session,onsetGrid:microphone?()=>pitchProcessing.value.onsetGridBeats:captureGrid,
+  durationGrid:microphone?()=>pitchProcessing.value.durationGridBeats:bar=>captureDurationQuantize.value==='auto'?captureGrid(bar):Number(captureDurationQuantize.value),
+  onsetTarget:(bar,beat)=>{
+   const p=project.value;
+   const preset=midiTarget==='style'?orchestraStyleRhythmForMeasure(p,bar):midiTarget!=='off'?midiTarget:effectiveNoteRhythmPreset(bar);
+   if(preset==='off')return undefined;
+   const slot=nearestRhythmSlot(beat,preset,p.beats,noteInst.value,p.profile,.5);
+   return slot?beat+(slot.beat-beat)*(midiTarget!=='off'?midiCaptureStrength.value/100:1):undefined;
+  }
+ },mode==='raw');
+});
+const captureDisplayedNotes=computed<readonly CaptureReviewNote[]>(()=>
+ capturePreviewTiming.value==='draft'?vocalCapturedNotes.value:captureReviewNotes(captureReviewProposal.value));
+const capturePreviewOverlaps=computed(()=>{
+ if(capturePreviewTiming.value==='draft'||captureReviewSource.value?.session.source!=='microphone')return false;
+ const beats=project.value.beats;
+ let end=-Infinity;
+ for(const note of captureDisplayedNotes.value){
+  const start=note.bar*beats+note.beat;
+  if(start<end-1e-6)return true;
+  end=start+note.duration;
+ }
+ return false;
+});
+function playCaptureReview(bar?:number):void{
+ if(capturePreviewTiming.value==='draft'){if(bar===undefined)playDraftAll();else playDraftMeasure(bar);return;}
+ const first=bar??captureFirst.value;
+ void auditionDraft(captureDisplayedNotes.value.filter(n=>bar===undefined||n.bar===bar)
+  .map(n=>({...n,startBeat:(n.bar-first)*project.value.beats+n.beat})));
+}
+function useCaptureReviewTiming():void{
+ if(capturePlaying.value||capturePreviewTiming.value==='draft'||capturePreviewOverlaps.value||!captureReviewProposal.value.length)return;
+ melodyCaptureTaps.value=captureReviewProposal.value.map(n=>({...n}));
+ captureReviewTiming.value='draft';
+ captureFeedback.value='Timing copied into the draft. The original take and score are unchanged.';
+}
 function editDraftNote(bar:number,n:CapturedMelodyNote){
  if(capturePlaying.value)return;
  const index=captureTaps.value.findIndex(t=>t.bar===bar&&t.pitch===n.pitch&&Math.abs(t.beat-n.beat)<0.001);
@@ -2675,6 +2829,7 @@ function applyCapturedMelody(){
         if(t.vibrato)note.vibrato=true;
         if(t.gesture)note.gesture=t.gesture;
         if(t.stringMidi!==undefined)note.stringMidi=t.stringMidi;
+        if(t.staffOverride!==undefined)note.staffOverride=t.staffOverride;
         return note;
       });
       next=replaceInstrumentMeasure(next,source,noteInst.value,b,notes);
@@ -5660,16 +5815,18 @@ function toggleQuickNote(n:Note){
 const tabletActionSlot=ref<HTMLElement>();
 const tabletActionButtons=ref<HTMLElement>();
 const tabletActionSelect=ref<HTMLSelectElement>();
+const compactRunButton=ref<HTMLButtonElement>();
 const tabletInlineActions=ref(false);
 function updateTabletActionFit(){
  const slot=tabletActionSlot.value,buttons=tabletActionButtons.value;
  const fits=quickNoteCategory.value!=='create'&&!!quickNoteActions.value.length&&!!slot&&!!buttons&&
   buttons.offsetWidth>0&&buttons.offsetWidth<=slot.clientWidth;
  const hadButtonFocus=tabletInlineActions.value&&!fits&&buttons?.contains(document.activeElement);
- const hadSelectFocus=!tabletInlineActions.value&&fits&&document.activeElement===tabletActionSelect.value;
+ const hadFallbackFocus=!tabletInlineActions.value&&fits&&
+  (document.activeElement===tabletActionSelect.value||document.activeElement===compactRunButton.value);
  tabletInlineActions.value=fits;
  if(hadButtonFocus)void nextTick(()=>tabletActionSelect.value?.focus());
- if(hadSelectFocus)void nextTick(()=>(buttons?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+ if(hadFallbackFocus)void nextTick(()=>(buttons?.querySelector<HTMLButtonElement>('button:not(:disabled)')
    ??tabletActionSlot.value?.parentElement?.querySelector<HTMLSelectElement>('[aria-label="Action category"]'))?.focus());
 }
 watch([tabletActionSlot,tabletActionButtons],([slot,buttons],_old,onCleanup)=>{
@@ -5681,6 +5838,11 @@ watch([tabletActionSlot,tabletActionButtons],([slot,buttons],_old,onCleanup)=>{
 watch([quickNoteActions,quickNoteCategory],()=>void nextTick(updateTabletActionFit));
 watch(quickNoteCategory,()=>{compactQuickAction.value='';quickParametersOpen.value=false;});
 watch(quickNoteActions,()=>{if(!quickNoteActions.value.some(a=>a.value===compactQuickAction.value))compactQuickAction.value='';});
+function closeCompactSelectionOptions(event:KeyboardEvent){
+ const details=event.currentTarget as HTMLDetailsElement;
+ if(!details.open)return;
+ event.stopPropagation();details.open=false;details.querySelector('summary')?.focus();
+}
 function setQuickMode(mode:'select'|'create'|'erase'){quickDraft.value=null;quickMode.value=mode;if(mode==='create')quickNoteCategory.value='create';}
 watch([noteInst,active,localSongId],()=>{independentNoteLoop.value=false;compactQuickAction.value='';quickParametersOpen.value=false;multiNoteMode.value=false;multiNoteKeys.value=[];quickDraft.value=null;quickScope.value='notes';quickMode.value='select';quickRole.value='inherit';quickBrush.value='';quickBrushReplace.value=false;if(!quickCategories.value.some(c=>c.id===quickNoteCategory.value))quickNoteCategory.value='pitch';});
 watch([noteLoopFrom,noteLoopTo],()=>{quickDraft.value=null;});
@@ -8071,9 +8233,9 @@ async function homePractise(inst:Instrument){
   <div v-if="noteEditorTab==='notes'||noteEditorTab==='score'" class="note-quick-tools musical-edit-tools" role="group" aria-label="Musical editing commands">
    <div class="musical-edit-row musical-mode-row">
     <button v-for="mode in (['select','create','erase'] as const)" :key="mode" type="button" class="secondary" :aria-pressed="quickMode===mode" @click="setQuickMode(mode)">{{mode==='select'?'Select':mode==='create'?'Create':'Erase'}}</button>
-    <select v-model="quickScope" aria-label="Selection scope"><option value="notes">Notes</option><option value="measures">Measures in working range</option></select>
+    <select v-model="quickScope" aria-label="Selection scope" title="Notes or measures in the working range"><option value="notes">Notes</option><option value="measures">Measures</option></select>
     <button v-if="quickScope==='notes'" type="button" class="secondary" :aria-pressed="multiNoteMode" @click="multiNoteMode=!multiNoteMode;multiNoteKeys=selectedEvent?[quickNoteKey(selectedEvent)]:[]">{{multiNoteMode?'Done selecting':'Select notes'}}</button>
-    <span class="quick-note-count" role="status">{{quickSelectionCount}} {{quickScope==='notes'?'notes':'measures'}} selected</span>
+    <span v-if="quickSelectionCount" class="quick-note-count" role="status">{{quickSelectionCount}} {{quickScope==='notes'?'notes':'measures'}} selected</span>
     <label><input type="checkbox" v-model="quickPreview"/> Preview</label>
     <button type="button" class="secondary" :aria-pressed="quickSplit" @click="quickSplit=!quickSplit">Split</button>
    </div>
@@ -8090,6 +8252,7 @@ async function homePractise(inst:Instrument){
    <div class="musical-compact-controls">
     <div class="musical-compact-selectors">
      <select :value="quickMode" aria-label="Interaction mode" :disabled="!!quickDraft" @change="setQuickMode(($event.target as HTMLSelectElement).value as 'select'|'create'|'erase')"><option value="select">Select</option><option value="create">Create</option><option value="erase">Erase</option></select>
+     <select v-model="quickScope" aria-label="Editing target" title="Notes or measures in the working range" :disabled="!!quickDraft"><option value="notes">Notes</option><option value="measures">Measures</option></select>
      <select v-model="quickNoteCategory" aria-label="Action category" :disabled="!!quickDraft"><option v-for="category in quickCategories" :key="category.id" :value="category.id">{{category.label}}</option></select>
      <div ref="tabletActionSlot" class="musical-tablet-action-slot">
       <select v-show="!tabletInlineActions" ref="tabletActionSelect" v-model="compactQuickAction" aria-label="Musical action" :disabled="!!quickDraft" @change="quickParametersOpen=quickNoteCategory==='create'"><option value="" disabled>Action…</option><option v-for="action in quickNoteActions" :key="action.value" :value="action.value">{{action.label}}</option></select>
@@ -8097,19 +8260,19 @@ async function homePractise(inst:Instrument){
        <button v-for="action in quickNoteActions" :key="action.value" type="button" class="secondary quick-note-action" :title="action.title" :aria-label="action.title" :disabled="!!quickDraft||!quickActionSelectionCount" @click="applyQuickNote(action.value)"><svg v-if="quickNoteCategory==='bow'&&['down','up','plan-down','plan-up'].includes(action.value)" class="bow-mark-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path v-if="action.value==='down'||action.value==='plan-down'" d="M5 5h14v4H5z M5 9h2v10H5z M17 9h2v10h-2z" fill="currentColor"/><path v-else d="M5 5l7 14 7-14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter" stroke-linecap="square"/></svg><template v-else>{{action.label}}</template></button>
       </div>
      </div>
+     <details class="musical-compact-options" @keydown.esc="closeCompactSelectionOptions"><summary aria-label="Selection options" title="Selection options"><AppIcon name="ellipsis"/></summary><div class="musical-edit-row">
+      <button v-if="quickScope==='notes'" type="button" class="secondary" :aria-pressed="multiNoteMode" @click="multiNoteMode=!multiNoteMode;multiNoteKeys=selectedEvent?[quickNoteKey(selectedEvent)]:[]">{{multiNoteMode?'Done selecting':'Select notes'}}</button>
+      <label><input type="checkbox" v-model="quickPreview"/> Preview</label>
+      <button type="button" class="secondary" :aria-pressed="quickSplit" @click="quickSplit=!quickSplit">Split</button>
+      <button v-if="quickMode==='erase'" type="button" class="secondary" :disabled="!quickSelectionCount||!!quickDraft" @click="applyQuickNote('delete',undefined,undefined,'structure')">Erase selection</button>
+      <span v-if="quickSelectionCount" class="quick-note-count" aria-hidden="true">{{quickSelectionCount}} {{quickScope==='notes'?'notes':'measures'}} selected</span>
+     </div></details>
     </div>
-    <div class="musical-compact-status">
-     <select v-model="quickScope" aria-label="Editing target" :disabled="!!quickDraft"><option value="notes">Notes</option><option value="measures">Measures</option></select>
-     <span role="status">{{quickSelectionCount}} selected</span>
-     <button v-if="quickNoteCategory==='create'&&compactQuickAction" type="button" class="secondary" :aria-expanded="quickParametersOpen" @click="quickParametersOpen=!quickParametersOpen">Params</button>
-     <button v-show="!tabletInlineActions" type="button" class="primary" :disabled="!!quickDraft||!compactQuickAction||!quickNoteActions.some(a=>a.value===compactQuickAction)||(!quickActionSelectionCount&&!(quickNoteCategory==='create'&&compactQuickAction==='insert'))" @click="applyQuickNote(compactQuickAction)">{{quickPreview?'Preview':'Run'}}</button>
+    <span class="musical-selection-count" role="status">{{quickSelectionCount}} {{quickScope==='notes'?'notes':'measures'}} selected</span>
+    <div v-if="!tabletInlineActions&&compactQuickAction" class="musical-compact-run">
+     <button v-if="quickNoteCategory==='create'" type="button" class="secondary" :aria-expanded="quickParametersOpen" @click="quickParametersOpen=!quickParametersOpen">Params</button>
+     <button ref="compactRunButton" type="button" class="primary" :disabled="!!quickDraft||!quickNoteActions.some(a=>a.value===compactQuickAction)||(!quickActionSelectionCount&&!(quickNoteCategory==='create'&&compactQuickAction==='insert'))" @click="applyQuickNote(compactQuickAction)">{{quickPreview?'Preview':'Run'}}</button>
     </div>
-    <details class="musical-compact-options"><summary aria-label="Selection options"><span class="selection-options-label">Selection options</span><span class="selection-options-short" aria-hidden="true">Options ▾</span></summary><div class="musical-edit-row">
-     <button v-if="quickScope==='notes'" type="button" class="secondary" :aria-pressed="multiNoteMode" @click="multiNoteMode=!multiNoteMode;multiNoteKeys=selectedEvent?[quickNoteKey(selectedEvent)]:[]">{{multiNoteMode?'Done selecting':'Select notes'}}</button>
-     <label><input type="checkbox" v-model="quickPreview"/> Preview</label>
-     <button type="button" class="secondary" :aria-pressed="quickSplit" @click="quickSplit=!quickSplit">Split</button>
-     <button v-if="quickMode==='erase'" type="button" class="secondary" :disabled="!quickSelectionCount||!!quickDraft" @click="applyQuickNote('delete',undefined,undefined,'structure')">Erase selection</button>
-    </div></details>
     <div v-if="quickParametersOpen&&quickNoteCategory==='create'&&compactQuickAction" class="musical-edit-row">
      <select v-if="compactQuickAction!=='insert'" v-model="quickRole" aria-label="Creation role"><option value="inherit">Current role</option><option v-for="role in roles" :key="role" :value="role">{{role}}</option></select>
      <template v-else><label>Pitch <input type="number" v-model.number="quickPitch" :min="noteCtx.range[0]" :max="noteCtx.range[1]"/></label><label>Beat <input type="number" v-model.number="quickBeat" min="1" :max="project.beats" :step="noteStep"/></label></template>
@@ -8143,9 +8306,16 @@ async function homePractise(inst:Instrument){
     <ScorePreview v-if="noteEditorTab==='score'||quickSplit" :project="quickDraft?.result.project??project" :score="quickDisplayScore" :instrument="noteInst" :from-measure="noteLoopFrom" :to-measure="noteLoopTo" :selected-note="multiNoteMode||quickDraft||quickScope!=='notes'?undefined:selectedEvent" :selected-notes="quickDraft||multiNoteMode||quickScope!=='notes'?Array.from(quickSelectedDisplayNotes):undefined" :entry-mode="quickMode==='create'&&!quickDraft&&!quickBrushActive" :brush-mode="quickBrushActive" @brush="brushFromSurface" :entry-step="noteStep" :preview-marks="quickPreviewMarks" :workspace-viewport="scoreWorkspaceViewport" @viewport="beat=>setNoteWorkspaceViewport(beat,'score')" :move-mode="quickMode==='select'&&quickScope==='notes'&&!quickDraft&&!multiNoteMode&&!mergeAnchor" @insert-at="insertFromScore" @move-note="moveScoreNote" @select="selectScoreNote" @edit="editScoreSelection" @range="selectQuickRange" @edit-range="(first,last)=>editScoreRange(noteInst,first,last)" />
   </section>
   <section id="note-panel-capture" v-show="noteEditorTab==='capture'" role="tabpanel" aria-labelledby="note-tab-capture">
-    <div class="editor live-capture" aria-label="Tap melody recording">
+    <Teleport to="body" :disabled="!captureFullscreen">
+    <div id="capture-focus-panel" ref="captureFocusPanel" class="editor live-capture" :class="{'capture-fullscreen':captureFullscreen}"
+      :role="captureFullscreen?'dialog':undefined" :aria-modal="captureFullscreen||undefined" :tabindex="captureFullscreen?-1:undefined"
+      :aria-label="captureFullscreen?'Full-screen recording':'Tap melody recording'" @keydown="captureFocusKeys">
+      <div v-if="captureFullscreen" class="capture-focus-heading">
+       <strong>{{rosterDisplayName(noteInst)}} · Record</strong>
+       <button type="button" class="secondary icon-action" title="Exit full-screen recording" aria-label="Exit full-screen recording" @click="setCaptureFullscreen(false)"><AppIcon name="minimize"/></button>
+      </div>
       <div class="capture-microphone-source" role="group" aria-label="Melody recording input source">
-        <label class="capture-source-select">Recording input<select v-model="captureInputSource" :disabled="capturePlaying"><option value="instrument">Keyboard / Strings</option><option v-if="midiSupported" value="midi">MIDI keyboard · polyphonic</option><option value="microphone">Microphone · single-note pitch</option></select></label>
+        <label class="capture-source-select">Recording input<select v-model="captureInputSource" :disabled="capturePlaying"><option value="instrument">{{captureBandoneonLayout?'Keyboard / Bandoneon':'Keyboard / Strings'}}</option><option v-if="midiSupported" value="midi">MIDI keyboard · polyphonic</option><option value="microphone">Microphone · single-note pitch</option></select></label>
         <button v-if="captureInputSource==='midi'" type="button" class="secondary" @click="enableEditorMidi">{{midiInputId?'MIDI connected':'Connect MIDI'}}</button><label>Speed<select v-model.number="captureSpeed" :disabled="capturePlaying||microphoneStarting" aria-label="Recording speed"><option :value="1">100%</option><option :value="0.75">75%</option><option :value="0.5">50%</option></select></label>
         <label v-if="captureInputSource==='microphone'">Recording key<select v-model.number="captureTranspose" :disabled="capturePlaying||microphoneStarting" aria-label="Recording key shift"><option v-for="shift in 25" :key="shift" :value="shift-13">{{shift===13?'Original key':(shift>13?'+':'')+(shift-13)+' semitones'}}</option></select></label>
         <button v-if="captureInputSource==='microphone'" type="button" class="secondary capture-mic-test" :disabled="capturePlaying" :aria-pressed="microphoneMonitoring" @click="recordFromMicrophone(true)">{{microphoneStarting?'Cancel microphone request':microphoneMonitoring?'Stop microphone test':'Test microphone'}}</button>
@@ -8157,13 +8327,15 @@ async function homePractise(inst:Instrument){
         @play="toggleCapturePlay" @record="toggleCaptureRecord" @loop="captureLoopEnabled=!captureLoopEnabled"
         @metronome="captureMetronome=!captureMetronome" @count-in="captureCountIn=!captureCountIn">
         <template #extras>
-         <template v-if="captureInputSource!=='microphone'">
-          <div v-if="captureFingerboardRows.length" class="capture-layout-switch" role="group" aria-label="Live input layout">
-            <button type="button" :class="{selected:captureInputLayout==='fingerboard'}" :aria-pressed="captureInputLayout==='fingerboard'" @click="captureInputLayout='fingerboard'">Strings</button>
-            <button type="button" :class="{selected:captureInputLayout==='keyboard'}" :aria-pressed="captureInputLayout==='keyboard'" @click="captureInputLayout='keyboard'">Keys</button>
-          </div>
-          <button type="button" class="capture-enlarge-button" :aria-pressed="captureLargeView" :aria-label="captureLargeView?'Compact instrument input':'Enlarge instrument input'" :title="captureLargeView?'Compact instrument':'Enlarge instrument'" @click="captureLargeView=!captureLargeView"><AppIcon :name="captureLargeView?'minimize':'maximize'"/></button>
-         </template>
+         <div v-if="captureInputSource!=='microphone'&&(captureFingerboardRows.length||captureBandoneonLayout)" class="capture-layout-switch" role="group" aria-label="Live input layout">
+           <button v-if="captureFingerboardRows.length" type="button" :class="{selected:captureInputLayout==='fingerboard'}" :aria-pressed="captureInputLayout==='fingerboard'" @click="setCaptureSurface('fingerboard')">Strings</button>
+           <button v-if="captureBandoneonLayout" type="button" :class="{selected:captureShowsBandoneon}" :aria-pressed="captureShowsBandoneon" @click="setCaptureSurface('bandoneon')">Bandoneon</button>
+           <button type="button" :class="{selected:captureShowsKeys}" :aria-pressed="captureShowsKeys" @click="setCaptureSurface('keyboard')">Keys</button>
+         </div>
+         <button v-if="!captureFullscreen" ref="captureFocusButton" type="button" class="capture-enlarge-button"
+          aria-label="Full-screen recording" title="Full-screen recording" @click="setCaptureFullscreen(true)"><AppIcon name="maximize"/></button>
+         <button v-else type="button" class="secondary capture-review-shortcut" aria-label="Stop and review recorded notes" title="Stop and review recorded notes"
+          :disabled="!capturePlaying&&!melodyCaptureTaps.length&&!rawPitchFrames.length" @click="openCaptureReviewFromFocus"><AppIcon name="list-check"/> Review take</button>
         </template>
 
         <template #settings>
@@ -8179,13 +8351,13 @@ async function homePractise(inst:Instrument){
           <p class="hint">Increase sensitivity for quiet input; reduce it if noise produces notes. Use headphones when backing or metronome is audible.</p>
          </template>
          <template v-else>
-          <p class="hint">Start and duration grids are independent. Raw keeps performed timing; short taps have a provisional duration. After recording, use Reprocess timing in Review melody take to try these settings again.</p>
+          <p class="hint">Start and duration grids are independent. Raw keeps performed timing; short taps have a provisional duration. Use Snapped under Review take to try these settings without changing the draft.</p>
           <label v-if="noteInst.startsWith('Violin')&&captureInputLayout==='fingerboard'">Violin finger gesture<select v-model="captureViolinMode"><option value="auto">Auto · note / slide / vibrato / sirena</option><option value="notes">Notes only</option><option value="slide">Slide into final note</option><option value="vibrato">Mark vibrato</option></select></label>
           <div v-if="captureInputLayout==='fingerboard'&&captureFingerboardRows.length" class="capture-fret-settings">
             <label>First semitone<select v-model.number="captureFretStart"><option v-for="start in MAX_VISUAL_FRET+2-captureFretCount" :key="start-1" :value="start-1">{{start===1?'Open strings':start-1}}</option></select></label>
             <label>Visible semitones<select :value="captureFretCount" @change="updateCaptureFretCount"><option :value="8">8</option><option :value="12">12</option><option :value="16">16</option><option :value="25">Full 2 octaves</option></select></label>
           </div>
-          <div v-show="captureInputLayout==='keyboard'||!captureFingerboardRows.length" class="capture-keyboard-settings">
+          <div v-show="captureShowsKeys" class="capture-keyboard-settings">
             <label class="capture-setting-check"><input type="checkbox" :checked="captureAutoFit" @change="setCaptureAutoFit(($event.target as HTMLInputElement).checked)"/> Fit available width</label>
             <button type="button" class="secondary" @click="showAllPianoKeys">{{noteInst==='Piano'?'Show all 88 keys (scroll)':'Show full instrument range (scroll)'}}</button>
             <label>Start note<select v-model.number="captureStartPitch" @change="changeCaptureKeyboardStart"><option v-for="pitch in capturePitchOptions" :key="pitch" :value="pitch">{{midiName(pitch)}}</option></select></label>
@@ -8262,7 +8434,10 @@ async function homePractise(inst:Instrument){
         <label class="capture-setting-check"><input type="checkbox" v-model="vocalAlignmentEnabled"/> Align lyrics on Apply</label>
       </div>
     <template v-if="captureInputSource!=='microphone'">
-      <span class="capture-violin-expression" role="status">{{captureLastExpression||"\u00a0"}}</span>
+      <BandoneonCaptureKeyboard v-if="captureShowsBandoneon&&captureBandoneonLayout" :layout="captureBandoneonLayout"
+        :direction="captureBellowsDirection" :held="captureHeldButtons" :transpose="project.transposeSemitones??0"
+        @direction="setCaptureBellowsDirection" @down="captureBandoneonDown" @up="releaseCapturePianoKey" @tap="captureBandoneonTap"/>
+      <span v-if="noteInst.startsWith('Violin')" class="capture-violin-expression" role="status">{{captureLastExpression||"\u00a0"}}</span>
     <template v-if="captureInputLayout==='fingerboard'&&captureFingerboardRows.length">
      <div class="capture-fingerboard-scroll capture-gesture-surface" :class="{'capture-violin-gesture-surface':noteInst.startsWith('Violin'),'capture-large-instrument':captureLargeView}" role="group" :aria-label="`Playable ${noteInst} string positions`">
       <div class="capture-fingerboard-grid" :class="{'capture-violin-geometry':noteInst.startsWith('Violin')}" :style="{'--capture-fret-columns':captureFrets.length,'--capture-violin-columns':'58px '+captureFrets.map(fret=>'minmax(44px,'+Math.max(.38,Math.pow(2,-fret/12)).toFixed(3)+'fr)').join(' ')}">
@@ -8287,47 +8462,62 @@ async function homePractise(inst:Instrument){
       </div>
      </div>
     </template>
-  <div ref="capturePianoElement" v-show="captureInputLayout==='keyboard'||!captureFingerboardRows.length" class="capture-piano" :class="{'capture-piano-auto':captureAutoFit,'capture-large-instrument':captureLargeView,'capture-real-piano':noteInst==='Piano'}" role="group" aria-label="Playable chromatic keyboard for melody entry, from selected start note to end note"><div class="capture-keybed" :style="noteInst==='Piano'?{minWidth:captureAutoFit?'100%':(capturePianoGeometry.span*44)+'px'}:undefined"><button v-for="pitch in captureKeyboardPitches" :key="pitch" type="button" :style="noteInst==='Piano'?capturePianoGeometry.positions[pitch]:undefined" :class="['capture-piano-key',{'capture-piano-black':[1,3,6,8,10].includes(pitch%12),'capture-piano-selected':capturePitch===pitch,'is-held':captureHeldDisplay.includes(pitch)}]" :data-pitch="pitch" :disabled="noteInst.startsWith('Bandoneon')&&!writtenInstrumentPitchPlayable(noteInst,pitch,project)" :aria-label="`Tap ${midiName(pitch)} to record its pitch and onset`" @pointerdown.prevent="capturePianoKey($event,pitch)" @pointermove.prevent="capturePianoKeyMove($event)" @pointerup="releaseCapturePianoKey($event)" @pointercancel="releaseCapturePianoKey($event)" @lostpointercapture="releaseCapturePianoKey($event)" @click="capturePianoKeyClick($event,pitch)"><span>{{captureNoteLabels[pitch%12]}}</span><small>{{Math.floor(pitch/12)-1}}</small></button></div></div>
+  <div ref="capturePianoElement" v-show="captureShowsKeys" class="capture-piano" :class="{'capture-piano-auto':captureAutoFit,'capture-large-instrument':captureLargeView,'capture-real-piano':noteInst==='Piano'}" role="group" aria-label="Playable chromatic keyboard for melody entry, from selected start note to end note"><div class="capture-keybed" :style="noteInst==='Piano'?{minWidth:captureAutoFit?'100%':(capturePianoGeometry.span*44)+'px'}:undefined"><button v-for="pitch in captureKeyboardPitches" :key="pitch" type="button" :style="noteInst==='Piano'?capturePianoGeometry.positions[pitch]:undefined" :class="['capture-piano-key',{'capture-piano-black':[1,3,6,8,10].includes(pitch%12),'capture-piano-selected':capturePitch===pitch,'is-held':captureHeldDisplay.includes(pitch)}]" :data-pitch="pitch" :disabled="noteInst.startsWith('Bandoneon')&&!writtenInstrumentPitchPlayable(noteInst,pitch,project)" :aria-label="`Tap ${midiName(pitch)} to record its pitch and onset`" @pointerdown.prevent="capturePianoKey($event,pitch)" @pointermove.prevent="capturePianoKeyMove($event)" @pointerup="releaseCapturePianoKey($event)" @pointercancel="releaseCapturePianoKey($event)" @lostpointercapture="releaseCapturePianoKey($event)" @click="capturePianoKeyClick($event,pitch)"><span>{{captureNoteLabels[pitch%12]}}</span><small>{{Math.floor(pitch/12)-1}}</small></button></div></div>
 
-      <button type="button" class="capture-tap-pad" :disabled="!captureRecording" @pointerdown.prevent="capturePointerTap($event,capturePitch)" @click="captureKeyboardClick($event,capturePitch)" :aria-label="`Tap rhythm at ${midiName(capturePitch)}`">TAP RHYTHM<span>Record {{midiName(capturePitch)}} at each tap · Space / Enter when focused</span></button>
+      <button v-if="!captureShowsBandoneon" type="button" class="capture-tap-pad" :disabled="!captureRecording" @pointerdown.prevent="capturePointerTap($event,capturePitch)" @click="captureKeyboardClick($event,capturePitch)" :aria-label="`Tap rhythm at ${midiName(capturePitch)}`">TAP RHYTHM<span>Record {{midiName(capturePitch)}} at each tap · Space / Enter when focused</span></button>
     </template>
-      <details class="capture-draft-review">
-        <summary>Review melody take · {{melodyCaptureTaps.length}} notes</summary>
-        <details v-if="captureInputSource!=='microphone'&&instrumentCaptureEvents.length" class="capture-postprocess" open>
-          <summary>Reprocess timing · {{instrumentCaptureEvents.length}} recorded attacks</summary>
-          <template v-if="captureInputSource==='midi'"><label>Rhythm target<select v-model="midiCapturePattern" :disabled="capturePlaying"><option value="off">Free / grid</option><option v-for="preset in rhythmPresets" :key="preset.id" :value="preset.id">{{preset.label}}</option></select></label><label>Style snap strength {{midiCaptureStrength}}%<input type="range" min="0" max="100" step="5" v-model.number="midiCaptureStrength" :disabled="capturePlaying"/></label><button type="button" class="secondary" :disabled="capturePlaying" @click="analyseMidiCapture">Detect rhythmic pattern</button><p v-if="midiCaptureMatch">{{midiCaptureMatch}}</p><p>{{midiPedalEvents.length}} recorded pedal transitions</p><label>Custom rhythm name<input v-model="midiRhythmName" maxlength="64"/></label><button type="button" class="secondary" :disabled="capturePlaying||!midiRhythmName.trim()" @click="saveMidiRhythm">Save first measure as custom rhythm</button></template>
-          <div class="capture-settings-grid">
-            <CaptureTimingControls v-model:onset="captureQuantize" v-model:duration="captureDurationQuantize" auto :disabled="capturePlaying"/>
+      <details ref="captureReviewDetails" class="capture-draft-review" @toggle="captureReviewOpen=($event.target as HTMLDetailsElement).open">
+        <summary>Review take · {{vocalCapturedNotes.length}} draft {{vocalCapturedNotes.length===1?'note':'notes'}}</summary>
+        <template v-if="captureReviewOpen">
+          <div class="capture-review-controls">
+            <div class="capture-review-timing" role="group" aria-label="Take timing">
+              <button type="button" class="secondary" :aria-pressed="capturePreviewTiming==='draft'" @click="captureReviewTiming='draft'">Draft</button>
+              <button type="button" class="secondary" :disabled="capturePlaying||!captureReviewSource?.events.length" :aria-pressed="capturePreviewTiming==='raw'" @click="captureReviewTiming='raw'">Raw</button>
+              <button type="button" class="secondary" :disabled="capturePlaying||!captureReviewSource?.events.length" :aria-pressed="capturePreviewTiming==='snapped'" @click="captureReviewTiming='snapped'">Snapped</button>
+            </div>
+            <button type="button" class="secondary" :disabled="capturePlaying||!captureDisplayedNotes.length" @click="playCaptureReview()"><AppIcon name="play"/> Play take</button>
           </div>
-          <div class="live-capture-actions" role="group" aria-label="Instrument timing actions">
-            <button type="button" class="secondary" :disabled="capturePlaying||!instrumentCaptureRangeMatches" @click="reprocessInstrumentTiming()"><AppIcon name="refresh-cw"/> Reprocess timing</button>
-            <button type="button" class="secondary" :disabled="capturePlaying||!instrumentCaptureRangeMatches" @click="reprocessInstrumentTiming(true)">Restore raw timing</button>
+          <p v-if="capturePreviewTiming==='raw'" class="capture-review-hint">Original note timing, before snapping. Tap lengths without a release are estimated.</p>
+          <p v-else-if="capturePreviewTiming==='snapped'" class="capture-review-hint">Preview using current grids and nearby rhythm targets. Your recording is unchanged.</p>
+          <p v-else-if="instrumentCaptureSession&&!instrumentCaptureRangeMatches" class="capture-review-hint">Raw and snapped previews belong to {{rosterDisplayName(instrumentCaptureSession.instrument)}}, measures {{instrumentCaptureSession.firstBar+1}}–{{instrumentCaptureSession.lastBar+1}}.</p>
+          <CaptureTakePreview v-if="!capturePlaying||capturePreviewTiming==='draft'" :notes="captureDisplayedNotes" :project="project" :instrument="noteInst"
+            :first="captureFirst" :last="captureLast" :timing="capturePreviewTiming" :disabled="capturePlaying"
+            @audition="n=>auditionDraft([n])" @edit="n=>editDraftNote(n.bar,n)" @measure="playCaptureReview"/>
+          <p v-if="capturePreviewOverlaps" class="capture-feedback" role="status">Snapping overlaps detected microphone notes. Choose a finer grid or edit the notes in pitch reprocessing.</p>
+          <div class="live-capture-actions" role="group" aria-label="Recorded note actions">
+            <template v-if="capturePreviewTiming==='draft'">
+              <button type="button" class="secondary icon-action" :disabled="capturePlaying||!captureTaps.length" @click="captureUndo" title="Undo last note" aria-label="Undo last note"><AppIcon name="arrow-left"/></button>
+              <button type="button" class="secondary icon-action" :disabled="capturePlaying||!captureTaps.length" @click="captureClear" title="Clear draft notes" aria-label="Clear all notes"><AppIcon name="trash"/></button>
+              <button type="button" class="secondary icon-action" :disabled="!vocalCapturedNotes.length" @click="copyCaptureTake" title="Copy recorded notes for analysis" aria-label="Copy recorded notes for analysis"><AppIcon name="copy"/></button>
+              <button type="button" class="secondary icon-action" :disabled="!vocalCapturedNotes.length" @click="saveCaptureTake" title="Download recorded notes as JSON file" aria-label="Download recorded notes as JSON file"><AppIcon name="file-down"/></button>
+              <button type="button" class="primary" :disabled="capturePlaying||!vocalCapturedNotes.length" @click="applyCapturedMelody" :title="'Apply notes to '+rosterDisplayName(noteInst)"><AppIcon name="list-check"/> Apply to {{rosterDisplayName(noteInst)}}</button>
+            </template>
+            <button v-else type="button" class="primary" :disabled="capturePlaying||capturePreviewOverlaps||!captureReviewProposal.length" title="Replaces draft edits with this preview; the original recording stays intact" @click="useCaptureReviewTiming">Use as draft</button>
           </div>
-          <p class="hint">Reprocessing replaces draft edits with the recorded pitches and newly timed notes. Chords and string gestures are retained. The score changes only when you Apply.</p>
-          <p v-if="!instrumentCaptureRangeMatches" class="capture-feedback" role="status">Select {{rosterDisplayName(instrumentCaptureSession!.instrument)}} and measures {{instrumentCaptureSession!.firstBar+1}}–{{instrumentCaptureSession!.lastBar+1}} to reprocess this take.</p>
-        </details>
-      <div v-if="captureTakeWarnings.length" class="capture-feedback" role="status"><strong>Possible cleanup candidates (not changed automatically):</strong><p v-for="warning in captureTakeWarnings" :key="warning">{{warning}}</p></div>
-      <div class="live-capture-actions" role="group" aria-label="Recorded note actions">
-<button type="button" class="secondary icon-action" :disabled="capturePlaying||!captureTaps.length" @click="captureUndo" title="Undo last note" aria-label="Undo last note"><AppIcon name="arrow-left"/></button>
-<button type="button" class="secondary icon-action" :disabled="capturePlaying||!captureTaps.length" @click="captureClear" title="Clear all notes" aria-label="Clear all notes"><AppIcon name="trash"/></button>
-<button type="button" class="secondary icon-action" :disabled="!vocalCapturedNotes.length" @click="copyCaptureTake" title="Copy recorded notes for analysis" aria-label="Copy recorded notes for analysis"><AppIcon name="copy"/></button>
-<button type="button" class="secondary icon-action" :disabled="!vocalCapturedNotes.length" @click="saveCaptureTake" title="Download recorded notes as JSON file" aria-label="Download recorded notes as JSON file"><AppIcon name="file-down"/></button>
-<button type="button" class="secondary icon-action" :disabled="capturePlaying||!vocalCapturedNotes.length" @click="playDraftAll" title="Play all captured notes" aria-label="Play all captured notes"><AppIcon name="play"/></button>
-<button type="button" class="primary" :disabled="capturePlaying||!captureTaps.length" @click="applyCapturedMelody" :title="'Apply notes to '+rosterDisplayName(noteInst)"><AppIcon name="list-check"/> Apply to {{rosterDisplayName(noteInst)}}</button>
-</div>
-<p v-if="captureTakeCopyStatus" role="status">{{captureTakeCopyStatus}}</p>
-<div class="live-capture-take" v-for="b in captureBarNumbers" :key="`melody-take-${b}`">
-<div style="display:flex;align-items:center;gap:.5rem"><strong>Measure {{b+1}}</strong><button type="button" class="secondary icon-action" :disabled="capturePlaying||!capturedMelodyForBar(b).length" @click="playDraftMeasure(b)" :title="'Play measure '+(b+1)" :aria-label="'Play measure '+(b+1)"><AppIcon name="play"/></button></div>
-<div class="capture-beat-strip"><button v-for="(n,i) in capturedMelodyForBar(b)" :key="`${i}-${n.beat}`" type="button" class="secondary" :disabled="capturePlaying" :title="'Tap to play, hold to edit '+midiName(n.pitch)" :aria-label="'Play '+midiName(n.pitch)+'; hold to edit'"
-@pointerdown="startDraftHold(b,n,$event)" @pointerup="cancelDraftHold" @pointerleave="cancelDraftHold" @pointercancel="cancelDraftHold"
-@contextmenu.prevent="cancelDraftHold();draftHoldFired=true;editDraftNote(b,n)" @click="tapDraftNote(n)">{{midiName(n.pitch)}} @ {{Number((n.beat+1).toFixed(2))}} · {{n.duration}} beat</button><em v-if="!capturedMelodyForBar(b).length">No notes</em></div>
-</div>
-<details class="capture-take-export"><summary>Show / manually copy note data</summary><textarea readonly rows="10" :value="captureTakeExport" aria-label="Recorded note data in JSON" style="width:100%;font-family:monospace"></textarea></details>
-<p class="hint">Held notes retain their recorded quantized duration; short keyboard taps use a provisional length. Violin slides are written at the ending pitch with a portamento-from annotation; vibrato and sirena markers remain editable score metadata. Stop and review before applying: the selected recording range replaces that instrument's notes, including silent measures.</p>
-
+          <details v-if="captureReviewSource?.events.length" class="capture-postprocess capture-review-settings">
+            <summary>Timing settings</summary>
+            <template v-if="captureReviewSource.session.source==='midi'">
+              <label>Rhythm target<select v-model="midiCapturePattern" :disabled="capturePlaying"><option value="off">Current Note Editor rhythm / grid</option><option v-for="preset in rhythmPresets" :key="preset.id" :value="preset.id">{{preset.label}}</option></select></label>
+              <label>Style snap strength {{midiCaptureStrength}}%<input type="range" min="0" max="100" step="5" v-model.number="midiCaptureStrength" :disabled="capturePlaying"/></label>
+              <button type="button" class="secondary" :disabled="capturePlaying" @click="analyseMidiCapture">Detect rhythmic pattern</button><p v-if="midiCaptureMatch">{{midiCaptureMatch}}</p>
+              <label>Custom rhythm name<input v-model="midiRhythmName" maxlength="64"/></label><button type="button" class="secondary" :disabled="capturePlaying||!midiRhythmName.trim()" @click="saveMidiRhythm">Save first measure as custom rhythm</button>
+              <p class="capture-review-hint">{{midiPedalEvents.length}} pedal changes stay with the MIDI take.</p>
+            </template>
+            <div class="capture-settings-grid">
+              <CaptureTimingControls v-if="captureReviewSource.session.source==='microphone'" v-model:onset="pitchProcessing.onsetGridBeats" v-model:duration="pitchProcessing.durationGridBeats" :disabled="capturePlaying"/>
+              <CaptureTimingControls v-else v-model:onset="captureQuantize" v-model:duration="captureDurationQuantize" auto :disabled="capturePlaying"/>
+            </div>
+          </details>
+          <details v-if="capturePreviewTiming==='draft'&&captureTakeWarnings.length" class="capture-review-utilities">
+            <summary>Possible cleanup</summary><p v-for="warning in captureTakeWarnings" :key="warning">{{warning}}</p>
+          </details>
+          <p v-if="captureTakeCopyStatus" role="status">{{captureTakeCopyStatus}}</p>
+          <details v-if="capturePreviewTiming==='draft'&&captureDisplayedNotes.length" class="capture-take-export capture-review-utilities"><summary>Show / manually copy note data</summary><textarea readonly rows="10" :value="captureTakeExport" aria-label="Recorded note data in JSON" style="width:100%;font-family:monospace"></textarea></details>
+        </template>
       </details>
       <p v-if="captureFeedback" class="capture-feedback" role="status" aria-live="polite">{{captureFeedback}}</p>
     </div>
+    </Teleport>
   </section>
   <section id="note-panel-figures" v-show="noteEditorTab==='figures'" role="tabpanel" aria-labelledby="note-tab-figures">
     <div class="figure-workbench" aria-label="Note figure generator"><details class="control-fold" open><summary>Figure generation controls</summary>
