@@ -82,6 +82,11 @@ test('regular and focused phone views share the compact controls',()=>{
  assert.match(css,/\.note-editor-section \.musical-compact-options>summary\{[^}]*min-height:44px/);
  assert.match(vue,/\.note-unified-toolbar\{--note-control-height:44px;gap:4px/);
 });
+test('tablet note toolbar can share range and edit actions without changing phone wrapping',()=>{
+ assert.match(vue,/@media\(max-width:880px\)\{[^]*?\.note-toolbar-part\{flex:1 0 100%;max-width:none\}/);
+ assert.doesNotMatch(vue,/\.note-toolbar-part,\.note-toolbar-transport,\.note-toolbar-actions\{flex:1 0 100%/);
+ assert.match(vue,/@media\(max-width:700px\)\{\s*\.note-toolbar-transport,\.note-toolbar-actions\{flex:1 0 100%/);
+});
 test('compact edition picker preserves the native choices and labels',()=>{
  const picker=editor.slice(editor.indexOf('class="note-edition-picker"'),editor.indexOf('class="note-toolbar-transport"'));
  assert.match(picker,/class="note-edition-summary" aria-hidden="true"/);

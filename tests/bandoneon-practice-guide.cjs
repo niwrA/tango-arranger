@@ -127,3 +127,12 @@ console.log('PASS keyboard banks preserve scale and find safe corner labels incl
  near(bellowsOpeningAt(overflowing,4.5,1),1);
  console.log('PASS opening estimates follow the planning clock and hold through releases, rests and travel limits without reporting conflicts');
 }
+
+{
+ const fs=require('node:fs');
+ const meter=fs.readFileSync('src/BellowsOpeningMeter.vue','utf8');
+ assert.match(meter,/v-if="percent===null" class="bellows-opening-description">Bellows opening estimate unavailable/);
+ assert.match(meter,/\.bellows-opening-description\{[^}]*position:absolute;[^}]*clip-path:inset\(50%\)/,
+  'the unavailable state must not add visible text or width to the compact footer');
+ console.log('PASS unavailable bellows estimate is readable to assistive technology without taking chart space');
+}

@@ -9127,8 +9127,13 @@ async function homePractise(inst:Instrument){
 .note-unified-toolbar .note-loop-toggle{min-width:58px}
 @media(max-width:880px){
   .note-editor-section .compact-note-toolbar.note-unified-toolbar{position:relative}
-  .note-toolbar-part,.note-toolbar-transport,.note-toolbar-actions{flex:1 0 100%;max-width:none}
+  /* The part and edition selectors keep their room. The range and editing
+     shortcuts can share the next line until their actual widths need a wrap. */
+  .note-toolbar-part{flex:1 0 100%;max-width:none}
   .note-toolbar-transport>.measure-range-control{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto;flex:1 1 0}
+}
+@media(max-width:700px){
+  .note-toolbar-transport,.note-toolbar-actions{flex:1 0 100%;max-width:none}
 }
 .note-editor-section:not(.note-focus-mode) .note-subtabs{margin:3px 0 4px;padding:0;gap:4px}
 .note-editor-section:not(.note-focus-mode) .note-subtabs button{padding:7px 10px}
@@ -10618,7 +10623,10 @@ async function homePractise(inst:Instrument){
 .note-editor-section .note-toolbar-transport>.measure-range-control :deep(select){min-height:40px}
 .note-editor-section .note-toolbar-transport>.measure-range-control :deep(.section-range-dropdown){min-height:40px}
 .note-editor-section .note-toolbar-transport>.note-loop-toggle{flex:0 0 auto;min-height:40px}
-@media(max-width:880px){
+@media(min-width:701px) and (max-width:740px){
+ .note-editor-section .note-toolbar-transport>.measure-range-control{grid-template-columns:36px minmax(0,94px) minmax(0,auto) minmax(0,94px) 36px}
+}
+@media(max-width:700px){
  .note-editor-section .note-unified-toolbar .note-toolbar-transport{flex:1 1 100%;max-width:100%}
 }
 @media(max-width:480px){
