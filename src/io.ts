@@ -7,7 +7,7 @@ import {tempoAutomationPoints,normalizedTempoExpressions} from './tempoExpressio
 import {EDITION_LEVELS,assembleEditionScore,currentEditionLevel,getEditionInfo,snapshotActiveEditions,type EditionChoice} from './editions';
 import {gestureLabel} from './tangoGestures';
 import { Midi } from '@tonejs/midi';
-import {INSTRUMENTS,projectInstruments,pianoStaffForPitch,partStaffForNote,partUsesGrandStaff,parsePitch,midiName,transposeScore,transposeChord,soundingChord,parseChordSequence,chordSequenceFromBeats,parseKeySignature,sectionKey,transposeKeySignature,inferSectionKeys,KEY_SIGNATURES,sectionLetter,openingPickupBeats,type ChordChange,type Project,type Score,type Note,type Instrument,instrumentFamily,INSTRUMENT_CAPABILITIES} from './music';
+import {INSTRUMENTS,projectInstruments,authoredPianoFinger,partStaffForNote,partUsesGrandStaff,parsePitch,midiName,transposeScore,transposeChord,soundingChord,parseChordSequence,chordSequenceFromBeats,parseKeySignature,sectionKey,transposeKeySignature,inferSectionKeys,KEY_SIGNATURES,sectionLetter,openingPickupBeats,type ChordChange,type Project,type Score,type Note,type Instrument,instrumentFamily,INSTRUMENT_CAPABILITIES} from './music';
 export function download(content: Blob | string, filename: string, mimeType = 'application/octet-stream'): void {
   const blob = content instanceof Blob ? content : new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -154,7 +154,7 @@ function pianoGlissMarks(notes:Note[]):PianoGlissMark[]{
  }
  return marks;
 }
-function writeVoice(notes:Note[],bar:number,beats:number,key='C',voice?:number,staff?:number,fermata=false,noteheadColors?:NoteheadColors,skip=0,legatoStarts=legatoPassageStarts(notes),techniqueState:TechniqueState={active:null},writtenOctave=0,glissMarks:readonly PianoGlissMark[]=[]){
+function writeVoice(notes:Note[],bar:number,beats:number,key='C',voice?:number,staff?:number,fermata=false,noteheadColors?:NoteheadColors,skip=0,legatoStarts=legatoPassageStarts(notes),techniqueState:TechniqueState={active:null},writtenOctave=0,glissMarks:readonly PianoGlissMark[]=[],piano=false){
   const barTicks=Math.round((beats-skip)*DIV),offset=bar*beats+skip;
   // Keep note-level dynamics in the export event projection; omitting subito
   // makes the MusicXML direction below fail TypeScript compilation.
@@ -162,10 +162,10 @@ function writeVoice(notes:Note[],bar:number,beats:number,key='C',voice?:number,s
     const noteheadColor=noteheadColors?.get(n);
     const original=noteheadColor?{...n,noteheadColor}:n;
     return n.gesture?.partner
-      ?[original,{...n,noteheadColor,pitch:n.gesture.partner[0].pitch,bandoneonButtonId:undefined,gesture:undefined,slideTo:undefined,lyric:undefined,lyric2:undefined,melisma:undefined,melisma2:undefined}]
+      ?[original,{...n,noteheadColor,pitch:n.gesture.partner[0].pitch,pianoFinger:undefined,bandoneonButtonId:undefined,gesture:undefined,slideTo:undefined,lyric:undefined,lyric2:undefined,melisma:undefined,melisma2:undefined}]
       :[original];
   });
-  const events=notationNotes.map(n=>({noteheadColor:n.noteheadColor,gesture:n.gesture,bowedTremolo:n.bowedTremolo,finger:n.finger,bowDirection:n.bowDirection,bellowsDirection:n.bellowsDirection,bellowsPressure:n.bellowsPressure,bellowsShake:n.bellowsShake,bandoneonButtonId:n.bandoneonButtonId,pitch:n.pitch,accent:n.accent,start:Math.round((n.start-offset)*DIV),end:Math.round((n.start-offset+n.duration)*DIV),originStart:Math.round((n.start-offset)*DIV),originEnd:Math.round((n.start-offset+n.duration)*DIV),technique:n.technique,articulation:n.articulation,xmlTieContinuation:n.xmlTieContinuation,xmlVoice:n.xmlVoice,xmlStaff:n.xmlStaff,slideTo:n.slideTo,approachSlideFrom:n.approachSlideFrom,vibrato:n.vibrato,swellTo:n.swellTo,subito:n.subito,velocity:n.velocity,lyric:n.lyric,syllabic:n.syllabic,lyric2:n.lyric2,syllabic2:n.syllabic2,melisma:n.melisma,melisma2:n.melisma2}))
+  const events=notationNotes.map(n=>({noteheadColor:n.noteheadColor,gesture:n.gesture,bowedTremolo:n.bowedTremolo,finger:n.finger,pianoFinger:authoredPianoFinger(n),bowDirection:n.bowDirection,bellowsDirection:n.bellowsDirection,bellowsPressure:n.bellowsPressure,bellowsShake:n.bellowsShake,bandoneonButtonId:n.bandoneonButtonId,pitch:n.pitch,accent:n.accent,start:Math.round((n.start-offset)*DIV),end:Math.round((n.start-offset+n.duration)*DIV),originStart:Math.round((n.start-offset)*DIV),originEnd:Math.round((n.start-offset+n.duration)*DIV),technique:n.technique,articulation:n.articulation,xmlTieContinuation:n.xmlTieContinuation,xmlVoice:n.xmlVoice,xmlStaff:n.xmlStaff,slideTo:n.slideTo,approachSlideFrom:n.approachSlideFrom,vibrato:n.vibrato,swellTo:n.swellTo,subito:n.subito,velocity:n.velocity,lyric:n.lyric,syllabic:n.syllabic,lyric2:n.lyric2,syllabic2:n.syllabic2,melisma:n.melisma,melisma2:n.melisma2}))
     .filter(n=>n.end>0&&n.start<barTicks).map(n=>({...n,start:Math.max(0,n.start),end:Math.min(barTicks,n.end)}))
     .filter(n=>n.end>n.start);
   // A fixed 1/16-beat grid avoids unsupported note lengths and makes
@@ -265,7 +265,9 @@ function writeVoice(notes:Note[],bar:number,beats:number,key='C',voice?:number,s
         const fermataXml=fermata&&j===0&&i===points.length-2&&at+elapsed+dur===barTicks?'<fermata type="upright"/>':'';
         const glissXml=isAttack?glissMarks.filter(mark=>mark.note.pitch===pitch&&Math.abs(mark.note.start-(offset+begin/DIV))<1e-5&&notes.includes(mark.note)).map(mark=>`<glissando type="${mark.type}" number="${mark.number}" line-type="solid">${mark.type==='start'?'gliss.':''}</glissando>`).join(''):'';
         const tremoloXml=isAttack&&(latest.bowedTremolo||latest.gesture?.tremolo)?`<ornaments><tremolo type="single">${latest.bowedTremolo?.strokes??3}</tremolo></ornaments>`:'';
-        const technicalMarks=isAttack?((latest.finger!==undefined?'<fingering>'+esc(latest.finger)+'</fingering>':'')+(latest.bowDirection==='up'?'<up-bow/>':latest.bowDirection==='down'?'<down-bow/>':'')):'';
+        const finger=piano?(latest.originStart===begin?latest.pianoFinger:undefined):isAttack?latest.finger:undefined;
+        const technicalMarks=(finger!==undefined?'<fingering>'+esc(String(finger))+'</fingering>':'')+
+         (isAttack?(latest.bowDirection==='up'?'<up-bow/>':latest.bowDirection==='down'?'<down-bow/>':''):'');
         const bellowsTechnical=isAttack?((latest.bellowsDirection?'<other-technical print-object="no">tango-bellows:'+latest.bellowsDirection+'</other-technical>':'')+(latest.bandoneonButtonId?'<other-technical print-object="no">tango-button:'+esc(latest.bandoneonButtonId)+'</other-technical>':'')+(Number.isFinite(latest.bellowsPressure)?'<other-technical print-object="no">tango-bellows-pressure:'+latest.bellowsPressure+'</other-technical>':'')+(Number.isFinite(latest.bellowsShake)?'<other-technical print-object="no">tango-bellows-shake:'+latest.bellowsShake+'</other-technical>':'')):'';
         const technicalXml=technicalMarks||bellowsTechnical?'<technical>'+technicalMarks+bellowsTechnical+'</technical>':'';
         const notations=(tieStop||tieStart||articulationMarks||fermataXml||glissXml||tremoloXml||technicalXml||(j===0&&tupletMarks))?`<notations>${tieStop?'<tied type="stop"/>':''}${tieStart?'<tied type="start"/>':''}${fermataXml}${j===0?tupletMarks:''}${articulationMarks}${glissXml}${tremoloXml}${technicalXml}</notations>`:'';
@@ -296,7 +298,7 @@ function writeGrandStaffMeasure(p:Project,inst:Instrument,staves:[Note[],Note[]]
   const pickup=bar===0?openingPickupBeats(p):0;
   const skip=pickup?p.beats-pickup:0;
   const glissMarks=pianoGlissMarks([...upper,...lower]);
-  return writeVoice(upper,bar,p.beats,key,1,1,Boolean(hold),noteheadColors,skip,legato?.[0],techniques?.[0],0,glissMarks)+`<backup><duration>${(p.beats-skip)*DIV}</duration></backup>`+writeVoice(lower,bar,p.beats,key,2,2,false,noteheadColors,skip,legato?.[1],techniques?.[1],0,glissMarks);
+  return writeVoice(upper,bar,p.beats,key,1,1,Boolean(hold),noteheadColors,skip,legato?.[0],techniques?.[0],0,glissMarks,inst.startsWith('Piano'))+`<backup><duration>${(p.beats-skip)*DIV}</duration></backup>`+writeVoice(lower,bar,p.beats,key,2,2,false,noteheadColors,skip,legato?.[1],techniques?.[1],0,glissMarks,inst.startsWith('Piano'));
 }
 // Use the same sounding score and common-direction planner as playback.
 // Square brackets distinguish advice from authored technical instructions.
@@ -380,14 +382,14 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
      const marks=automaticByBar.get(bar)??[];marks.push({...mark,beat});automaticByBar.set(bar,marks);
     }
     const allNotes=(scoreNotes[inst]??[]).flatMap(n=>n.gesture?.partner?
-      [n,{...n,pitch:n.gesture.partner[0].pitch,gesture:undefined,slideTo:undefined,lyric:undefined,lyric2:undefined,melisma:undefined,melisma2:undefined}]:[n])
+      [n,{...n,pitch:n.gesture.partner[0].pitch,pianoFinger:undefined,gesture:undefined,slideTo:undefined,lyric:undefined,lyric2:undefined,melisma:undefined,melisma2:undefined}]:[n])
       .filter(n=>Number.isFinite(n.start)&&n.start>=pickupStart-1e-7&&Number.isFinite(n.duration)&&n.duration>0)
       .slice().sort((a,b)=>a.start-b.start||a.pitch-b.pitch);
     // Allocate overlapping notes to independent voices rather than silently discarding them.
     const renderStaff=(staffIndex:number)=>{
     const notes=inst.startsWith('Bandoneon')&&p.bandoneonGrandStaff?.[inst]
       ?allNotes.filter(n=>partStaffForNote(n,inst,p.pianoSplitPitch??60,p.transposeSemitones??0,bandoneonProfileForPart(p,inst))===staffIndex+1)
-      :inst.startsWith('Piano')?allNotes.filter(n=>pianoStaffForPitch(n.pitch,p.pianoSplitPitch??60)===staffIndex+1):allNotes;
+      :inst.startsWith('Piano')?allNotes.filter(n=>partStaffForNote(n,inst,p.pianoSplitPitch??60,p.transposeSemitones??0)===staffIndex+1):allNotes;
     // The score's duration is the sole authority for notation. Playback
     // gates and articulations must never rewrite it during export.
     // Simultaneous equal-duration notes belong to ONE chord, not separate
@@ -542,7 +544,9 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
               };
               const backward=tiedBack?`<Spanner type="Tie"><prev>${location(-previousTicks)}</prev></Spanner>`:'';
               const forward=tiedForward?`<Spanner type="Tie"><Tie/><next>${location(nextTicks)}</next></Spanner>`:'';
-              return `<Note><pitch>${Math.round(note.pitch)}</pitch><tpc>${tpcForPitch(note.pitch,fifths)}</tpc>${backward}${forward}</Note>`;
+              const finger=pi===0&&!previous&&inst.startsWith('Piano')?authoredPianoFinger(note):undefined;
+              const fingering=finger===undefined?'':`<Fingering><text>${finger}</text></Fingering>`;
+              return `<Note>${fingering}<pitch>${Math.round(note.pitch)}</pitch><tpc>${tpcForPitch(note.pitch,fifths)}</tpc>${backward}${forward}</Note>`;
             }).join('');
             if(pi===0&&!previous){
               for(const note of group.notes){
@@ -638,7 +642,7 @@ export function exportMusicXml(p:Project,score:Score,options?:{onlyInstrument?:I
   const subtitle=options?.onlyInstrument
     ?`<credit page="1"><credit-type>subtitle</credit-type><credit-words default-x="595" default-y="1550" justify="center">${esc(partName(options.onlyInstrument))}</credit-words></credit>`
     :'';
-  const head=`<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0"><work><work-title>${titleXml}</work-title></work><movement-title>${titleXml}</movement-title><defaults><scaling><millimeters>7</millimeters><tenths>40</tenths></scaling></defaults>${subtitle}<credit page="1"><credit-type>title</credit-type><credit-words default-x="595" default-y="1627" justify="center" valign="top" font-size="24">${titleXml}</credit-words></credit><part-list>${instruments.map((inst,i)=>`<score-part id="P${i+1}"><part-name>${esc(partName(inst))}</part-name><part-abbreviation>${esc(partName(inst))}</part-abbreviation><score-instrument id="I${i+1}"><instrument-name>${esc(partName(inst))}</instrument-name></score-instrument></score-part>`).join('')}</part-list>`;
+  const head=`<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0"><work><work-title>${titleXml}</work-title></work><movement-title>${titleXml}</movement-title><defaults><scaling><millimeters>7</millimeters><tenths>40</tenths></scaling></defaults>${subtitle}<credit page="1"><credit-type>title</credit-type><credit-words default-x="595" default-y="1627" justify="center" valign="top" font-size="24">${titleXml}</credit-words></credit><part-list>${instruments.map((inst,i)=>`<score-part id="P${i+1}"><part-name>${esc(partName(inst))}</part-name><part-abbreviation>${esc(partName(inst))}</part-abbreviation><score-instrument id="I${i+1}"><instrument-name>${esc(partName(inst))}</instrument-name></score-instrument>${inst.startsWith('Piano')?`<midi-instrument id="I${i+1}"><midi-program>1</midi-program></midi-instrument>`:''}</score-part>`).join('')}</part-list>`;
   const timing=normalizedTempoExpressions(p);
   const tempoMarks=tempoAutomationPoints(p,true).filter(point=>!options?.engravingPreview||point.label);
   const tempoDirections=(measure:number)=>tempoMarks.filter(point=>Math.floor(point.beat/p.beats)===measure).map(point=>{

@@ -91,7 +91,8 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
  if(doc.getElementsByTagName('parsererror').length||doc.documentElement.localName!=='score-partwise')
    throw Error('Expected a valid MusicXML score-partwise document');
  const list=doc.getElementsByTagName('score-part');
- const names=new Map(Array.from(list).map(e=>[e.getAttribute('id')??'',value(e,'part-name')]));
+ const entries=new Map(Array.from(list).map(e=>[e.getAttribute('id')??'',e]));
+ const pianoName=(name:string)=>/\b(?:piano(?:forte)?|keyboard|klavier|clavier)\b/i.test(name);
  const partNodes=Array.from(doc.getElementsByTagName('part'));
  if(!partNodes.length)throw Error('MusicXML contains no score parts');
  const warnings:string[]=[],parts:XmlPart[]=[];
@@ -105,8 +106,12 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
   const glissStarts=new Map<string,Note>();
   const octaveMarks:{beat:number;staff:number;number:string;shift:number|null}[]=[];
   const pedalMarks:{beat:number;type:string}[]=[];
-  const isPiano=/piano|keyboard/i.test(names.get(id)??'');
-  const isBowed=/violin|viola|cello|violoncello|contrabass|double bass/i.test(names.get(id)??'');
+  const metadata=entries.get(id),name=value(metadata,'part-name');
+  const isBowed=/violin|viola|cello|violoncello|contrabass|double bass/i.test(name);
+  const isPiano=pianoName(name)||!isBowed&&(
+   descendants(metadata,'instrument-name').some(el=>pianoName(el.textContent??''))||
+   descendants(metadata,'midi-program').some(el=>/^[1-8]$/.test(el.textContent?.trim()??''))
+  );
   const slashAttacks:{start:number;duration:number;staff:number}[]=[];
   let pitchedMeasures=0;
   for(const [mIndex,measure] of measures.entries()){
@@ -174,13 +179,21 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
       const marcato=Boolean(art&&descendants(art,'accent').length);
       const staccato=Boolean(art&&descendants(art,'staccato').length);
       const legato=Boolean(art&&descendants(art,'tenuto').length);
+      const staff=numeric(child,'staff',1);
+      const authoredPianoStaff=isPiano&&(staff===2||staves>1&&staff===1)?staff:undefined;
       const note:Note={
        pitch:pitch+transpose,start:Math.round((offset+start)*1e6)/1e6,
        duration:Math.round(duration*1e6)/1e6,source:'imported',
        ...(marcato?{accent:true,articulation:'marcato_staccato' as const}:staccato?{articulation:'staccato' as const}:legato?{articulation:'legato' as const}:{}),
        ...lyric(child,1),...lyric(child,2),
        ...(tiedStart?{xmlTieContinuation:true}:{}),
-       xmlStaff:numeric(child,'staff',1),
+       // On a one-staff piano score, staff 1 isn't an authored right-hand
+       // instruction. Keep pitch-split fallback unless the part has two staves
+       // or a lower staff was explicitly written.
+       ...(!isPiano||authoredPianoStaff!==undefined?{xmlStaff:staff}:{}),
+       // Use explicit score staff for Piano while old project files with a
+       // parser-default xmlStaff=1 retain the existing pitch split.
+       ...(authoredPianoStaff!==undefined?{staffOverride:authoredPianoStaff}:{}),
        xmlVoice:value(child,'voice')||'1'
       };
       for(const technical of descendants(child,'other-technical')){
@@ -193,7 +206,11 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
         const shake=Number(text.slice('tango-bellows-shake:'.length));if(Number.isFinite(shake)&&shake>=3&&shake<=12)note.bellowsShake=shake;
        }else if(text.startsWith('tango-button:')&&text.length>13&&text.length<=113)note.bandoneonButtonId=text.slice(13);
       }
-      if(isBowed){
+      if(isPiano){
+       const fingering=descendants(child,'technical').flatMap(mark=>descendants(mark,'fingering'))
+        .find(mark=>mark.getAttribute('alternate')!=='yes'&&mark.getAttribute('substitution')!=='yes'&&/^[1-5]$/.test(mark.textContent?.trim()??''));
+       if(fingering)note.pianoFinger=Number(fingering.textContent) as Note['pianoFinger'];
+      }else if(isBowed){
        const finger=value(child,'fingering');
        if(['0','1','2','3','4','T'].includes(finger))note.finger=finger as Note['finger'];
        if(descendants(child,'up-bow').length)note.bowDirection='up';
@@ -245,7 +262,7 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
    if(mark.type==='start'||mark.type==='change'||mark.type==='resume'){if(pedalStart!==undefined)closePedal(mark.beat);pedalStart=mark.beat;}
   }
   if(pedalStart!==undefined)closePedal(offset);
-  parts.push({id,name:names.get(id)||'Part '+(partIndex+1),notes,staffCount:staves,measureCount:measures.length,pitchedMeasures,slashAttacks});
+  parts.push({id,name:name||'Part '+(partIndex+1),notes,staffCount:staves,measureCount:measures.length,pitchedMeasures,slashAttacks});
  }
  const count=Math.max(...parts.map(p=>p.measureCount));
  if(parts.some(p=>p.measureCount!==count))warnings.push('Parts differ in measure count; check alignment before merging');

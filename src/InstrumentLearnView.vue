@@ -13,11 +13,15 @@ import {bandoneonProfileForPart,physicalBandoneonLayoutForPart,authoritativeBand
 import {bandoneonPlaybackPlan,playbackNotesInRange} from './arrangementPlayback';
 import {practiceBellowsButtons,practiceBellowsFrame} from './bandoneonPracticeGuide';
 import BandoneonPhysicalKeyboard from './BandoneonPhysicalKeyboard.vue';
+import PianoPracticeKeyboard from './PianoPracticeKeyboard.vue';
+import {pianoPracticeFeedback,pianoPracticeHarmony} from './pianoPracticeFeedback';
 import BandoneonViewOptions from './BandoneonViewOptions.vue';
 import {playBandoneonNote,stopBandoneonVoices} from './bandoneonAudio';
 import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
 import TutorPlayableSurface from './TutorPlayableSurface.vue';
 import TutorPracticeCue from './TutorPracticeCue.vue';
+import PianoPracticeFingering from './PianoPracticeFingering.vue';
+import {pianoPracticeHints} from './pianoPracticeFingering';
 import PerformanceLyricLine from './PerformanceLyricLine.vue';
 import {voicePracticeLineStarts,voicePracticeLyricPosition} from './voicePracticeLyrics';
 import {VOICE_DEFAULT_TOLERANCE,VOICE_VIBRATO_MIN_MS,VOICE_RELEASE_GAP_MS,VOICE_MAX_EXCURSION_CENTS,isVoiceLegatoTransition,VoiceSustainPitch} from './voicePracticePitch';
@@ -114,6 +118,7 @@ const tutorEnabled=ref(false);
 const tutorFeedback=ref('');
 const tutorFeedbackCorrect=ref(false);
 const family=computed(()=>instrumentFamily(props.instrument));
+const showPianoFingers=ref(false);
 const voiceAnyOctave=ref(true);
 const allowAnyOctave=computed(()=>family.value==='Voice'&&voiceAnyOctave.value);
 const microphoneSupported=computed(()=>['Violin','Voice','Contrabass','Bandoneon','Piano'].includes(family.value));
@@ -178,7 +183,7 @@ const intonationFeedback=computed(()=>{
 const done=computed(()=>targets.value.length>0&&cursor.value>=targets.value.length);
 const physicalLayout=computed(()=>family.value==='Bandoneon'?physicalBandoneonLayoutForPart(props.project,props.instrument):undefined);
 const provisionalLayout=computed(()=>Boolean(physicalLayout.value&&!authoritativeBandoneonLayoutForPart(props.project,props.instrument)));
-const overlayScore=computed(()=>scoreEnabled.value&&diagramEnabled.value&&!disableOverlay.value&&!physicalLayout.value&&family.value!=='Voice');
+const overlayScore=computed(()=>scoreEnabled.value&&diagramEnabled.value&&!disableOverlay.value&&!physicalLayout.value&&family.value!=='Piano'&&family.value!=='Voice');
 const showScore=scoreEnabled;
 const combinedScore=computed(()=>scoreEnabled.value&&diagramEnabled.value&&!overlayScore.value);
 const showDiagram=diagramEnabled;
@@ -723,6 +728,18 @@ const midiExpected=computed(()=>{
 });
 const midiMissing=computed(()=>midiExpected.value.filter(p=>!midiHeld.value.includes(p)));
 const midiExtra=computed(()=>midiHeld.value.filter(p=>!midiExpected.value.includes(p)));
+const pianoHarmony=computed(()=>{
+ const timed=demoBeat.value??takeBeat.value??midiTimedBeat.value;
+ const beat=timed===null?guideNote.value?.start??null:(timed<0?null:(from.value-1)*props.beatsPerMeasure+timed);
+ return pianoPracticeHarmony(props.project?.bars??[],props.beatsPerMeasure,beat);
+});
+const pianoFeedback=computed(()=>pianoPracticeFeedback({
+ target:midiTimed.value?null:diagramTarget.value,context:guideNote.value&&!midiTimed.value?exercise.value.chords.get(guideNote.value)??[]:[],
+ transpose:props.concertTranspose,
+ ...(listening.value&&!demoPlaying.value&&!autoTuner.value?{heard:detectedMidi.value}:{}),
+ ...(midiPractice.value&&!midiTimed.value&&!demoPlaying.value?{midi:{expected:midiExpected.value,held:midiHeld.value,
+  missing:midiMissing.value,extra:midiExtra.value,fresh:freshMidiKeys}}:{}),
+}));
 function clearMidiKeys(){midiKeys.clear();midiHeld.value=[];freshMidiKeys.clear();midiAcceptedTarget=null;}
 function clearMidiPractice(){clearMidiKeys();cancelMidiTimed();midiTimingResult.value='';}
 let midiRequest=0;
@@ -764,14 +781,24 @@ const unsubscribeMidi=subscribeMidi(event=>{
 // Step practice without microphone or MIDI. It trains note choice and
 // physical position, not acoustic intonation, bellows pressure or bowing.
 const TUTOR_TAP_SECONDS=.085;
-type HeldTutorKey={pitch:number;location?:TutorLocation;tapReleased?:boolean;audioPlayed?:boolean;audioStart?:number;release?:(when?:number)=>void};
+type HeldTutorKey={pitch:number;practiceMatch?:boolean;location?:TutorLocation;tapReleased?:boolean;audioPlayed?:boolean;audioStart?:number;release?:(when?:number)=>void};
 const tutorDirections=ref<BellowsDirection>('pull');
 const tutorPointers=new Map<number,HeldTutorKey>();
 const tutorHeld=ref<number[]>([]);
 const tutorHeldButtons=ref<string[]>([]);
+const pianoTutorHeldFeedback=shallowRef(new Map<number,boolean>());
 const tutorAvailable=computed(()=>family.value!=='Bandoneon'||!!physicalLayout.value&&!provisionalLayout.value);
 const tutorRegisterPitches=computed(()=>[...new Set(practiceRange.value.map(n=>n.pitch+props.concertTranspose))]);
 const tutorInputBlocked=computed(()=>demoPlaying.value||takeBeat.value!==null||!tutorEnabled.value);
+const pianoFingering=computed(()=>{
+ if(family.value!=='Piano'||!showPianoFingers.value||demoPlaying.value||takeBeat.value!==null||midiTimed.value||!current.value)return null;
+ const options={part:props.instrument,split:props.staffSplit,grandStaff:props.grandStaff,
+  staff:props.grandStaff?staff.value:'all' as const,transpose:tutorEnabled.value?props.concertTranspose:0};
+ const hints=(note:Note|undefined)=>pianoPracticeHints(practiceRange.value,note,{
+  ...options,target:midiPractice.value||!note?undefined:targetPitch(note),
+ });
+ return {current:hints(current.value),next:hints(targets.value[cursor.value+1])};
+});
 const tutorExpected=computed<TutorTarget|undefined>(()=>{
  const n=current.value,pitch=targetMidi.value;
  if(!n||pitch===null)return undefined;
@@ -789,6 +816,7 @@ let tutorAcceptedTarget:Note|null=null;
 function syncTutorHeld(){
  tutorHeld.value=[...tutorPointers.values()].map(n=>n.pitch);
  tutorHeldButtons.value=[...tutorPointers.values()].flatMap(n=>n.location?.buttonId?[n.location.buttonId]:[]);
+ if(family.value==='Piano')pianoTutorHeldFeedback.value=new Map([...tutorPointers.values()].flatMap(n=>n.practiceMatch===undefined?[]:[[n.pitch,n.practiceMatch]]));
 }
 function resetTutorHeld(){
  for(const key of tutorPointers.values())key.release?.();
@@ -849,7 +877,7 @@ function soundTutorKey(key:HeldTutorKey,pointer?:number){
 }
 function tutorKeyDown(event:PointerEvent,pitch:number,location?:TutorLocation){
  if(tutorInputBlocked.value||event.button!==0||tutorPointers.has(event.pointerId))return;
- const key:HeldTutorKey={pitch,location};
+ const key:HeldTutorKey={pitch,location,practiceMatch:family.value==='Piano'&&tutorExpected.value?pitch===tutorExpected.value.pitch:undefined};
  tutorPointers.set(event.pointerId,key);syncTutorHeld();
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already lifted. */}
  soundTutorKey(key,event.pointerId);judgeTutorKey(pitch,location);
@@ -889,7 +917,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 <template>
  <section class="learn-workspace" :class="{'learn-workspace-score':showScore}" aria-label="Learn instrument notes">
   <Teleport to="#practice-learn-controls">
-  <div class="learn-topline">
+  <div class="learn-topline" :class="{'learn-piano-topline':family==='Piano'}">
    <div class="learn-view-controls">
     <div class="learn-display-options" role="group" aria-label="Practice display">
      <button v-for="option in displayOptions" :key="option.value" type="button"
@@ -935,6 +963,10 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     <legend>Notes to practise</legend>
     <label v-if="grandStaff">Practice staff<select v-model="staff"><option value="all">Both staves</option><option value="upper">{{family==='Piano'?'Upper · right hand':'Upper staff'}}</option><option value="lower">{{family==='Piano'?'Lower · left hand':'Lower staff'}}</option></select></label>
     <label>Chord target<select v-model="chordTarget"><option value="highest">Highest note</option><option value="lowest">Lowest note</option></select></label>
+    <label v-if="family==='Piano'" class="learn-check learn-setting-wide">
+     <input v-model="showPianoFingers" type="checkbox"/> Show hand &amp; written finger hints
+    </label>
+    <small v-if="family==='Piano'&&showPianoFingers" class="learn-setting-wide">Hand labels follow the staff as a guide. Finger numbers only appear if written in the score.</small>
     <label v-if="family==='Voice'" class="learn-check"><input v-model="voiceAnyOctave" type="checkbox" :disabled="takeBeat!==null"/> Allow any octave</label>
    </fieldset>
    <BandoneonViewOptions v-if="physicalLayout" inline :disabled="tutorHeldButtons.length>0"/>
@@ -952,14 +984,14 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <PracticeRecordingBeat :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from"/>
   </Teleport>
   <Teleport to="#practice-learn-tuner">
-  <div v-if="midiSupported&&!tutorEnabled" class="editor" aria-label="MIDI practice">
+  <div v-if="midiSupported&&!tutorEnabled" class="editor" :class="{'learn-piano-midi-controls':family==='Piano'}" aria-label="MIDI practice">
     <button type="button" class="secondary" :aria-pressed="midiPractice" :disabled="busy||takeBeat!==null||demoPlaying" @click="toggleMidiPractice">{{midiRequestPending?'Cancel MIDI start':midiPractice?'Stop MIDI practice':'Practise with MIDI'}}</button>
     <template v-if="midiPractice">
       <p role="status">{{midiInputId?'Play the complete expected attack.':midiStatus}}</p>
-      <p>Expected: {{midiExpected.map(pitchLabel).join(' · ')||'Exercise complete'}}</p>
-      <p>Held: {{midiHeld.map(pitchLabel).join(' · ')||'—'}}</p>
-      <p v-if="midiMissing.length">Missing: {{midiMissing.map(pitchLabel).join(' · ')}}</p>
-      <p v-if="midiExtra.length">Extra: {{midiExtra.map(pitchLabel).join(' · ')}}</p>
+      <p v-if="family!=='Piano'||!showDiagram">Expected: {{midiExpected.map(pitchLabel).join(' · ')||'Exercise complete'}}</p>
+      <p v-if="family!=='Piano'||!showDiagram">Held: {{midiHeld.map(pitchLabel).join(' · ')||'—'}}</p>
+      <p v-if="(family!=='Piano'||!showDiagram)&&midiMissing.length">Missing: {{midiMissing.map(pitchLabel).join(' · ')}}</p>
+      <p v-if="(family!=='Piano'||!showDiagram)&&midiExtra.length">Extra: {{midiExtra.map(pitchLabel).join(' · ')}}</p>
       <button type="button" class="secondary" :disabled="!midiInputId||!midiTargets.length" @click="startMidiTimed">{{midiTimed?'Finish timed take':'Start timed MIDI take'}}</button><p v-if="midiTimed" class="midi-timed-progress">Timed take · {{midiTimedProgress}}</p><p v-if="midiTimingResult" role="status">{{midiTimingResult}}</p><p class="hint">Step practice checks attacks, not acoustic intonation. Timed takes show a silent count-in and assess onset and key duration.</p>
     </template>
     <p v-else class="hint">{{midiStatus}}</p>
@@ -1051,13 +1083,14 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      <template v-else><strong>No practice targets</strong><span>Choose another range or staff in Settings.</span></template>
     </div>
    </div>
-   <div v-if="showDiagram" class="learn-diagram" :class="{'learn-physical-diagram':physicalLayout}">
+   <div v-if="showDiagram" class="learn-diagram" :class="{'learn-physical-diagram':physicalLayout,'learn-piano-practice-diagram':family==='Piano'&&!tutorEnabled,'learn-piano-fingering-on':pianoFingering}">
+    <PianoPracticeFingering v-if="pianoFingering" :current="pianoFingering.current" :next="pianoFingering.next" :label="pitchLabel" :grand-staff="grandStaff"/>
     <template v-if="tutorEnabled">
      <BandoneonCaptureKeyboard v-if="physicalLayout" :layout="physicalLayout" :direction="tutorDirections" :held="tutorHeldButtons"
       :transpose="concertTranspose" :disabled="tutorInputBlocked" @direction="tutorBellowsDirection" @down="tutorBandoneonDown" @up="tutorKeyUp" @tap="tutorBandoneonTap">
        <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
      </BandoneonCaptureKeyboard>
-     <TutorPlayableSurface v-else :instrument="instrument" :target-pitch="targetMidi" :target-string-midi="tutorExpected?.stringMidi"
+     <TutorPlayableSurface v-else :instrument="instrument" :piano-practice-feedback="family==='Piano'?pianoTutorHeldFeedback:undefined" :show-target="family==='Piano'" :target-pitch="targetMidi" :target-string-midi="tutorExpected?.stringMidi"
       :register-pitches="tutorRegisterPitches" :held-pitches="tutorHeld" :disabled="tutorInputBlocked"
       @down="tutorKeyDown" @up="tutorKeyUp" @tap="tutorKeyTap">
        <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
@@ -1071,6 +1104,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
       <strong>No lyrics in this part</strong><span>Practise with the score or note guide, or use Play on screen.</span>
      </div>
     </template>
+    <PianoPracticeKeyboard v-else-if="family==='Piano'" :feedback="pianoFeedback" :harmony="pianoHarmony" :measure-pitches="diagramPitches" :split-pitch="staffSplit" :transpose="concertTranspose" :empty-label="midiTimed?'Timed take · see timing results afterwards':done?'Pass complete':demoPlaying?'Rest':'No practice target'"/>
     <BandoneonPhysicalKeyboard v-else-if="physicalLayout" :layout="physicalLayout" :frame="activeBellowsFrame" :opening="practiceBellowsOpening" :active="activeBellowsButtons.active" :focus="activeBellowsButtons.focus" :provisional="provisionalLayout"/>
     <template v-else>
     <small v-if="family==='Bandoneon'" class="learn-bellows-unavailable">No physical button layout available for this model.</small>
@@ -1644,4 +1678,24 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 .learn-voice-karaoke{--stage-lyrics-height:clamp(85px,14dvh,130px)}
 .learn-no-voice-lyrics{display:grid;gap:4px;width:100%;padding:10px 12px;border:1px solid #5a7394;border-radius:9px;background:#22364b;color:#e4edf5}
 .learn-no-voice-lyrics span{font-size:.83rem;color:#c6d9e5}
+</style>
+
+<style scoped>
+.learn-diagram.learn-piano-practice-diagram{display:flex;flex-direction:column;align-items:stretch;align-self:start;height:auto;min-height:0;max-height:none;overflow:visible;padding:4px 5px;gap:4px}
+.learn-piano-midi-controls{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:4px 5px}
+.learn-piano-midi-controls p{margin:0;font-size:.72rem}
+.learn-piano-midi-controls .hint{flex-basis:100%}
+@media(max-width:899px),(orientation:portrait){
+ .learn-display-combined:has(>.learn-piano-practice-diagram){grid-template-rows:minmax(100px,1fr) auto}
+}
+.learn-diagram.learn-piano-fingering-on{flex-direction:column;align-items:stretch;gap:5px}
+@media(min-width:580px) and (max-height:530px) and (orientation:landscape){
+ /* A short screen has room beside the score, not underneath it. Keep the
+  * physical keys and feedback visible instead of shrinking either surface. */
+ .learn-display-combined:has(>.learn-piano-practice-diagram){
+  grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"guide diagram";grid-template-rows:minmax(125px,1fr)
+ }
+ .learn-piano-topline .learn-view-controls .learn-tutor-toggle{width:38px;min-width:38px;justify-content:center}
+ .learn-piano-topline .learn-tutor-toggle span{display:none}
+}
 </style>

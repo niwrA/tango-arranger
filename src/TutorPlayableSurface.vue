@@ -8,7 +8,7 @@ import {tutorFretStart,tutorPianoKeys,tutorPitchPads,type TutorInputLocation} fr
 
 const props=defineProps<{
  instrument:Instrument;targetPitch?:number|null;registerPitches:readonly number[];
- heldPitches?:readonly number[];disabled?:boolean;targetStringMidi?:number;showTarget?:boolean;
+ heldPitches?:readonly number[];disabled?:boolean;targetStringMidi?:number;showTarget?:boolean;pianoPracticeFeedback?:ReadonlyMap<number,boolean>;
  /** Record uses its explicit written-pitch bounds, not the score-following tutor window. */
  pianoCapture?:{bounds:readonly [number,number]};
 }>();
@@ -162,11 +162,12 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
   <div v-if="mode==='piano'" ref="pianoPan" tabindex="0" role="region" aria-label="Scrollable playable piano keyboard" class="tutor-piano-pan" @scroll.passive="syncPianoPan">
    <div class="tutor-piano" :style="{minWidth:piano.whiteCount*43+'px'}">
     <button v-for="key in piano.keys" :key="key.pitch" type="button" class="tutor-input-key tutor-piano-key"
+      :data-practice-key-state="pianoPracticeFeedback?.has(key.pitch)?pianoPracticeFeedback.get(key.pitch)?'correct':'extra':pianoPracticeFeedback&&showTarget(key.pitch)?'target':undefined"
       :class="{'tutor-black-key':key.black,'is-held':held.has(key.pitch),'is-target':showTarget(key.pitch)}"
       :data-pitch="key.pitch" :style="{left:key.left+'%',width:key.width+'%'}"
       :aria-label="label(key.pitch)+' piano key'" :aria-pressed="held.has(key.pitch)" :disabled="disabled"
       @pointerdown.prevent="down($event,key.pitch)" @pointermove.prevent="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
-      @click="tap($event,key.pitch)"><span>{{label(key.pitch)}}</span></button>
+      @click="tap($event,key.pitch)"><span><b v-if="pianoPracticeFeedback?.has(key.pitch)" aria-hidden="true">{{pianoPracticeFeedback.get(key.pitch)?'✓ ':'× '}}</b>{{label(key.pitch)}}</span></button>
    </div>
   </div>
 
@@ -232,6 +233,7 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
 .tutor-pitch-pads{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
 .tutor-input-key.is-target{box-shadow:inset 0 0 0 2px #eab978}
 .tutor-input-key.is-held{color:#133b35;background:#83dfcb;box-shadow:inset 0 0 0 2px #398a79}
+.tutor-piano-key[data-practice-key-state=extra]{color:#691f25;background:#ffc4c3;box-shadow:inset 0 0 0 2px #a23e48}
 .tutor-input-key:disabled{opacity:.65;cursor:not-allowed}
 @media(max-width:460px){.tutor-playable-header strong{font-size:.84rem}.tutor-playable-range{font-size:.69rem}.tutor-string-key{font-size:.68rem}}
 </style>
