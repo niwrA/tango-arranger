@@ -14,12 +14,13 @@ const explanation='Estimated from the score. 0% is fully closed, 100% fully open
     :aria-valuetext="percent+'% open. '+explanation"/>
   <span v-else class="bellows-opening-track bellows-opening-unknown" aria-hidden="true"/>
   <b aria-hidden="true">{{percent===null?'—':percent+'%'}}</b>
-  <span v-if="percent===null" class="sr-only">Bellows opening estimate unavailable</span>
+  <span v-if="percent===null" class="bellows-opening-description">Bellows opening estimate unavailable</span>
  </span>
 </template>
 
 <style scoped>
-.bellows-opening-meter{display:inline-flex;align-items:center;flex:0 0 auto;gap:3px;white-space:nowrap;color:#d6e7ec;font-size:clamp(9px,1.3vw,12px);line-height:1}
+.bellows-opening-description{position:absolute;inset:0 auto auto 0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.bellows-opening-meter{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;gap:3px;white-space:nowrap;color:#d6e7ec;font-size:clamp(9px,1.3vw,12px);line-height:1}
 .bellows-opening-meter b{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums;color:#baf5ea}
 .bellows-opening-track{display:block;appearance:none;width:clamp(20px,3.2vw,42px);height:7px}
 .bellows-opening-track::-webkit-meter-bar,.bellows-opening-unknown{box-sizing:border-box;background:#182934;border:1px solid #7b97a7;border-radius:3px}

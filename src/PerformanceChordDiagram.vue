@@ -359,6 +359,10 @@ const diagramDescription=computed(()=>{
 .physical-hands circle.physical-active{fill:#178f83;stroke:#ffe0ae;stroke-width:.075}
 .physical-hands text{fill:#ecf3f7;font-size:.29px;font-weight:700;pointer-events:none}
 .physical-hands .physical-hand-label{fill:#acc4d2;font-size:.27px;letter-spacing:.02px}
+/* The Ensemble cards do not get the focused view's physical scale. Use
+ * more of each key face for its pitch, without altering either bank's geometry. */
+.is-physical-bandoneon:not(.is-focus) .physical-hands g>text{font-size:.38px;font-weight:750}
+.is-physical-bandoneon:not(.is-focus) .physical-hands .physical-hand-label{font-size:.29px;font-weight:800}
 @media(max-width:500px) and (min-height:650px) and (orientation:portrait){
  .instrument-focus-switch-area .is-focus .physical-hands{grid-template-columns:minmax(0,1fr)}
 }

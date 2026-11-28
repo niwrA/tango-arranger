@@ -13,6 +13,11 @@
 - Turn each Bandoneon keyboard bank to match the player's view, without editing the song or keyboard layout. Chart remains the default.
 - Performance and the audible Learn preview show how far the bellows are estimated to be open as the part plays. It is a model estimate, not a measurement of the instrument or its pressure.
 
+## More room in the Note Editor and Performance (2026-11-28)
+
+- The Note Editor fits the measure range and editing actions on one row when there is room, while keeping separate rows on narrow phones.
+- Compact Bandoneon cards in Performance use more legible note labels and keep the chord and beat visible when the bellows estimate is unavailable.
+
 ## [Feature] Fill blank chords from notes (2026-11-28)
 
 - Applying a piano take in **Note Editor → Record** can fill blank chord measures when the recorded notes give a clear match. **Generate** can also fill blank chords from existing written notes before arranging. Existing chords are never replaced, and uncertain measures stay blank.
