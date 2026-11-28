@@ -26,6 +26,8 @@ import {copyMeasureRange,pasteMeasureRange,clearMeasureRange,insertBlankMeasures
 import {deleteProjectSection} from './sectionDeletion';
 import LiveCaptureTransport from './LiveCaptureTransport.vue';
 import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
+import TutorPlayableSurface from './TutorPlayableSurface.vue';
+import {shiftPianoRecordBounds} from './tutorPlayableSurface';
 import type {BandoneonButton,BellowsDirection} from './bandoneonLayout';
 import CaptureTimingControls from './CaptureTimingControls.vue';
 import CaptureTakePreview from './CaptureTakePreview.vue';
@@ -189,6 +191,7 @@ function stopPlayback(){
   if(typeof stopBandoneonVoices==='function'&&typeof Tone!=='undefined'&&Tone)safeRelease(()=>stopBandoneonVoices(Tone.getContext().rawContext as AudioContext));
   if(typeof stopVoiceGuide==='function'&&typeof Tone!=='undefined'&&Tone)safeRelease(()=>stopVoiceGuide(Tone.getContext().rawContext as AudioContext));
   if(typeof captureModeledVoices!=='undefined')captureModeledVoices.clear();
+  if(typeof captureMonitorStarts!=='undefined')captureMonitorStarts.clear();
   for(const voice of instrumentSynths.values())safeRelease(()=>voice.releaseAll());
   for(const voice of samplePlayers.values())safeRelease(()=>voice.releaseAll());
   if(typeof pizzicatoPlayers!=='undefined')for(const voice of [...pizzicatoPlayers.values(),...pizzicatoAlternates.values(),...pizzicatoSoftPlayers.values()])safeRelease(()=>voice.releaseAll());
@@ -1553,9 +1556,12 @@ function reprocessInstrumentTiming(raw=false):void{
 }
 type CapturedMelodyNote={staffOverride?:1|2;beat:number;pitch:number;duration:number;velocity?:number;held:boolean;approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;stringMidi?:number};
 type CaptureBellowsKey={id:string;staff:1|2;direction:BellowsDirection};
-const heldCaptureKeys=new Map<number,{pitch:number;started:number;stringMidi?:number;bellows?:CaptureBellowsKey}>();
+type HeldCaptureKey={pitch:number;started:number;stringMidi?:number;bellows?:CaptureBellowsKey;tapReleased?:boolean;audioPlayed?:boolean};
+const heldCaptureKeys=new Map<number,HeldCaptureKey>();
 const captureHeldButtons=ref<string[]>([]);
 const captureMonitorPitches=new Set<number>();
+const captureMonitorStarts=new Map<number,number>();
+const CAPTURE_MONITOR_TAP_SECONDS=.085;
 const captureModeledVoices=new Map<number,Pick<VoiceGuideHandle,'release'>>();
 const captureHeldDisplay=ref<number[]>([]);
 function heldCaptureKeysHasPitch(pitch:number){return [...heldCaptureKeys.values()].some(held=>held.pitch===pitch);}
@@ -1568,24 +1574,40 @@ const captureViolinMode=ref<ViolinCaptureMode>('auto');
 const captureLargeView=computed(()=>captureFullscreen.value);
 const captureViolinTraces=new Map<number,{stringMidi:number;samples:ViolinCaptureSample[]}>();
 const captureLastExpression=ref('');
-function monitorCapturePitch(pitch:number,bellows?:CaptureBellowsKey){
+function releaseCaptureSynthPitch(pitchHz:number,delaySeconds:number){
+ if(delaySeconds<=0){captureKeySynth?.triggerRelease(pitchHz);return;}
+ const session=captureSession,synth=captureKeySynth;
+ // Delay our command rather than queueing it inside the poly synth, so Stop
+ // can invalidate it before it affects another note with the same pitch.
+ setTimeout(()=>{if(session===captureSession&&synth===captureKeySynth)captureKeySynth?.triggerRelease(pitchHz);},delaySeconds*1000);
+}
+function monitorCapturePitch(pitch:number,bellows?:CaptureBellowsKey,tap=false){
  if(!Tone||captureMonitorPitches.has(pitch))return;
- captureMonitorPitches.add(pitch);
+ const now=Tone.now();
+ if(!tap){captureMonitorPitches.add(pitch);captureMonitorStarts.set(pitch,now);}
  const transposed=Math.max(0,Math.min(127,pitch+(project.value.transposeSemitones??0)));
  if(usesModeledAudio(noteInst.value)){
-  const voice=renderModeledPart(noteInst.value,{pitch:transposed,durationSeconds:1,velocity:91},Tone.now(),bellows?.staff,undefined,true,bellows?.direction);
-  if(voice)captureModeledVoices.set(pitch,voice);
+  const voice=renderModeledPart(noteInst.value,{pitch:transposed,durationSeconds:tap?CAPTURE_MONITOR_TAP_SECONDS:1,velocity:91},now,bellows?.staff,undefined,!tap,bellows?.direction);
+  if(voice&&!tap)captureModeledVoices.set(pitch,voice);
   return;
  }
- ensureCaptureKeySynth().triggerAttack(Tone.Frequency(transposed,'midi').toFrequency(),undefined,0.72);
+ const hz=Tone.Frequency(transposed,'midi').toFrequency();
+ ensureCaptureKeySynth().triggerAttack(hz,now,0.72);
+ if(tap)releaseCaptureSynthPitch(hz,CAPTURE_MONITOR_TAP_SECONDS);
 }
-function releaseCaptureMonitorPitch(pitch:number){
+function releaseCaptureMonitorPitch(pitch:number,cancelled=false){
  if(heldCaptureKeysHasPitch(pitch)||!captureMonitorPitches.has(pitch))return;
  captureMonitorPitches.delete(pitch);
+ const start=captureMonitorStarts.get(pitch);
+ captureMonitorStarts.delete(pitch);
+ const now=Tone?Tone.now():0;
+ const family=instrumentFamily(noteInst.value);
+ const delay=!cancelled&&start!==undefined&&(family==='Piano'||family==='Bandoneon')
+  ?Math.max(0,start+CAPTURE_MONITOR_TAP_SECONDS-now):0;
  const modeled=captureModeledVoices.get(pitch);
- if(modeled){modeled.release();captureModeledVoices.delete(pitch);return;}
+ if(modeled){modeled.release(now+delay);captureModeledVoices.delete(pitch);return;}
  const transposed=Math.max(0,Math.min(127,pitch+(project.value.transposeSemitones??0)));
- if(Tone)captureKeySynth?.triggerRelease(Tone.Frequency(transposed,'midi').toFrequency());
+ if(Tone)releaseCaptureSynthPitch(Tone.Frequency(transposed,'midi').toFrequency(),delay);
 }
 function captureGrid(bar:number):number{
   if(captureQuantize.value!=='auto')return Number(captureQuantize.value);
@@ -1628,22 +1650,6 @@ const captureLast=computed(()=>Math.max(captureFirst.value,Math.min(project.valu
 const captureBarNumbers=computed(()=>Array.from({length:captureLast.value-captureFirst.value+1},(_,i)=>captureFirst.value+i));
 const capturePitchOptions=computed(()=>keyboardPitchOptions(noteCtx.value.range));
 const captureKeyboardPitches=computed(()=>keyboardPitches(captureStartPitch.value,captureEndPitch.value,noteCtx.value.range));
-const captureIsBlack=(pitch:number)=>[1,3,6,8,10].includes(pitch%12);
-const capturePianoGeometry=computed(()=>{
- const pitches=captureKeyboardPitches.value;
- const whites=pitches.filter(p=>!captureIsBlack(p));
- const firstBlack=pitches.length>0&&captureIsBlack(pitches[0]);
- const lastBlack=pitches.length>1&&captureIsBlack(pitches[pitches.length-1]);
- const leftPad=firstBlack?.5:0,rightPad=lastBlack?.5:0;
- const span=Math.max(1,whites.length+leftPad+rightPad);
- const positions=Object.fromEntries(pitches.map(pitch=>{
-  const before=whites.filter(p=>p<pitch).length;
-  const black=captureIsBlack(pitch);
-  const left=leftPad+before-(black?.34:0);
-  return [pitch,{left:Math.max(0,left)/span*100+'%',width:(black?.68:1)/span*100+'%'}];
- }));
- return {span,positions};
-});
 /** Adaptive piano capture fits as many playable keys as are touch-friendly. */
 const captureAutoFit=ref(true);
 const capturePianoWidth=ref(460);
@@ -1669,6 +1675,23 @@ function showAllPianoKeys(){
  const [low,high]=noteCtx.value.range;
  captureStartPitch.value=noteInst.value==='Piano'?PIANO_LOW:low;
  captureEndPitch.value=noteInst.value==='Piano'?PIANO_HIGH:high;
+}
+const capturePianoBounds=computed<readonly [number,number]>(()=>[captureStartPitch.value,captureEndPitch.value]);
+const capturePianoConfig=computed(()=>({bounds:capturePianoBounds.value}));
+const capturePianoPart=computed(()=>instrumentFamily(noteInst.value)==='Piano');
+function shiftCapturePianoRange(delta:number){
+ if(heldCaptureKeys.size)return;
+ const [start,end]=shiftPianoRecordBounds(capturePianoBounds.value,delta);
+ captureStartPitch.value=start;captureEndPitch.value=end;
+ capturePitch.value=clampKeyboardPitch(capturePitch.value,{start,end});
+}
+function toggleCapturePianoRange(){
+ if(heldCaptureKeys.size)return;
+ if(captureStartPitch.value===PIANO_LOW&&captureEndPitch.value===PIANO_HIGH){
+  const width=capturePianoWidth.value;
+  const next=autoPianoCaptureRange(capturePitch.value,[PIANO_LOW,PIANO_HIGH],width);
+  captureStartPitch.value=next.start;captureEndPitch.value=next.end;captureAutoFit.value=true;
+ }else showAllPianoKeys();
 }
 const captureInputLayout=ref<'keyboard'|'fingerboard'|'bandoneon'>('fingerboard');
 const captureBandoneonLayout=computed(()=>authoritativeBandoneonLayoutForPart(project.value,noteInst.value));
@@ -2233,29 +2256,44 @@ function ensureCaptureKeySynth(){
  }
  return captureKeySynth;
 }
+/** Touches from one chord share the browser's event clock even if setting
+ * up the first audio voice delays processing the next contact. */
+function captureKeyEventBeat(event:PointerEvent){
+ const time=event.timeStamp;
+ // Older WebKit can supply an epoch timestamp; keep transport time in that case.
+ return captureElapsedBeats(event.pointerType==='touch'&&Number.isFinite(time)&&time>0&&time<=performance.now()?time:undefined);
+}
+function startCaptureKeyAudio(touch:HeldCaptureKey,id:number){
+ const session=captureSession,part=noteInst.value;
+ const play=(tone:typeof Tone)=>{
+  if(session!==captureSession||part!==noteInst.value||touch.audioPlayed)return;
+  const held=heldCaptureKeys.get(id)===touch;
+  if(!held&&(!touch.tapReleased||heldCaptureKeysHasPitch(touch.pitch)))return;
+  Tone=tone;
+  touch.audioPlayed=true;
+  monitorCapturePitch(touch.pitch,touch.bellows,!held);
+ };
+ if(Tone?.getContext().state==='running')play(Tone);
+ else void startAudioFromGesture().then(play).catch(error=>{
+  if(session===captureSession&&part===noteInst.value&&!touch.audioPlayed)
+   captureFeedback.value='Audio preview unavailable: '+String(error);
+ });
+}
 function capturePianoKey(event:PointerEvent,pitch:number,bellows?:CaptureBellowsKey){
  captureSelectedString.value=undefined;
   if(captureRecording.value&&captureInputSource.value==='microphone')return;
  if(event.button!==0||heldCaptureKeys.has(event.pointerId))return;
  capturePitch.value=pitch;
- const started=captureRecording.value?captureElapsedBeats():-1;
+ const started=captureRecording.value?captureKeyEventBeat(event):-1;
  if(captureRecording.value&&started<0)return;
  if(started>=0)prepareInstrumentCapture(started);
- const id=event.pointerId;
- heldCaptureKeys.set(id,{pitch,started,bellows});
+ const id=event.pointerId,touch:HeldCaptureKey={pitch,started,bellows};
+ heldCaptureKeys.set(id,touch);
  updateCaptureHeldDisplay();
  try{(event.currentTarget as HTMLElement).setPointerCapture(id);}catch{/* Released before capture. */}
  // A sounding voice is owned by pitch, not a particular touch. A second
  // pointer holding the same note cannot release it prematurely.
- if(Tone&&(captureKeySynth||usesModeledAudio(noteInst.value)))monitorCapturePitch(pitch,bellows);
- else void startAudioFromGesture().then(tone=>{
-  Tone=tone;
-  if(!heldCaptureKeys.has(id))return;
-  const held=heldCaptureKeys.get(id)!;monitorCapturePitch(held.pitch,held.bellows);
- }).catch(error=>{
-  captureFeedback.value='Audio preview unavailable: '+String(error);
-  heldCaptureKeys.delete(id);captureViolinTraces.delete(id);updateCaptureHeldDisplay();
- });
+ startCaptureKeyAudio(touch,id);
 }
 function captureBandoneonWrittenPitch(button:BandoneonButton,direction:BellowsDirection){
  return button[direction]-(project.value.transposeSemitones??0);
@@ -2322,7 +2360,7 @@ function captureViolinFingerMove(event:PointerEvent){
 function capturePianoKeyMove(event:PointerEvent){
  const held=heldCaptureKeys.get(event.pointerId);
  if(!held||held.stringMidi!==undefined)return;
- const key=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLButtonElement>('.capture-piano-key[data-pitch]');
+ const key=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLButtonElement>('.capture-piano-key[data-pitch], .tutor-piano-key[data-pitch]');
  if(!key||key.disabled)return;
  const pitch=Number(key.dataset.pitch);if(!Number.isInteger(pitch))return;
  const old=held.pitch;
@@ -2333,7 +2371,7 @@ function capturePianoKeyMove(event:PointerEvent){
    captureKeySynth.volume.rampTo(-19+event.pressure*12,.06);
   return;
  }
- const now=captureRecording.value?captureElapsedBeats():-1;
+ const now=captureRecording.value?captureKeyEventBeat(event):-1;
  if(captureRecording.value&&held.started>=0&&now>=held.started){
   recordInstrumentCapture({startBeat:held.started,durationBeats:now-held.started,pitch:old});
   prepareInstrumentCapture(now);
@@ -2367,13 +2405,18 @@ function releaseCapturePianoKey(event:PointerEvent){
    captureLastExpression.value='Tango sirena · return contour marked';
   }else captureLastExpression.value='';
  }
+ held.tapReleased=event.type==='pointerup';
  heldCaptureKeys.delete(event.pointerId);
  updateCaptureHeldDisplay();
- releaseCaptureMonitorPitch(held.pitch);
+ releaseCaptureMonitorPitch(held.pitch,event.type!=='pointerup');
+ // WebKit may grant touch/pen activation only at release. Retry while that
+ // native event is still on the stack; the pending attack is consumed once.
+ if(held.tapReleased&&!held.audioPlayed&&event.pointerType&&event.pointerType!=='mouse')
+  startCaptureKeyAudio(held,event.pointerId);
  if(event.type==='pointercancel'||!captureRecording.value||held.started<0)return;
  const start=Math.max(0,held.started);
- const end=Math.max(start,captureElapsedBeats());
- recordInstrumentCapture({startBeat:start,durationBeats:end-start,pitch:writtenPitch,
+ const duration=Math.max(0,captureKeyEventBeat(event)-start);
+ recordInstrumentCapture({startBeat:start,...(duration>1e-7?{durationBeats:duration}:{}),pitch:writtenPitch,
   ...(held.stringMidi!==undefined?{stringMidi:held.stringMidi}:{}),...(held.bellows?{staffOverride:held.bellows.staff}:{}),
   ...(approachSlideFrom!==undefined?{approachSlideFrom}:{}),...(vibrato?{vibrato:true}:{}),...(gesture?{gesture}:{})});
  captureFeedback.value=`Recorded ${midiName(writtenPitch)}${captureLastExpression.value?' · '+captureLastExpression.value:''}. Review timing before applying.`;
@@ -8393,9 +8436,9 @@ async function homePractise(inst:Instrument){
           <div v-show="captureShowsKeys" class="capture-keyboard-settings">
             <label class="capture-setting-check"><input type="checkbox" :checked="captureAutoFit" @change="setCaptureAutoFit(($event.target as HTMLInputElement).checked)"/> Fit available width</label>
             <button type="button" class="secondary" @click="showAllPianoKeys">{{noteInst==='Piano'?'Show all 88 keys (scroll)':'Show full instrument range (scroll)'}}</button>
-            <label>Start note<select v-model.number="captureStartPitch" @change="changeCaptureKeyboardStart"><option v-for="pitch in capturePitchOptions" :key="pitch" :value="pitch">{{midiName(pitch)}}</option></select></label>
-            <label>End note<select v-model.number="captureEndPitch" @change="changeCaptureKeyboardEnd"><option v-for="pitch in capturePitchOptions" :key="pitch" :value="pitch">{{midiName(pitch)}}</option></select></label>
-            <label>Rhythm pad pitch<select v-model.number="capturePitch"><option v-for="pitch in capturePitchOptions" :key="pitch" :value="pitch">{{midiName(pitch)}}</option></select></label>
+            <label>Start note<select v-model.number="captureStartPitch" aria-label="Start note" @change="changeCaptureKeyboardStart"><option v-for="pitch in capturePitchOptions" :key="pitch" :value="pitch">{{midiName(pitch)}}</option></select></label>
+            <label>End note<select v-model.number="captureEndPitch" aria-label="End note" @change="changeCaptureKeyboardEnd"><option v-for="pitch in capturePitchOptions" :key="pitch" :value="pitch">{{midiName(pitch)}}</option></select></label>
+            <label>Rhythm pad pitch<select v-model.number="capturePitch" aria-label="Rhythm pad pitch"><option v-for="pitch in capturePitchOptions" :key="pitch" :value="pitch">{{midiName(pitch)}}</option></select></label>
           </div>
          </template>
           <details class="capture-recording-help"><summary>Recording help</summary>
@@ -8495,9 +8538,16 @@ async function homePractise(inst:Instrument){
       </div>
      </div>
     </template>
-  <div ref="capturePianoElement" v-show="captureShowsKeys" class="capture-piano" :class="{'capture-piano-auto':captureAutoFit,'capture-large-instrument':captureLargeView,'capture-real-piano':noteInst==='Piano'}" role="group" aria-label="Playable chromatic keyboard for melody entry, from selected start note to end note"><div class="capture-keybed" :style="noteInst==='Piano'?{minWidth:captureAutoFit?'100%':(capturePianoGeometry.span*44)+'px'}:undefined"><button v-for="pitch in captureKeyboardPitches" :key="pitch" type="button" :style="noteInst==='Piano'?capturePianoGeometry.positions[pitch]:undefined" :class="['capture-piano-key',{'capture-piano-black':[1,3,6,8,10].includes(pitch%12),'capture-piano-selected':capturePitch===pitch,'is-held':captureHeldDisplay.includes(pitch)}]" :data-pitch="pitch" :disabled="noteInst.startsWith('Bandoneon')&&!writtenInstrumentPitchPlayable(noteInst,pitch,project)" :aria-label="`Tap ${midiName(pitch)} to record its pitch and onset`" @pointerdown.prevent="capturePianoKey($event,pitch)" @pointermove.prevent="capturePianoKeyMove($event)" @pointerup="releaseCapturePianoKey($event)" @pointercancel="releaseCapturePianoKey($event)" @lostpointercapture="releaseCapturePianoKey($event)" @click="capturePianoKeyClick($event,pitch)"><span>{{captureNoteLabels[pitch%12]}}</span><small>{{Math.floor(pitch/12)-1}}</small></button></div></div>
+  <div v-if="capturePianoPart&&captureShowsKeys" ref="capturePianoElement" class="capture-piano-surface">
+    <TutorPlayableSurface instrument="Piano" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch" show-target
+      :piano-capture="capturePianoConfig" :held-pitches="captureHeldDisplay"
+      @down="(event,pitch)=>capturePianoKey(event,pitch)" @move="capturePianoKeyMove"
+      @up="releaseCapturePianoKey" @tap="(event,pitch)=>capturePianoKeyClick(event,pitch)"
+      @piano-range-shift="shiftCapturePianoRange" @piano-range-toggle="toggleCapturePianoRange"/>
+  </div>
+  <div v-else ref="capturePianoElement" v-show="captureShowsKeys" class="capture-piano" :class="{'capture-piano-auto':captureAutoFit,'capture-large-instrument':captureLargeView}" role="group" aria-label="Playable chromatic keyboard for melody entry, from selected start note to end note"><div class="capture-keybed"><button v-for="pitch in captureKeyboardPitches" :key="pitch" type="button" :class="['capture-piano-key',{'capture-piano-black':[1,3,6,8,10].includes(pitch%12),'capture-piano-selected':capturePitch===pitch,'is-held':captureHeldDisplay.includes(pitch)}]" :data-pitch="pitch" :disabled="noteInst.startsWith('Bandoneon')&&!writtenInstrumentPitchPlayable(noteInst,pitch,project)" :aria-label="`Tap ${midiName(pitch)} to record its pitch and onset`" @pointerdown.prevent="capturePianoKey($event,pitch)" @pointermove.prevent="capturePianoKeyMove($event)" @pointerup="releaseCapturePianoKey($event)" @pointercancel="releaseCapturePianoKey($event)" @lostpointercapture="releaseCapturePianoKey($event)" @click="capturePianoKeyClick($event,pitch)"><span>{{captureNoteLabels[pitch%12]}}</span><small>{{Math.floor(pitch/12)-1}}</small></button></div></div>
 
-      <button v-if="!captureShowsBandoneon" type="button" class="capture-tap-pad" :disabled="!captureRecording" @pointerdown.prevent="capturePointerTap($event,capturePitch)" @click="captureKeyboardClick($event,capturePitch)" :aria-label="`Tap rhythm at ${midiName(capturePitch)}`">TAP RHYTHM<span>Record {{midiName(capturePitch)}} at each tap · Space / Enter when focused</span></button>
+      <button v-if="!captureShowsBandoneon" type="button" class="capture-tap-pad" :class="{'capture-compact-piano-tap':capturePianoPart}" :disabled="!captureRecording" @pointerdown.prevent="capturePointerTap($event,capturePitch)" @click="captureKeyboardClick($event,capturePitch)" :aria-label="`Tap rhythm at ${midiName(capturePitch)}`"><template v-if="capturePianoPart">Tap rhythm · {{midiName(capturePitch)}}</template><template v-else>TAP RHYTHM<span>Record {{midiName(capturePitch)}} at each tap · Space / Enter when focused</span></template></button>
     </template>
       <details ref="captureReviewDetails" class="capture-draft-review" @toggle="captureReviewOpen=($event.target as HTMLDetailsElement).open">
         <summary>Review take · {{vocalCapturedNotes.length}} draft {{vocalCapturedNotes.length===1?'note':'notes'}}</summary>

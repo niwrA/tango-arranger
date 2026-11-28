@@ -59,3 +59,14 @@ for(const layout of [...PHYSICAL_LAYOUTS,customCorner]){
  }
 }
 console.log('PASS keyboard banks preserve scale and find safe corner labels including arbitrary custom charts');
+
+{
+ const fs=require('node:fs');
+ const keyboard=fs.readFileSync('src/BandoneonCaptureKeyboard.vue','utf8');
+ const learn=fs.readFileSync('src/InstrumentLearnView.vue','utf8');
+ assert.match(keyboard,/translate:-50% -50%;transform:none/);
+ assert.match(keyboard,/\.capture-bandoneon-key\.is-held,\.capture-bandoneon-key:not\(:disabled\):active\{\s*transform:none/);
+ assert.match(learn,/'learn-bandoneon-playing':tutorEnabled&&physicalLayout/);
+ assert.match(learn,/\.learn-display\.learn-bandoneon-playing>\.learn-diagram\{[\s\S]*?flex-direction:column/);
+ console.log('PASS shared playable keys retain their centering and Learn gives the keyboard its own full-width row');
+}

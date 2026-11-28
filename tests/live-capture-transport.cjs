@@ -30,7 +30,7 @@ check('Play is audition only, record starts playback and captures',()=>{
  assert.ok(app.includes('void startCaptureTransport(true)'));
  assert.ok(app.includes('captureRecording.value=recording'));
  assert.ok(app.includes("if(!captureRecording.value){captureFeedback.value='Press Record"));
- assert.ok(app.includes("const started=captureRecording.value?captureElapsedBeats():-1"));
+ assert.ok(app.includes("const started=captureRecording.value?captureKeyEventBeat(event):-1"));
 });
 check('Loop off stops after the selected range and finalizes held notes',()=>{
  assert.ok(app.includes('if(!captureLoopEnabled.value){'));

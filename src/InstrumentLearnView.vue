@@ -16,6 +16,7 @@ import BandoneonPhysicalKeyboard from './BandoneonPhysicalKeyboard.vue';
 import {playBandoneonNote,stopBandoneonVoices} from './bandoneonAudio';
 import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
 import TutorPlayableSurface from './TutorPlayableSurface.vue';
+import TutorPracticeCue from './TutorPracticeCue.vue';
 import type {BandoneonButton,BellowsDirection} from './bandoneonLayout';
 import {matchTutorPress,tutorBandoneonPress,type TutorLocation,type TutorTarget} from './onscreenTutor';
 import {stopVoiceGuide,usesModeledAudio} from './voiceGuideAudio';
@@ -680,7 +681,8 @@ const unsubscribeMidi=subscribeMidi(event=>{
 });
 // Step practice without microphone or MIDI. It trains note choice and
 // physical position, not acoustic intonation, bellows pressure or bowing.
-type HeldTutorKey={pitch:number;location?:TutorLocation;release?:()=>void};
+const TUTOR_TAP_SECONDS=.085;
+type HeldTutorKey={pitch:number;location?:TutorLocation;tapReleased?:boolean;audioPlayed?:boolean;audioStart?:number;release?:(when?:number)=>void};
 const tutorDirections=ref<BellowsDirection>('pull');
 const tutorPointers=new Map<number,HeldTutorKey>();
 const tutorHeld=ref<number[]>([]);
@@ -699,6 +701,7 @@ const tutorExpected=computed<TutorTarget|undefined>(()=>{
  const stringMidi=pitch===n.pitch+props.concertTranspose&&['Violin','Contrabass'].includes(family.value)?n.stringMidi:undefined;
  return {pitch,stringMidi};
 });
+const tutorPrompt=computed(()=>tutorExpected.value?'Play '+pitchLabel(tutorExpected.value.pitch):done.value?'Pass complete':'No practice notes');
 let tutorAudio:AudioContext|undefined;
 let tutorAcceptedTarget:Note|null=null;
 function syncTutorHeld(){
@@ -746,14 +749,20 @@ function judgeTutorKey(pitch:number,location?:TutorLocation){
 function soundTutorKey(key:HeldTutorKey,pointer?:number){
  try{
   const ctx=tutorAudio??=new AudioContext(),instrument=props.instrument;
-  void ctx.resume().then(()=>{
-   if(tutorAudio!==ctx||(pointer!==undefined&&tutorPointers.get(pointer)!==key))return;
+  const play=()=>{
+   if(tutorAudio!==ctx||key.audioPlayed)return;
+   const held=pointer!==undefined&&tutorPointers.get(pointer)===key;
+   if(pointer!==undefined&&!held&&!key.tapReleased)return;
+   key.audioPlayed=true;
+   const now=ctx.currentTime;
    const event={pitch:key.pitch,onsetSeconds:0,durationSeconds:.25,velocity:84};
    if(family.value==='Bandoneon'){
-    const voice=playBandoneonNote(ctx,instrument,event,ctx.currentTime,{hand:key.location?.hand,direction:key.location?.direction,referenceHz:referenceHz.value,held:pointer!==undefined,gainDb:-4});
-    key.release=voice?.release;
-   }else renderPracticePreview(ctx,event,ctx.currentTime,instrument,referenceHz.value,[],[]);
-  }).catch(()=>{/* Pitch feedback does not require a working audio device. */});
+    const voice=playBandoneonNote(ctx,instrument,event,now,{hand:key.location?.hand,direction:key.location?.direction,referenceHz:referenceHz.value,held,gainDb:-4});
+    if(held){key.release=voice?.release;key.audioStart=now;}
+   }else renderPracticePreview(ctx,event,now,instrument,referenceHz.value,[],[]);
+  };
+  if(ctx.state==='running')play();
+  else void ctx.resume().then(play).catch(()=>{/* Pitch feedback does not require a working audio device. */});
  }catch{/* Audio can be unavailable; step practice still works. */}
 }
 function tutorKeyDown(event:PointerEvent,pitch:number,location?:TutorLocation){
@@ -766,7 +775,12 @@ function tutorKeyDown(event:PointerEvent,pitch:number,location?:TutorLocation){
 function tutorKeyUp(event:PointerEvent){
  const key=tutorPointers.get(event.pointerId);
  if(!key)return;
- key.release?.();tutorPointers.delete(event.pointerId);syncTutorHeld();
+ key.tapReleased=event.type==='pointerup';
+ const releaseAt=key.tapReleased&&key.audioStart!==undefined&&tutorAudio
+  ?Math.max(tutorAudio.currentTime,key.audioStart+TUTOR_TAP_SECONDS):undefined;
+ key.release?.(releaseAt);tutorPointers.delete(event.pointerId);syncTutorHeld();
+ if(key.tapReleased&&!key.audioPlayed&&event.pointerType&&event.pointerType!=='mouse')
+  soundTutorKey(key,event.pointerId);
 }
 function tutorKeyTap(event:MouseEvent,pitch:number,location?:TutorLocation){
  if(tutorInputBlocked.value||event.detail!==0)return;
@@ -852,7 +866,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <PracticeRecordingBeat :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from"/>
   </Teleport>
   <Teleport to="#practice-learn-tuner">
-  <div v-if="midiSupported" class="editor" aria-label="MIDI practice">
+  <div v-if="midiSupported&&!tutorEnabled" class="editor" aria-label="MIDI practice">
     <button type="button" class="secondary" :aria-pressed="midiPractice" :disabled="busy||takeBeat!==null||demoPlaying" @click="toggleMidiPractice">{{midiRequestPending?'Cancel MIDI start':midiPractice?'Stop MIDI practice':'Practise with MIDI'}}</button>
     <template v-if="midiPractice">
       <p role="status">{{midiInputId?'Play the complete expected attack.':midiStatus}}</p>
@@ -912,7 +926,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    </div>
   </div>
   </Teleport>
-  <div class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore}"
+  <div class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout}"
    :style="overlayScore?{'--score-paper':`rgb(248 250 252 / ${overlayPaper/100})`}:undefined">
    <div v-if="showGuide" class="learn-guide" aria-label="Expected notes">
     <div class="learn-progress">{{done?'Pass complete':'Note '+Math.min(cursor+1,targets.length)+' of '+targets.length}} · measures {{from}}–{{to}}</div>
@@ -953,19 +967,15 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    </div>
    <div v-if="showDiagram" class="learn-diagram" :class="{'learn-physical-diagram':physicalLayout}">
     <template v-if="tutorEnabled">
-     <div class="learn-onscreen-header" aria-label="On-screen practice feedback">
-      <strong>{{tutorExpected?'Play '+pitchLabel(tutorExpected.pitch):done?'Pass complete':'No practice notes'}}</strong>
-      <span class="learn-onscreen-result" :class="{'is-correct':tutorFeedbackCorrect}" role="status">{{tutorFeedback}}</span>
-      <div class="learn-onscreen-actions">
-       <button type="button" class="secondary" aria-label="Restart on-screen practice" title="Restart practice" :disabled="demoPlaying" @click="restartTutor"><AppIcon name="refresh-cw"/></button>
-       <button type="button" class="secondary" aria-label="Skip note in on-screen practice" title="Skip note" :disabled="demoPlaying||!tutorExpected" @click="skipTutorNote"><span class="learn-arrow-next"><AppIcon name="arrow-left"/></span></button>
-      </div>
-     </div>
      <BandoneonCaptureKeyboard v-if="physicalLayout" :layout="physicalLayout" :direction="tutorDirections" :held="tutorHeldButtons"
-      :transpose="concertTranspose" :disabled="tutorInputBlocked" @direction="tutorBellowsDirection" @down="tutorBandoneonDown" @up="tutorKeyUp" @tap="tutorBandoneonTap"/>
+      :transpose="concertTranspose" :disabled="tutorInputBlocked" @direction="tutorBellowsDirection" @down="tutorBandoneonDown" @up="tutorKeyUp" @tap="tutorBandoneonTap">
+       <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
+     </BandoneonCaptureKeyboard>
      <TutorPlayableSurface v-else :instrument="instrument" :target-pitch="targetMidi" :target-string-midi="tutorExpected?.stringMidi"
       :register-pitches="tutorRegisterPitches" :held-pitches="tutorHeld" :disabled="tutorInputBlocked"
-      @down="tutorKeyDown" @up="tutorKeyUp" @tap="tutorKeyTap"/>
+      @down="tutorKeyDown" @up="tutorKeyUp" @tap="tutorKeyTap">
+       <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
+     </TutorPlayableSurface>
     </template>
     <BandoneonPhysicalKeyboard v-else-if="physicalLayout" :layout="physicalLayout" :frame="activeBellowsFrame" :active="activeBellowsButtons.active" :focus="activeBellowsButtons.focus" :provisional="provisionalLayout"/>
     <template v-else>
@@ -1510,11 +1520,18 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 }
 .learn-view-controls .learn-tutor-toggle{width:auto;min-width:40px;min-height:40px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .learn-tutor-toggle svg{width:16px;height:16px}
-.learn-onscreen-header{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;max-width:1020px;width:100%;margin:0 auto}
-.learn-onscreen-header>strong{white-space:nowrap}
-.learn-onscreen-actions{display:flex;gap:3px}
-.learn-onscreen-actions button{width:40px;height:40px;min-width:40px;padding:5px}
-.learn-onscreen-result{font-size:.82rem;color:#ffcfab}
-.learn-onscreen-result.is-correct{color:#88e6b7}
-@media(max-width:590px){.learn-view-controls .learn-tutor-toggle{width:38px;min-width:38px}.learn-tutor-toggle span{display:none}.learn-tutor-toggle svg{width:20px;height:20px}.learn-onscreen-header{gap:5px}}
+@media(max-width:590px){.learn-view-controls .learn-tutor-toggle{width:38px;min-width:38px}.learn-tutor-toggle span{display:none}.learn-tutor-toggle svg{width:20px;height:20px}}
+/* The interactive banks take the full practice column, including their
+   direction controls and inline tutor cue. */
+.learn-display.learn-bandoneon-playing{flex:0 0 auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"diagram"}
+.learn-display.learn-bandoneon-playing.learn-display-both{grid-template-rows:auto auto;grid-template-areas:"guide" "diagram"}
+.learn-display.learn-bandoneon-playing>.learn-diagram{
+ grid-column:1;width:100%;max-width:none;max-height:none;align-self:start;
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ overflow:visible;gap:4px;padding:5px
+}
+.learn-display.learn-bandoneon-playing>.learn-guide{min-height:0}
+@media(max-height:760px),(max-width:660px){
+ .learn-display.learn-bandoneon-playing.learn-display-both{grid-template-areas:"diagram" "guide"}
+}
 </style>

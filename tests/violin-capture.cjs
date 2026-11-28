@@ -33,8 +33,8 @@ check('editor supports held multi-touch, violin drag, auto-fit and draft express
  for(const f of ['captureViolinFingerMove','captureViolinTraces','classifyViolinCapture','captureHeldDisplay','@pointermove.prevent.stop="captureViolinFingerMove($event)"',
   'captureAutoFit.value','applyCapturedMelody','approachSlideFrom','vibrato'])
   assert.ok(app.includes(f),'missing '+f);
- assert.ok(app.includes('heldCaptureKeys.set(id,{pitch,started,bellows})'));
- assert.ok(app.includes("releaseCaptureMonitorPitch(held.pitch)"));
+ assert.ok(app.includes('heldCaptureKeys.set(id,touch)'));
+ assert.ok(app.includes("releaseCaptureMonitorPitch(held.pitch,"));
 });
 check('MusicXML and MuseScore retain slide-into-end-note and vibrato annotations',()=>{
  assert.ok(notes.includes('approachSlideFrom?:number'));
