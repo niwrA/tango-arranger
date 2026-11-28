@@ -7,6 +7,13 @@ const SETTLE_MS = 240;
 export const VOICE_RELEASE_GAP_MS = 125;
 export const VOICE_MAX_EXCURSION_CENTS = 90; // Allow vibrato across the midpoint, not a neighboring note.
 
+// Crossing onto a distinct score pitch can be a legato attack. Compare its
+// distance to both targets, so an in-tune destination just under a semitone
+// away is not mistaken for the old sustain.
+export function isVoiceLegatoTransition(previousCents:number,nextCents:number,tolerance:number){
+ return Math.abs(nextCents)<=tolerance&&Math.abs(previousCents)>Math.abs(nextCents);
+}
+
 export class VoiceSustainPitch {
  private samples: {time:number;cents:number;breakBefore:boolean}[]=[];
  private lastTime:number|null=null;

@@ -6,7 +6,7 @@ const module_={exports:{}};
 new Function('module','exports',ts.transpileModule(source,{compilerOptions:{
  target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,
 }}).outputText)(module_,module_.exports);
-const {VoiceSustainPitch,VOICE_DEFAULT_TOLERANCE}=module_.exports;
+const {VoiceSustainPitch,VOICE_DEFAULT_TOLERANCE,isVoiceLegatoTransition}=module_.exports;
 function run(pitch,tolerance=VOICE_DEFAULT_TOLERANCE){
  const tracker=new VoiceSustainPitch(),result=[];
  for(let t=0;t<=1900;t+=t%3===1?36:50)result.push({t,...tracker.sample(t,pitch(t),tolerance)});
@@ -35,3 +35,8 @@ assert.ok(sustained(broken).t>=1100); // A brief break may preserve the attempt 
 assert.ok(run(t=>t<110||t>240?null:0).every(f=>f.heldMs===0));
 assert.ok(sustained(run(t=>t<100?70:vibrato(t)))); // A brief scoop can settle onto the note.
 console.log('Voice practice pitch center, leniency and voiced duration passed.');
+assert.ok(isVoiceLegatoTransition(80,-20,35));
+assert.ok(isVoiceLegatoTransition(-65,35,35));
+assert.ok(!isVoiceLegatoTransition(64,-36,35));
+assert.ok(!isVoiceLegatoTransition(30,30,35));
+assert.ok(!isVoiceLegatoTransition(27,33,35));
