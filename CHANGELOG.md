@@ -1,3 +1,13 @@
+## [Feature] More forgiving Voice practice (2026-11-28)
+
+- Microphone Voice practice starts at ±35¢ and adds Forgiving (±42¢) and Very forgiving (±48¢). Choose Normal (±20¢) and turn off **Allow vibrato on longer notes** for the previous straight-tone behavior.
+- Longer sung notes can move around the target. The feedback shows their pitch center and still checks that you sustain the note.
+
+## [Feature] Lyrics in Voice practice (2026-11-28)
+
+- **Voice → Lyrics** replaces the generic instrument diagram with a karaoke view that follows the current practice note or playback. **Play on screen** still offers pitch pads.
+- The orange note-guide badge uses dark text for contrast.
+
 ## Bandoneon keyboard view and bellows position (2026-11-28)
 
 - Turn each Bandoneon keyboard bank to match the player's view, without editing the song or keyboard layout. Chart remains the default.

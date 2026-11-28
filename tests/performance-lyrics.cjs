@@ -78,4 +78,42 @@ check('lyric color is unified and changing highlight does not change token width
  const old=app.slice(app.indexOf('<div v-if="performanceView===\'notes\'" class="performance-roll-panel"'));
  assert.ok(old.includes('<PerformanceLyricLine :overlay="true"'));
 });
+
+const learn=fs.readFileSync(path.join(root,'src/InstrumentLearnView.vue'),'utf8');
+const practice=createDomainLoader()('src/voicePracticeLyrics.ts');
+check('Voice Learn uses the shared karaoke component and replaces only the passive diagram',()=>{
+ assert.match(learn,/voiceDiagramLabel=computed\(\(\)=>tutorEnabled.value\?'Pitch pads':'Lyrics'\)/);
+ assert.match(learn,/<template v-else-if="family==='Voice'">\s*<PerformanceLyricLine v-if="voiceKaraoke"/);
+ assert.match(learn,/:highlight="voiceKaraokePosition.highlight"/);
+ assert.match(learn,/No lyrics in this part/);
+ assert.match(learn,/<TutorPlayableSurface v-else/);
+ assert.match(component,/highlight&&token.active/);
+});
+check('Voice Learn follows stored absolute pickup and take positions without highlighting count-in or tail',()=>{
+ const pickup={start:3,duration:.5,lyric:'Pick'};
+ const late={start:8.25,duration:.5,lyric:'Late'};
+ const step=practice.voicePracticeLyricPosition(1,2,4,pickup.start,late.start,null);
+ assert.equal(step.highlight,true);
+ assert.equal(model.performanceLyricPage([pickup,late],step.beat,4,4).tokens.find(n=>n.active).text,'Pick');
+ const recorded=practice.voicePracticeLyricPosition(3,4,4,undefined,late.start,.25);
+ assert.equal(recorded.beat,late.start);
+ assert.equal(recorded.highlight,true);
+ assert.equal(model.performanceLyricPage([pickup,late],recorded.beat,4,4).tokens.find(n=>n.active).text,'Late');
+ const before=practice.voicePracticeLyricPosition(3,4,4,late.start,late.start,-4);
+ assert.equal(before.beat,8);assert.equal(before.highlight,false);
+ const after=practice.voicePracticeLyricPosition(3,4,4,late.start,late.start,8.25);
+ assert.ok(after.beat<16&&after.beat>15);assert.equal(after.highlight,false);
+ assert.equal(practice.voicePracticeLyricPosition(3,4,4,late.start,late.start,null,true).highlight,false);
+ assert.equal(practice.voicePracticeLyricPosition(1,3,4,undefined,late.start,null).highlight,false);
+});
+check('primary lyrics win and secondary-only songs use their verse 2 line layout',()=>{
+ const secondary=[{start:3,duration:.5,lyric2:'Hi'},{start:8.25,duration:.5,lyric2:'There'}];
+ assert.deepEqual(Array.from(practice.voicePracticeLineStarts(secondary,{'1':{source:'Other'},'2':{source:'Hi\nThere'}},4)),[3,8.25]);
+ const primary=[{start:3,duration:.5,lyric:'Both',lyric2:'Alt'},{start:8.25,duration:.5,lyric:'Lines'}];
+ assert.deepEqual(Array.from(practice.voicePracticeLineStarts(primary,{'1':{source:'Both Lines'},'2':{source:'Alt\nSpare'}},4)),[3]);
+ assert.deepEqual(Array.from(practice.voicePracticeLineStarts(primary,{'1':{source:'@20 Bad'}},4)),[]);
+ assert.deepEqual(Array.from(practice.voicePracticeLineStarts(primary,{'1':{source:'Both ||\nLines'}},4)),[]);
+ const displayed=model.performanceLyricPage([...primary,{start:9,duration:.75,lyric2:'Shared'}],9,4,4);
+ assert.ok(displayed.tokens.some(n=>n.text==='Shared'&&n.active));
+});
 console.log(checks+' stable karaoke lyric tests passed');
