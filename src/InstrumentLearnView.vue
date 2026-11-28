@@ -852,7 +852,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <PracticeRecordingBeat :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from"/>
   </Teleport>
   <Teleport to="#practice-learn-tuner">
-  <div v-if="midiSupported" class="editor" aria-label="MIDI practice">
+  <div v-if="midiSupported&&!tutorEnabled" class="editor" aria-label="MIDI practice">
     <button type="button" class="secondary" :aria-pressed="midiPractice" :disabled="busy||takeBeat!==null||demoPlaying" @click="toggleMidiPractice">{{midiRequestPending?'Cancel MIDI start':midiPractice?'Stop MIDI practice':'Practise with MIDI'}}</button>
     <template v-if="midiPractice">
       <p role="status">{{midiInputId?'Play the complete expected attack.':midiStatus}}</p>
@@ -912,7 +912,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    </div>
   </div>
   </Teleport>
-  <div class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore}"
+  <div class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout}"
    :style="overlayScore?{'--score-paper':`rgb(248 250 252 / ${overlayPaper/100})`}:undefined">
    <div v-if="showGuide" class="learn-guide" aria-label="Expected notes">
     <div class="learn-progress">{{done?'Pass complete':'Note '+Math.min(cursor+1,targets.length)+' of '+targets.length}} · measures {{from}}–{{to}}</div>
@@ -1517,4 +1517,19 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 .learn-onscreen-result{font-size:.82rem;color:#ffcfab}
 .learn-onscreen-result.is-correct{color:#88e6b7}
 @media(max-width:590px){.learn-view-controls .learn-tutor-toggle{width:38px;min-width:38px}.learn-tutor-toggle span{display:none}.learn-tutor-toggle svg{width:20px;height:20px}.learn-onscreen-header{gap:5px}}
+/* In playable bandoneon practice, the feedback is a rail above the keys,
+   not a flex sibling competing with the keyboard for its width. */
+.learn-display.learn-bandoneon-playing{flex:0 0 auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"diagram"}
+.learn-display.learn-bandoneon-playing.learn-display-both{grid-template-rows:auto auto;grid-template-areas:"guide" "diagram"}
+.learn-display.learn-bandoneon-playing>.learn-diagram{
+ grid-column:1;width:100%;max-width:none;max-height:none;align-self:start;
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ overflow:visible;gap:4px;padding:5px
+}
+.learn-display.learn-bandoneon-playing>.learn-guide{min-height:0}
+.learn-bandoneon-playing .learn-onscreen-header{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content}
+.learn-bandoneon-playing .learn-onscreen-result{min-width:0;overflow-wrap:anywhere;text-align:center}
+@media(max-height:760px),(max-width:660px){
+ .learn-display.learn-bandoneon-playing.learn-display-both{grid-template-areas:"diagram" "guide"}
+}
 </style>

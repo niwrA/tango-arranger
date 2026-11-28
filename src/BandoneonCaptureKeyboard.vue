@@ -44,7 +44,7 @@ const idLabel=(button:BandoneonButton)=>button.id.replace(/^(left|right):/,'');
        :title="idLabel(entry.button)+' · pull '+midiName(entry.button.pull)+' / push '+midiName(entry.button.push)"
        @pointerdown.prevent.stop="emit('down',$event,entry.button)" @pointerup="emit('up',$event)"
        @pointercancel="emit('up',$event)" @lostpointercapture="emit('up',$event)"
-       @click="emit('tap',$event,entry.button)">{{label(entry.button)}}</button>
+       @click="emit('tap',$event,entry.button)"><span>{{label(entry.button)}}</span></button>
      </div>
     </div>
     <small v-else>No buttons in this hand</small>
@@ -59,11 +59,27 @@ const idLabel=(button:BandoneonButton)=>button.id.replace(/^(left|right):/,'');
 .capture-bandoneon-bellows button{font-size:.86rem;min-height:38px;padding:4px 8px}
 .capture-bandoneon-bellows button[aria-pressed=true]{background:#eed49e;color:#17272d;border-color:#ffebb9;opacity:1}
 .capture-bandoneon-banks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.capture-bandoneon-bank{min-width:0;text-align:center;background:#203744;border:1px solid #536d7d;border-radius:9px;padding:4px}
+.capture-bandoneon-bank{min-width:0;text-align:center;background:linear-gradient(155deg,#253e4c,#1a303e);border:1px solid #526b7a;border-radius:12px;padding:4px;box-shadow:inset 0 1px #ffffff13}
 .capture-bandoneon-bank>strong{font-size:.77rem;color:#e3ecf2}
 .capture-bandoneon-scroll{overflow:auto;overscroll-behavior:contain}
 .capture-bandoneon-board{--button-pitch:clamp(30px,4vw,48px);position:relative;min-width:calc(var(--board-cols)*var(--button-pitch));height:calc(var(--board-rows)*var(--button-pitch))}
-.capture-bandoneon-key{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:calc(var(--button-pitch) - 2px);height:calc(var(--button-pitch) - 2px);min-width:0;padding:0;touch-action:none;user-select:none;border-radius:50%;color:#e8f2f6;background:#294a60;border:1px solid #718896;font-size:clamp(.62rem,1.35vw,.9rem);font-weight:800}
-.capture-bandoneon-key.is-held{background:#eec784;color:#192934;border-color:#fff0c5}
+.capture-bandoneon-key{
+ position:absolute;translate:-50% -50%;transform:none;display:grid;place-items:center;
+ width:calc(var(--button-pitch) - 2px);height:calc(var(--button-pitch) - 2px);min-width:0;padding:0;
+ touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent;
+ border:1px solid #7695a4;border-radius:50%;color:#f2f8fa;
+ background:radial-gradient(ellipse at 34% 25%,#507586 0%,#34596c 54%,#234356 100%);
+ box-shadow:inset 0 1px 1px #ffffff35,0 2px 2px #0c202bc7;
+ text-shadow:0 1px #102530;font-size:clamp(.62rem,1.35vw,.9rem);font-weight:800;
+ transition:background-color .09s ease,box-shadow .09s ease,border-color .09s ease;
+}
+/* The shared button active rule must not replace an absolute key's centering. */
+.capture-bandoneon-key.is-held,.capture-bandoneon-key:not(:disabled):active{
+ transform:none;border-color:#ffdf9c;color:#34271b;text-shadow:none;
+ background:radial-gradient(ellipse at 35% 25%,#fff0c4,#eac389 60%,#bd8950);
+ box-shadow:inset 0 1px 2px #71431858,0 1px 1px #1029388c;
+}
+.capture-bandoneon-key:focus-visible{outline:2px solid #ffe8a9;outline-offset:2px;z-index:1}
+@media(prefers-reduced-motion:reduce){.capture-bandoneon-key{transition:none}}
 @media(max-width:640px) and (orientation:portrait){.capture-bandoneon-banks{grid-template-columns:1fr}.capture-bandoneon-board{--button-pitch:clamp(29px,8vw,39px)}}
 </style>
