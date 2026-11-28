@@ -163,7 +163,8 @@ check('compact instrument-specific diagram rows retain tone labeling and readabl
  const fingerboard=fs.readFileSync(path.join(root,'src/stringFingerboard.ts'),'utf8');
  assert.ok(fingerboard.includes("inst.startsWith('Violin')"));
  assert.ok(fingerboard.includes("inst.startsWith('Contrabass')"));
- assert.ok(fingerboard.includes("inst.startsWith('Guitar')"));
+ assert.ok(fingerboard.includes('isGuitarInstrument(inst)'));
+ assert.ok(app.includes('<GuitarFretboardView'));
  assert.ok(diag.includes("family==='Piano'"));
  assert.ok(diag.includes('Chord tones · no button fingering inferred'));
  assert.ok(diag.includes('Concert pitches · transpose for written part'));
