@@ -56,7 +56,7 @@ test('note editor loop UI has play/stop, beat indicator and shortcut',()=>{
 test('loop refreshes notes on every measure repeat and stops on navigation',()=>{
   const loop=vue.slice(vue.indexOf('async function toggleNoteLoop('),vue.indexOf('watch(active,tab',vue.indexOf('async function toggleNoteLoop(')));
   assert.match(loop,/transport\.scheduleRepeat\(time=>\{[\s\S]*?const notes=practiceScore\.value\[inst\]/);
-  assert.match(loop,/playbackNotesInRange\(notes,[^\n]*nativePedal\)/);
+  assert.match(loop,/playbackNotesInRange\(notes,[^\n]*nativePedal,inst,beats\)/);
   assert.match(loop,/renderArrangementNote\(inst,note,event,playbackDuration/);
   assert.match(vue,/\},'1m',0\)/);
   assert.match(vue,/function openNoteEditor\(inst:Instrument=overviewInstrument\.value,b:number=selectedBar\.value\)\{/);

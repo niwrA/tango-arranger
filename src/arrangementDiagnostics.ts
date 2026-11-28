@@ -1,4 +1,6 @@
 import {bandoneonPlaybackPlan,tiedPlaybackNotes} from './arrangementPlayback';
+import {planGuitarPassage} from './guitarPassagePlan';
+import {guitarNaturalHarmonicPosition} from './guitarFretboard';
 import {bandoneonProfileForPart,isBandoneonPitchPlayable} from './bandoneon';
 import {choosePlayablePianoVoicing,bassTechniqueFor,partStaffForNote,writtenInstrumentPitchPlayable,writtenInstrumentRange,assessPianoPlayability,adaptTransposedScore,projectInstruments,instrumentPitchPlayable,instrumentFamily,chordAt,chordTones,noteSoundingVelocity,noteSoundingDuration,measureDynamicVelocity,melodyDuckingFactor,replaceInstrumentMeasure,type Project,type Score,type Instrument,type Note} from './music';
 import {effectiveRole,phraseMeasureMap} from './phrasePlan';
@@ -28,6 +30,17 @@ export function diagnoseArrangement(p:Project,score:Score,scope:ReviewScope={}):
   const notes=score[inst]??[];
   if(instrumentFamily(inst)==='Piano')for(const issue of assessPianoPlayability(notes,p,inst,'human'))
    add(inst,issue.measure,'playability','warning',issue.message+' · beat '+(Math.round((issue.beat+1)*100)/100));
+  if(instrumentFamily(inst)==='Guitar'&&(!scope.instrument||scope.instrument===inst)){
+   const plan=planGuitarPassage(soundingScore[inst]??notes,{
+    transpose,difficulty:p.instrumentSettings?.[inst]?.difficulty??p.difficulty??'advanced',bpm:p.bpm
+   });
+   for(const problem of plan.diagnostics){
+    const measure=Math.floor((problem.beat+1e-7)/p.beats);
+    const timing=Math.round((problem.beat-measure*p.beats+1)*100)/100;
+    add(inst,measure,'playability',problem.code==='out-of-range'?'error':'warning',
+     'Guitar · beat '+timing+': '+problem.message,problem.noteIndex);
+   }
+  }
   if(instrumentFamily(inst)==='Bandoneon'){
    const model=bandoneonProfileForPart(p,inst),layout=model;
    const sounding=soundingScore[inst]??[];
@@ -54,7 +67,10 @@ export function diagnoseArrangement(p:Project,score:Score,scope:ReviewScope={}):
   notes.forEach((n,i)=>{
    const bar=Math.floor((n.start+1e-7)/p.beats);if(!p.bars[bar])return;
    const key=inst+':'+bar,list=byMeasure.get(key)??[];list.push({n,i});byMeasure.set(key,list);
-   if(!instrumentPitchPlayable(inst,soundingPitch(inst,i,n),p))add(inst,bar,'pitch','error','Pitch outside configured sounding instrument range',i);
+   const pitch=soundingPitch(inst,i,n);
+   const harmonic=instrumentFamily(inst)==='Guitar'&&n.guitarTechnique==='natural-harmonic'&&n.stringMidi!==undefined&&n.guitarFret!==undefined&&
+    guitarNaturalHarmonicPosition(pitch,n.stringMidi,n.guitarFret);
+   if(!harmonic&&!instrumentPitchPlayable(inst,pitch,p))add(inst,bar,'pitch','error','Pitch outside configured sounding instrument range',i);
   });
  }
  for(let bar=from;bar<=to;bar++){
@@ -72,7 +88,7 @@ export function diagnoseArrangement(p:Project,score:Score,scope:ReviewScope={}):
     const chord=chordAt(measure.chord,p.beats,local);
     if(chord.trim()&&n.duration>=1.5&&(role==='chords'||role==='bass')&&!chordTones(chord).includes(((n.pitch%12)+12)%12)){
      const candidate=[n.pitch-1,n.pitch+1,n.pitch-2,n.pitch+2].find(pitch=>chordTones(chord).includes(((pitch%12)+12)%12)&&writtenInstrumentPitchPlayable(inst,pitch,p)&&instrumentPitchPlayable(inst,pitch+transpose,p)&&!entries.some(x=>x.i!==i&&x.n.pitch===pitch&&Math.abs(x.n.start-n.start)<1e-7));
-     const safe=scope.includeStructural&&candidate!==undefined&&!n.gesture&&!n.stringGlissando&&!n.pianoGlissando&&!n.slideTo&&!n.approachSlideFrom&&!n.xmlTieContinuation&&!n.pianoPedalBeats&&!['Piano','Bandoneon'].includes(instrumentFamily(inst));
+     const safe=scope.includeStructural&&candidate!==undefined&&!n.gesture&&!n.stringGlissando&&!n.pianoGlissando&&!n.slideTo&&!n.approachSlideFrom&&!n.xmlTieContinuation&&!n.pianoPedalBeats&&!['Piano','Bandoneon','Guitar'].includes(instrumentFamily(inst));
      add(inst,bar,'harmony','suggestion','Sustained accompaniment note outside the current chord; review resolution',i,safe?{pitch:candidate}:undefined);
     }
     const previous=entries.filter(x=>x.n.start<n.start&&n.start-x.n.start<=1.5).sort((a,b)=>b.n.start-a.n.start)[0];

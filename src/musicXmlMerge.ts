@@ -2,7 +2,7 @@ import {bandoneonModelForPart,isBandoneonPitchPlayable} from './bandoneon';
 /** Auditable MusicXML ↔ Tango alignment and non-destructive preview/merge.
  * Harmonies inferred from OMR are suggestions, never authoritative facts. */
 import {chordAt,chordTones,writtenInstrumentRange,partStaffForNote,generate,mergeScores,parseChordSequence,parsePitch,projectInstruments,sectionLetter,transposeChord,
-  type Bar,type Instrument,type Note,type Project,type Score} from './music';
+  instrumentFamily,type Bar,type Instrument,type Note,type Project,type Score} from './music';
 import {assembleEditionScore,snapshotActiveEditions} from './editions';
 import type {ParsedMusicXml,XmlPart,XmlMeasure} from './musicXmlImport';
 
@@ -220,9 +220,10 @@ function notesForRow(notes:readonly Note[],sourceMeasure:number,start:number,sou
   return {...clone(n),pitch,start:start+(n.start-sourceOffset),source:'imported' as const};
  });
 }
-const uniqNotes=(notes:Note[]):Note[]=>{
+const uniqNotes=(notes:Note[],instrument:Instrument):Note[]=>{
+ const guitar=instrumentFamily(instrument)==='Guitar';
  const map=new Map<string,Note>();
- for(const note of notes)map.set([note.pitch,note.start.toFixed(5),note.duration.toFixed(5)].join(':'),note);
+ for(const note of notes)map.set([note.pitch,note.start.toFixed(5),note.duration.toFixed(5),guitar?note.stringMidi??'':''].join(':'),note);
  return [...map.values()].sort((a,b)=>a.start-b.start||a.pitch-b.pitch);
 };
 const assignNotes=(into:Score,instrument:Instrument,target:number,beats:number,notes:Note[],protect:Record<string,boolean>)=>{
@@ -308,7 +309,7 @@ export function previewMerge(original:Project,parsed:ParsedMusicXml,plan:MergePl
   if(row.notes==='theirs'){
    if(incomingNotes.length)selected=incomingNotes;
    else if(theirs!==null){selected=[];if(chosen.length)conflicts.push('Measure '+(target+1)+': incoming rests replace existing notes');}
-  }else if(row.notes==='combine')selected=uniqNotes([...chosen,...incomingNotes]);
+  }else if(row.notes==='combine')selected=uniqNotes([...chosen,...incomingNotes],plan.instrument);
   if((row.notes==='theirs'||row.notes==='combine')&&theirs===null)conflicts.push('Measure '+(target+1)+': no matched source measure');
   if(row.notesOverride)selected=chosen;
   // A protected original note is modified only by an explicit edit,
@@ -324,7 +325,7 @@ export function previewMerge(original:Project,parsed:ParsedMusicXml,plan:MergePl
  // transitions are not auto-shortened; warn so musicians can correct them.
  for(const inst of projectInstruments(copy)){
   if(inst===plan.instrument)continue;
-  result[inst]=plan.mode==='fit'&&plan.rows.every(row=>row.protectedAction!=='transpose')?clone(savedScore[inst]??[]):uniqNotes(preserved[inst]);
+  result[inst]=plan.mode==='fit'&&plan.rows.every(row=>row.protectedAction!=='transpose')?clone(savedScore[inst]??[]):uniqNotes(preserved[inst],inst);
  }
  const remapped:Project={...copy,bars,
   ...(plan.mode==='lead'?{

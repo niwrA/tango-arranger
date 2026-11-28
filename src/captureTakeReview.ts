@@ -1,6 +1,6 @@
 import {quantizeInstrumentCapture,type InstrumentCaptureEvent,type InstrumentCaptureTimingOptions,type TimedInstrumentCapture} from './instrumentCaptureTiming';
 import {addCapturedTap,type CapturedTap} from './tapCapture';
-import type {Note} from './music';
+import type {Instrument,Note} from './music';
 
 export type CaptureTakeTiming='draft'|'raw'|'snapped';
 export type CaptureReviewNote=Pick<TimedInstrumentCapture,'bar'|'beat'|'pitch'|'duration'|'velocity'|'stringMidi'|'approachSlideFrom'|'vibrato'|'gesture'>&{
@@ -26,7 +26,7 @@ export function captureReviewNotes(
  }]).sort((a,b)=>a.bar-b.bar||a.beat-b.beat||a.pitch-b.pitch);
 }
 
-export function captureReviewScore(notes:readonly CaptureReviewNote[],beats:number):Note[]{
+export function captureReviewScore(notes:readonly CaptureReviewNote[],beats:number,instrument?:Instrument):Note[]{
  return notes.map(({bar,beat,held,...note})=>({...note,start:bar*beats+beat,gate:1,source:'manual',
-  ...(held&&note.stringMidi!==undefined?{articulation:'legato',technique:'arco'}:{})}));
+  ...(held&&note.stringMidi!==undefined&&!instrument?.startsWith('Guitar')?{articulation:'legato',technique:'arco'}:{})}));
 }

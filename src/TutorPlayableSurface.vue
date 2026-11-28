@@ -3,12 +3,12 @@ import {computed,nextTick,ref,watch} from 'vue';
 import {isPlayableKeyActivation} from './playableKeyActivation';
 import {instrumentFamily,instrumentRange,midiName,type Instrument} from './music';
 import {PIANO_HIGH,PIANO_LOW,movePianoWindow} from './pianoRegisters';
-import {fingerboardMidi,fingerboardStrings,MAX_VISUAL_FRET,visibleFingerboardFrets} from './stringFingerboard';
+import {fingerboardMidi,fingerboardStrings,fingerboardMaxFret,visibleFingerboardFrets} from './stringFingerboard';
 import {tutorFretStart,tutorPianoKeys,tutorPitchPads,type TutorInputLocation} from './tutorPlayableSurface';
 
 const props=defineProps<{
  instrument:Instrument;targetPitch?:number|null;registerPitches:readonly number[];
- heldPitches?:readonly number[];disabled?:boolean;targetStringMidi?:number;showTarget?:boolean;
+ heldPitches?:readonly number[];disabled?:boolean;targetStringMidi?:number;showTarget?:boolean;pianoPracticeFeedback?:ReadonlyMap<number,boolean>;
  /** Record uses its explicit written-pitch bounds, not the score-following tutor window. */
  pianoCapture?:{bounds:readonly [number,number]};
 }>();
@@ -22,6 +22,7 @@ const emit=defineEmits<{
 }>();
 const family=computed(()=>instrumentFamily(props.instrument));
 const strings=computed(()=>fingerboardStrings(props.instrument));
+const maxFret=computed(()=>fingerboardMaxFret(props.instrument));
 const range=computed(()=>instrumentRange(props.instrument));
 const mode=computed(()=>family.value==='Piano'?'piano':strings.value.length?'strings':family.value==='Bandoneon'?'none':'pads');
 const scorePitch=computed(()=>props.targetPitch??props.registerPitches.find(p=>Number.isInteger(p))??null);
@@ -50,14 +51,14 @@ const fixedPiano=ref<ReturnType<typeof tutorPianoKeys>|null>(null),fixedFrets=re
 const piano=computed(()=>fixedPiano.value??tutorPianoKeys(props.registerPitches,props.targetPitch??null,pianoStart.value,props.pianoCapture?.bounds));
 const allCaptureKeys=computed(()=>!!props.pianoCapture&&piano.value.start===PIANO_LOW&&piano.value.end===PIANO_HIGH);
 const fretCount=computed(()=>Math.min(9,Math.max(4,Math.floor((stringWidth.value-36)/42)-1)));
-const physicalFrets=computed(()=>fixedFrets.value??visibleFingerboardFrets(fretStart.value??tutorFretStart(strings.value,scorePitch.value,props.targetStringMidi,fretCount.value,range.value),fretCount.value));
+const physicalFrets=computed(()=>fixedFrets.value??visibleFingerboardFrets(fretStart.value??tutorFretStart(strings.value,scorePitch.value,props.targetStringMidi,fretCount.value,range.value,maxFret.value),fretCount.value));
 const frets=computed(()=>[0,...physicalFrets.value]);
 const padRange=computed<[number,number]>(()=>{
  const relevant=[...props.registerPitches,...(scorePitch.value===null?[]:[scorePitch.value])].filter(p=>Number.isInteger(p)&&p>=0&&p<=127);
  return [Math.min(range.value[0],...relevant),Math.max(range.value[1],...relevant)];
 });
 const pads=computed(()=>fixedPads.value??tutorPitchPads(scorePitch.value,padStart.value,padRange.value));
-const stringPitch=(open:number,semitone:number)=>fingerboardMidi(open,semitone,range.value);
+const stringPitch=(open:number,semitone:number)=>fingerboardMidi(open,semitone,range.value,maxFret.value);
 watch(stringPanel,(el,_old,onCleanup)=>{
  if(!el)return;
  if(el.clientWidth)stringWidth.value=el.clientWidth;
@@ -98,7 +99,7 @@ function adjustPiano(delta:number){
  });
 }
 function adjustFrets(delta:number){
- fretStart.value=Math.max(1,Math.min(MAX_VISUAL_FRET-fretCount.value+1,physicalFrets.value[0]+delta));
+ fretStart.value=Math.max(1,Math.min(maxFret.value-fretCount.value+1,physicalFrets.value[0]+delta));
 }
 function adjustPads(delta:number){padStart.value=pads.value[0]+delta;}
 function follow(){
@@ -153,7 +154,7 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
     <button v-if="mode==='piano'" type="button" class="secondary" aria-label="Higher piano register" title="Higher register"
       :disabled="disabled||pointerCount>0||(panLeft>=panMax-1&&piano.end>=PIANO_HIGH)" @click="adjustPiano(12)">›</button>
     <button v-else-if="mode==='strings'" type="button" class="secondary" aria-label="Higher fingerboard positions" title="Higher positions"
-      :disabled="disabled||pointerCount>0||physicalFrets.at(-1)===MAX_VISUAL_FRET" @click="adjustFrets(Math.max(3,fretCount-2))">›</button>
+      :disabled="disabled||pointerCount>0||physicalFrets.at(-1)===maxFret" @click="adjustFrets(Math.max(3,fretCount-2))">›</button>
     <button v-else type="button" class="secondary" aria-label="Higher pitch pads" title="Higher register"
       :disabled="disabled||pointerCount>0||pads.at(-1)===padRange[1]" @click="adjustPads(9)">›</button>
    </div>
@@ -162,15 +163,16 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
   <div v-if="mode==='piano'" ref="pianoPan" tabindex="0" role="region" aria-label="Scrollable playable piano keyboard" class="tutor-piano-pan" @scroll.passive="syncPianoPan">
    <div class="tutor-piano" :style="{minWidth:piano.whiteCount*43+'px'}">
     <button v-for="key in piano.keys" :key="key.pitch" type="button" class="tutor-input-key tutor-piano-key"
+      :data-practice-key-state="pianoPracticeFeedback?.has(key.pitch)?pianoPracticeFeedback.get(key.pitch)?'correct':'extra':pianoPracticeFeedback&&showTarget(key.pitch)?'target':undefined"
       :class="{'tutor-black-key':key.black,'is-held':held.has(key.pitch),'is-target':showTarget(key.pitch)}"
       :data-pitch="key.pitch" :style="{left:key.left+'%',width:key.width+'%'}"
       :aria-label="label(key.pitch)+' piano key'" :aria-pressed="held.has(key.pitch)" :disabled="disabled"
       @pointerdown.prevent="down($event,key.pitch)" @pointermove.prevent="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
-      @click="tap($event,key.pitch)"><span>{{label(key.pitch)}}</span></button>
+      @click="tap($event,key.pitch)"><span><b v-if="pianoPracticeFeedback?.has(key.pitch)" aria-hidden="true">{{pianoPracticeFeedback.get(key.pitch)?'✓ ':'× '}}</b>{{label(key.pitch)}}</span></button>
    </div>
   </div>
 
-  <div v-else-if="mode==='strings'" ref="stringPanel" class="tutor-fingerboard" role="group" aria-label="Playable strings and semitone positions"
+  <div v-else-if="mode==='strings'" ref="stringPanel" class="tutor-fingerboard" role="group" :aria-label="family==='Guitar'?'Playable guitar strings and frets':'Playable strings and semitone positions'"
     :style="{'--tutor-fret-count':frets.length}">
    <div class="tutor-string-row tutor-fret-labels" aria-hidden="true">
     <span>String</span><span v-for="fret in frets" :key="fret">{{fret===0?'Open':fret}}</span>
@@ -180,7 +182,7 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
     <template v-for="fret in frets" :key="fret">
      <button v-if="stringPitch(string.midi,fret)!==null" type="button" class="tutor-input-key tutor-string-key"
        :class="{'is-open':fret===0,'is-held':held.has(string.midi+fret),'is-target':showTarget(string.midi+fret,string.midi)}"
-       :aria-label="label(string.midi+fret)+' on '+label(string.midi)+' string'+(fret===0?' (open)':' · '+fret+' semitones')"
+       :aria-label="label(string.midi+fret)+' on '+label(string.midi)+' string'+(fret===0?' (open)':family==='Guitar'?' · fret '+fret:' · '+fret+' semitones')"
        :aria-pressed="held.has(string.midi+fret)" :disabled="disabled"
        @pointerdown.prevent="down($event,string.midi+fret,{stringMidi:string.midi})" @pointerup="up"
        @pointercancel="up" @lostpointercapture="up" @click="tap($event,string.midi+fret,{stringMidi:string.midi})">{{label(string.midi+fret)}}</button>
@@ -232,6 +234,7 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
 .tutor-pitch-pads{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
 .tutor-input-key.is-target{box-shadow:inset 0 0 0 2px #eab978}
 .tutor-input-key.is-held{color:#133b35;background:#83dfcb;box-shadow:inset 0 0 0 2px #398a79}
+.tutor-piano-key[data-practice-key-state=extra]{color:#691f25;background:#ffc4c3;box-shadow:inset 0 0 0 2px #a23e48}
 .tutor-input-key:disabled{opacity:.65;cursor:not-allowed}
 @media(max-width:460px){.tutor-playable-header strong{font-size:.84rem}.tutor-playable-range{font-size:.69rem}.tutor-string-key{font-size:.68rem}}
 </style>

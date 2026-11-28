@@ -64,7 +64,7 @@ check('recorded violin expression persists, transposes and exports with final wr
 check('string identity survives capture, draft, and note application',()=>{
  for(const token of ['held.stringMidi=stringMidi','stringMidi?:number','stringMidi:t.stringMidi','stringMidi:held.stringMidi','note.stringMidi=t.stringMidi'])
   assert.ok(app.includes(token),'missing string identity path: '+token);
- assert.ok(app.includes('captureViolinFingerDown($event,string.midi+fret,string.midi)'));
+ assert.ok(app.includes('captureViolinFingerDown($event,captureStringScorePitch(string.midi,fret),string.midi)'));
 });
 check('expanded recording surface and focus monitoring are wired',()=>{
  for(const token of ['captureLargeView','capture-large-instrument','focusMonitorMode','focusInstrumentAudible(inst)','setFocusMonitorMode(\'solo\')','setFocusMonitorMode(\'mute\')'])

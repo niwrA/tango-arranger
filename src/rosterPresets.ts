@@ -8,7 +8,12 @@ export const BUILTIN_ROSTERS:readonly RosterPreset[]=[
  {name:'Quartet',instruments:['Piano','Contrabass','Violin I','Bandoneon I']},
  {name:'Sextet',instruments:['Piano','Contrabass','Violin I','Violin II','Bandoneon I','Bandoneon II']},
  {name:'Septet',instruments:[...FACTORY_INSTRUMENTS]},
- {name:'Orquesta típica',instruments:['Piano','Contrabass','Violin I','Violin II','Violin III','Violin IV','Bandoneon I','Bandoneon II','Bandoneon III','Bandoneon IV','Voice']}
+ {name:'Orquesta típica',instruments:['Piano','Contrabass','Violin I','Violin II','Violin III','Violin IV','Bandoneon I','Bandoneon II','Bandoneon III','Bandoneon IV','Voice']},
+ {name:'Solo nylon guitar',instruments:['Guitar']},
+ {name:'Bandoneon and guitar duo',instruments:['Bandoneon I','Guitar']},
+ {name:'Guitar trio',instruments:['Guitar I','Guitar II','Guitar III']},
+ {name:'Tango canción · voice and guitars',instruments:['Voice','Guitar I','Guitar II']},
+ {name:'Guitar tango quartet',instruments:['Guitar','Bandoneon I','Violin I','Contrabass']}
 ];
 export function listRosterPresets():RosterPreset[]{
   try {const value=JSON.parse(localStorage.getItem(KEY)||'[]');return [...BUILTIN_ROSTERS.map(p=>({...p,instruments:[...p.instruments]})),...(Array.isArray(value)?value.filter(p=>typeof p.name==='string'&&Array.isArray(p.instruments)&&!BUILTIN_ROSTERS.some(b=>b.name===p.name)).map(p=>({name:p.name,instruments:validateRoster(p.instruments)})):[])];}

@@ -8,6 +8,12 @@ Tango Arranger is a local-first Vue/TypeScript workbench for arranging Argentine
 
 **Documentation scope:** Entries below are a chronological development record, not all descriptions of the current interface. In particular, older statements about starting in Song Overview or Orchestration, fixed seven-part rosters, MusicXML-only export, and outstanding melisma support have been superseded by later changes. Build and device verification claims in historical entries apply only to the time of those entries.
 
+## Nylon-string guitar
+
+Add Guitar in **Structure, Keys & Ensemble → Orchestra roster**, choose an editable guitar lineup, or open one of the three original guitar studies from Home. Guitar follows the project's chords, meter and roles. Its fretboard follows arranged notes rather than drawing a generic lead-sheet chord shape. **Practice** offers MIDI chord practice, an interactive fretboard and a single-note microphone/tuner. The Note Editor offers previewable guitar positions, strokes and figures. Export standard guitar notation, or choose **MusicXML with guitar TAB** when a playable fingering can be determined.
+
+See [Guitar support](docs/guitar-support.md), [arranging patterns](docs/guitar-arranging.md) and [modeled guitar audio](docs/guitar-audio.md). The code targets a standard six-string nylon instrument; MIDI can be polyphonic, microphone tracking cannot. Computer checks do not replace a guitarist’s playability or device test.
+
 ## Current Note Editor — unified musical editing
 
 The score and note grid share a contextual editing toolbar, note and measure selection, Select/Create/Erase modes and a persistent Preview preference. Split view displays both surfaces, and proposed edits can be auditioned before Apply or Cancel. Use Create to click a staff position or enter a pitch and beat in the toolbar. In Select mode, drag a notehead to move its pitch or onset. Create mode also offers role-aware material. **Fill empty measures** preserves occupied measures, **Replace with role** explicitly regenerates selected measures, and **Change role** preserves existing notes.

@@ -5,8 +5,9 @@ const {ref,shallowRef,computed,watch}=require('vue');
 const {DOMParser}=require('@xmldom/xmldom');
 const {createDomainLoader}=require('./load-domain.cjs');
 const load=createDomainLoader();
-const {blankProject,adaptTransposedScore,chordAt,chordTones,keyPitchClasses}=load('src/music.ts');
+const {blankProject,adaptTransposedScore,chordAt,chordTones,keyPitchClasses,instrumentFamily}=load('src/music.ts');
 const {executeMusicalEdit,editPartNoteKeys,editNoteKey,musicalEditActions,resolveEditSelection}=load('src/musicalEdit.ts');
+const {guitarScoreEdit,isGuitarEdit}=load('src/guitarMusicalEdit.ts');
 const {dragAbsoluteNoteLeftEdge,dragAbsoluteNotePosition}=load('src/noteEditing.ts');
 const {exportProjectZip,exportMusicXml,loadProject}=load('src/io.ts');
 const {readScoreEntryNotation,scoreEntryPitch,scoreEntryBeat,scoreEntryOctaveShift}=load('src/scoreEntry.ts');
@@ -318,13 +319,14 @@ function appSlice(from,to){
  return app.slice(start,end);
 }
 // The status is allowed to count measures, but the bow controls depend on notes.
-const bowToolbar=new Function('project','score','ref','computed','resolveEditSelection','musicalEditActions',ts.transpile(`
+const bowToolbar=new Function('project','score','ref','computed','resolveEditSelection','musicalEditActions','instrumentFamily','isGuitarEdit',ts.transpile(`
  const quickScope=ref('measures'),noteInst=ref('Violin I'),quickNoteCategory=ref('bow');
+ ${appSlice('const quickGuitarIncludeProtected=', 'const quickScope=')}
  const selection=ref({kind:'measures',from:0,to:0});
  const resolvedQuickSelection=computed(()=>resolveEditSelection(project,score['Violin I'],selection.value));
  ${appSlice('const quickSelectionCount=', 'function quickNoteSelected(')}
  return {selection,quickSelectionCount,quickActionSelectionCount,quickNoteActions,quickNoteCategory};
-`))(fixture,{'Violin I':[{pitch:71,start:0,duration:1},{pitch:72,start:1,duration:1},{pitch:74,start:8,duration:1}]},ref,computed,resolveEditSelection,musicalEditActions);
+`))(fixture,{'Violin I':[{pitch:71,start:0,duration:1},{pitch:72,start:1,duration:1},{pitch:74,start:8,duration:1}]},ref,computed,resolveEditSelection,musicalEditActions,instrumentFamily,isGuitarEdit);
 const bowButtons=()=>bowToolbar.quickNoteActions.value.map(a=>a.value);
 assert.equal(bowToolbar.quickSelectionCount.value,1);
 assert.equal(bowToolbar.quickActionSelectionCount.value,2);
@@ -350,6 +352,7 @@ const harness=`
  const quickScope=ref('notes'), quickPreview=ref(true), quickRole=ref('inherit');
  const quickMode=ref('select'), quickNoteCategory=ref('pitch'), noteLength=ref('auto');
  const quickBrushActive=ref(false);
+ ${appSlice('const quickGuitarIncludeProtected=', 'const quickScope=')}
  const selectedEvent=computed(()=>noteMeasure.value[noteSelected.value]);
  const quickSelection=computed(()=>({kind:'notes',keys:[quickNoteKey(selectedEvent.value)]}));
  const quickDraft=shallowRef(null);
@@ -376,8 +379,8 @@ const harness=`
  return {project,score,quickDisplayScore,quickDraft,quickPreview,selectedEvent,applyQuickNote,commitQuickDraft,restoreHistory,selectGridNote,selectScoreNote,undoHistory,redoHistory,beginNoteDrag,moveNoteDrag,endNoteDrag,moveScoreNote,commitInspectedNote,deleteSelectedNote,clearNoteMeasure};
 `;
 const seed={...fixture,generatedScore:fullScore};
-const runtime=new Function('seed','ref','shallowRef','computed','watch','executeMusicalEdit','editNoteKey','editPartNoteKeys','adaptTransposedScore','dragAbsoluteNoteLeftEdge','dragAbsoluteNotePosition',ts.transpile(harness));
-const launch=project=>runtime(project,ref,shallowRef,computed,watch,executeMusicalEdit,editNoteKey,editPartNoteKeys,adaptTransposedScore,dragAbsoluteNoteLeftEdge,dragAbsoluteNotePosition);
+const runtime=new Function('seed','ref','shallowRef','computed','watch','executeMusicalEdit','editNoteKey','editPartNoteKeys','adaptTransposedScore','dragAbsoluteNoteLeftEdge','dragAbsoluteNotePosition','guitarScoreEdit','isGuitarEdit','instrumentFamily',ts.transpile(harness));
+const launch=project=>runtime(project,ref,shallowRef,computed,watch,executeMusicalEdit,editNoteKey,editPartNoteKeys,adaptTransposedScore,dragAbsoluteNoteLeftEdge,dragAbsoluteNotePosition,guitarScoreEdit,isGuitarEdit,instrumentFamily);
 const scoreDrag=launch(seed);
 const sourceNote=scoreDrag.score.value['Violin I'][0];
 scoreDrag.moveScoreNote(sourceNote,1.5,2);

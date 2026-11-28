@@ -8,6 +8,7 @@ const props=defineProps<{
  active:boolean;
  scoreShiftSemitones:number;
  thresholdDb:number;
+ referenceHz?:number;
 }>();
 const reading=computed(()=>microphoneTunerReading(props.active?props.estimate?.midi??null:null,props.scoreShiftSemitones));
 const prompt=computed(()=>microphoneTunerPrompt(props.active,props.inputDb,props.thresholdDb));
@@ -41,7 +42,7 @@ const centsLabel=computed(()=>{
     <span v-if="reading" class="tuner-needle" :style="{left:reading.meterPercent+'%'}" aria-hidden="true"></span>
    </div>
    <div class="tuner-scale-labels" aria-hidden="true"><span>−50 · Flat</span><span>0</span><span>Sharp · +50</span></div>
-   <div class="tuner-reference"><span v-if="reading&&estimate">{{estimate.frequency.toFixed(1)}} Hz · </span>A4 = 440 Hz <span>· target ±{{TUNER_TOLERANCE_CENTS}} cents</span></div>
+   <div class="tuner-reference"><span v-if="reading&&estimate">{{estimate.frequency.toFixed(1)}} Hz · </span>A4 = {{referenceHz??440}} Hz <span>· target ±{{TUNER_TOLERANCE_CENTS}} cents</span></div>
   </div>
   <div class="tuner-input">
    <span class="tuner-level-label">Input <strong>{{levelLabel}}</strong></span>

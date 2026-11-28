@@ -88,9 +88,8 @@ export function quantizeInstrumentCapture(
      points:event.gesture.points.map(point=>({...point})),
      ...(event.gesture.partner?{partner:event.gesture.partner.map(point=>({...point}))}:{})}}:{})
    };
-   // Match live capture's replacement rule only for the same pitch/onset.
-   // Different pitches remain independent, including sustained piano chords.
-   result.set(`${bar}:${beat}:${event.pitch}`,note);
+   // Different physical strings can deliberately sound the same pitch.
+   result.set(`${bar}:${beat}:${event.pitch}:${event.stringMidi??''}`,note);
    cursor=round(cursor+segment);remaining=round(remaining-segment);firstSegment=false;
   }
  }

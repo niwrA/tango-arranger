@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,defineAsyncComponent,ref,watch} from 'vue';
 import AppIcon from './AppIcon.vue';
+import {GUITAR_STANDARD_TUNING,isGuitarInstrument} from './guitarFretboard';
 import {captureReviewScore,type CaptureReviewNote,type CaptureTakeTiming} from './captureTakeReview';
 import {midiName,type Instrument,type Project,type Score} from './music';
 
@@ -13,7 +14,7 @@ const activeNote=computed(()=>selected.value!==null?props.notes[selected.value]:
 const beats=computed(()=>props.project.beats);
 const measures=computed(()=>Array.from({length:props.last-props.first+1},(_,i)=>props.first+i));
 const totalBeats=computed(()=>measures.value.length*beats.value);
-const score=computed<Score>(()=>({[props.instrument]:captureReviewScore(props.notes,beats.value)} as Score));
+const score=computed<Score>(()=>({[props.instrument]:captureReviewScore(props.notes,beats.value,props.instrument)} as Score));
 const byMeasure=computed(()=>{
  const groups=new Map<number,Array<{note:CaptureReviewNote;index:number}>>();
  props.notes.forEach((note,index)=>{if(!groups.has(note.bar))groups.set(note.bar,[]);groups.get(note.bar)!.push({note,index});});
@@ -25,7 +26,11 @@ const pitches=computed(()=>Array.from({length:Math.max(0,high.value-low.value+1)
 function label(pitch:number){return midiName(pitch+(props.project.transposeSemitones??0));}
 function short(n:number){return Number(n.toFixed(3));}
 function durationLabel(duration:number){return short(duration)+(short(duration)===1?' beat':' beats');}
-function noteLabel(n:CaptureReviewNote){return label(n.pitch)+', measure '+(n.bar+1)+', beat '+short(n.beat+1)+', '+durationLabel(n.duration);}
+function guitarString(note:CaptureReviewNote){
+ const index=note.stringMidi===undefined?-1:GUITAR_STANDARD_TUNING.findIndex(pitch=>pitch===note.stringMidi);
+ return isGuitarInstrument(props.instrument)&&index>=0?'String '+(6-index):'';
+}
+function noteLabel(n:CaptureReviewNote){return label(n.pitch)+(guitarString(n)?', '+guitarString(n):'')+', measure '+(n.bar+1)+', beat '+short(n.beat+1)+', '+durationLabel(n.duration);}
 function left(n:CaptureReviewNote){return ((n.bar-props.first)*beats.value+n.beat)/totalBeats.value*100+'%';}
 function width(n:CaptureReviewNote){return n.duration/totalBeats.value*100+'%';}
 function audition(index:number){selected.value=index;const note=props.notes[index];if(note&&!props.disabled)emit('audition',note);}
@@ -70,7 +75,7 @@ watch(()=>[props.notes,props.timing],()=>{selected.value=null;});
     <ol v-else>
      <li v-for="({note,index}) in byMeasure.get(bar)" :key="index">
       <button type="button" class="secondary take-list-note" :disabled="disabled" :aria-label="noteLabel(note)" @click="audition(index)">
-       <strong>{{label(note.pitch)}}</strong><span>Beat {{short(note.beat+1)}}</span><span>{{durationLabel(note.duration)}}</span>
+       <strong>{{label(note.pitch)}}<template v-if="guitarString(note)"> · {{guitarString(note)}}</template></strong><span>Beat {{short(note.beat+1)}}</span><span>{{durationLabel(note.duration)}}</span>
       </button>
       <button v-if="timing==='draft'" type="button" class="secondary take-edit" :disabled="disabled" :aria-label="'Edit '+noteLabel(note)" @click="emit('edit',note)">Edit</button>
      </li>
@@ -78,7 +83,7 @@ watch(()=>[props.notes,props.timing],()=>{selected.value=null;});
    </section>
   </div>
   <div v-if="activeNote&&display==='roll'" class="take-note-detail" role="status">
-   <strong>{{label(activeNote.pitch)}}</strong>
+   <strong>{{label(activeNote.pitch)}}<template v-if="guitarString(activeNote)"> · {{guitarString(activeNote)}}</template></strong>
    <span>Measure {{activeNote.bar+1}} · beat {{short(activeNote.beat+1)}} · {{durationLabel(activeNote.duration)}}</span>
    <button v-if="timing==='draft'" type="button" class="secondary take-edit" :disabled="disabled" @click="emit('edit',activeNote)">Edit note</button>
   </div>

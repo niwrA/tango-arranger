@@ -1,6 +1,7 @@
 /** Robust MusicXML score-partwise reader for OMR imports and merge previews.
  * Time and divisions persist between measures. All note times are quarter-beat
  * units, independent of MusicXML's divisions, voices, staves and backups. */
+import {GUITAR_TECHNIQUE_LABELS,GUITAR_NOTATION_MAX_FRET,STANDARD_GUITAR_TUNING,isGuitarTechnique,soundingGuitarFret,standardStringMidi,guitarWrittenPosition,type GuitarNotationFields,type NotatedGuitarNote} from './guitarNotation';
 import type {Note} from './music';
 
 export type XmlMeasure={
@@ -8,7 +9,7 @@ export type XmlMeasure={
   mode:'major'|'minor'|null;keyChanged:boolean;rehearsal?:string;
   chords:{beat:number;symbol:string}[];
 };
-export type XmlPart={id:string;name:string;notes:Note[];staffCount:number;measureCount:number;pitchedMeasures:number;slashAttacks?:{start:number;duration:number;staff:number}[]};
+export type XmlPart={id:string;name:string;notes:Note[];staffCount:number;measureCount:number;pitchedMeasures:number;slashAttacks?:{start:number;duration:number;staff:number}[];instrumentHint?:'Guitar'};
 export type ParsedMusicXml={
   parts:XmlPart[];chords:string[];keys:string[];measures:XmlMeasure[];measureCount:number;
   warnings:string[];title:string;
@@ -91,7 +92,9 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
  if(doc.getElementsByTagName('parsererror').length||doc.documentElement.localName!=='score-partwise')
    throw Error('Expected a valid MusicXML score-partwise document');
  const list=doc.getElementsByTagName('score-part');
- const names=new Map(Array.from(list).map(e=>[e.getAttribute('id')??'',value(e,'part-name')]));
+ const metadata=new Map(Array.from(list).map(e=>[e.getAttribute('id')??'',e]));
+ const guitarName=(s:string)=>/guitar|guitarra|gitarre|guitare/i.test(s);
+ const pianoName=(name:string)=>/\b(?:piano(?:forte)?|keyboard|klavier|clavier)\b/i.test(name);
  const partNodes=Array.from(doc.getElementsByTagName('part'));
  if(!partNodes.length)throw Error('MusicXML contains no score parts');
  const warnings:string[]=[],parts:XmlPart[]=[];
@@ -101,12 +104,29 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
   const measures=children(partNode).filter(e=>e.localName==='measure');
   let divisions=1,beats=4,beatType=4,fifths:number|null=null,mode:'major'|'minor'|null=null,offset=0,staves=1,transpose=0;
   let hasKey=false;
-  const notes:Note[]=[];
+  const staffTranspositions=new Map<number,number>();
+  const tabStaves=new Set<number>(),alternateStaves=new Set<number>();
+  const guitarTunings=new Map<number,{open:number[];capo:number}>();
+  const guitarWarnings=new Set<string>();
+  const sourceFrames:{beat:number;marks:{string:number;fret:number;barre:string|null;finger:string}[]}[]=[];
+  const partInfo=metadata.get(id),name=value(partInfo,'part-name');
+  let isGuitar=guitarName(name)||descendants(partInfo,'instrument-name').some(el=>guitarName(el.textContent??''))||
+   descendants(partInfo,'instrument-sound').some(el=>/^pluck\.guitar(?:\.|$)/.test(el.textContent?.trim()??''))||
+   descendants(partInfo,'midi-program').some(el=>/^(?:2[5-9]|3[0-2])$/.test(el.textContent?.trim()??''));
+  // Only explicitly alternate TAB is a duplicate. A standalone TAB staff is music.
+  const alternateTab=(staff:number)=>staves>1&&tabStaves.has(staff)&&alternateStaves.has(staff)&&tabStaves.size<staves;
+  const duplicateTab=(staff:number,note:Element)=>alternateTab(staff)||(staves>1&&tabStaves.has(staff)&&tabStaves.size<staves&&Boolean(direct(note,'cue')));
+  const guitarIssue=(text:string)=>guitarWarnings.add(text);
+  let notes:Note[]=[];
+  const declaredMirrors=new Set<Note>();
   const glissStarts=new Map<string,Note>();
   const octaveMarks:{beat:number;staff:number;number:string;shift:number|null}[]=[];
   const pedalMarks:{beat:number;type:string}[]=[];
-  const isPiano=/piano|keyboard/i.test(names.get(id)??'');
-  const isBowed=/violin|viola|cello|violoncello|contrabass|double bass/i.test(names.get(id)??'');
+  const isBowed=/violin|viola|cello|violoncello|contrabass|double bass/i.test(name);
+  const isPiano=!isGuitar&&(pianoName(name)||!isBowed&&(
+   descendants(partInfo,'instrument-name').some(el=>pianoName(el.textContent??''))||
+   descendants(partInfo,'midi-program').some(el=>/^[1-8]$/.test(el.textContent?.trim()??''))
+  ));
   const slashAttacks:{start:number;duration:number;staff:number}[]=[];
   let pitchedMeasures=0;
   for(const [mIndex,measure] of measures.entries()){
@@ -132,10 +152,37 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
        keyChanged=hasKey&&fifths!==null;
        hasKey=true;
       }
-      const trans=direct(child,'transpose');
-      if(trans)transpose=numeric(trans,'chromatic')+12*numeric(trans,'octave-change');
+      for(const trans of children(child).filter(e=>e.localName==='transpose')){
+       const shift=numeric(trans,'chromatic')+12*numeric(trans,'octave-change');
+       const staff=Number(trans.getAttribute('number'));
+       if(staff>0)staffTranspositions.set(staff,shift);
+       else {transpose=shift;staffTranspositions.clear();}
+      }
       const staffCount=numeric(child,'staves',staves);
       if(staffCount>=1&&staffCount<=16)staves=staffCount;
+      for(const clef of children(child).filter(e=>e.localName==='clef')){
+       const staff=Number(clef.getAttribute('number'))||1;
+       if(value(clef,'sign')==='TAB')tabStaves.add(staff);
+       else tabStaves.delete(staff);
+      }
+      for(const details of children(child).filter(e=>e.localName==='staff-details')){
+       const staff=Number(details.getAttribute('number'))||1;
+       if(value(details,'staff-type')==='alternate')alternateStaves.add(staff);
+       const tuning=descendants(details,'staff-tuning');
+       const capoElement=direct(details,'capo');
+       if(!tuning.length&&!capoElement)continue;
+       if(!isGuitar&&tabStaves.has(staff)&&tuning.length===6)isGuitar=true;
+       if(!isGuitar)continue;
+       const open=tuning.length?[]:(guitarTunings.get(staff)?.open??[...STANDARD_GUITAR_TUNING]);
+       for(const row of tuning){
+        const line=Number(row.getAttribute('line')),step=value(row,'tuning-step');
+        if(line>=1&&line<=6&&step in pitchClass)open[line-1]=(numeric(row,'tuning-octave')+1)*12+pitchClass[step]+numeric(row,'tuning-alter');
+       }
+       const capo=numeric(details,'capo',guitarTunings.get(staff)?.capo??0);
+       guitarTunings.set(staff,{open,capo});
+       if(capo||STANDARD_GUITAR_TUNING.some((pitch,index)=>open[index]!==pitch))
+        guitarIssue('nonstandard guitar tuning/capo is not a portable project setting; incompatible string/fret marks are omitted, not reharmonized');
+      }
       continue;
     }
     if(child.localName==='direction'){
@@ -158,6 +205,10 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
       const symbol=chordAt(child);
       const beat=cursor+numeric(child,'offset')/divisions;
       if(symbol&&beat>=0&&beat<beats*4/beatType)harmonies.push({beat,symbol});
+      const frame=direct(child,'frame');
+      if(isGuitar&&frame)sourceFrames.push({beat:offset+beat,marks:descendants(frame,'frame-note').map(mark=>({
+       string:numeric(mark,'string'),fret:numeric(mark,'fret',-1),barre:direct(mark,'barre')?.getAttribute('type')??null,finger:value(mark,'fingering'),
+      }))});
       continue;
     }
     if(child.localName!=='note')continue;
@@ -167,20 +218,29 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
     const start=isChord?lastStart:cursor;
     const pitch=parsePitch(child);
     const slash=value(child,'notehead')==='slash';
-    if(slash&&duration>0&&!isChord)slashAttacks.push({start:offset+start,duration,staff:numeric(child,'staff',1)});
+    const staff=numeric(child,'staff',1);
+    if(slash&&duration>0&&!isChord&&!duplicateTab(staff,child))slashAttacks.push({start:offset+start,duration,staff});
     if(!slash&&pitch!==null&&duration>0){
+      const mirror=duplicateTab(staff,child);
       const tiedStart=descendants(child,'tie').some(t=>t.getAttribute('type')==='stop');
       const art=descendants(child,'articulations')[0];
       const marcato=Boolean(art&&descendants(art,'accent').length);
       const staccato=Boolean(art&&descendants(art,'staccato').length);
       const legato=Boolean(art&&descendants(art,'tenuto').length);
-      const note:Note={
-       pitch:pitch+transpose,start:Math.round((offset+start)*1e6)/1e6,
+      const authoredPianoStaff=isPiano&&(staff===2||staves>1&&staff===1)?staff:undefined;
+      const note:NotatedGuitarNote={
+       pitch:pitch+(staffTranspositions.get(staff)??transpose),start:Math.round((offset+start)*1e6)/1e6,
        duration:Math.round(duration*1e6)/1e6,source:'imported',
        ...(marcato?{accent:true,articulation:'marcato_staccato' as const}:staccato?{articulation:'staccato' as const}:legato?{articulation:'legato' as const}:{}),
        ...lyric(child,1),...lyric(child,2),
        ...(tiedStart?{xmlTieContinuation:true}:{}),
-       xmlStaff:numeric(child,'staff',1),
+       // On a one-staff piano score, staff 1 isn't an authored right-hand
+       // instruction. Keep pitch-split fallback unless the part has two staves
+       // or a lower staff was explicitly written.
+       ...(!isPiano||authoredPianoStaff!==undefined?{xmlStaff:staff}:{}),
+       // Use explicit score staff for Piano while old project files with a
+       // parser-default xmlStaff=1 retain the existing pitch split.
+       ...(authoredPianoStaff!==undefined?{staffOverride:authoredPianoStaff}:{}),
        xmlVoice:value(child,'voice')||'1'
       };
       for(const technical of descendants(child,'other-technical')){
@@ -193,7 +253,47 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
         const shake=Number(text.slice('tango-bellows-shake:'.length));if(Number.isFinite(shake)&&shake>=3&&shake<=12)note.bellowsShake=shake;
        }else if(text.startsWith('tango-button:')&&text.length>13&&text.length<=113)note.bandoneonButtonId=text.slice(13);
       }
-      if(isBowed){
+      if(isGuitar){
+       const techniqueMarks=descendants(child,'technical');
+       const all=(tag:string)=>techniqueMarks.flatMap(t=>descendants(t,tag));
+       const raw=(tag:string)=>all(tag)[0]?.textContent?.trim()??'';
+       const left=all('fingering').find(el=>el.getAttribute('alternate')!=='yes'&&el.getAttribute('substitution')!=='yes'&&/^[0-4]$/.test(el.textContent?.trim()??''))?.textContent?.trim();
+       if(left)note.finger=left as Note['finger'];
+       const pluck=raw('pluck');
+       if(/^[pima]$/.test(pluck))note.guitarRightFinger=pluck as GuitarNotationFields['guitarRightFinger'];
+       const string=Number(raw('string')),fretText=raw('fret'),fret=Number(fretText),open=standardStringMidi(string);
+       if(all('harmonic').some(el=>Boolean(descendants(el,'natural').length)))note.guitarTechnique='natural-harmonic';
+       else if(all('hammer-on').some(el=>el.getAttribute('type')==='stop'))note.guitarTechnique='hammer-on';
+       else if(all('pull-off').some(el=>el.getAttribute('type')==='stop'))note.guitarTechnique='pull-off';
+       else if(descendants(child,'tied').some(el=>el.getAttribute('type')==='let-ring'))note.guitarTechnique='let-ring';
+       else if(descendants(child,'tremolo').some(el=>el.getAttribute('type')==='single'))note.guitarTechnique='tremolo';
+       for(const mark of all('other-technical')){
+        const text=mark.textContent?.trim()??'';
+        if(text==='up-stroke'||text==='down-stroke')note.guitarStroke=text==='up-stroke'?'up':'down';
+        else if(text==='barre'||text==='end barre')note.guitarBarre=text==='barre'?'start':'stop';
+        else {
+         const term=Object.keys(GUITAR_TECHNIQUE_LABELS).find(key=>isGuitarTechnique(key)&&GUITAR_TECHNIQUE_LABELS[key]===text);
+         if(term&&isGuitarTechnique(term))note.guitarTechnique=term;
+        }
+       }
+       if(open!==undefined&&fretText&&Number.isInteger(fret)&&fret>=0&&fret<=GUITAR_NOTATION_MAX_FRET){
+        const tuning=guitarTunings.get(staff)??[...guitarTunings.values()][0];
+        const sourceOpen=tuning?(tuning.open[6-string]??NaN)+tuning.capo:open;
+        const harmonic=note.guitarTechnique==='natural-harmonic';
+        if(soundingGuitarFret(sourceOpen,fret,harmonic)===note.pitch&&sourceOpen===open){note.stringMidi=open;if(harmonic)note.guitarFret=fret;}
+        else if(!mirror)guitarIssue('guitar string/fret does not match the sounding pitch on the standard instrument; omitted the inconsistent position');
+       }else if(open!==undefined&&!fretText&&note.guitarTechnique!=='natural-harmonic'&&note.pitch-open>=0&&note.pitch-open<=GUITAR_NOTATION_MAX_FRET){
+        const tuning=guitarTunings.get(staff)??[...guitarTunings.values()][0];
+        if(!tuning||tuning.open[6-string]+tuning.capo===open)note.stringMidi=open;
+       }else if(!mirror&&(raw('string')||fretText))guitarIssue('unsupported or incomplete guitar string/fret marking omitted');
+       if(all('bend').length||all('harmonic').some(el=>descendants(el,'artificial').length)||all('tap').length)
+        guitarIssue('some guitar bends, artificial harmonics or tapping marks are not editable/exported');
+      }
+      else if(isPiano){
+       const fingering=descendants(child,'technical').flatMap(mark=>descendants(mark,'fingering'))
+        .find(mark=>mark.getAttribute('alternate')!=='yes'&&mark.getAttribute('substitution')!=='yes'&&/^[1-5]$/.test(mark.textContent?.trim()??''));
+       if(fingering)note.pianoFinger=Number(fingering.textContent) as Note['pianoFinger'];
+      }else if(isBowed){
        const finger=value(child,'fingering');
        if(['0','1','2','3','4','T'].includes(finger))note.finger=finger as Note['finger'];
        if(descendants(child,'up-bow').length)note.bowDirection='up';
@@ -214,7 +314,7 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
        }else if(mark.getAttribute('type')==='start')glissStarts.set(key,note);
       }
       notes.push(note);
-      hadPitch=true;
+      if(mirror)declaredMirrors.add(note);else hadPitch=true;
     }
     if(!isChord&&!isGrace){lastStart=cursor;cursor+=duration;maxPosition=Math.max(maxPosition,cursor);}
    }
@@ -224,6 +324,46 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
    if(partIndex===0)reference.push({number:mIndex+1,offset,beats:length,beatType,keyFifths:fifths,mode,keyChanged,rehearsal,chords:harmonies});
    offset+=length;
   }
+  let duplicateStaffCount=0;
+  if(isGuitar&&staves>1&&tabStaves.size<staves){
+   // Some renderers (including MuseScore versions) omit staff-type=alternate.
+   // Treat an unmarked TAB staff as a visual mirror only when its entire
+   // concert-pitch/rhythm multiset equals that of a single regular staff.
+   const key=(n:Note)=>[n.pitch,n.start,n.duration].join(':');
+   const byStaff=new Map<number,Note[]>();
+   for(const n of notes){const staff=n.xmlStaff??1;const line=byStaff.get(staff)??[];line.push(n);byStaff.set(staff,line);}
+   const content=(line:Note[])=>line.map(key).sort().join('|');
+   for(const staff of tabStaves){
+    const tab=byStaff.get(staff)??[];
+    const candidateStaves=[...byStaff.entries()].filter(([number])=>!tabStaves.has(number));
+    if(!tab.length||!candidateStaves.length)continue;
+    const matches=candidateStaves.filter(([,line])=>line.length===tab.length&&content(line)===content(tab));
+    const declared=alternateTab(staff)||tab.every(n=>declaredMirrors.has(n));
+    if(!declared&&matches.length!==1)continue;
+    const regular=matches.length===1?matches[0][1]:(byStaff.get(staff-1)??(candidateStaves.length===1?candidateStaves[0][1]:[]));
+    const regularAttacks=new Map<string,NotatedGuitarNote[]>();
+    for(const n of regular){const at=key(n),group=regularAttacks.get(at)??[];group.push(n);regularAttacks.set(at,group);}
+    const tabsAt=new Map<string,NotatedGuitarNote[]>();
+    for(const n of tab){const at=key(n),group=tabsAt.get(at)??[];group.push(n);tabsAt.set(at,group);}
+    for(const [at,group] of tabsAt){
+     const written=regularAttacks.get(at)??[];
+     // Only unambiguous pairs: never merge two independent same-pitch strings
+     // or attach another player's fingering to an ambiguous unison.
+     for(const source of group){
+      const exact=source.stringMidi===undefined?[]:written.filter(n=>n.stringMidi===source.stringMidi);
+      const target=exact.length===1?exact[0]:written.length===1&&group.length===1?written[0]:undefined;
+      if(!target||target.stringMidi!==undefined&&source.stringMidi!==undefined&&target.stringMidi!==source.stringMidi)continue;
+      target.stringMidi??=source.stringMidi;target.guitarFret??=source.guitarFret;
+      target.finger??=source.finger;target.guitarRightFinger??=source.guitarRightFinger;
+      target.guitarTechnique??=source.guitarTechnique;target.guitarStroke??=source.guitarStroke;target.guitarBarre??=source.guitarBarre;
+     }
+    }
+    for(const n of tab)declaredMirrors.add(n);
+    duplicateStaffCount++;
+    if(!declared)guitarIssue('an exactly matching TAB staff was treated as a visual copy, not a second performance');
+   }
+  }
+  notes=notes.filter(n=>!declaredMirrors.has(n));
   // MusicXML pitch already includes ottava: preserve the engraving shift only.
   octaveMarks.sort((a,b)=>a.beat-b.beat);
   for(const note of notes){
@@ -245,7 +385,26 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
    if(mark.type==='start'||mark.type==='change'||mark.type==='resume'){if(pedalStart!==undefined)closePedal(mark.beat);pedalStart=mark.beat;}
   }
   if(pedalStart!==undefined)closePedal(offset);
-  parts.push({id,name:names.get(id)||'Part '+(partIndex+1),notes,staffCount:staves,measureCount:measures.length,pitchedMeasures,slashAttacks});
+  // Chord frames that correspond exactly to authored score positions can
+  // contribute their finger/barre metadata. Standalone or alternative diagrams
+  // are not invented from a harmony symbol or mapped by pitch class.
+  for(const frame of sourceFrames){
+   const attack=notes.filter(n=>!n.xmlTieContinuation&&Math.abs(n.start-frame.beat)<1e-6);
+   const matches=frame.marks.map(mark=>({mark,notes:attack.filter(n=>{
+    const position=guitarWrittenPosition(n);
+    return position?.stringNumber===mark.string&&position.fret===mark.fret;
+   })}));
+   if(!matches.length||matches.length!==attack.length||matches.some(match=>match.notes.length!==1)||new Set(matches.flatMap(match=>match.notes)).size!==attack.length){
+    guitarIssue('standalone guitar chord frames are not stored; export regenerates a frame only from matching, realized score notes');continue;
+   }
+   for(const {mark,notes:[n]} of matches){
+    const note=n as NotatedGuitarNote;
+    if(note.finger===undefined&&/^[1-4]$/.test(mark.finger))note.finger=mark.finger as Note['finger'];
+    if(note.guitarBarre===undefined&&(mark.barre==='start'||mark.barre==='stop'))note.guitarBarre=mark.barre;
+   }
+  }
+  for(const warning of guitarWarnings)warnings.push(`${id}: ${warning}.`);
+  parts.push({id,name:name||'Part '+(partIndex+1),notes,staffCount:staves-duplicateStaffCount,measureCount:measures.length,pitchedMeasures,slashAttacks,...(isGuitar?{instrumentHint:'Guitar' as const}:{})});
  }
  const count=Math.max(...parts.map(p=>p.measureCount));
  if(parts.some(p=>p.measureCount!==count))warnings.push('Parts differ in measure count; check alignment before merging');
