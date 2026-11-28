@@ -7,9 +7,12 @@ import {pizzicatoBank,usesPizzicatoBank} from './pizzicatoSamples';
 import {expectedFrequency} from './learnPitch';
 
 export type PreviewEvent=MeasureLoopEvent&{technique?:Note['technique'];vibrato?:boolean};
-export function buildPracticePreview(notes:readonly Note[],start:number,end:number,bpm:number,beats:number,transpose:number,written:boolean,inst:Instrument,project?:Project):PreviewEvent[]{
+export function practicePreviewNotes(notes:readonly Note[],start:number,end:number,transpose:number,written:boolean):Note[]{
  const prepared=notes.map(n=>({...n,...(written?{gate:1}:{}),...(n.approachSlideFrom!==undefined&&!n.gesture?{gesture:{kind:'portamento' as const,contour:n.approachSlideFrom<n.pitch?'up' as const:'down' as const,points:[{at:0,pitch:n.approachSlideFrom},{at:.8,pitch:n.pitch},{at:1,pitch:n.pitch}]}}:{})}));
- return playbackNotesInRange(prepared,start,end,transpose).flatMap(n=>{
+ return playbackNotesInRange(prepared,start,end,transpose);
+}
+export function buildPracticePreview(notes:readonly Note[],start:number,end:number,bpm:number,beats:number,transpose:number,written:boolean,inst:Instrument,project?:Project):PreviewEvent[]{
+ return practicePreviewNotes(notes,start,end,transpose,written).flatMap(n=>{
   const event=measureLoopEvents([n],Math.floor(n.start/beats),beats,bpm,transpose,project?.expressionRanges??[],inst,project,true)[0];
   if(!event)return [];
   const duration=Math.min(noteSoundingDuration(n),end-n.start)*60/bpm;
