@@ -1,23 +1,19 @@
 <script setup lang="ts">
 import {computed,ref,watch,nextTick,onBeforeUnmount} from 'vue';
-import type {PhysicalBandoneonLayout,CapacityFrame} from './bandoneonLayout';
+import type {PhysicalBandoneonLayout,CapacityFrame,BellowsDirection} from './bandoneonLayout';
 import {chordTones,instrumentFamily,parsePitch,type Instrument} from './music';
 import {suggestViolinPosition,violinStopOffsets,type ViolinPosition} from './violinPositions';
 import {fingerAtPosition} from './stringPositionGuide';
 import {fingerboardStrings} from './stringFingerboard';
 import {positionWindow,type StringPositionGuide} from './stringPositionGuide';
 import {pianoWindowCovering} from './pianoRegisters';
+import {bandoneonKeyboardBanks} from './bandoneonKeyboardGeometry';
 
 /** All highlighted notes are concert-pitch chord tones, not a generated fingering or the
  * exact notes currently being played by this part until live note highlighting is enabled. Physical stopped-note locations are
  * schematic; bandoneon systems and wind fingerings need an instrument-specific chart. */
-const props=defineProps<{instrument:Instrument;chord:string;nextChord:string;currentBeats:string[];upcomingBeats:string[];activeBeat:number;activePitches:number[];activeStringNotes?:{pitch:number;stringMidi?:number}[];dimUnplayedChordTones:boolean;violinPosition?:ViolinPosition|null;positionGuide?:StringPositionGuide|null;shiftDuration?:number;measurePitches?:number[];registerPitches?:number[];splitPitch?:number;focus?:boolean;learn?:boolean;showTargetLabel?:boolean;targetPitch?:number|null;feedbackProgress?:number;feedbackState?:string;feedbackCents?:number|null;bandoneonHands?:{left:number[];right:number[];inferred:boolean};bandoneonTargetHand?:'left'|'right';physicalLayout?:PhysicalBandoneonLayout;bellowsFrame?:CapacityFrame;layoutProvisional?:boolean}>();
-const physicalHands=computed(()=>(['left','right'] as const).map(hand=>{
- const buttons=props.physicalLayout?.buttons.filter(b=>b.hand===hand)??[];
- const xs=buttons.map(b=>b.x),ys=buttons.map(b=>b.y);
- const x=Math.min(0,...xs)-.6,y=Math.min(0,...ys)-.6;
- return {hand,buttons,viewBox:[x,y,Math.max(1,...xs)-x+.6,Math.max(1,...ys)-y+.6].join(' ')};
-}));
+const props=defineProps<{instrument:Instrument;chord:string;nextChord:string;currentBeats:string[];upcomingBeats:string[];activeBeat:number;activePitches:number[];activeStringNotes?:{pitch:number;stringMidi?:number}[];dimUnplayedChordTones:boolean;violinPosition?:ViolinPosition|null;positionGuide?:StringPositionGuide|null;shiftDuration?:number;measurePitches?:number[];registerPitches?:number[];splitPitch?:number;focus?:boolean;learn?:boolean;showTargetLabel?:boolean;targetPitch?:number|null;feedbackProgress?:number;feedbackState?:string;feedbackCents?:number|null;bandoneonHands?:{left:number[];right:number[];inferred:boolean};bandoneonTargetHand?:'left'|'right';physicalLayout?:PhysicalBandoneonLayout;bellowsFrame?:CapacityFrame;bellowsReferenceDirection?:BellowsDirection;layoutProvisional?:boolean;countInBeat?:number}>();
+const physicalHands=computed(()=>bandoneonKeyboardBanks(props.physicalLayout));
 const physicalActiveIds=computed(()=>new Set(props.bellowsFrame?.buttons.map(b=>b.id)??[]));
 const family=computed(()=>instrumentFamily(props.instrument));
 const showPhysicalKeyboard=computed(()=>family.value==='Bandoneon'&&!!props.physicalLayout&&!props.learn);
@@ -25,10 +21,15 @@ const assignedPhysicalPitches=computed(()=>{
  const frame=props.bellowsFrame,direction=frame?.direction;
  return new Set(direction?frame.buttons.map(button=>button[direction]):[]);
 });
+const physicalCountIn=computed(()=>props.countInBeat!==undefined);
+const physicalBeat=computed(()=>props.countInBeat??props.activeBeat);
+const physicalPitchDirection=computed(()=>props.bellowsFrame?.direction??props.bellowsReferenceDirection??'pull');
 const physicalDirection=computed(()=>props.layoutProvisional?'Provisional chart':
- props.bellowsFrame?.direction==='pull'?'← Pull · Open →':
- props.bellowsFrame?.direction==='push'?'→ Push · Close ←':
- props.bellowsFrame?'No assignment':'Bellows —');
+ props.bellowsFrame?.direction===null?'No assignment':
+ physicalPitchDirection.value==='pull'?'← Pull · Open →':'→ Push · Close ←');
+const physicalDirectionTitle=computed(()=>props.bellowsFrame?.direction?'Active bellows direction':
+ props.bellowsFrame?.direction===null?'No playable assignment; showing one reference pitch per button':
+ props.bellowsReferenceDirection?'Reference bellows direction; no buttons sounding':'Pull reference; no playable direction yet');
 const sharpNames=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const flatNames=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const flatSpelling=computed(()=>/^[A-G]b/.test(props.chord));
@@ -181,14 +182,14 @@ const diagramDescription=computed(()=>{
 </script>
 
 <template>
- <div class="performance-instrument-diagram" :style="feedbackStyle" :class="{'is-focus':props.focus,'is-learn':props.learn}" :aria-label="instrument+' chord note reference. '+diagramDescription">
+ <div class="performance-instrument-diagram" :style="feedbackStyle" :class="{'is-focus':props.focus,'is-learn':props.learn,'is-physical-bandoneon':showPhysicalKeyboard}" :aria-label="instrument+' chord note reference. '+diagramDescription">
    <div v-if="props.showTargetLabel&&targetName" class="diagram-learn-target" role="status">PLAY NOW <strong>{{targetName}}</strong><span>Highlighted in amber where represented on the instrument</span></div>
-   <div class="diagram-measure-chords" role="group" :aria-label="'Current measure chords, beat '+activeBeat+' of '+currentBeats.length">
+   <div v-if="!showPhysicalKeyboard" class="diagram-measure-chords" role="group" :aria-label="'Current measure chords, beat '+activeBeat+' of '+currentBeats.length">
     <span v-for="(symbol,index) in currentBeats" :key="index" class="diagram-chord-beat" :class="{'is-current-beat':activeBeat===index+1,'is-continuation':symbol==='–'}" :aria-label="'Beat '+(index+1)+': '+(symbol==='–'?'same chord as previous beat':symbol)">
       <strong>{{symbol}}</strong>
     </span>
    </div>
-   <div class="diagram-upcoming-measure" role="group" aria-label="Chords in the next measure">
+   <div v-if="!showPhysicalKeyboard" class="diagram-upcoming-measure" role="group" aria-label="Chords in the next measure">
     <span v-for="(symbol,index) in upcomingBeats" :key="index" class="diagram-next-chord-beat" :class="{'is-continuation':symbol==='–'}" :aria-label="'Next measure beat '+(index+1)+': '+(symbol==='–'?'same chord as previous beat':symbol)">
       <strong>{{symbol}}</strong>
     </span>
@@ -271,27 +272,36 @@ const diagramDescription=computed(()=>{
      </div>
    </div>
    <div v-else-if="showPhysicalKeyboard" class="physical-bandoneon" role="group" aria-label="Physical bandoneon keyboard">
-     <div class="physical-bellows-status">
-       <strong class="physical-direction" :title="physicalDirection">{{physicalDirection}}</strong>
-       <meter v-if="props.bellowsFrame?.direction" class="physical-capacity" min="0" max="1"
-         :value="props.bellowsFrame.extensionStart" aria-label="Estimated bellows extension" title="Estimated bellows extension"/>
-     </div>
-     <div class="physical-bellows-cues">
-       <small v-if="props.bellowsFrame?.rearticulated?.length" title="Reverse and reattack held notes">Reattack</small>
-       <small v-if="props.bellowsFrame?.capacityExceeded" title="Estimated travel limit exceeded" role="status">Travel limit</small>
-     </div>
+     <header class="physical-bellows-status">
+       <strong class="physical-direction" :data-direction="physicalPitchDirection" :title="physicalDirectionTitle">{{physicalDirection}}</strong>
+       <div class="physical-bellows-cues">
+         <small v-if="props.bellowsFrame?.rearticulated?.length" title="Reverse and reattack held notes">Reattack</small>
+         <small v-if="props.bellowsFrame?.capacityExceeded" title="Estimated travel limit exceeded" role="status">Travel limit</small>
+         <meter v-if="props.bellowsFrame?.direction" class="physical-capacity" min="0" max="1"
+           :value="props.bellowsFrame.extensionStart" aria-label="Estimated bellows extension" title="Estimated bellows extension"/>
+       </div>
+     </header>
      <div class="physical-hands">
       <section v-for="hand in physicalHands" :key="hand.hand">
-       <small>{{hand.hand==='left'?'Left hand':'Right hand'}}</small>
-       <svg :viewBox="hand.viewBox" role="img" :aria-label="hand.hand+' keyboard'">
+       <svg v-if="hand.buttons.length" :viewBox="hand.viewBox" preserveAspectRatio="xMidYMid meet" role="img" :aria-label="hand.hand+' keyboard'">
+        <text class="physical-hand-label" :x="hand.labelX" :y="hand.labelY" :text-anchor="hand.hand==='left'?'start':'end'" dominant-baseline="central" aria-hidden="true">{{hand.hand==='left'?'LH':'RH'}}</text>
         <g v-for="b in hand.buttons" :key="b.id">
          <title>{{b.id}} · pull {{midiLabel(b.pull)}} / push {{midiLabel(b.push)}}</title>
-         <circle :cx="b.x" :cy="b.y" r=".43" :class="{'physical-active':physicalActiveIds.has(b.id)}"/>
-         <text :x="b.x" :y="b.y+.07" text-anchor="middle">{{props.bellowsFrame?.direction?midiLabel(b[props.bellowsFrame.direction]):b.pull===b.push?midiLabel(b.pull):midiLabel(b.pull)+'/'+midiLabel(b.push)}}</text>
+         <circle :cx="b.x" :cy="b.y" r=".46" :class="{'physical-active':physicalActiveIds.has(b.id)}"/>
+         <text :x="b.x" :y="b.y" dominant-baseline="central" text-anchor="middle">{{midiLabel(b[physicalPitchDirection])}}</text>
         </g>
        </svg>
+       <small v-else>{{hand.hand==='left'?'Left':'Right'}} · no buttons</small>
       </section>
      </div>
+     <footer class="physical-footer">
+       <div class="physical-harmony" role="group" :aria-label="(physicalCountIn?'Count-in':'Chord '+(chord||'none')+(nextChord&&nextChord!=='—'?', next '+nextChord:''))+', beat '+physicalBeat+' of '+currentBeats.length">
+         <b :role="physicalCountIn?'status':undefined">{{physicalCountIn?'Count-in':chord||'—'}}</b>
+         <span class="physical-beats" aria-hidden="true">{{physicalBeat}}/{{currentBeats.length}}</span>
+         <span v-if="!physicalCountIn&&nextChord&&nextChord!=='—'" :title="'Next: '+nextChord" class="physical-next-chord">→ {{nextChord}}</span>
+       </div>
+       <span v-if="unmappedSoundingPitches.length" class="physical-unmapped" :title="livePitchesLabel" :aria-label="'Additional sounding pitches: '+livePitchesLabel">{{visibleUnmappedPitches.map(midiLabel).join(' · ')}}{{extraUnmappedCount?' +'+extraUnmappedCount:''}}</span>
+     </footer>
    </div>
    <div v-else-if="props.learn&&family==='Bandoneon'" class="diagram-bandoneon-practice" role="group" aria-label="Bandoneon notes in the current measure">
      <div v-for="hand in (['left','right'] as const)" :key="hand" class="diagram-bandoneon-hand">
@@ -316,7 +326,7 @@ const diagramDescription=computed(()=>{
      </div>
      <div class="diagram-tone-pills"><span v-for="tone in tones" :key="tone" class="diagram-tone-pill"  :class="{'is-learn-target':props.targetPitch!==null&&props.targetPitch!==undefined&&props.targetPitch%12===tone,'is-root':tone===root,'is-sounding':isPlayingTone(tone),'is-unplayed-chord-tone':shouldDimClass(tone)}">{{noteName(tone)}}</span><span v-if="!tones.length">—</span></div>
    </div>
-   <div v-if="unmappedSoundingPitches.length" class="diagram-live-pitches" :title="livePitchesLabel" :aria-label="'Additional sounding pitches: '+livePitchesLabel">
+   <div v-if="!showPhysicalKeyboard&&unmappedSoundingPitches.length" class="diagram-live-pitches" :title="livePitchesLabel" :aria-label="'Additional sounding pitches: '+livePitchesLabel">
     <span v-for="pitch in visibleUnmappedPitches" :key="pitch" class="diagram-live-pitch">{{midiLabel(pitch)}}</span>
     <span v-if="extraUnmappedCount" class="diagram-live-pitch diagram-live-overflow">+{{extraUnmappedCount}}</span>
    </div>
@@ -325,14 +335,32 @@ const diagramDescription=computed(()=>{
 </template>
 
 <style scoped>
-.physical-bandoneon{display:grid;gap:4px;width:100%;min-width:0}/* These two rows keep the keys still at rests, reversals and travel warnings. */
-.physical-bellows-status{display:grid;grid-template-columns:minmax(0,1fr) clamp(26px,14%,72px);align-items:center;gap:4px;height:1.25rem}
-.physical-direction{font-size:.8rem;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.physical-capacity{width:100%;min-width:0;height:.65rem}
-.physical-bellows-cues{display:flex;align-items:center;gap:.5rem;height:1rem;white-space:nowrap;color:#ffe0ae;font-size:.75rem}
-.physical-bellows-cues small{font-size:inherit}
-.diagram-target-visual.diagram-physical-stage .diagram-live-pitches{top:auto;bottom:3px}
-.physical-hands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;text-align:center}.physical-hands svg{width:100%;height:clamp(85px,15vw,180px)}.is-focus .physical-hands svg{height:clamp(150px,30vw,340px)}.physical-hands circle{fill:#626a76;stroke:#9aa3ae;stroke-width:.025}.physical-hands circle.physical-active{fill:#178f83;stroke:#ffe0ae;stroke-width:.075}.physical-hands text{fill:white;font-size:.16px;pointer-events:none}
+/* A shared board, with small fixed corner rails instead of a separate chord
+ * panel. Live text and warning states cannot change the bank dimensions. */
+.performance-instrument-diagram.is-physical-bandoneon,.performance-instrument-diagram.is-focus.is-physical-bandoneon{gap:0;margin:0;max-width:none;min-height:0}
+.performance-instrument-diagram.is-physical-bandoneon>.diagram-physical-stage{display:flex;flex:1 1 auto;min-height:0}
+.physical-bandoneon{display:grid;grid-template-rows:23px minmax(0,1fr) 20px;flex:1 1 auto;gap:3px;width:100%;min-width:0;min-height:0;padding:3px;border:1px solid #526f81;border-radius:9px;background:#1b303e;color:#e5eff5}
+.is-focus .physical-bandoneon{grid-template-rows:28px minmax(0,1fr) 24px}
+.physical-bellows-status,.physical-footer{display:flex;align-items:center;gap:5px;min-width:0;padding:0 3px}
+.physical-direction{margin-right:auto;font-size:clamp(11px,1.2vw,16px);font-weight:800;color:#ffdfa9;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.physical-bellows-cues{display:flex;align-items:center;justify-content:flex-end;gap:4px;color:#ffe0ae;white-space:nowrap}
+.physical-bellows-cues small{font-size:clamp(9px,.9vw,12px)}
+.physical-capacity{width:clamp(20px,3vw,68px);height:.65rem}
+.physical-harmony{display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 auto;color:#c8d9e3;font-size:clamp(10px,1.1vw,15px);white-space:nowrap}
+.physical-harmony b,.physical-next-chord,.physical-unmapped{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.physical-harmony b{color:#f6d49d}
+.physical-beats{color:#aebfc9;font-variant-numeric:tabular-nums}
+.physical-unmapped{max-width:44%;color:#9ee8d6;font-size:clamp(9px,.9vw,13px);text-align:right}
+.physical-hands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:4px;min-height:0;text-align:center}
+.physical-hands section{min-height:0;min-width:0;background:#223744;border:1px solid #587283;border-radius:6px}
+.physical-hands svg{display:block;width:100%;height:100%;min-height:0}
+.physical-hands circle{fill:#3b5668;stroke:#8fa9b9;stroke-width:.025}
+.physical-hands circle.physical-active{fill:#178f83;stroke:#ffe0ae;stroke-width:.075}
+.physical-hands text{fill:#ecf3f7;font-size:.29px;font-weight:700;pointer-events:none}
+.physical-hands .physical-hand-label{fill:#acc4d2;font-size:.27px;letter-spacing:.02px}
+@media(max-width:500px) and (min-height:650px) and (orientation:portrait){
+ .instrument-focus-switch-area .is-focus .physical-hands{grid-template-columns:minmax(0,1fr)}
+}
 .performance-instrument-diagram{width:100%;min-width:0;display:flex;flex-direction:column;gap:8px;flex:1}
 .diagram-harmony-pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;min-width:0;align-items:start}
 .diagram-harmony-pair>div{min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}

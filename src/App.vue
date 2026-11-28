@@ -96,6 +96,7 @@ import {classifyViolinCapture,type ViolinCaptureSample,type ViolinCaptureMode} f
 import type {TangoGesture} from './tangoGestures';
 import {fingerboardStrings,visibleFingerboardFrets,fingerboardMidi,MAX_VISUAL_FRET} from './stringFingerboard';
 import {resolveEditorShortcut,type EditorKind} from './editorShortcuts';
+import {practiceBellowsFrame,referenceBellowsDirection} from './bandoneonPracticeGuide';
 import {bandoneonPlaybackPlan,bellowsGuideMarks,arrangementPlaybackWindow,arrangementCountInEnd,arrangementEventTime,playbackNotesInRange,pianoPedalWindows,type PlaybackOrigin,type BellowsPlaybackSegment} from './arrangementPlayback';
 import {splitAtMeasureBoundaries,soundingNotesAtBeat,soundingPitchesAtBeat} from './performanceCues';
 import {REHEARSAL_SPEEDS,normalizeRehearsalSpeed,effectiveTempo,beatOffsetTicks,playbackDuration,type RehearsalSpeed} from './playbackSpeed';
@@ -641,6 +642,12 @@ const performanceExpandedInstrument=ref<Instrument|null>(null);
 const performanceScoreView=ref<'off'|'score'|'both'>('off');
 const focusShowsScore=computed(()=>performanceScoreView.value!=='off');
 const instrumentLearnMode=ref(false);
+const focusedPhysicalBandoneon=computed(()=>{
+ const inst=performanceExpandedInstrument.value;
+ return !instrumentLearnMode.value&&!!inst?.startsWith('Bandoneon')&&
+  (performanceScoreView.value==='both'||(!focusShowsScore.value&&cardShowsDiagram(inst)))&&
+  !!physicalBandoneonLayoutForPart(project.value,inst);
+});
 const practiceDisplay=ref<PracticeDisplay>('score-diagram');
 function enterInstrumentLearn(){stopPlayback();instrumentLearnMode.value=true;rememberActivity();}
 function exitInstrumentLearn(){rememberActivity();instrumentLearnMode.value=false;rememberActivity();}
@@ -779,14 +786,29 @@ const roleCueHarmony=computed(()=>{
  return {sameBar,chord:sameBar?harmony.nextChord:performanceChordBeats.value.next.find(symbol=>symbol!=='–')??'—',beat:sameBar?harmony.nextChordBeat:null};
 });
 const performanceBellowsPlans=shallowRef(new Map<Instrument,ReturnType<typeof bandoneonPlaybackPlan>>());
+const performanceBellowsPlanProject=shallowRef<Project>();
+const performanceIdleBellows=computed(()=>{
+ const p=project.value,source=score.value,pickup=pickupStartBeat.value;
+ const cache=new Map<Instrument,ReturnType<typeof bandoneonPlaybackPlan>['decisions']>();
+ return (inst:Instrument)=>{
+  if(!inst.startsWith('Bandoneon'))return [];
+  let frames=cache.get(inst);
+  if(!frames){
+   const attacks=playbackNotesInRange(source[inst]??[],pickup,p.bars.length*p.beats,p.transposeSemitones??0);
+   frames=bandoneonPlaybackPlan(p,inst,attacks).decisions;
+   cache.set(inst,frames);
+  }
+  return frames;
+ };
+});
 function performanceBellowsFrame(inst:Instrument){
  if(!playing.value||arrangementCountingIn.value)return undefined;
- const frames=performanceBellowsPlans.value.get(inst)?.decisions;
- if(!frames)return undefined;
- let lo=0,hi=frames.length;
- while(lo<hi){const mid=(lo+hi)>>>1;if(frames[mid].start<=performanceBeat.value+1e-7)lo=mid+1;else hi=mid;}
- const frame=frames[lo-1];
- return frame&&frame.end-(frame.reversalGap??0)>performanceBeat.value+1e-7?frame:undefined;
+ return practiceBellowsFrame(performanceBellowsPlans.value.get(inst)?.decisions??[],performanceBeat.value);
+}
+function performanceBellowsReference(inst:Instrument){
+ if(!inst.startsWith('Bandoneon'))return undefined;
+ const activePlan=performanceBellowsPlanProject.value===project.value?performanceBellowsPlans.value.get(inst):undefined;
+ return referenceBellowsDirection(activePlan?.decisions??performanceIdleBellows.value(inst),performanceBeat.value);
 }
 const performanceCueParts=computed(()=>performanceParts.value.map(part=>{
  const bar=performanceBar.value,p=project.value,nextBar=Math.min(bar+1,p.bars.length-1);
@@ -871,7 +893,7 @@ const performanceGesturePaths=computed(()=>{
  });
  return paths;
 });
-function performanceSeek(bar:number){const next=Math.max(0,Math.min(project.value.bars.length-1,bar));selectedBar.value=next;if(playing.value&&playbackOrigin.value){void play('selected',false);}else performanceBeat.value=next===0&&pickupBeats.value?project.value.beats-pickupBeats.value:next*project.value.beats;}
+function performanceSeek(bar:number){const next=Math.max(0,Math.min(project.value.bars.length-1,bar));selectedBar.value=next;if(playing.value&&playbackOrigin.value){void play('selected',false);}else{performanceBellowsPlanProject.value=undefined;performanceBeat.value=next===0&&pickupBeats.value?project.value.beats-pickupBeats.value:next*project.value.beats;}}
 let performanceTicker:ReturnType<typeof setInterval>|undefined;
 watch(playing,(isPlaying)=>{if(performanceTicker){clearInterval(performanceTicker);performanceTicker=undefined;}if(isPlaying&&Tone&&playbackOrigin.value){performanceTicker=setInterval(()=>{if(!playing.value||!Tone)return;const transport=Tone.getTransport();performanceTransportBeat.value=playbackStartBeat.value+transport.ticks/transport.PPQ;performanceBeat.value=Math.min(project.value.bars.length*project.value.beats-0.001,Math.max(selectedArrangementStartBeat,performanceTransportBeat.value));},50);}});
 const sections=computed(()=>[...new Set(project.value.bars.map(b=>b.section))]);const chosenSection=ref('A');const majorKeys=MAJOR_KEYS;const minorKeys=MINOR_KEYS;
@@ -4665,6 +4687,7 @@ async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
   // Both play buttons always start a fresh pass. Stop is a separate control.
   stopPlayback();
   performanceBellowsPlans.value=new Map();
+  performanceBellowsPlanProject.value=project.value;
   audioStatus.value='Starting playback…';
   const session=noteLoopSession;
   const startMeasure=origin==='selected'?selectedBar.value:0;
@@ -4782,6 +4805,7 @@ async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
 async function previewPart(kind:'lead'|'instrument',fromMeasure:number,toMeasure:number,instrument?:string){
   stopPlayback();
   performanceBellowsPlans.value=new Map();
+  performanceBellowsPlanProject.value=project.value;
   const session=noteLoopSession;
   const beats=project.value.beats;
   const from=Math.max(0,Math.min(project.value.bars.length-1,Math.floor(fromMeasure)));
@@ -7309,7 +7333,7 @@ async function homePractise(inst:Instrument){
   <div v-if="performanceView==='ensemble'" class="performance-cue-grid performance-diagram-grid" aria-label="Instrument chord diagrams and role cues">
     <div v-for="part in performanceCueParts" :key="part.inst" class="performance-cue-card-wrap">
      <button class="performance-cue-panel performance-diagram-card" type="button"
-      :class="{'performance-cue-playing':part.playingInMeasure,'performance-cue-rest':!part.playingInMeasure,'performance-cue-focus':performanceFocus===part.inst,'performance-cue-change':part.nextRole!==part.role}"
+      :class="{'performance-cue-playing':part.playingInMeasure,'performance-cue-rest':!part.playingInMeasure,'performance-cue-focus':performanceFocus===part.inst,'performance-cue-change':part.nextRole!==part.role,'performance-card-physical-keyboard':cardShowsDiagram(part.inst)&&part.inst.startsWith('Bandoneon')&&Boolean(physicalBandoneonLayoutForPart(project,part.inst))}"
       :style="{'--cue-beat-glow':performanceBeatGlow,'--cue-dynamic-alpha':stageDynamicAlpha(part.dynamics)}" :aria-label="`${part.display}, current role: ${part.role}. ${cardShowsDiagram(part.inst)?'Chord diagram':'Role and dynamics'}. Tap to switch view`"
       :aria-pressed="!cardShowsDiagram(part.inst)" @click="flipPerformanceCard(part.inst)">
       <span class="performance-cue-identity">
@@ -7322,7 +7346,7 @@ async function homePractise(inst:Instrument){
         <span class="performance-card-dynamic-next" :style="{'--dyn-alpha':stageDynamicAlpha(part.hasNextMeasure?part.nextDynamics:'—')}">Next <strong>{{part.hasNextMeasure?part.nextDynamics:'—'}}</strong></span>
       </span>
       <span v-if="part.vocalRest" class="stage-vocal-rest"><strong>{{part.vocalEntranceMeasure===null?'Finished':part.vocalEntranceMeasure-(performanceBar+1)}}</strong><span>{{part.vocalEntranceMeasure===null?'No further entrance':'Measures until entrance · M'+part.vocalEntranceMeasure}}</span></span>
-      <PerformanceChordDiagram v-else-if="cardShowsDiagram(part.inst)" :instrument="part.inst" :chord="performanceHarmony.chord" :next-chord="performanceHarmony.nextChord" :current-beats="performanceChordBeats.current" :upcoming-beats="performanceChordBeats.next" :active-beat="Math.floor(performanceMeasureBeat)" :physical-layout="physicalBandoneonLayoutForPart(project,part.inst)" :bellows-frame="performanceBellowsFrame(part.inst)" :layout-provisional="!physicalBandoneonLayoutForPart(project,part.inst)?.verified&&!customBandoneonLayoutForPart(project,part.inst)" :active-pitches="part.activePitches" :active-string-notes="part.activeStringNotes" :dim-unplayed-chord-tones="part.dimUnplayedChordTones" :violin-position="part.violinPosition" :position-guide="part.positionGuide" :measure-pitches="part.measurePitches" :register-pitches="part.registerPitches" :split-pitch="pianoSplit"/>
+      <PerformanceChordDiagram v-else-if="cardShowsDiagram(part.inst)" :instrument="part.inst" :chord="performanceHarmony.chord" :next-chord="performanceHarmony.nextChord" :current-beats="performanceChordBeats.current" :upcoming-beats="performanceChordBeats.next" :active-beat="Math.floor(performanceMeasureBeat)" :count-in-beat="arrangementCountingIn?focusPulseBeat:undefined" :physical-layout="physicalBandoneonLayoutForPart(project,part.inst)" :bellows-frame="performanceBellowsFrame(part.inst)" :bellows-reference-direction="performanceBellowsReference(part.inst)" :layout-provisional="!physicalBandoneonLayoutForPart(project,part.inst)?.verified&&!customBandoneonLayoutForPart(project,part.inst)" :active-pitches="part.activePitches" :active-string-notes="part.activeStringNotes" :dim-unplayed-chord-tones="part.dimUnplayedChordTones" :violin-position="part.violinPosition" :position-guide="part.positionGuide" :measure-pitches="part.measurePitches" :register-pitches="part.registerPitches" :split-pitch="pianoSplit"/>
       <PerformanceRoleCues v-else :beat-glow="performanceBeatGlow" :role="part.role" :next-role="part.nextRole" :chord="performanceHarmony.chord" :next-chord="roleCueHarmony.chord" :next-chord-beat="roleCueHarmony.beat" :same-measure-chord="roleCueHarmony.sameBar"
         :articulation="part.articulation" :next-articulation="part.nextArticulation"
         :dynamics="part.dynamics" :next-dynamics="part.nextDynamics" :cue-status="part.cueStatus"
@@ -7337,7 +7361,7 @@ async function homePractise(inst:Instrument){
   <div v-if="performanceExpandedInstrument && performanceView==='ensemble'" class="instrument-focus-overlay"
     @keydown.esc.stop.prevent="closePerformanceInstrument" @keydown.tab="trapModalTab">
     <template v-for="part in performanceCueParts" :key="part.inst">
-     <section v-if="part.inst===performanceExpandedInstrument" class="instrument-focus-panel" :class="{'is-learning':instrumentLearnMode}" role="dialog" aria-modal="true" :aria-label="'Focused '+part.display+' instrument'" :style="{'--cue-dynamic-alpha':stageDynamicAlpha(part.dynamics)}">
+     <section v-if="part.inst===performanceExpandedInstrument" class="instrument-focus-panel" :class="{'is-learning':instrumentLearnMode,'is-bandoneon-keyboard':focusedPhysicalBandoneon}" role="dialog" aria-modal="true" :aria-label="'Focused '+part.display+' instrument'" :style="{'--cue-dynamic-alpha':stageDynamicAlpha(part.dynamics)}">
        <header class="instrument-focus-header">
          <div class="instrument-focus-title"><button class="focus-home-brand" type="button" @click="showHome" aria-label="Tango Arranger home" title="Tango Arranger home"><span class="focus-brand-label">Tango Arranger <small>{{appDisplayBuild}}</small></span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span></button><small class="focus-title-line"><span>{{instrumentLearnMode?'Practice':'Instrument focus'}} · {{project.title||'Untitled tango'}}</span></small><h2>{{part.display}} <span>{{part.role}}</span></h2></div>
          <div class="instrument-focus-toolbar">
@@ -7392,7 +7416,7 @@ async function homePractise(inst:Instrument){
            <button type="button" :class="{selected:focusMonitorMode==='mute'}" :aria-pressed="focusMonitorMode==='mute'" :aria-label="'Mute '+part.display+' and hear other instruments'" :title="'Mute '+part.display" @click="setFocusMonitorMode('mute')"><AppIcon name="volume-x"/><span>Mute</span></button>
          </div>
        </div>
-       <div v-if="!instrumentLearnMode" class="instrument-focus-pulse" :class="{'is-count-in':arrangementCountingIn}" :style="{'--focus-pulse-glow':focusPulseGlow}">
+       <div v-if="!instrumentLearnMode&&!focusedPhysicalBandoneon" class="instrument-focus-pulse" :class="{'is-count-in':arrangementCountingIn}" :style="{'--focus-pulse-glow':focusPulseGlow}">
          <div class="instrument-focus-pulse-label">
            <small v-if="arrangementCountingIn" role="status">Count-in · starting at M{{measureLabel(performanceBar)}}</small>
            <small v-else>Beat · {{stagePlaybackBpm}} BPM</small>
@@ -7416,18 +7440,18 @@ async function homePractise(inst:Instrument){
            :from-measure="focusScoreRange?.[0]??performanceScoreFrom" :to-measure="focusScoreRange?.[1]??performanceScoreTo"
            :active-measure="performanceBar+1" :playing-notes="performanceScorePlayingNotes" expanded follow-measure :interactive="false" @range="selectFocusScoreRange" @edit-range="(first,last)=>editScoreRange(part.inst,first,last)" />
          <PianoFocusView v-if="!part.vocalRest && performanceScoreView!=='score' && part.inst==='Piano' && (focusShowsScore||cardShowsDiagram(part.inst))"
-           :physical-layout="physicalBandoneonLayoutForPart(project,part.inst)" :bellows-frame="performanceBellowsFrame(part.inst)" :layout-provisional="!physicalBandoneonLayoutForPart(project,part.inst)?.verified&&!customBandoneonLayoutForPart(project,part.inst)" :active-pitches="part.activePitches" :active-string-notes="part.activeStringNotes" :measure-pitches="part.measurePitches" :range-pitches="part.registerPitches"
+           :active-pitches="part.activePitches" :active-string-notes="part.activeStringNotes" :measure-pitches="part.measurePitches" :range-pitches="part.registerPitches"
            :chord="performanceHarmony.chord" :split-pitch="pianoSplit" @switch-mode="performanceScoreView==='both'?performanceScoreView='score':flipPerformanceCard(part.inst)"/>
          <button v-else-if="!part.vocalRest&&performanceScoreView==='off'&&cardShowsDiagram(part.inst)" type="button" class="instrument-focus-switch-area" @click="flipPerformanceCard(part.inst)"
            :aria-label="'Show role and dynamics for '+part.display" title="Tap to show role and dynamics">
            <PerformanceChordDiagram :focus="true" :instrument="part.inst" :chord="performanceHarmony.chord" :next-chord="performanceHarmony.nextChord"
-             :current-beats="performanceChordBeats.current" :upcoming-beats="performanceChordBeats.next" :active-beat="Math.floor(performanceMeasureBeat)"
-             :physical-layout="physicalBandoneonLayoutForPart(project,part.inst)" :bellows-frame="performanceBellowsFrame(part.inst)" :layout-provisional="!physicalBandoneonLayoutForPart(project,part.inst)?.verified&&!customBandoneonLayoutForPart(project,part.inst)" :active-pitches="part.activePitches" :active-string-notes="part.activeStringNotes" :dim-unplayed-chord-tones="part.dimUnplayedChordTones" :violin-position="part.violinPosition" :position-guide="part.positionGuide"/>
+             :current-beats="performanceChordBeats.current" :upcoming-beats="performanceChordBeats.next" :active-beat="Math.floor(performanceMeasureBeat)" :count-in-beat="arrangementCountingIn?focusPulseBeat:undefined"
+             :physical-layout="physicalBandoneonLayoutForPart(project,part.inst)" :bellows-frame="performanceBellowsFrame(part.inst)" :bellows-reference-direction="performanceBellowsReference(part.inst)" :layout-provisional="!physicalBandoneonLayoutForPart(project,part.inst)?.verified&&!customBandoneonLayoutForPart(project,part.inst)" :active-pitches="part.activePitches" :active-string-notes="part.activeStringNotes" :dim-unplayed-chord-tones="part.dimUnplayedChordTones" :violin-position="part.violinPosition" :position-guide="part.positionGuide"/>
          </button>
          <div v-else-if="!part.vocalRest&&performanceScoreView==='both'" class="instrument-focus-score-diagram">
            <PerformanceChordDiagram :focus="true" :instrument="part.inst" :chord="performanceHarmony.chord" :next-chord="performanceHarmony.nextChord"
-             :current-beats="performanceChordBeats.current" :upcoming-beats="performanceChordBeats.next" :active-beat="Math.floor(performanceMeasureBeat)"
-             :physical-layout="physicalBandoneonLayoutForPart(project,part.inst)" :bellows-frame="performanceBellowsFrame(part.inst)" :layout-provisional="!physicalBandoneonLayoutForPart(project,part.inst)?.verified&&!customBandoneonLayoutForPart(project,part.inst)" :active-pitches="part.activePitches" :active-string-notes="part.activeStringNotes" :dim-unplayed-chord-tones="part.dimUnplayedChordTones" :violin-position="part.violinPosition" :position-guide="part.positionGuide"/>
+             :current-beats="performanceChordBeats.current" :upcoming-beats="performanceChordBeats.next" :active-beat="Math.floor(performanceMeasureBeat)" :count-in-beat="arrangementCountingIn?focusPulseBeat:undefined"
+             :physical-layout="physicalBandoneonLayoutForPart(project,part.inst)" :bellows-frame="performanceBellowsFrame(part.inst)" :bellows-reference-direction="performanceBellowsReference(part.inst)" :layout-provisional="!physicalBandoneonLayoutForPart(project,part.inst)?.verified&&!customBandoneonLayoutForPart(project,part.inst)" :active-pitches="part.activePitches" :active-string-notes="part.activeStringNotes" :dim-unplayed-chord-tones="part.dimUnplayedChordTones" :violin-position="part.violinPosition" :position-guide="part.positionGuide"/>
          </div>
          <button v-else-if="!part.vocalRest&&!focusShowsScore" type="button" class="instrument-focus-switch-area instrument-focus-role-switch" @click="flipPerformanceCard(part.inst)"
            :aria-label="'Show diagram for '+part.display" title="Tap to show diagram">
@@ -7438,7 +7462,7 @@ async function homePractise(inst:Instrument){
          </button>
          </template>
        </div>
-       <p v-if="!instrumentLearnMode" class="instrument-focus-hint" v-show="!focusShowsScore">Tap the large view to switch diagram and cues. Violin and bass positions and fingering numbers are schematic suggestions.</p>
+       <p v-if="!instrumentLearnMode&&!focusedPhysicalBandoneon" class="instrument-focus-hint" v-show="!focusShowsScore">Tap the large view to switch diagram and cues. Violin and bass positions and fingering numbers are schematic suggestions.</p>
      </section>
     </template>
   </div>
@@ -9726,6 +9750,16 @@ async function homePractise(inst:Instrument){
 .instrument-focus-score-content{overflow:auto}
 .instrument-focus-score-diagram{width:100%;max-width:1100px;align-self:center;padding:8px;box-sizing:border-box}
 .instrument-focus-switch-area{width:100%;max-width:1200px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:stretch;padding:clamp(12px,2vw,28px);text-align:left;border:1px solid #627c8b;border-radius:16px;background:linear-gradient(150deg,#293d4c,#192936);color:#eaf4fa;cursor:pointer}
+/* A bandoneon chart already carries its beat and harmony in the corners. */
+.performance-live .performance-stage-only .performance-diagram-card.performance-card-physical-keyboard{padding-inline:5px}
+.instrument-focus-panel.is-bandoneon-keyboard{height:100%;min-height:0}
+.is-bandoneon-keyboard .instrument-focus-content{overflow:auto}
+.is-bandoneon-keyboard .instrument-focus-switch-area{max-width:none;min-height:170px;padding:3px}
+.is-bandoneon-keyboard .instrument-focus-score-diagram{display:flex;flex:0 0 clamp(155px,40dvh,410px);min-height:0;max-width:none;padding:0}
+.is-bandoneon-keyboard .instrument-focus-score-content>.score-preview{min-height:150px}
+@media(max-width:520px){
+ .is-bandoneon-keyboard .instrument-focus-score-diagram{flex-basis:clamp(140px,29dvh,250px)}
+}
 .instrument-focus-switch-area:focus-visible{outline:3px solid #f6d29c;outline-offset:2px}
 .instrument-focus-hint{text-align:center;color:#b5c7d4;font-size:clamp(11px,1.1vw,14px);margin:0}
 .instrument-focus-cues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,2vw,24px)}

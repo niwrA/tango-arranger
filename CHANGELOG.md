@@ -10,7 +10,8 @@
 
 ## Steadier Bandoneon Performance keyboard (2026-11-28)
 
-- The physical keyboard stays in place when the bellows direction, reattack cue or travel warning changes. Sounding notes highlighted on physical buttons no longer appear twice.
+- The physical keyboard stays in place when the bellows direction, reattack cue or travel warning changes. Sounding notes highlighted on physical buttons no longer appear twice. Between notes, the chart retains the last bellows direction; before a part enters, it shows the upcoming direction.
+- Bandoneon keyboards use more of the available space in Learn and Performance. Bellows, hand, and chord cues sit at the edges, and the buttons stay fixed during playback.
 
 ## [Feature] Bandoneon keyboards and bellows guidance (2026-11-28)
 

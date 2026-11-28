@@ -13,7 +13,7 @@ assert.match(app,/v-if="!instrumentLearnMode" class="instrument-focus-transport"
 assert.match(app,/@click="play\('beginning'\)"[^>]*title="Play from beginning"/);
 assert.match(app,/@click="playFocusedFromMeasure"/);
 assert.match(app,/class="secondary icon-action transport-stop"[^>]*@click="stopPlayback"/);
-assert.match(app,/v-if="!instrumentLearnMode" class="instrument-focus-hint"/);
+assert.match(app,/v-if="!instrumentLearnMode&&!focusedPhysicalBandoneon" class="instrument-focus-hint"/);
 assert.match(component,/detectMonophonicPitch/);
 assert.match(component,/navigator\.mediaDevices\.getUserMedia/);
 assert.match(component,/onBeforeUnmount\(\(\)=>\{[^}]*stopDemo\(\);stopMicrophone\(\);\}\)/);
