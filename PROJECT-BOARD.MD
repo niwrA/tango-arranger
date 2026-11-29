@@ -139,26 +139,6 @@ Goal: make six-string nylon-string guitar (guitarra criolla) a first-class instr
 
 ---
 
-## Guitar performance realism — TA-GUITAR phase 2 (planned)
-
-Follow-up to the first guitar release. See [proposed design](docs/guitar-performance-realism.md) for geometry, hand constraints, hybrid picking, sample candidates, audio architecture and acceptance criteria. This is additive to TA-GUITAR-01–12; outstanding acceptance and urgent fixes retain their priority.
-
-| ID | Status | Work / acceptance criteria |
-|---|---|---|
-| TA-GUITAR-13 | Planned | Physical fretboard geometry: scale length, fret positions in mm, string spacing/taper, capo-relative to absolute fret conversion and upper-neck access. Reuse guitarFretboard.ts; test distances across positions and preserve canonical string identities. |
-| TA-GUITAR-14 | Planned | Ergonomic left-hand constraints: distinguish hard physical infeasibility from soft player-dependent stretch, finger-pair distance/orientation, barre complexity and repositioning effort. Integrate with guitarVoicing.ts and difficulty presets; calibrate configurable heuristics with guitarists. |
-| TA-GUITAR-15 | Planned | Right-hand performance model: Auto, Fingerstyle (p/i/m/a), Plectrum (púa), Hybrid (púa y dedos). Model alternate/economy picking, strum/sweep, independent pick and finger attacks, tirando/apoyando, damping, finger availability and technique locks. Thumb/index hold the pick in hybrid mode; no universal fingerstyle default. Separate attack technique from velocity. |
-| TA-GUITAR-16 | Planned | Coupled two-hand passage optimization: score physical left-hand candidates against feasible right-hand attacks, held strings, preparation, crossings and tempo. Bound deterministic search and report conflicts; preserve pitches, written timing, locks and protected editions; explicit revoice separate. Integrate generation, shared preview/undo editing, Performance, Focus, Tutor and export. |
-| TA-GUITAR-17 | Planned | Evaluate Meta Nylon Guitar as primary candidate: verify pinned upstream licence, audio provenance, actual sample/physical-string coverage and finger vs light/firm pick recordings; compare FreePats, University of Iowa and Nylon Plucks. Audition loudness-matched against modeled sound; measure size, format compatibility and decoding. Do not bundle until rights and quality are verified; coordinate TA-AUDIO-LIB-26. |
-| TA-GUITAR-18 | Planned | Manifest-driven string-aware sampled playback: resolve physical string/fret, sounding pitch, attack type and dynamic layer within technique; independent voices for physical unisons, reference tuning, stroke order and natural decays. Preserve per-note picked/plucked selection in hybrid passages; do not infer attack technique solely from velocity. |
-| TA-GUITAR-19 | Planned | Hybrid sample/model renderer: retain existing offline modal synthesis; sample-first with documented fallback for missing assets and unsupported techniques. Shared scheduling/mix/stop/mute/let-ring/same-string cutoff across all audio paths. Bounded cache, preload, offline download, compatible codecs, licensing manifest and measured mobile latency/memory. Distinguish hybrid picking from hybrid rendering. |
-| TA-GUITAR-20 | Planned | Persist optional instrument geometry, tuning, capo, fret limits and player ergonomic profiles per part with validation/versioning and backward-compatible defaults. Expose concise settings and technique overrides; verify save/load, editing, import/export, transposition and edition preservation. |
-| TA-GUITAR-21 | Planned | Ergonomic and acoustic benchmarking: deterministic tests, full regression/CI, original guitar studies plus hybrid passages, resolved-note rate, shifts, distance costs, search runtime/memory, audio transfer/decode/latency and musician listening/playability review. Physical iPad/Safari/Apple Pencil, desktop, offline, MuseScore and real instrument acceptance remain explicit gates. |
-
-Delivery: 13–14 and 17 can run in parallel; 15 precedes 16; 18 follows 17 and the attack-event design; 19 follows 18; 20 accompanies geometry and migration; 21 is continuous. Update README.MD and PROJECT-GOALS.MD as implemented. No runtime behavior or acceptance status is changed by this planning update.
-
----
-
 ## Active engineering tasks — 2026-11-20
 
 This section records unfinished work even when an initial implementation ships. **Status refers to implemented code, not acceptance on a physical iPad or by professional musicians.** The source of truth for outstanding tasks is this board; linked issues add technical detail.
@@ -194,6 +174,26 @@ This section records unfinished work even when an initial implementation ships. 
 | TA-DYNAMICS-UX-26 | More intuitive Dynamics editor | **Partial code; usability research pending** | Introduce steps Who / Set loudness / Paint measures, direct pp–ff buttons, selected-measure preview and an intensity timeline. Existing hairpin and contextual options remain. Follow-up: unify range selection with a visible range bracket, allow multi-select painting and reversible draft preview, show inherited vs explicitly written dynamics per part, distinguish crescendi/hairpins from discrete dynamics, accessible no-color/keyboard controls, and offer an undo preview before applying an orchestra-wide gesture. |
 | TA-STAGE-LYRICS-26 | Stable paged lyrics in both performance modes | **Implemented; physical iPad QA pending** | Replace beat-relative sliding word windows with one reusable lyric surface for Ensemble and Notes & Karaoke. Default page spans two complete measures; adapt to one measure on dense narrow displays or up to three for fast sparse passages on wide screens. Only syllable highlighting changes within a page; reserve token size to avoid reflow and keep explicit measure range visible. Reuse the Notes-mode dark-blue/white-highlight palette instead of the brown Ensemble background. Verify spoken/held syllables crossing barlines, long rests, count-in, phrase changes, different song meters, speed switching, screen-reader labels, portrait/landscape, iPad Safari, and extremely long lyrics wrapping. Follow-up: improve lyric hyphenation, multiple verses, singer selection and a user-selectable one/two/three-measure page size if performers request it. |
 | TA-PERFORMANCE-QA-26 | iPad stage/focus usability | **Manual validation outstanding** | Verify fixed-height compact performance cards despite new dynamic ribbon, violin E at top and contrabass E at bottom, string finger numbers/position labels, current/next dynamics meter contrast, 1×↔0.8× timing, compact piano following bass/upper registers, larger piano two-register focus, role/cue switch and orientation. Check high contrast and screen-reader phrasing; no real-device acceptance has been performed. |
+
+---
+
+## Guitar performance realism — TA-GUITAR phase 2
+
+Follow-up to the first guitar release. See [proposed design](docs/guitar-performance-realism.md) for geometry, hand constraints, hybrid picking, sample candidates, audio architecture and acceptance criteria. This is additive to TA-GUITAR-01–12; outstanding acceptance and urgent fixes retain their priority.
+
+| ID | Status | Work / acceptance criteria |
+|---|---|---|
+| TA-GUITAR-13 | Planned | Physical fretboard geometry: scale length, fret positions in mm, string spacing/taper, capo-relative to absolute fret conversion and upper-neck access. Reuse guitarFretboard.ts; test distances across positions and preserve canonical string identities. |
+| TA-GUITAR-14 | Planned | Ergonomic left-hand constraints: distinguish hard physical infeasibility from soft player-dependent stretch, finger-pair distance/orientation, barre complexity and repositioning effort. Integrate with guitarVoicing.ts and difficulty presets; calibrate configurable heuristics with guitarists. |
+| TA-GUITAR-15 | Planned | Right-hand performance model: Auto, Fingerstyle (p/i/m/a), Plectrum (púa), Hybrid (púa y dedos). Model alternate/economy picking, strum/sweep, independent pick and finger attacks, tirando/apoyando, damping, finger availability and technique locks. Thumb/index hold the pick in hybrid mode; no universal fingerstyle default. Separate attack technique from velocity. |
+| TA-GUITAR-16 | Planned | Coupled two-hand passage optimization: score physical left-hand candidates against feasible right-hand attacks, held strings, preparation, crossings and tempo. Bound deterministic search and report conflicts; preserve pitches, written timing, locks and protected editions; explicit revoice separate. Integrate generation, shared preview/undo editing, Performance, Focus, Tutor and export. |
+| TA-GUITAR-17 | CC0 pilot · evaluation open | Pinned Meta Nylon release, license, take metadata and SHA-256 verified. 36 bundled mono MP3s (about 574 KiB), using open and fifth-fret finger, light pick and firm pick on each string. Compare FreePats, University of Iowa and Nylon Plucks; loudness-matched musician audition and physical Safari remain open. See [pilot coverage](docs/guitar-audio.md#optional-nylon-recordings-pilot). |
+| TA-GUITAR-18 | Pilot only | Exact matching by sounding pitch, string and fret at the sampled positions; explicit pick/finger controls attack, velocity chooses only within pick. Full neck coverage and the rest of the string-aware selection/acceptance work remain open. |
+| TA-GUITAR-19 | Pilot only | Samples mode uses exact recordings where available; Synth and missing assets/special techniques use the offline model. Shared voice lifecycle, provenance manifest and bounded in-session cache. Full offline downloads and measured physical device latency/memory remain open. |
+| TA-GUITAR-20 | Planned | Persist optional instrument geometry, tuning, capo, fret limits and player ergonomic profiles per part with validation/versioning and backward-compatible defaults. Expose concise settings and technique overrides; verify save/load, editing, import/export, transposition and edition preservation. |
+| TA-GUITAR-21 | Planned | Ergonomic and acoustic benchmarking: deterministic tests, full regression/CI, original guitar studies plus hybrid passages, resolved-note rate, shifts, distance costs, search runtime/memory, audio transfer/decode/latency and musician listening/playability review. Physical iPad/Safari/Apple Pencil, desktop, offline, MuseScore and real instrument acceptance remain explicit gates. |
+
+Delivery: 13–14 and 17 can run in parallel; 15 precedes 16; 18 follows 17 and the attack-event design; 19 follows 18; 20 accompanies geometry and migration; 21 is continuous. Update README.MD and PROJECT-GOALS.MD as implemented. Pilot delivery does not close the wider acceptance gates.
 
 ---
 

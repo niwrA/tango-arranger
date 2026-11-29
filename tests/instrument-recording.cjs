@@ -90,7 +90,7 @@ function harness(){
   sendMidiPedal:(duration,delay)=>pedals.push({duration,delay}),
   sendMidiNote:(pitch,velocity,duration,delay)=>{midiNotes.push({pitch,velocity,duration,delay});return true;},
   usesModeledAudio:load('src/voiceGuideAudio.ts').usesModeledAudio,
-  isGuitarPart:load('src/guitarPlayback.ts').isGuitarPart,
+  isGuitarPart:load('src/guitarPlayback.ts').isGuitarPart,guitarSampleLocation:load('src/guitarPlayback.ts').guitarSampleLocation,
   renderModeledPart(inst,event,time,staff,_destination,held,direction){const reed={inst,event,time,staff,held,direction,released:false,release(at){this.released=true;this.releaseAt=at;}};reeds.push(reed);return reed;},
   active:ref('notes'),noteInst:ref('Piano'),noteLoopFrom:ref(1),noteLoopTo:ref(1),
   plannedPhrasesByMeasure:ref({}),score:ref({Piano:[],'Violin I':[]}),INSTRUMENTS:['Piano','Violin I'],Tone:tone,
