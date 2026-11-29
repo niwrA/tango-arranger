@@ -41,8 +41,8 @@ export async function loadPreviewBank(ctx:AudioContext,inst:string,pizzicato=fal
  const result=await Promise.all(Object.entries(urls).map(async ([p,file])=>{try{const bytes=await fetchSample(base+file);return bytes?{pitch:midi(p),buffer:await ctx.decodeAudioData(bytes.slice(0))}:null;}catch{return null;}}));
  return result.filter((a):a is Anchor=>a!==null);
 }
-export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:number,inst:string,referenceHz:number,ordinary:Anchor[],pizzicato:Anchor[]){
- if(isGuitarPart(inst)){playGuitarNote(ctx,inst,event,at,{referenceHz});return;}
+export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:number,inst:string,referenceHz:number,ordinary:Anchor[],pizzicato:Anchor[],guitarSampleBaseUrl?:string){
+ if(isGuitarPart(inst)){playGuitarNote(ctx,inst,event,at,{referenceHz,sampleBaseUrl:guitarSampleBaseUrl});return;}
  if(isVoiceGuidePart(inst)){playVoiceGuide(ctx,inst,event,at,{referenceHz,vibrato:event.vibrato===true});return;}
  if(inst.startsWith('Bandoneon')){
   playBandoneonNote(ctx,inst,event,at,{referenceHz,hand:event.bandoneonStaff===2?'left':event.bandoneonStaff===1?'right':undefined});

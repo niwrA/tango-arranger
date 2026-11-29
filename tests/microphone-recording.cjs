@@ -103,7 +103,7 @@ function harness(){
   },
   measureLoopEvents,playbackNotesInRange,chordAt,chordTones,addCapturedTap,melodyFromTaps,microphoneScoreMidi,recordedPerformanceFields,quantizeInstrumentCapture,
   reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS,practiceMidi,isGuitarInstrument,tuningReferenceFor,
-  usesModeledAudio,projectInstruments:()=>Object.keys(ctx.score.value),
+  isGuitarPart:isGuitarInstrument,usesModeledAudio,projectInstruments:()=>Object.keys(ctx.score.value),
   prepareSamples:async()=>{},midiPianoAvailable:()=>false,panicMidi(){},
   finishMidiCapture(){},cancelMidiStep(){},cancelPendingMidiCapture(){},
   triggerInstrument(instrument,pitch){countIn.push({instrument,pitch});},
