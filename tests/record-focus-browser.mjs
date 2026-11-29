@@ -18,7 +18,7 @@ after(async()=>{
  finally{await server?.close();}
 });
 
-async function recordFocus(t,inst,viewport){
+async function recordFocus(t,inst,viewport,verifyCompact){
  const context=await browser.newContext({hasTouch:true,viewport,serviceWorkers:'block'});
  t.after(()=>context.close());
  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
@@ -41,6 +41,7 @@ async function recordFocus(t,inst,viewport){
  await page.getByRole('navigation',{name:'Main work areas'}).getByRole('button',{name:'Note editor',exact:true}).click();
  await page.getByRole('tab',{name:'Record',exact:true}).click();
  assert.equal(await dialog.count(),0);
+ await verifyCompact?.({page,button});
  const focusButton=button('Full-screen recording');
  await focusButton.click();
  await dialog.waitFor();
@@ -156,6 +157,48 @@ test('Record Focus guitarist: real strum crossing after holding into the count-i
  assert.deepEqual(notes.map(n=>n.stringMidi),[40,45,50]);
  assert.ok(notes.every(n=>n.guitarStroke==='down'&&n.guitarAttack==='finger'));
  assert.ok(notes[0].beat<notes[2].beat,'Raw string crossings retain distinct attack times');
+});
+
+test('Bandoneon Record defaults to physical layout and retains modern Piano across full screen',async t=>{
+ const physical='Expressive bandoneon recording',piano='Scrollable playable piano keyboard';
+ const {page,button,dialog,touch,point,finish}=await recordFocus(t,'Bandoneon I',{width:390,height:844},async ({page,button})=>{
+  await page.getByRole('region',{name:physical}).waitFor();
+  assert.equal(await button('Bandoneon').getAttribute('aria-pressed'),'true');
+  assert.equal(await button('Legacy input').count(),0);
+  await button('Piano').click();
+  await page.getByRole('region',{name:piano}).waitFor();
+  assert.equal(await button('Piano').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.getByRole('region',{name:physical}).count(),0);
+ });
+ await dialog.getByRole('region',{name:piano}).waitFor();
+ await button('Show all keys for this part').click();
+ const keys=dialog.locator('.tutor-piano-key');
+ assert.ok(await keys.count()<88,'Piano should not show all 88 pitches for bandoneon');
+ assert.ok(await keys.filter({visible:true}).count()>1);
+ const key=keys.filter({visible:true}).and(dialog.locator('button:not([disabled])')).nth(2);
+ const pitch=Number(await key.getAttribute('data-pitch'));
+ await button('Count-in on').click();
+ await button('Record and play').click();
+ await button('Stop recording').waitFor();
+ await key.scrollIntoViewIfNeeded();
+ await touch('touchStart',[await point(key,1)]);
+ assert.equal(await key.getAttribute('aria-pressed'),'true');
+ await touch('touchEnd');
+ const notes=await finish();
+ assert.deepEqual(notes.map(n=>[n.pitchMidi,n.bandoneonButtonId]),[[pitch,undefined]],'Piano enters the destination part without physical button metadata');
+ await page.getByRole('region',{name:piano}).waitFor();
+ await button('Bandoneon').click();
+ await page.getByRole('region',{name:physical}).waitFor();
+});
+
+test('Piano Record opens the same modern keyboard in compact and full screen',async t=>{
+ const piano='Scrollable playable piano keyboard';
+ const {dialog,button}=await recordFocus(t,'Piano',{width:834,height:1194},async ({page})=>{
+  await page.getByRole('region',{name:piano}).waitFor();
+ });
+ await dialog.getByRole('region',{name:piano}).waitFor();
+ await button('Show all 88 piano keys').click();
+ assert.equal(await dialog.locator('.tutor-piano-key').count(),88);
 });
 
 test('Record Focus bandoneon: physical buttons, direction lock, pressure and attack metadata',async t=>{

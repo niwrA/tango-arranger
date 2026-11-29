@@ -47,11 +47,11 @@ export function tutorPianoKeys(register:readonly number[],target:number|null,sta
 
 /** A narrow phone register must move by less than an octave so no notes are
  * skipped between pages. Retain the width and clamp at the physical endpoints. */
-export function shiftPianoRecordBounds(bounds:readonly [number,number],delta:number):[number,number]{
- const start=clamp(bounds[0],PIANO_LOW,PIANO_HIGH),end=clamp(bounds[1],start,PIANO_HIGH);
+export function shiftPianoRecordBounds(bounds:readonly [number,number],delta:number,[low,high]:readonly [number,number]=[PIANO_LOW,PIANO_HIGH]):[number,number]{
+ const start=clamp(bounds[0],low,high),end=clamp(bounds[1],start,high);
  const width=end-start;
  const movement=Math.sign(delta)*Math.min(Math.abs(delta),Math.max(1,width));
- const newStart=clamp(start+movement,PIANO_LOW,PIANO_HIGH-width);
+ const newStart=clamp(start+movement,low,high-width);
  return [newStart,newStart+width];
 }
 

@@ -1759,48 +1759,55 @@ watch(capturePianoElement,(element,_previous,onCleanup)=>{
 function fitCaptureKeyboardToWidth(){
  if(!captureAutoFit.value)return;
  const midpoint=(captureStartPitch.value+captureEndPitch.value)/2;
- const next=autoPianoCaptureRange(midpoint,noteCtx.value.range,capturePianoWidth.value);
+ const next=autoPianoCaptureRange(midpoint,capturePianoRange.value,capturePianoWidth.value);
  captureStartPitch.value=next.start;captureEndPitch.value=next.end;
 }
 watch(capturePianoWidth,fitCaptureKeyboardToWidth);
 function setCaptureAutoFit(enabled:boolean){captureAutoFit.value=enabled;if(enabled)fitCaptureKeyboardToWidth();}
 function showAllPianoKeys(){
  captureAutoFit.value=false;
- const [low,high]=noteCtx.value.range;
- captureStartPitch.value=noteInst.value==='Piano'?PIANO_LOW:low;
- captureEndPitch.value=noteInst.value==='Piano'?PIANO_HIGH:high;
+ const [low,high]=capturePianoRange.value;
+ captureStartPitch.value=low;
+ captureEndPitch.value=high;
 }
 const capturePianoBounds=computed<readonly [number,number]>(()=>[captureStartPitch.value,captureEndPitch.value]);
-const capturePianoConfig=computed(()=>({bounds:capturePianoBounds.value}));
+const capturePianoRange=computed<readonly [number,number]>(()=>captureBandoneonLayout.value
+ ?[clampKeyboardPitch(noteCtx.value.range[0],{start:PIANO_LOW,end:PIANO_HIGH}),
+   clampKeyboardPitch(noteCtx.value.range[1],{start:PIANO_LOW,end:PIANO_HIGH})]
+ :capturePianoPart.value?[PIANO_LOW,PIANO_HIGH]:noteCtx.value.range);
+const capturePianoConfig=computed(()=>({bounds:capturePianoBounds.value,range:capturePianoRange.value,
+ ...(captureBandoneonLayout.value?{pitchUnavailable:(pitch:number)=>!writtenInstrumentPitchPlayable(noteInst.value,pitch,project.value)}:{})}));
 const capturePianoPart=computed(()=>instrumentFamily(noteInst.value)==='Piano');
 function shiftCapturePianoRange(delta:number){
  if(heldCaptureKeys.size)return;
- const [start,end]=shiftPianoRecordBounds(capturePianoBounds.value,delta);
+ const [start,end]=shiftPianoRecordBounds(capturePianoBounds.value,delta,capturePianoRange.value);
  captureStartPitch.value=start;captureEndPitch.value=end;
  capturePitch.value=clampKeyboardPitch(capturePitch.value,{start,end});
 }
 function toggleCapturePianoRange(){
  if(heldCaptureKeys.size)return;
- if(captureStartPitch.value===PIANO_LOW&&captureEndPitch.value===PIANO_HIGH){
+ const range=capturePianoRange.value;
+ if(captureStartPitch.value===range[0]&&captureEndPitch.value===range[1]){
   const width=capturePianoWidth.value;
-  const next=autoPianoCaptureRange(capturePitch.value,[PIANO_LOW,PIANO_HIGH],width);
+  const next=autoPianoCaptureRange(capturePitch.value,range,width);
   captureStartPitch.value=next.start;captureEndPitch.value=next.end;captureAutoFit.value=true;
  }else showAllPianoKeys();
 }
-const captureInputLayout=ref<'keyboard'|'fingerboard'|'bandoneon'>('fingerboard');
+type CaptureInputLayout='keyboard'|'fingerboard'|'bandoneon';
+const captureLayoutChoice=ref<CaptureInputLayout>();
+const captureInputLayout=computed(()=>captureLayoutChoice.value??(captureBandoneonLayout.value
+ ?'bandoneon':captureFingerboardRows.value.length?'fingerboard':'keyboard'));
 const captureBandoneonLayout=computed(()=>authoritativeBandoneonLayoutForPart(project.value,noteInst.value));
 const captureBellowsDirection=ref<BellowsDirection>('pull');
 const captureShowsBandoneon=computed(()=>captureInputLayout.value==='bandoneon'&&!!captureBandoneonLayout.value);
 const captureShowsKeys=computed(()=>!captureShowsBandoneon.value&&(captureInputLayout.value==='keyboard'||!captureFingerboardRows.value.length));
 function setCaptureSurface(layout:typeof captureInputLayout.value){
  if(heldCaptureKeys.size)return;
- if(layout!==captureInputLayout.value&&captureFullscreen.value)expressiveRecordInput.clear(performance.now());
- captureInputLayout.value=layout;
+ captureLayoutChoice.value=layout;
 }
 function setCaptureBellowsDirection(direction:BellowsDirection){
  if(!heldCaptureKeys.size)captureBellowsDirection.value=direction;
 }
-watch(captureInputLayout,layout=>{if(layout==='keyboard')void nextTick(fitCaptureKeyboardToWidth);});
 const captureFingerboardRows=computed(()=>fingerboardStrings(noteInst.value));
 const captureFretStart=ref(0);
 const captureFretCount=ref(25);
@@ -1810,7 +1817,6 @@ const captureFretCounts=computed(()=>[8,12,16,captureMaxFret.value+1]);
 const captureSelectedString=ref<number|undefined>(undefined);
 let captureFretManual=false;
 function fitCaptureStrings(){if(!captureFretManual&&!capturePlaying.value){captureFretCount.value=captureMaxFret.value+1;captureFretStart.value=Math.min(captureFretStart.value,captureMaxFret.value+1-captureFretCount.value);}}
-watch(captureInputLayout,()=>fitCaptureStrings());
 const captureFrets=computed(()=>visibleFingerboardFrets(
  Math.min(captureFretStart.value,Math.max(0,captureMaxFret.value+1-captureFretCount.value)),
  Math.min(captureFretCount.value,captureMaxFret.value+1)));
@@ -2310,15 +2316,15 @@ watch(captureInputSource,()=>stopPlayback());
 watch(noteEditorTab,tab=>{if(tab!=='capture')stopPlayback();});
 const captureFullscreen=ref(false);
 const captureFocusButton=ref<HTMLButtonElement|null>(null);
-let compactCaptureLayout:typeof captureInputLayout.value|undefined;
+let compactCaptureLayout:CaptureInputLayout|undefined;
 const expressiveRecordSurface=ref<{cancelGestures:()=>void}|null>(null);
 const compactExpressiveRecord=ref(true);
 const recordGuitarCompas=ref<RecordGuitarCompas|'off'>('off');
-const compactExpressiveAvailable=computed(()=>captureInputSource.value==='instrument'&&(captureIsGuitar.value&&captureInputLayout.value==='fingerboard'||captureShowsBandoneon.value));
+const compactExpressiveAvailable=computed(()=>captureInputSource.value==='instrument'&&captureIsGuitar.value&&captureInputLayout.value==='fingerboard');
 const expressiveRecordFamily=computed(()=>{
- if((!captureFullscreen.value&&!compactExpressiveRecord.value)||captureInputSource.value!=='instrument')return undefined;
- if(captureIsGuitar.value&&captureInputLayout.value==='fingerboard')return 'Guitar' as const;
- if(captureShowsBandoneon.value&&captureBandoneonLayout.value)return 'Bandoneon' as const;
+ if(captureInputSource.value!=='instrument')return undefined;
+ if(captureShowsBandoneon.value)return 'Bandoneon' as const;
+ if((captureFullscreen.value||compactExpressiveRecord.value)&&compactExpressiveAvailable.value)return 'Guitar' as const;
  return undefined;
 });
 const recordSurfaceHarmony=computed(()=>{
@@ -2374,9 +2380,9 @@ function setCaptureFullscreen(open:boolean,restoreFocus=true,commitHeld=false){
   expressiveRecordInput.clear(performance.now(),commitHeld&&captureRecording.value);expressiveRecordSurface.value?.cancelGestures();
   if(compactCaptureLayout!==undefined)setCaptureSurface(compactCaptureLayout);
   compactCaptureLayout=undefined;
- }else if(captureInputSource.value==='instrument'&&(captureIsGuitar.value||captureBandoneonLayout.value)){
+ }else if(captureInputSource.value==='instrument'&&captureIsGuitar.value){
   compactCaptureLayout=captureInputLayout.value;
-  setCaptureSurface(captureIsGuitar.value?'fingerboard':'bandoneon');
+  setCaptureSurface('fingerboard');
  }
  captureFullscreen.value=open;
  void nextTick(()=>{
@@ -5664,6 +5670,14 @@ function setDuckingReduction(e:Event){project.value.melodyDucking??={enabled:tru
 const currentExpressionRanges=computed(()=>project.value.expressionRanges?.map((r,index)=>({...r,index})).filter(r=>r.instrument===noteInst.value)??[]);
 const slideSupported=computed(()=>noteInst.value!=='Piano'&&selectedEvent.value?.technique!=='pizzicato');
 const noteInst=ref<Instrument>(activeRoster.value.includes('Violin I')?'Violin I':activeRoster.value[0]);
+watch([noteInst,localSongId],()=>{
+ captureLayoutChoice.value=undefined;
+ compactCaptureLayout=undefined;
+},{flush:'sync'});
+watch(captureInputLayout,layout=>{
+ fitCaptureStrings();
+ if(layout==='keyboard')void nextTick(fitCaptureKeyboardToWidth);
+});
 watch(expressiveRecordFamily,(_family,previous)=>{
  if(previous){expressiveRecordInput.clear(performance.now());expressiveRecordSurface.value?.cancelGestures();}
 },{flush:'sync'});
@@ -6440,8 +6454,7 @@ function openNoteEditor(inst:Instrument=overviewInstrument.value,b:number=select
   const previousBar=selectedBar.value;
   const previousLoopLength=Math.max(1,noteLoopTo.value-noteLoopFrom.value+1);
   noteInst.value=inst;selectedBar.value=Math.max(0,Math.min(project.value.bars.length-1,b));
-   captureInputLayout.value=authoritativeBandoneonLayoutForPart(project.value,inst)?'bandoneon':fingerboardStrings(inst).length?'fingerboard':'keyboard';
-   captureSelectedString.value=undefined;fitCaptureStrings();
+  captureSelectedString.value=undefined;fitCaptureStrings();
   overviewFocus.value=selectedBar.value;
   if(arrivingFromAnotherView||previousBar!==selectedBar.value){
     const count=arrivingFromAnotherView?Math.min(firstNoteSectionEnd(project.value.bars),project.value.bars.length):Math.min(previousLoopLength,project.value.bars.length);
@@ -8706,7 +8719,7 @@ async function homePractise(inst:Instrument){
          <div v-if="captureInputSource!=='microphone'&&(captureFingerboardRows.length||captureBandoneonLayout)" class="capture-layout-switch" role="group" aria-label="Live input layout">
            <button v-if="captureFingerboardRows.length" type="button" :class="{selected:captureInputLayout==='fingerboard'}" :aria-pressed="captureInputLayout==='fingerboard'" @click="setCaptureSurface('fingerboard')">Strings</button>
            <button v-if="captureBandoneonLayout" type="button" :class="{selected:captureShowsBandoneon}" :aria-pressed="captureShowsBandoneon" @click="setCaptureSurface('bandoneon')">Bandoneon</button>
-           <button type="button" :class="{selected:captureShowsKeys}" :aria-pressed="captureShowsKeys" @click="setCaptureSurface('keyboard')">Keys</button>
+           <button type="button" :class="{selected:captureShowsKeys}" :aria-pressed="captureShowsKeys" @click="setCaptureSurface('keyboard')">{{captureBandoneonLayout?'Piano':'Keys'}}</button>
           <button v-if="!captureFullscreen&&compactExpressiveAvailable" type="button" :aria-pressed="compactExpressiveRecord" :class="{selected:compactExpressiveRecord}" :disabled="capturePlaying"
            @click="compactExpressiveRecord=!compactExpressiveRecord">{{compactExpressiveRecord?'✓ Expressive input':'Legacy input'}}</button>
           <BandoneonViewOptions v-if="captureShowsBandoneon" :disabled="capturePlaying||captureHeldButtons.length>0"/>
@@ -8846,7 +8859,7 @@ async function homePractise(inst:Instrument){
       </div>
      </div>
     </template>
-  <div v-if="capturePianoPart&&captureShowsKeys" ref="capturePianoElement" class="capture-piano-surface">
+  <div v-if="(capturePianoPart||captureBandoneonLayout)&&captureShowsKeys" ref="capturePianoElement" class="capture-piano-surface">
     <TutorPlayableSurface instrument="Piano" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch" show-target
       :piano-capture="capturePianoConfig" :held-pitches="captureHeldDisplay"
       @down="(event,pitch)=>capturePianoKey(event,pitch)" @move="capturePianoKeyMove"
@@ -8855,7 +8868,7 @@ async function homePractise(inst:Instrument){
   </div>
   <div v-else-if="!expressiveRecordFamily" ref="capturePianoElement" v-show="captureShowsKeys" class="capture-piano" :class="{'capture-piano-auto':captureAutoFit,'capture-large-instrument':captureLargeView}" role="group" aria-label="Playable chromatic keyboard for melody entry, from selected start note to end note"><div class="capture-keybed"><button v-for="pitch in captureKeyboardPitches" :key="pitch" type="button" :class="['capture-piano-key',{'capture-piano-black':[1,3,6,8,10].includes(pitch%12),'capture-piano-selected':capturePitch===pitch,'is-held':captureHeldDisplay.includes(pitch)}]" :data-pitch="pitch" :disabled="noteInst.startsWith('Bandoneon')&&!writtenInstrumentPitchPlayable(noteInst,pitch,project)" :aria-label="`Tap ${midiName(pitch)} to record its pitch and onset`" @pointerdown.prevent="capturePianoKey($event,pitch)" @pointermove.prevent="capturePianoKeyMove($event)" @pointerup="releaseCapturePianoKey($event)" @pointercancel="releaseCapturePianoKey($event)" @lostpointercapture="releaseCapturePianoKey($event)" @click="capturePianoKeyClick($event,pitch)"><span>{{captureNoteLabels[pitch%12]}}</span><small>{{Math.floor(pitch/12)-1}}</small></button></div></div>
 
-      <button v-if="!expressiveRecordFamily&&!captureShowsBandoneon" type="button" class="capture-tap-pad" :class="{'capture-compact-piano-tap':capturePianoPart}" :disabled="!captureRecording" @pointerdown.prevent="capturePointerTap($event,capturePitch)" @click="captureKeyboardClick($event,capturePitch)" :aria-label="`Tap rhythm at ${midiName(capturePitch)}`"><template v-if="capturePianoPart">Tap rhythm · {{midiName(capturePitch)}}</template><template v-else>TAP RHYTHM<span>Record {{midiName(capturePitch)}} at each tap · Space / Enter when focused</span></template></button>
+      <button v-if="!expressiveRecordFamily&&!captureShowsBandoneon" type="button" class="capture-tap-pad" :class="{'capture-compact-piano-tap':capturePianoPart||captureBandoneonLayout}" :disabled="!captureRecording" @pointerdown.prevent="capturePointerTap($event,capturePitch)" @click="captureKeyboardClick($event,capturePitch)" :aria-label="`Tap rhythm at ${midiName(capturePitch)}`"><template v-if="capturePianoPart||captureBandoneonLayout">Tap rhythm · {{midiName(capturePitch)}}</template><template v-else>TAP RHYTHM<span>Record {{midiName(capturePitch)}} at each tap · Space / Enter when focused</span></template></button>
     </template>
       <details ref="captureReviewDetails" class="capture-draft-review" @toggle="captureReviewOpen=($event.target as HTMLDetailsElement).open">
         <summary>Review take · {{vocalCapturedNotes.length}} draft {{vocalCapturedNotes.length===1?'note':'notes'}}</summary>
