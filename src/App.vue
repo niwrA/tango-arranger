@@ -83,7 +83,8 @@ import {EDITION_LEVELS,applyPhrasePlan,currentEditionLevel,getEditionInfo,regene
 import {effectiveRole as plannedEffectiveRole,effectiveViolinTechnique as plannedViolinTechnique,effectiveBassTechnique as plannedBassTechnique,plannedArticulation,plannedMeasureActive,phraseMeasureMap,phrasePlanIsCurrent,type Phrase,type PhrasePlan} from './phrasePlan';
 import {playExpressiveEvent,type ExpressiveEvent} from './expressiveAudio';
 import {playGuitarNote,stopGuitarVoices,setGuitarGain,type GuitarVoice} from './guitarAudio';
-import {guitarPlaybackNotes,isGuitarPart,type GuitarAudioEvent} from './guitarPlayback';
+import {guitarPlaybackNotes,guitarSampleLocation,isGuitarPart,type GuitarAudioEvent} from './guitarPlayback';
+import {prepareGuitarSamplePilot} from './guitarSamplePilot';
 import {playBandoneonNote,stopBandoneonVoices,setBandoneonGain} from './bandoneonAudio';
 import {isVoiceGuidePart,usesModeledAudio,playVoiceGuide,stopVoiceGuide,setVoiceGuideGain,type VoiceGuideHandle} from './voiceGuideAudio';
 import BandoneonLayoutEditor from './BandoneonLayoutEditor.vue';
@@ -1631,13 +1632,14 @@ function releaseCaptureSynthPitch(pitchHz:number,delaySeconds:number){
  // can invalidate it before it affects another note with the same pitch.
  setTimeout(()=>{if(session===captureSession&&synth===captureKeySynth)captureKeySynth?.triggerRelease(pitchHz);},delaySeconds*1000);
 }
-function monitorCapturePitch(pitch:number,bellows?:CaptureBellowsKey,tap=false){
+function monitorCapturePitch(pitch:number,bellows?:CaptureBellowsKey,tap=false,stringMidi?:number){
  if(!Tone||captureMonitorPitches.has(pitch))return;
  const now=Tone.now();
  if(!tap){captureMonitorPitches.add(pitch);captureMonitorStarts.set(pitch,now);}
  const transposed=Math.max(0,Math.min(127,pitch+(project.value.transposeSemitones??0)));
  if(usesModeledAudio(noteInst.value)){
-  const voice=renderModeledPart(noteInst.value,{pitch:transposed,durationSeconds:tap?CAPTURE_MONITOR_TAP_SECONDS:1,velocity:91},now,bellows?.staff,undefined,!tap,bellows?.direction);
+  const location=instrumentFamily(noteInst.value)==='Guitar'?guitarSampleLocation(transposed,stringMidi):{};
+  const voice=renderModeledPart(noteInst.value,{...location,pitch:transposed,durationSeconds:tap?CAPTURE_MONITOR_TAP_SECONDS:1,velocity:91},now,bellows?.staff,undefined,!tap,bellows?.direction);
   if(voice&&!tap)captureModeledVoices.set(pitch,voice);
   return;
  }
@@ -1830,6 +1832,9 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
     if(session!==captureSession||active.value!==editor)return;
     const mutedBacking=recording&&editor==='notes'&&captureInputSource.value==='microphone'&&captureMuteBacking.value;
     const needed=mutedBacking?[]:projectInstruments(project.value).filter(inst=>score.value[inst]?.length);
+    // Warm the selected guitar even when this is the project's first take.
+    if(recording&&editor==='notes'&&captureInputSource.value==='instrument'&&isGuitarPart(noteInst.value))
+      needed.push(noteInst.value);
     if(recording&&editor==='notes'&&captureCountIn.value&&chordAt(project.value.bars[first]?.chord??'',project.value.beats,0).trim())
       needed.push('Piano');
     if(needed.length)await prepareSamples([...new Set(needed)]);
@@ -2341,7 +2346,7 @@ function startCaptureKeyAudio(touch:HeldCaptureKey,id:number){
   if(!held&&(!touch.tapReleased||heldCaptureKeysHasPitch(touch.pitch)))return;
   Tone=tone;
   touch.audioPlayed=true;
-  monitorCapturePitch(touch.pitch,touch.bellows,!held);
+  monitorCapturePitch(touch.pitch,touch.bellows,!held,touch.stringMidi);
  };
  if(Tone?.getContext().state==='running')play(Tone);
  else void startAudioFromGesture().then(play).catch(error=>{
@@ -4725,8 +4730,15 @@ function loadSamples(inst:string,pizzicato=false,legacyPiano=false,variant:'prim
 let openPianoAvailable=false;
 async function prepareSamples(instruments:string[]){
  if(audioEngine.value!=='samples')return;
+ const guitarPilot=instruments.some(isGuitarPart)
+  ?prepareGuitarSamplePilot(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL)
+  :undefined;
  instruments=instruments.filter(inst=>!usesModeledAudio(inst)&&!midiPianoAvailable(inst));
- if(!instruments.length){sampleStatus.value='Instrument playback ready';return;}
+ if(!instruments.length){
+  const installed=guitarPilot?await guitarPilot:0;
+  sampleStatus.value=installed?'Nylon guitar samples + modeled coverage ready':guitarPilot?'Nylon guitar model ready':'Instrument playback ready';
+  return;
+ }
  sampleStatus.value='Loading samples…';
  if(instruments.some(inst=>inst.toLowerCase().includes('piano'))&&!openPianoAvailable){
   try{const response=await fetch(import.meta.env.BASE_URL+'samples/open-piano/manifest.json',{signal:AbortSignal.timeout(2000)});const manifest=response.ok?await response.json():null;openPianoAvailable=manifest?.source==='VCSL Steinway B'&&manifest?.version===1;}catch{ /* optional assets: retain legacy piano */ }
@@ -4736,6 +4748,7 @@ async function prepareSamples(instruments:string[]){
  for(const inst of instruments)if(arcoBank(inst))void prepareArcoSustain(Tone.getContext().rawContext as AudioContext,inst);
  // Optional variations load after the primary banks; failure does not block playback.
  for(const inst of instruments)if(pizzicatoBank(inst)){void loadSamples(inst,true,false,'alternate');void loadSamples(inst,true,false,'soft');}
+ await guitarPilot;
  sampleStatus.value=results.every(Boolean)?'Sampled instruments ready':results.some(Boolean)?'Some samples unavailable; using synth fallback':'Samples unavailable; using synth fallback';
 }
 function selectPizzicatoPlayer(inst:string,velocity:number){
@@ -4746,7 +4759,7 @@ function selectPizzicatoPlayer(inst:string,velocity:number){
 function renderModeledPart(inst:Instrument,event:ExpressiveEvent&GuitarAudioEvent,time:number,staff?:number,destination?:AudioNode,held=false,direction?:import('./bandoneonLayout').BellowsDirection,pressure?:number){
  if(!focusInstrumentAudible(inst))return;
  const context=Tone.getContext().rawContext as AudioContext,options={gainDb:instrumentGainDb(inst),destination,held};
- if(isGuitarPart(inst))return playGuitarNote(context,inst,event,time,options);
+ if(isGuitarPart(inst))return playGuitarNote(context,inst,event,time,{...options,sampleBaseUrl:audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined});
  if(isVoiceGuidePart(inst))return playVoiceGuide(context,inst,event,time,options);
  const hand=staff===1?'right':staff===2?'left':bandoneonHandForPitch(event.pitch,bandoneonProfileForPart(project.value,inst))??(event.pitch<(project.value.pianoSplitPitch??60)?'left':'right');
  return playBandoneonNote(context,inst,event,time,{...options,hand,direction,pressure});
@@ -4758,7 +4771,11 @@ function midiTransportDelay(time:number){return Math.max(0,time-Tone.immediate()
 function triggerInstrument(inst:string,pitch:number,duration:number,time:number,velocity:number,technique?:Note['technique'],reviewOutput?:AudioNode){
  if(!focusInstrumentAudible(inst))return;
  if(midiPianoAvailable(inst)&&sendMidiNote(pitch,velocity*127,duration,midiTransportDelay(time)))return;
- if(usesModeledAudio(inst)){renderModeledPart(inst,{pitch,durationSeconds:duration,velocity:velocity*127},time,undefined,reviewOutput);return;}
+ if(usesModeledAudio(inst)){
+  const location=isGuitarPart(inst)?guitarSampleLocation(pitch):{};
+  renderModeledPart(inst,{...location,pitch,durationSeconds:duration,velocity:velocity*127},time,undefined,reviewOutput);
+  return;
+ }
  if(audioEngine.value==='samples'&&!usesPizzicatoBank(inst,technique)&&arcoBank(inst)&&!canUseArcoSample(inst,duration)&&playArcoSustain(Tone.getContext().rawContext as AudioContext,inst,pitch,duration,time,velocity,-5+instrumentGainDb(inst),undefined,reviewOutput))return;
  // Never substitute a bowed sample for missing pizzicato, or vice versa.
  const sampler=audioEngine.value!=='samples'?undefined:usesPizzicatoBank(inst,technique)?selectPizzicatoPlayer(inst,velocity):arcoBank(inst)?(canUseArcoSample(inst,duration)?samplePlayers.get(inst):undefined):!needsSustainingSynth(inst,duration)?samplePlayers.get(inst):undefined;

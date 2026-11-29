@@ -177,6 +177,26 @@ This section records unfinished work even when an initial implementation ships. 
 
 ---
 
+## Guitar performance realism — TA-GUITAR phase 2
+
+Follow-up to the first guitar release. See [proposed design](docs/guitar-performance-realism.md) for geometry, hand constraints, hybrid picking, sample candidates, audio architecture and acceptance criteria. This is additive to TA-GUITAR-01–12; outstanding acceptance and urgent fixes retain their priority.
+
+| ID | Status | Work / acceptance criteria |
+|---|---|---|
+| TA-GUITAR-13 | Planned | Physical fretboard geometry: scale length, fret positions in mm, string spacing/taper, capo-relative to absolute fret conversion and upper-neck access. Reuse guitarFretboard.ts; test distances across positions and preserve canonical string identities. |
+| TA-GUITAR-14 | Planned | Ergonomic left-hand constraints: distinguish hard physical infeasibility from soft player-dependent stretch, finger-pair distance/orientation, barre complexity and repositioning effort. Integrate with guitarVoicing.ts and difficulty presets; calibrate configurable heuristics with guitarists. |
+| TA-GUITAR-15 | Planned | Right-hand performance model: Auto, Fingerstyle (p/i/m/a), Plectrum (púa), Hybrid (púa y dedos). Model alternate/economy picking, strum/sweep, independent pick and finger attacks, tirando/apoyando, damping, finger availability and technique locks. Thumb/index hold the pick in hybrid mode; no universal fingerstyle default. Separate attack technique from velocity. |
+| TA-GUITAR-16 | Planned | Coupled two-hand passage optimization: score physical left-hand candidates against feasible right-hand attacks, held strings, preparation, crossings and tempo. Bound deterministic search and report conflicts; preserve pitches, written timing, locks and protected editions; explicit revoice separate. Integrate generation, shared preview/undo editing, Performance, Focus, Tutor and export. |
+| TA-GUITAR-17 | CC0 pilot · evaluation open | Pinned Meta Nylon release, license, take metadata and SHA-256 verified. 36 bundled mono MP3s (about 574 KiB), using open and fifth-fret finger, light pick and firm pick on each string. Compare FreePats, University of Iowa and Nylon Plucks; loudness-matched musician audition and physical Safari remain open. See [pilot coverage](docs/guitar-audio.md#optional-nylon-recordings-pilot). |
+| TA-GUITAR-18 | Pilot only | Exact matching by sounding pitch, string and fret at the sampled positions; explicit pick/finger controls attack, velocity chooses only within pick. Full neck coverage and the rest of the string-aware selection/acceptance work remain open. |
+| TA-GUITAR-19 | Pilot only | Samples mode uses exact recordings where available; Synth and missing assets/special techniques use the offline model. Shared voice lifecycle, provenance manifest and bounded in-session cache. Full offline downloads and measured physical device latency/memory remain open. |
+| TA-GUITAR-20 | Planned | Persist optional instrument geometry, tuning, capo, fret limits and player ergonomic profiles per part with validation/versioning and backward-compatible defaults. Expose concise settings and technique overrides; verify save/load, editing, import/export, transposition and edition preservation. |
+| TA-GUITAR-21 | Planned | Ergonomic and acoustic benchmarking: deterministic tests, full regression/CI, original guitar studies plus hybrid passages, resolved-note rate, shifts, distance costs, search runtime/memory, audio transfer/decode/latency and musician listening/playability review. Physical iPad/Safari/Apple Pencil, desktop, offline, MuseScore and real instrument acceptance remain explicit gates. |
+
+Delivery: 13–14 and 17 can run in parallel; 15 precedes 16; 18 follows 17 and the attack-event design; 19 follows 18; 20 accompanies geometry and migration; 21 is continuous. Update README.MD and PROJECT-GOALS.MD as implemented. Pilot delivery does not close the wider acceptance gates.
+
+---
+
 ## MusicXML alignment & reviewable merge (2026-11-19)
 
 - [x] Correct PlayScore 2 timing interpretation across measures, voices and staves.
