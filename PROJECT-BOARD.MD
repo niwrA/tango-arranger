@@ -89,6 +89,12 @@ P0 is a validation gate; P1–P3 are the immediate feature roadmap in dependency
 
 Existing backlog entries below remain valid where not superseded.
 
+### Upcoming epic — TA-GENRE: extensible genre profiles (design only)
+
+- [Initial design and acceptance criteria](docs/genre-profiles-design.md): evolve the existing tango style machinery into portable, editable genre/style profiles; first-wave expansion targets are jazz, classical and bluegrass.
+- Preserve the current tango generation and project compatibility; reuse shared editing, preview, rhythm and instrument capabilities. Instrument and meter expansion are separately scoped dependencies.
+- Not in the immediate ordered delivery sequence. Revisit after the active shared-editor priorities and urgent regression/data-loss work; no release or implementation date assigned.
+
 ---
 
 ## Guitar feature parity — TA-GUITAR (initial implementation)
