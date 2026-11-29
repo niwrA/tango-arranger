@@ -20,6 +20,9 @@ import {pianoPracticeFeedback,pianoPracticeHarmony} from './pianoPracticeFeedbac
 import BandoneonViewOptions from './BandoneonViewOptions.vue';
 import {playBandoneonNote,stopBandoneonVoices} from './bandoneonAudio';
 import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
+import PlayableInstrumentSurface from './components/instruments/PlayableInstrumentSurface.vue';
+import {interactiveTutorLocation,type InstrumentPracticeCue} from './interactiveInstrument';
+import type {RecordSurfaceAttack} from './recordInstrumentEvents';
 import TutorPlayableSurface from './TutorPlayableSurface.vue';
 import GuitarFretboardView from './GuitarFretboardView.vue';
 import GuitarStringTuner from './GuitarStringTuner.vue';
@@ -847,6 +850,28 @@ const tutorExpected=computed<TutorTarget|undefined>(()=>{
  const stringMidi=pitch===n.pitch+props.concertTranspose&&['Violin','Contrabass'].includes(family.value)?n.stringMidi:undefined;
  return {pitch,stringMidi};
 });
+const expressiveTutor=ref(false);
+const expressiveTutorFamily=computed(()=>{
+ if(family.value==='Guitar')return 'Guitar' as const;
+ if(family.value==='Bandoneon'&&physicalLayout.value&&!provisionalLayout.value)return 'Bandoneon' as const;
+});
+const expressiveTutorCue=computed<InstrumentPracticeCue|undefined>(()=>{
+ const expected=tutorExpected.value;
+ return expected?{...expected,fret:guitarTargetPosition.value?.fret,harmonicTouch:tutorHarmonicTouch.value}:undefined;
+});
+const expressiveTutorInput=ref<{cancelGestures:()=>void}|null>(null);
+function playExpressiveTutorNote(event:RecordSurfaceAttack){
+ if(tutorInputBlocked.value)return;
+ if(tutorHarmonicTouch.value&&event.guitarTechnique!=='natural-harmonic'){
+  accepted.value=false;heldProgress.value=0;tutorFeedbackCorrect.value=false;tutorFeedback.value='Touch the marked harmonic fret';
+  return;
+ }
+ judgeTutorKey(event.pitch,interactiveTutorLocation(event));
+}
+function toggleExpressiveTutor(){
+ if(!expressiveTutorFamily.value)return;
+ resetTutorStep();expressiveTutor.value=!expressiveTutor.value;
+}
 const tutorPrompt=computed(()=>{
  const target=tutorExpected.value;
  if(!target)return done.value?'Pass complete':'No practice notes';
@@ -861,6 +886,7 @@ function syncTutorHeld(){
  if(family.value==='Piano')pianoTutorHeldFeedback.value=new Map([...tutorPointers.values()].flatMap(n=>n.practiceMatch===undefined?[]:[[n.pitch,n.practiceMatch]]));
 }
 function resetTutorHeld(){
+ expressiveTutorInput.value?.cancelGestures();
  for(const key of tutorPointers.values())key.release?.();
  tutorPointers.clear();syncTutorHeld();
 }
@@ -1135,7 +1161,15 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <div v-if="showDiagram" class="learn-diagram" :class="{'learn-physical-diagram':physicalLayout,'learn-piano-practice-diagram':family==='Piano'&&!tutorEnabled,'learn-piano-fingering-on':pianoFingering}">
     <PianoPracticeFingering v-if="pianoFingering" :current="pianoFingering.current" :next="pianoFingering.next" :label="pitchLabel" :grand-staff="grandStaff"/>
     <template v-if="tutorEnabled">
-     <BandoneonCaptureKeyboard v-if="physicalLayout" :layout="physicalLayout" :direction="tutorDirections" :held="tutorHeldButtons"
+     <button v-if="expressiveTutorFamily" type="button" class="secondary learn-expressive-toggle" :aria-pressed="expressiveTutor"
+      :disabled="tutorInputBlocked" @click="toggleExpressiveTutor">{{expressiveTutor?'✓ Expressive keys':'Expressive keys'}}</button>
+     <PlayableInstrumentSurface v-if="expressiveTutor&&expressiveTutorFamily" ref="expressiveTutorInput" mode="tutor"
+      :family="expressiveTutorFamily" :instrument="instrument" :layout="physicalLayout??undefined" :transpose="concertTranspose"
+      :cue="expressiveTutorCue" :initial-direction="tutorExpected?.direction??tutorDirections" :audio-engine="audioEngine"
+      :reference-hz="referenceHz" :disabled="tutorInputBlocked" @played="playExpressiveTutorNote">
+      <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
+     </PlayableInstrumentSurface>
+     <BandoneonCaptureKeyboard v-else-if="physicalLayout" :layout="physicalLayout" :direction="tutorDirections" :held="tutorHeldButtons"
       :transpose="concertTranspose" :disabled="tutorInputBlocked" @direction="tutorBellowsDirection" @down="tutorBandoneonDown" @up="tutorKeyUp" @tap="tutorBandoneonTap">
        <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
      </BandoneonCaptureKeyboard>
@@ -1759,4 +1793,6 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
  }
  .learn-display.learn-guitar-layout.learn-string-layout.learn-display-combined:not(.learn-display-overlay)>.learn-diagram{grid-column:2;grid-row:1}
 }
+.learn-expressive-toggle{justify-self:start;margin:.15rem 0}
+.learn-expressive-toggle[aria-pressed=true]{background:#eed49e;color:#17272d;border-color:#ffebb9;font-weight:750}
 </style>

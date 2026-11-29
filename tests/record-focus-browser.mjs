@@ -186,3 +186,108 @@ test('Record Focus bandoneon: physical buttons, direction lock, pressure and att
  assert.ok(notes.every(n=>n.bandoneonButtonId.startsWith('right:')&&n.bellowsDirection==='push'&&n.bellowsPressure===1.2));
  assert.deepEqual(notes.map(n=>n.bellowsAttack??'shake '+n.bellowsShake).sort(),['arrastre','knee','shake 7','short']);
 });
+
+async function openFocusedInstrument(t,inst,notes,viewport={width:834,height:1194}){
+ const context=await browser.newContext({hasTouch:true,viewport,serviceWorkers:'block'});
+ t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const page=await context.newPage();
+ page.setDefaultTimeout(9000);
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{
+  window.playableAudio={start:0,stop:0};
+  for(const type of [window.AudioBufferSourceNode,window.OscillatorNode]){
+   for(const method of ['start','stop']){
+    const original=type.prototype[method];
+    type.prototype[method]=function(...args){
+     window.playableAudio[method]++;
+     return original.apply(this,args);
+    };
+   }
+  }
+ });
+ const button=name=>page.getByRole('button',{name,exact:true});
+ const project={version:1,title:'Expressive practice',bpm:96,beats:4,profile:'traditional',instruments:[inst],
+  bars:[{section:'A',melody:[],chord:'Em'}],roles:{A:{[inst]:'melody'}},protectedBars:{},generatedScore:{[inst]:notes}};
+ await page.goto(origin);
+ await button('Open project file').click();
+ await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
+  name:'expressive-practice.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))
+ });
+ await button('Show live performance').click();
+ await page.getByRole('button',{name:/^Expand .* instrument$/}).click();
+ const dialog=page.getByRole('dialog',{name:/^Focused .* instrument$/});
+ await dialog.waitFor();
+ return {page,button,dialog,errors};
+}
+
+test('Interactive guitar: passive focus is silent; Free Play owns notes and Tutor recognizes the physical harmonic',async t=>{
+ const {page,button,dialog,errors}=await openFocusedInstrument(t,'Guitar I',[
+  {pitch:76,start:0,duration:1,stringMidi:64,guitarFret:12,guitarTechnique:'natural-harmonic'},
+  {pitch:64,start:1,duration:1,stringMidi:64,guitarFret:0},
+ ]);
+ const free=dialog.getByRole('region',{name:'Instrument Free Play'});
+ assert.equal(await free.count(),0);
+ assert.equal(await page.evaluate(()=>window.playableAudio.start),0);
+ await button('Free Play').click();
+ await free.waitFor();
+ assert.equal(await page.evaluate(()=>window.playableAudio.start),0,'opening Free Play never sounds a note');
+ const key=free.locator('button[data-string-midi="64"][data-fret="0"]');
+ await key.scrollIntoViewIfNeeded();
+ await page.mouse.move(...await key.evaluate(el=>{const r=el.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];}));
+ await page.mouse.down();
+ await page.waitForFunction(()=>window.playableAudio.start>0);
+ const initialStops=await page.evaluate(()=>window.playableAudio.stop);
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(n=>window.playableAudio.stop>n,initialStops);
+ await page.mouse.up();
+ await page.getByRole('button',{name:/^Expand .* instrument$/}).click();
+ assert.equal(await free.count(),0,'returning to focus does not restore interactive mode');
+ await button("Learn this instrument's notes").click();
+ await button('Play on screen').click();
+ await button('Expressive keys').click();
+ const target=dialog.getByRole('button',{name:/Play E5 on string 1 fret 12, practice target/});
+ await target.waitFor();
+ await target.focus();await page.keyboard.press('Enter');
+ await dialog.getByText('Correct · E5',{exact:true}).waitFor();
+ await button('✓ Expressive keys').click();
+ assert.equal(await dialog.getByRole('region',{name:'Playable guitar'}).count(),0,'classic Tutor remains available');
+ assert.deepEqual(errors,[]);
+});
+
+test('Bandoneon articulation sits beside the bellows direction, with icons on wide layouts and a compact select on a phone',async t=>{
+ for(const width of [390,834]){
+  const {dialog,button,page,errors}=await openFocusedInstrument(t,'Bandoneon I',[{pitch:60,start:0,duration:1,bellowsDirection:'push'}],{width,height:1194});
+  await button('Free Play').click();
+  const panel=dialog.getByRole('region',{name:'Instrument Free Play'});
+  const toolbar=panel.locator('.capture-bandoneon-toolbar');
+  const push=toolbar.getByRole('button',{name:'→ Push · Close ←'});
+  await push.click();
+  assert.equal(await push.locator('svg').count(),1);
+  const select=toolbar.getByRole('combobox',{name:'Bandoneon articulation'});
+  if(width===390){
+   assert.equal(await select.isVisible(),true);
+   await select.selectOption('arrastre');
+   assert.ok((await select.boundingBox()).width<width*.7);
+  }else{
+   assert.equal(await select.isVisible(),false);
+   const arrastre=toolbar.getByRole('button',{name:'Arrastre · lead-in'});
+   await arrastre.click();
+   assert.equal(await arrastre.getAttribute('aria-pressed'),'true');
+   assert.equal(await arrastre.locator('svg').count(),1);
+   const directionBox=await push.boundingBox(),attackBox=await arrastre.boundingBox();
+   assert.ok(Math.abs(directionBox.y-attackBox.y)<8,`Articulation is on the same row as Pull and Push: ${JSON.stringify({directionBox,attackBox})}`);
+  }
+  assert.equal(await page.evaluate(()=>window.playableAudio.start),0,'settings are silent until pressed notes');
+  await button('✓ Free Play').click();
+  await button("Learn this instrument's notes").click();
+  await button('Play on screen').click();
+  await button('Expressive keys').click();
+  const target=dialog.getByRole('button',{name:/button.*practice target/}).first();
+  await target.waitFor();
+  await target.focus();await page.keyboard.press('Enter');
+  await dialog.getByText('Correct · C4',{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
+ }
+});

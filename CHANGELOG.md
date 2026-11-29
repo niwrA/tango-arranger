@@ -1,3 +1,9 @@
+## [Feature] Expressive guitar and bandoneon in Learn and Performance (2026-11-29)
+
+- **Learn → Play on screen → Expressive keys** brings the Record input into Tutor, including guitar harmonics and the exact bandoneon buttons and bellows directions in the exercise. The classic controls remain available.
+- **Performance → Instrument focus → Free Play** lets you play Guitar or Bandoneon without editing your arrangement. The normal performance view does not play when you touch it; starting arrangement playback leaves Free Play.
+- Bandoneon’s articulation and bellows directions share one toolbar, with SVG icon buttons on wider layouts and a compact selector when space is tight.
+
 ## [Feature] Expressive input in compact Record (2026-11-29)
 
 - Compact Record uses the expressive guitar controls and known physical bandoneon layouts by default, with a clearly marked switch back to the legacy version. Guitar can highlight lead-sheet chord tones or load a playable grip without sounding notes. An optional guitar compás plays a lead-sheet rhythm and can capture its individual attacks in the take. The previous input and review workflow are still available.

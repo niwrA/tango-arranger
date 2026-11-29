@@ -32,6 +32,7 @@ import {createGuitarCompasCaptureQueue,planRecordedGuitarCompas,type RecordGuita
 import RecordGuitarCompasControl from './components/recording/RecordGuitarCompas.vue';
 import {isPlayableKeyActivation} from './playableKeyActivation';
 import {guitarInputHarmony} from './smartGuitarInput';
+import PlayableInstrumentSurface from './components/instruments/PlayableInstrumentSurface.vue';
 import DigitalInstrumentSurface from './components/instruments/DigitalInstrumentSurface.vue';
 import {useExpressiveRecordInput} from './composables/useExpressiveRecordInput';
 import {recordedPerformanceFields,type RecordedPerformanceFields,type RecordSurfaceAttack} from './recordInstrumentEvents';
@@ -686,6 +687,20 @@ const performanceScoreView=ref<'off'|'score'|'both'>('off');
 const performanceGuitarTab=ref(false);
 const focusShowsScore=computed(()=>performanceScoreView.value!=='off');
 const instrumentLearnMode=ref(false);
+const performanceFreePlay=ref(false);
+const freePlayFamily=computed(()=>{
+ const inst=performanceExpandedInstrument.value;
+ if(!inst)return;
+ const family=instrumentFamily(inst);
+ if(family==='Guitar')return 'Guitar' as const;
+ if(family==='Bandoneon'&&authoritativeBandoneonLayoutForPart(project.value,inst))return 'Bandoneon' as const;
+});
+watch([performanceMode,performanceView,performanceExpandedInstrument,instrumentLearnMode,playing,homeOpen],
+ ()=>{performanceFreePlay.value=false;},{flush:'sync'});
+function togglePerformanceFreePlay(){
+ if(!playing.value&&freePlayFamily.value)performanceFreePlay.value=!performanceFreePlay.value;
+}
+
 const focusedPhysicalBandoneon=computed(()=>{
  const inst=performanceExpandedInstrument.value;
  return !instrumentLearnMode.value&&!!inst?.startsWith('Bandoneon')&&
@@ -940,6 +955,12 @@ const performanceVocalCue=computed(()=>{
 });
 const stagePlaybackBpm=computed(()=>Math.round(arrangementCountingIn.value?effectivePlaybackBpm.value:performanceTempoAtBeat(project.value,performanceBeat.value)*rehearsalSpeed.value));
 const performanceMelodyPart=computed<Instrument|null>(()=>{const bar=performanceBar.value;const roster=projectInstruments(project.value);const candidates=roster.filter(inst=>effectiveRole(inst,bar)==='melody');return candidates.find(inst=>(score.value[inst]??[]).some(n=>Math.floor(n.start/project.value.beats)===bar))??candidates[0]??null;});
+const performanceFreePlayHarmony=computed(()=>{
+ const p=project.value,b=p.bars[performanceBar.value];
+ if(performanceFreePlay.value&&freePlayFamily.value==='Guitar'&&b)
+  return guitarInputHarmony(b.chord,p.beats,Math.min(p.beats-1,Math.max(0,Math.floor(performanceMeasureBeat.value)-1)),
+   sectionKey(p,b.section),p.transposeSemitones??0);
+});
 const performanceDisplayedPart=computed(()=>performanceFocus.value??performanceMelodyPart.value);
 const performanceRoll=computed(()=>{const inst=performanceDisplayedPart.value;if(!inst)return null;const beats=project.value.beats;const first=Math.max(0,performanceBar.value-1)*beats;const length=beats*4;const notes=(score.value[inst]??[]).filter(n=>n.start<first+length&&n.start+(n.stringGlissando?.beats??n.duration)>first);const pitches=notes.flatMap(n=>[n.pitch,...(n.gesture?.points.map(p=>p.pitch)??[]),...(n.gesture?.partner?.map(p=>p.pitch)??[]),...(n.slideTo!==undefined?[n.slideTo]:[]),...(n.stringGlissando?[n.pitch+n.stringGlissando.interval]:[])]);
  const low=Math.max(24,Math.min(84,...pitches)-2);const high=Math.min(108,Math.max(low+12,...pitches)+2);return {first,length,low,high,notes,slices:splitAtMeasureBoundaries(notes,beats,first,length)};});
@@ -4942,6 +4963,7 @@ function continueAfterSingerCue(){
  transport.start();audioStatus.value='Continuing after singer cue';
 }
 async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
+  performanceFreePlay.value=false;
   // Both play buttons always start a fresh pass. Stop is a separate control.
   stopPlayback();
   performanceBellowsPlans.value=new Map();
@@ -7664,12 +7686,14 @@ async function homePractise(inst:Instrument){
        <header class="instrument-focus-header">
          <div class="instrument-focus-title"><button class="focus-home-brand" type="button" @click="showHome" aria-label="Tango Arranger home" title="Tango Arranger home"><span class="focus-brand-label">Tango Arranger <small>{{appDisplayBuild}}</small></span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span></button><small class="focus-title-line"><span>{{instrumentLearnMode?'Practice':'Instrument focus'}} · {{project.title||'Untitled tango'}}</span></small><h2>{{part.display}} <span>{{part.role}}</span></h2></div>
          <div class="instrument-focus-toolbar">
-           <div v-if="!instrumentLearnMode" class="instrument-focus-mode-switch" role="group" :aria-label="part.display+' view'">
+           <div v-if="!instrumentLearnMode&&!performanceFreePlay" class="instrument-focus-mode-switch" role="group" :aria-label="part.display+' view'">
              <button type="button" :class="{selected:!focusShowsScore&&cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&cardShowsDiagram(part.inst)" @click="performanceScoreView='off';setPerformanceCardMode(part.inst,'diagram')">Diagram</button>
              <button type="button" :class="{selected:performanceScoreView==='score'}" :aria-pressed="performanceScoreView==='score'" @click="performanceScoreView='score'">Score</button>
              <button type="button" :class="{selected:performanceScoreView==='both'}" :aria-pressed="performanceScoreView==='both'" @click="performanceScoreView='both'">Both</button>
              <button type="button" :class="{selected:!focusShowsScore&&!cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&!cardShowsDiagram(part.inst)" @click="performanceScoreView='off';setPerformanceCardMode(part.inst,'cues')">Role &amp; cues</button>
            </div>
+           <button v-if="!instrumentLearnMode&&freePlayFamily" type="button" class="secondary"
+            :disabled="playing" :aria-pressed="performanceFreePlay" @click="togglePerformanceFreePlay">{{performanceFreePlay?'✓ Free Play':'Free Play'}}</button>
            <BandoneonViewOptions v-if="focusedPhysicalBandoneon"/>
            <button v-if="!instrumentLearnMode&&part.guitarCue&&performanceScoreView!=='score'&&(focusShowsScore||cardShowsDiagram(part.inst))"
              class="secondary instrument-focus-guitar-tab" type="button" :aria-pressed="performanceGuitarTab" @click="performanceGuitarTab=!performanceGuitarTab"
@@ -7737,6 +7761,13 @@ async function homePractise(inst:Instrument){
            </template>
            <template #diagram="{targetPitch,currentBeat,showTargetLabel,feedbackProgress,feedbackState,measurePitches,bassGuide,violinGuide,shiftDuration,bandoneonHands,bandoneonTargetHand}"><PerformanceChordDiagram focus learn :show-target-label="showTargetLabel" :target-pitch="targetPitch" :feedback-progress="feedbackProgress" :feedback-state="feedbackState" :instrument="part.inst" :chord="performanceHarmony.chord" :next-chord="performanceHarmony.nextChord" :current-beats="performanceChordBeats.current" :upcoming-beats="performanceChordBeats.next" :active-beat="currentBeat" :active-pitches="[]" :dim-unplayed-chord-tones="false" :measure-pitches="measurePitches" :split-pitch="pianoSplit" :violin-position="violinGuide" :position-guide="bassGuide" :shift-duration="shiftDuration" :bandoneon-hands="bandoneonHands" :bandoneon-target-hand="bandoneonTargetHand"/></template>
          </InstrumentLearnView>
+         <section v-else-if="performanceFreePlay&&freePlayFamily" class="instrument-free-play" aria-label="Instrument Free Play">
+          <p class="hint">Play this instrument without changing your arrangement. Arrangement playback leaves Free Play.</p>
+          <PlayableInstrumentSurface :key="part.inst" mode="free" :family="freePlayFamily" :instrument="part.inst"
+           :layout="authoritativeBandoneonLayoutForPart(project,part.inst)??undefined" :transpose="project.transposeSemitones??0"
+           :reference-hz="tuningReferenceFor(project,part.inst)" :gain-db="instrumentGainDb(part.inst)-4" :audio-engine="audioEngine"
+           :harmony="performanceFreePlayHarmony"/>
+         </section>
          <template v-else>
          <div v-if="part.vocalRest" class="stage-vocal-rest is-focused"><strong>{{part.vocalEntranceMeasure===null?'Finished':part.vocalEntranceMeasure-(performanceBar+1)}}</strong><span>{{part.vocalEntranceMeasure===null?'No further entrance':'Measures until entrance · M'+part.vocalEntranceMeasure}}</span></div>
          <ScorePreview v-else-if="focusShowsScore" :project="project" :score="score" :instrument="part.inst"
@@ -10062,6 +10093,7 @@ async function homePractise(inst:Instrument){
 .instrument-focus-pulse-beats .is-current.is-downbeat{border:2px solid #fff2d8}
 .instrument-focus-pulse.is-count-in{border-color:#f5c27c;background:#344332}
 @media(max-width:600px){.instrument-focus-pulse{padding:6px;gap:6px}.instrument-focus-pulse-beats{gap:3px}.instrument-focus-pulse-label small,.instrument-focus-harmony small{font-size:10px}.instrument-focus-harmony span{font-size:10px}}
+.instrument-free-play{width:100%;min-width:0;overflow:auto}
 .instrument-focus-content{display:flex;justify-content:center;align-items:stretch;flex:1 1 auto;min-height:0}
 .instrument-focus-score-content{flex-direction:column;justify-content:flex-start;align-items:stretch;gap:8px}
 .instrument-focus-score-content>.score-preview{width:100%;max-width:none;box-sizing:border-box;align-self:center;flex:1 1 0;min-height:0;display:flex;flex-direction:column}
