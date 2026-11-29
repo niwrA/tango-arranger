@@ -40,8 +40,7 @@ const input=useExpressiveRecordInput({
    if(!voice)return;
    const minimum=at+.085,short=attack.bellowsAttack==='short';
    return {release:(damped?:boolean)=>damped?voice.stop():short?undefined:voice.release(Math.max(ctx.currentTime,minimum)),
-    stop:()=>voice.stop(),expression:attack.bellowsPressure===undefined?undefined:(p:number)=>
-     voice.setGainDb(gain+16*Math.log10(Math.max(.35,p)/attack.bellowsPressure!))};
+    stop:()=>voice.stop(),expression:'setPressure' in voice?(p:number)=>voice.setPressure(p):undefined};
   };
   if(context?.state==='running')return play(context);
   return startAudioFromGesture().then(tone=>{

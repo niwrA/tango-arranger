@@ -3,6 +3,7 @@ import {isGuitarPart} from './guitarPlayback';
 import {playGuitarNote} from './guitarAudio';
 import {playBandoneonNote} from './bandoneonAudio';
 import {measureLoopEvents,type MeasureLoopEvent} from './measureLoop';
+import {sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import {playbackNotesInRange} from './arrangementPlayback';
 import {noteSoundingDuration,type Note,type Instrument,type Project} from './music';
 import {pizzicatoBank,usesPizzicatoBank} from './pizzicatoSamples';
@@ -19,7 +20,9 @@ export function buildPracticePreview(notes:readonly Note[],start:number,end:numb
   if(!event)return [];
   const duration=Math.min(noteSoundingDuration(n),end-n.start)*60/bpm;
   if(duration<=0)return [];
-  return [{...event,onsetSeconds:(n.start-start)*60/bpm,durationSeconds:duration,technique:n.technique,vibrato:n.vibrato}];
+  const pressureCurve=sliceBellowsPressureCurve(event.bellowsPressureCurve,0,duration/event.durationSeconds);
+  return [{...event,onsetSeconds:(n.start-start)*60/bpm,durationSeconds:duration,technique:n.technique,vibrato:n.vibrato,
+   ...(pressureCurve?{bellowsPressureCurve:pressureCurve}:{})}];
  });
 }
 type Anchor={pitch:number;buffer:AudioBuffer};

@@ -67,3 +67,25 @@ console.log('PASS bellows guidance on concert pitches, shared staves, beat offse
 if(process.env.BELLOWS_BROWSER_FIXTURE){
  require('node:fs').writeFileSync(process.env.BELLOWS_BROWSER_FIXTURE,JSON.stringify({...project,generatedScore:score}));
 }
+
+{
+ const curve=[{at:0,pressure:.5},{at:3/7,pressure:.75},{at:1,pressure:1.25}];
+ const input={...note(34,3.25,1.75,{bellowsPressure:.5,bellowsPressureCurve:curve})};
+ const xml=exportMusicXml(project,{[inst]:[input]},{onlyInstrument:inst});
+ assert.match(xml,/<other-technical print-object="no">tango-bellows-pressure-curve:/);
+ const parsed=parseMusicXmlDetailed(xml).parts[0].notes;
+ const {tiedPlaybackNotes,playbackNotesInRange}=load('src/arrangementPlayback.ts');
+ const reunited=tiedPlaybackNotes(parsed,inst);
+ assert.equal(reunited.length,1);
+ assert.equal(reunited[0].duration,1.75);
+ const rejoinedCurve=reunited[0].bellowsPressureCurve;
+ assert.equal(rejoinedCurve[0].pressure,.5);
+ assert.equal(rejoinedCurve.at(-1).pressure,1.25);
+ assert.ok(rejoinedCurve.some(n=>Math.abs(n.at-3/7)<1e-5&&Math.abs(n.pressure-.75)<1e-5));
+ const clipped=playbackNotesInRange([input],4,4.5,0,false,inst)[0];
+ assert.equal(clipped.bellowsPressure,.75);
+ assert.deepEqual(clipped.bellowsPressureCurve,[{at:0,pressure:.75},{at:1,pressure:1}]);
+ const invalid=xml.replaceAll(/tango-bellows-pressure-curve:[^<]+/g,'tango-bellows-pressure-curve:0,0;1,99');
+ assert.ok(parseMusicXmlDetailed(invalid).parts[0].notes.every(n=>n.bellowsPressureCurve===undefined));
+ console.log('PASS bounded pressure curve survives hidden MusicXML tie pieces and playback window clipping');
+}

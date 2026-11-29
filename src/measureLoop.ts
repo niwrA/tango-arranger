@@ -1,10 +1,11 @@
 import {guitarAudioExpression,isGuitarPart,type GuitarAudioEvent} from './guitarPlayback';
 import type {BellowsPlaybackSegment} from './arrangementPlayback';
 import {bandoneonProfileForPart} from './bandoneon';
+import {sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import {transposeTangoGesture,type TangoGesture} from './tangoGestures';
 import {partStaffForNote,noteSoundingDuration,stringGlissandoPlayback,noteSoundingVelocity,type Note,type ExpressionRange,type Instrument,type Project,measureDynamicVelocity,melodyDuckingFactor,DYNAMIC_VELOCITIES} from './music';
 
-export type MeasureLoopEvent=GuitarAudioEvent&{pitch:number;onsetSeconds:number;durationSeconds:number;velocity:number;slideTo?:number;endVelocity?:number;gesture?:TangoGesture;bowedTremolo?:Note['bowedTremolo'];bowedStrokeCount?:number;bandoneonStaff?:1|2;bellowsShake?:number;bellowsAttack?:Note['bellowsAttack'];bellowsSegments?:readonly BellowsPlaybackSegment[];bellowsSecondsAtBeat?:(beat:number)=>number;bandoneonPressure?:number;bandoneonDirection?:import('./bandoneonLayout').BellowsDirection};
+export type MeasureLoopEvent=GuitarAudioEvent&{pitch:number;onsetSeconds:number;durationSeconds:number;velocity:number;slideTo?:number;endVelocity?:number;gesture?:TangoGesture;bowedTremolo?:Note['bowedTremolo'];bowedStrokeCount?:number;bandoneonStaff?:1|2;bellowsShake?:number;bellowsPressureCurve?:Note['bellowsPressureCurve'];bellowsAttack?:Note['bellowsAttack'];bellowsSegments?:readonly BellowsPlaybackSegment[];bellowsSecondsAtBeat?:(beat:number)=>number;bandoneonPressure?:number;bandoneonDirection?:import('./bandoneonLayout').BellowsDirection};
 /** Build one instrument-measure's loop events, preserving absolute-score note positions.
  * Times are relative to the selected measure. The sounding gate, not the written
  * note duration, controls audio. Long tails are clipped at the loop boundary. */
@@ -19,6 +20,7 @@ export function measureLoopEvents(notes:readonly Note[],measureIndex:number,beat
       const n=raw.stringGlissando?stringGlissandoPlayback(raw,raw.start,allowSustainAcrossMeasures?Infinity:start+beats):raw;
       const offset=Math.max(0,n.start-start);
       const soundingBeats=allowSustainAcrossMeasures?noteSoundingDuration(n):Math.min(noteSoundingDuration(n),beats-offset);
+      const pressureCurve=instrument?.startsWith('Bandoneon')?sliceBellowsPressureCurve(n.bellowsPressureCurve,0,soundingBeats/n.duration):undefined;
       const matching=instrument?ranges.filter(r=>r.instrument===instrument&&n.start>=(r.startMeasure*beats+(r.startBeat??0))&&n.start<(r.endMeasure*beats+(r.endBeat??beats))):[];
       const scaled=(position:number,initial:number)=>matching.reduce((v,r)=>{
         const start=r.startMeasure*beats+(r.startBeat??0),end=r.endMeasure*beats+(r.endBeat??beats);
@@ -34,7 +36,7 @@ export function measureLoopEvents(notes:readonly Note[],measureIndex:number,beat
       return {
         pitch,
         ...(instrument&&isGuitarPart(instrument)?guitarAudioExpression(n,soundingBeats,transpose):{}),
-        ...(instrument?.startsWith('Bandoneon')?{bandoneonStaff:partStaffForNote({...n,pitch},instrument,project?.pianoSplitPitch??60,0,bandoneonProfileForPart(project,instrument)),bandoneonDirection:n.bellowsDirection,bandoneonPressure:n.bellowsPressure,bellowsShake:n.bellowsShake,bellowsAttack:n.bellowsAttack}:{}),
+        ...(instrument?.startsWith('Bandoneon')?{bandoneonStaff:partStaffForNote({...n,pitch},instrument,project?.pianoSplitPitch??60,0,bandoneonProfileForPart(project,instrument)),bandoneonDirection:n.bellowsDirection,bandoneonPressure:pressureCurve?.[0].pressure??n.bellowsPressure,bellowsPressureCurve:pressureCurve,bellowsShake:n.bellowsShake,bellowsAttack:n.bellowsAttack}:{}),
         onsetSeconds:offset*secondsPerBeat,
         durationSeconds:Math.max(0.025,soundingBeats*secondsPerBeat),
         velocity:startVelocity,

@@ -20,6 +20,8 @@ In **Note Editor → Record**, guitar strings and known bandoneon layouts use **
 
 **Learn** offers **Play on screen → Expressive keys** for Guitar and physical Bandoneon. **Performance** offers **Free Play** from instrument focus for those parts. Both reuse the recording controls without writing to the score; passive Performance stays unchanged.
 
+While recording bandoneon, move **Bellows pressure** while holding one or more buttons. Every sounding note keeps its own part of that shared swell. Review and score playback replay the curve; the note inspector can flatten it as an undoable edit. Portable projects and Tango Arranger MusicXML reimport preserve the curve; other notation apps may ignore it. The slider is manual, not a pressure sensor.
+
 ## Current Note Editor — unified musical editing
 
 The score and note grid share a contextual editing toolbar, note and measure selection, Select/Create/Erase modes and a persistent Preview preference. Split view displays both surfaces, and proposed edits can be auditioned before Apply or Cancel. Use Create to click a staff position or enter a pitch and beat in the toolbar. In Select mode, drag a notehead to move its pitch or onset. Create mode also offers role-aware material. **Fill empty measures** preserves occupied measures, **Replace with role** explicitly regenerates selected measures, and **Change role** preserves existing notes.
