@@ -247,6 +247,8 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
        const text=technical.textContent??'';
        if(text==='tango-bellows:pull')note.bellowsDirection='pull';
        else if(text==='tango-bellows:push')note.bellowsDirection='push';
+       else if(text==='tango-bellows-attack:short'||text==='tango-bellows-attack:knee'||text==='tango-bellows-attack:arrastre')
+        note.bellowsAttack=text.slice('tango-bellows-attack:'.length) as Note['bellowsAttack'];
        else if(text.startsWith('tango-bellows-pressure:')){
         const pressure=Number(text.slice('tango-bellows-pressure:'.length));if(Number.isFinite(pressure)&&pressure>=.25&&pressure<=1.5)note.bellowsPressure=pressure;
        }else if(text.startsWith('tango-bellows-shake:')){

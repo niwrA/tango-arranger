@@ -29,7 +29,7 @@ assert.doesNotMatch(xml,/tango-bellows:/,'inferences are only printable words, n
 assert.deepEqual(validateMusicXmlDurations(xml,4,2),[]);
 assert.equal(JSON.stringify({project,score}),snapshot);
 assert.doesNotMatch(exportMusicXml(project,score,{onlyInstrument:'Piano'}),/\[(?:Push|Pull)\]/);
-const explicit={[inst]:[note(34,0,1,{bellowsDirection:'pull',bandoneonButtonId:'L1',bellowsPressure:1.35,bellowsShake:8}),note(35,1.5)]};
+const explicit={[inst]:[note(34,0,1,{bellowsDirection:'pull',bandoneonButtonId:'L1',bellowsPressure:1.35,bellowsShake:8,bellowsAttack:'arrastre'}),note(35,1.5)]};
 const authored=exportMusicXml(project,explicit,{onlyInstrument:inst});
 assert.match(authored,/<words>Pull \(open\) · Button L1<\/words>/);
 assert.match(authored,/<other-technical print-object="no">tango-bellows:pull<\/other-technical>/);
@@ -37,7 +37,7 @@ assert.match(authored,/<other-technical print-object="no">tango-button:L1<\/othe
 assert.doesNotMatch(authored,/\[Pull\]/,'identical explicit directions do not get a redundant automatic label');
 assert.match(authored,/\[Push\]/);
 const reimported=parseMusicXmlDetailed(authored).parts[0].notes;
-assert.deepEqual(reimported.map(n=>[n.bellowsDirection,n.bandoneonButtonId,n.bellowsPressure,n.bellowsShake]),[['pull','L1',1.35,8],[undefined,undefined,undefined,undefined]],'only authored metadata survives MusicXML reimport');
+assert.deepEqual(reimported.map(n=>[n.bellowsDirection,n.bandoneonButtonId,n.bellowsPressure,n.bellowsShake,n.bellowsAttack]),[['pull','L1',1.35,8,'arrastre'],[undefined,undefined,undefined,undefined,undefined]],'only authored metadata survives MusicXML reimport');
 const withoutGuide=exportMusicXml(project,explicit,{onlyInstrument:inst,automaticBellows:false});
 assert.match(withoutGuide,/Pull \(open\)/);
 assert.doesNotMatch(withoutGuide,/\[Push\]/);

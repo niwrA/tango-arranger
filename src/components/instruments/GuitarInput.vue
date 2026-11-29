@@ -3,11 +3,12 @@ import {computed,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue';
 import {GUITAR_CLASSICAL_MAX_FRET,GUITAR_STANDARD_TUNING,guitarPitchAtFret} from '../../guitarFretboard';
 import {rankGuitarFingerings} from '../../guitarVoicing';
 import {isPlayableKeyActivation} from '../../playableKeyActivation';
+import {guitarHarmonyGrip,type GuitarInputHarmony} from '../../smartGuitarInput';
 import {midiName} from '../../music';
 import {createGuitarInputOwnership,GUITAR_INPUT_GRIPS,guitarInputRightFinger,guitarInputTimestamp,guitarStrumCrossings,
  type GuitarAttackStyle,type GuitarInputAttack,type GuitarInputFinger,type GuitarInputGrip,type GuitarInputRelease,type GuitarInputStroke,type GuitarInputTechnique} from '../../guitarInputGesture';
 
-const props=defineProps<{disabled?:boolean}>();
+const props=defineProps<{disabled?:boolean;compact?:boolean;harmony?:GuitarInputHarmony}>();
 const emit=defineEmits<{attack:[event:GuitarInputAttack];release:[event:GuitarInputRelease]}>();
 defineExpose({cancelGestures});
 
@@ -17,6 +18,14 @@ const technique=ref<GuitarInputTechnique>('pluck');
 const editingGrip=ref(false);
 const preset=ref<keyof typeof GUITAR_INPUT_GRIPS|'Custom'>('Em');
 const grip=ref<GuitarInputGrip>(GUITAR_INPUT_GRIPS.Em);
+const showHarmony=ref(false);
+const harmonyPitches=computed(()=>new Set(showHarmony.value?props.harmony?.pitchClasses??[]:[]));
+const suggestedGrip=computed(()=>showHarmony.value&&props.harmony?guitarHarmonyGrip(props.harmony):undefined);
+function useSuggestedGrip(){
+ if(!suggestedGrip.value||props.disabled)return;
+ grip.value=suggestedGrip.value;preset.value='Custom';
+}
+
 const strings=GUITAR_STANDARD_TUNING.map((pitch,row)=>({row,pitch,number:6-row}));
 const active=shallowRef<GuitarInputAttack[]>([]);
 const fretPanel=ref<HTMLElement|null>(null),strumPanel=ref<HTMLElement|null>(null);
@@ -220,7 +229,7 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
- <section class="guitar-input" aria-label="Playable guitar">
+ <section class="guitar-input" :class="{'guitar-input-compact':compact}" aria-label="Playable guitar">
   <div class="guitar-input-controls">
    <div class="guitar-input-segment" role="group" aria-label="Attack style">
     <button type="button" :aria-pressed="attackStyle==='finger'" :disabled="disabled" @click="attackStyle='finger'">Finger</button>
@@ -231,6 +240,13 @@ onBeforeUnmount(()=>{
    </label>
    <label>Sound <select v-model="technique" :disabled="disabled" aria-label="Guitar articulation"><option value="pluck">Natural</option><option value="let-ring">Let ring</option><option value="damp">Muted</option></select></label>
    <button type="button" class="guitar-input-damp" :disabled="disabled" @click="dampStrings">Damp strings</button>
+  </div>
+  <div v-if="harmony||showHarmony" class="guitar-input-controls guitar-input-harmony" role="group" aria-label="Lead-sheet harmony">
+   <button type="button" :aria-pressed="showHarmony" :disabled="disabled" @click="showHarmony=!showHarmony">Chord tones</button>
+   <template v-if="showHarmony">
+    <span>{{harmony?.symbol??'No chord at this position'}}</span>
+    <button v-if="suggestedGrip" type="button" :disabled="disabled" @click="useSuggestedGrip">Use {{harmony?.symbol}} grip</button>
+   </template>
   </div>
   <div class="guitar-input-workspace">
    <div ref="fretPanel" class="guitar-input-neck">
@@ -253,9 +269,9 @@ onBeforeUnmount(()=>{
        :aria-label="'Mute string '+string.number+' ('+name(string.pitch)+')'" :disabled="disabled" @click="toggleGripString(string.row)">{{string.number}} {{name(string.pitch)}}</button>
       <strong v-else class="guitar-input-string-label">{{string.number}} {{name(string.pitch)}}</strong>
       <button v-for="fret in frets" :key="fret" type="button" class="guitar-input-key"
-       :class="{'is-open':fret===0,'is-sounding':isActive(string.row,fret),'is-grip':editingGrip&&grip[string.row]===fret}"
+       :class="{'is-open':fret===0,'is-sounding':isActive(string.row,fret),'is-grip':editingGrip&&grip[string.row]===fret,'is-chord-tone':harmonyPitches.has((string.pitch+fret)%12)}"
        :data-string-midi="string.pitch" :data-fret="fret" :data-sounding="isActive(string.row,fret)||undefined"
-       :aria-label="(editingGrip?'Set ':'Play ')+name(string.pitch+fret)+' on string '+string.number+(fret?' fret '+fret:' open')"
+       :aria-label="(editingGrip?'Set ':'Play ')+name(string.pitch+fret)+' on string '+string.number+(fret?' fret '+fret:' open')+(harmonyPitches.has((string.pitch+fret)%12)?', chord tone':'')"
        :disabled="disabled" :aria-pressed="editingGrip?grip[string.row]===fret:isActive(string.row,fret)"
        @pointerdown.prevent="directDown($event,string.row,fret)" @pointerup="directUp" @pointercancel="directUp($event,true)" @lostpointercapture="directUp($event,true)"
        @keydown="onKeyDown($event,string.row,fret)" @keyup="onKeyUp($event,string.row,fret)" @blur="stopKey(string.row,fret,$event)"
@@ -330,5 +346,11 @@ onBeforeUnmount(()=>{
  .guitar-input-workspace{grid-template-columns:minmax(0,1.5fr) minmax(150px,1fr);align-items:start}
  .guitar-input .guitar-input-key{min-height:33px}
  .guitar-input .guitar-input-strum-string{min-height:24px}
+}
+.guitar-input-harmony span{font-size:.8rem;color:#f6e8bd}
+.guitar-input-harmony button[aria-pressed=true]{background:#edbe80;color:#272015}
+.guitar-input .guitar-input-key.is-chord-tone:not(.is-sounding){box-shadow:inset 0 -3px #e4d493}
+@media(min-width:730px){
+ .guitar-input-compact .guitar-input-workspace{grid-template-columns:minmax(0,1.9fr) minmax(170px,1fr);align-items:start}
 }
 </style>
