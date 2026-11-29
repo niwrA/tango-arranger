@@ -1,3 +1,7 @@
+## Guitar harmonic practice and playback (2026-11-29)
+
+- On-screen Guitar Practice marks natural harmonics at the point where you touch the string, and plays the harmonic rather than the fretted note. A later note on that same string now stops the earlier harmonic in playback.
+
 ## [Feature] Six-string guitar arranging and practice (2026-11-29)
 
 - Add nylon guitar to an editable roster or start from three original tango, milonga and vals studies. Guitar generation uses playable fretboard shapes and complementary ensemble roles.

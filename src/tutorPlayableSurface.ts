@@ -1,7 +1,19 @@
 import {PIANO_HIGH,PIANO_LOW,PIANO_WHITES,pianoWindow,pianoWindowCovering} from './pianoRegisters';
 import {fingerboardMidi,MAX_VISUAL_FRET,type FingerboardString} from './stringFingerboard';
 
-export type TutorInputLocation={hand?:'left'|'right';stringMidi?:number};
+import type {TutorLocation} from './onscreenTutor';
+
+export type TutorInputLocation=Pick<TutorLocation,'hand'|'stringMidi'|'harmonic'>;
+export type TutorHarmonicTouch={stringMidi:number;fret:number;pitch:number};
+
+export function isTutorHarmonicTouch(touch:TutorHarmonicTouch|undefined,stringMidi:number,fret:number){
+ return touch?.stringMidi===stringMidi&&touch.fret===fret;
+}
+export function tutorStringPress(stringMidi:number,fret:number,stoppedPitch:number|null,touch?:TutorHarmonicTouch){
+ if(isTutorHarmonicTouch(touch,stringMidi,fret)&&touch)
+  return {pitch:touch.pitch,location:{stringMidi,harmonic:true} satisfies TutorInputLocation};
+ return {pitch:stoppedPitch,location:{stringMidi} satisfies TutorInputLocation};
+}
 const clamp=(value:number,min:number,max:number)=>Math.min(max,Math.max(min,value));
 /** Exact recording slices may begin/end on a black key. Reserve enough of a
  * neighboring white key's space to keep that edge key fully selectable. */
@@ -46,7 +58,8 @@ export function shiftPianoRecordBounds(bounds:readonly [number,number],delta:num
 /** Find an offset window for the score's concert pitch, respecting a supplied
  * string only when that string can actually sound the pitch. The open column
  * always remains available even when the offset viewport follows high notes. */
-export function tutorFretStart(strings:readonly FingerboardString[],target:number|null,targetString:number|undefined,count:number,range:[number,number],maxFret=MAX_VISUAL_FRET):number{
+export function tutorFretStart(strings:readonly FingerboardString[],target:number|null,targetString:number|undefined,count:number,range:[number,number],maxFret=MAX_VISUAL_FRET,touch?:TutorHarmonicTouch):number{
+ if(touch)return clamp(touch.fret-Math.floor(count/2),1,maxFret-count+1);
  if(target===null)return 1;
  const offsets=strings.map(s=>({offset:target-s.midi,s})).filter(({offset,s})=>fingerboardMidi(s.midi,offset,range,maxFret)!==null);
  const exact=offsets.find(({s})=>s.midi===targetString);
