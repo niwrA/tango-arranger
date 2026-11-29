@@ -159,6 +159,23 @@ Phase 1 exit: the existing Record Focus hosts responsive playable surfaces, with
 
 ---
 
+## Expressive digital instruments — TA-PLAY phase 2: unified inputs (planned)
+
+Depends on phase 1 Record Focus (PR #70). Do not begin replacement until the relevant instrument surface achieves functional parity and phase 1 acceptance is recorded. Reuse one expressive surface per instrument family across compact Record, Focus, Learn/Tutor and interactive Performance/Free Play; configure size, assistance, overlays and event sinks by context. Do not duplicate the capture/audio engine or turn passive score-following views into unsolicited recording controls.
+
+| ID | Status | Work / acceptance criteria |
+|---|---|---|
+| TA-PLAY-09 | Planned | Harmony-aware Smart Play: optional key/scale/chord highlighting and playable chord strips based on current beat-level lead-sheet harmony, register and instrument constraints. Explicit opt-in pitch restriction only; free chromatic input remains available. Add manual and assisted tango compás (marcato, síncopa, milonga, vals, bordoneo, 3-3-2 as appropriate) using existing rhythm/style and guitar realization engines. Define timing of harmony changes, chord selection, pattern start/stop, loop and capture; record actual generated attacks, not theoretical chords. |
+| TA-PLAY-10 | Planned | Replace compact Note Editor Record inputs instrument by instrument with the same phase 1 surface in responsive compact mode. Preserve capture range, staff/string identity, custom bandoneon layout, count-in, loop, raw timing, review/commit, undo and existing MIDI/mic/tap inputs. Audit phone/iPad layouts and feature parity; no permanent second input implementation. |
+| TA-PLAY-11 | Planned | Integrate shared surfaces into Learn and Tutor. Context-specific targets, timing/held-note feedback, exact string/fret and harmonic touch, chord and pitch-only modes, expected bandoneon buttons/bellows, practice speed and accessibility. Separate selection, playback and Tutor feedback; playing must not edit the score unless explicitly recording/applying. Preserve existing learning tests and workflows. |
+| TA-PLAY-12 | Planned | Integrate expressive surfaces into interactive Performance and optional Free Play using existing focus/navigation and transport rather than a new top-level workspace by default. Keep passive score-following/diagram views and stage role cues intact; require explicit interactive mode to sound notes. Support all roster families: guitar/piano/bandoneon/bowed strings and accessible pitch-pad/breath-expression alternatives for voice, winds and brass where applicable. Evaluate loop overdub and non-destructive performance-to-notation improvements only through existing capture/review infrastructure; do not broaden into a separate DAW. |
+| TA-PLAY-13 | Planned | Remove redundant legacy digital input components/handlers/styles only after all consuming contexts have migrated and parity is demonstrated. Inventory usages and test references; retain useful read-only visualization components, shared physical mappings and non-touch input paths. Avoid parallel event contracts or duplicate voice management. Update README.MD and PROJECT-GOALS.MD as features ship. |
+| TA-PLAY-14 | Planned · phase 2 gate | Repeat full regression/build/CI and phase 1 device/latency checks after migration. Test mode/context transitions, compact/fullscreen sizing, accessibility, simultaneous touches, cancellation, same-pitch strings, held notes, score-following and recording correctness, harmony/pattern changes and offline/PWA behavior. Physical iPad Safari/Apple Pencil, desktop keyboard/mouse and musician acceptance required; document actual outcomes and remaining limitations. |
+
+Migration order: 09 and compact adapter work after phase 1 foundations; 10 → 11 → 12 → 13, with acceptance throughout. Coordinate with guitar performance realism PR #69 without making the sample library a hard prerequisite. Use feature flags or temporary fallback where useful during migration; remove legacy input only once replacement parity is verified. Preserve earlier TA-PLAY-01–08 and their acceptance records. Phase 2 is complete when all existing interactive digital instrument inputs use the shared expressive family surfaces and old redundant input code is removed, with no regression in recording, practice, performance or accessibility.
+
+---
+
 ## Active engineering tasks — 2026-11-20
 
 This section records unfinished work even when an initial implementation ships. **Status refers to implemented code, not acceptance on a physical iPad or by professional musicians.** The source of truth for outstanding tasks is this board; linked issues add technical detail.
