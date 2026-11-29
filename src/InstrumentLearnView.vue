@@ -455,7 +455,7 @@ async function listenToNotes(){
    events.some(e=>usesPizzicatoBank(props.instrument,e.technique))?loadPreviewBank(ctx,props.instrument,true):Promise.resolve([])
   ]):[[],[]];
   const guitarSampleBase=props.audioEngine!=='synth'&&family.value==='Guitar'?import.meta.env.BASE_URL:undefined;
-  if(guitarSampleBase!==undefined)await prepareGuitarSamplePilot(ctx,guitarSampleBase);
+  if(guitarSampleBase!==undefined)await prepareGuitarSamplePilot(ctx,guitarSampleBase,events);
   if(demoAudio!==ctx)return;
   const start=ctx.currentTime+0.06;
   for(const event of events)renderPracticePreview(ctx,event,start+event.onsetSeconds,props.instrument,referenceHz.value,ordinary,pizzicato,guitarSampleBase);

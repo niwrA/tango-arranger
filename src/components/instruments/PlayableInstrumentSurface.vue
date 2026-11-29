@@ -3,6 +3,7 @@ import {onBeforeUnmount,ref,watch} from 'vue';
 import DigitalInstrumentSurface from './DigitalInstrumentSurface.vue';
 import {useExpressiveRecordInput} from '../../composables/useExpressiveRecordInput';
 import {startAudioFromGesture} from '../../toneSession';
+import {roomInput,clearRoomTail} from '../../audioEffects';
 import {playGuitarNote} from '../../guitarAudio';
 import {prepareGuitarSamplePilot} from '../../guitarSamplePilot';
 import {playBandoneonNote} from '../../bandoneonAudio';
@@ -19,7 +20,7 @@ const props=defineProps<{
 const emit=defineEmits<{played:[attack:RecordSurfaceAttack]}>();
 const surface=ref<{cancelGestures:()=>void}|null>(null);
 const audioError=ref('');
-let context:AudioContext|undefined,generation=0;
+let context:AudioContext|undefined,generation=0,sounded=false;
 const input=useExpressiveRecordInput({
  beat:()=>-1,writePitch:pitch=>pitch,prepare(){},record(){},
  sound:attack=>{
@@ -33,11 +34,13 @@ const input=useExpressiveRecordInput({
     bellowsAttack:attack.bellowsAttack,bellowsShake:attack.bellowsShake};
    const gain=props.gainDb??-4;
    const sampleBaseUrl=props.audioEngine!=='synth'?import.meta.env.BASE_URL:undefined;
-   if(props.family==='Guitar'&&sampleBaseUrl!==undefined)void prepareGuitarSamplePilot(ctx,sampleBaseUrl);
-   const voice=props.family==='Guitar'?playGuitarNote(ctx,props.instrument,event,at,{held:true,referenceHz:props.referenceHz,gainDb:gain,sampleBaseUrl}):
-    playBandoneonNote(ctx,props.instrument,event,at,{held:true,referenceHz:props.referenceHz,gainDb:gain,
+   if(props.family==='Guitar'&&sampleBaseUrl!==undefined)void prepareGuitarSamplePilot(ctx,sampleBaseUrl,[event]);
+   const destination=roomInput(ctx);
+   const voice=props.family==='Guitar'?playGuitarNote(ctx,props.instrument,event,at,{held:true,referenceHz:props.referenceHz,gainDb:gain,sampleBaseUrl,destination}):
+    playBandoneonNote(ctx,props.instrument,event,at,{held:true,referenceHz:props.referenceHz,gainDb:gain,destination,
      hand:attack.staffOverride===1?'right':attack.staffOverride===2?'left':undefined,direction:attack.bellowsDirection,pressure:attack.bellowsPressure});
    if(!voice)return;
+   sounded=true;
    const minimum=at+.085,short=attack.bellowsAttack==='short';
    return {release:(damped?:boolean)=>damped?voice.stop():short?undefined:voice.release(Math.max(ctx.currentTime,minimum)),
     stop:()=>voice.stop(),expression:'setPressure' in voice?(p:number)=>voice.setPressure(p):undefined};
@@ -57,7 +60,11 @@ function attack(event:RecordSurfaceAttack){
  input.attack(event);
  if(props.mode==='tutor')emit('played',event);
 }
-function cancelGestures(){generation++;input.clear(performance.now());surface.value?.cancelGestures();}
+function cancelGestures(){
+ generation++;input.clear(performance.now());surface.value?.cancelGestures();
+ if(sounded&&context)clearRoomTail(context);
+ sounded=false;
+}
 watch([()=>props.disabled,()=>props.instrument,()=>props.audioEngine],cancelGestures,{flush:'sync'});
 onBeforeUnmount(cancelGestures);
 defineExpose({cancelGestures});

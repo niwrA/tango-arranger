@@ -121,7 +121,7 @@ test('piano dynamic envelopes retain the piano voice in both playback modes',()=
  const render=app.slice(app.indexOf('function renderArrangementNote('),app.indexOf('let synth:PolySynth|null=null;'));
  assert.match(render,/!inst.toLowerCase\(\).includes\('piano'\)/);
  assert.match(render,/triggerInstrument\(inst,event.pitch,duration,time,velocity\/127,technique\)/);
- assert.match(app,/renderArrangementNote\(inst,n,event,defaultDuration,time,focusGain\)/);
+ assert.match(app,/renderArrangementNote\(inst,n,event,defaultDuration,time,focusGain,undefined,guitarLookup\)/);
  assert.match(app,/if\(event\)renderArrangementNote\(inst,n,event,/);
 });
 console.log(`${count} pitch postprocess and recovery checks passed`);

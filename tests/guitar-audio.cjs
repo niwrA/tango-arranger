@@ -95,12 +95,14 @@ const rms=(data,start,end)=>Math.sqrt(data.slice(start,end).reduce((sum,x)=>sum+
   const [art]=buildPracticePreview([{pitch:64,approachSlideFrom:62,slideTo:67,start:0,duration:1,guitarTechnique:'tremolo'}],0,1,120,4,2,false,'Guitar');
   assert.deepEqual([art.pitch,art.guitarApproachFrom,art.slideTo,art.guitarPlucks],[66,64,69,4]);
  });
- await check('original nylon resonance decays, shifts to tuning reference and reuses its local buffer',async()=>{
+ await check('original nylon resonance decays, shifts to tuning reference and reuses three local variants',async()=>{
   const c=new Context();
   assert.equal(usesModeledAudio('Guitar II'),true);assert.deepEqual(await loadPreviewBank(c,'Guitar II'),[]);
   renderPracticePreview(c,event(),.1,'Guitar II',442,[],[]);
-  renderPracticePreview(c,event(),1.4,'Guitar II',442,[],[]);
-  const [a,b]=c.sources;assert.equal(a.buffer,b.buffer);
+  for(const when of [1.4,2.2,3.1])renderPracticePreview(c,event(),when,'Guitar II',442,[],[]);
+  const [a,b,d,again]=c.sources;
+  assert.equal(new Set([a.buffer,b.buffer,d.buffer]).size,3);
+  assert.equal(again.buffer,a.buffer);
   assert.equal(a.started,.1);assert.ok(a.playbackRate.events[0][1]>0);
   const mono=a.buffer.getChannelData(0);
   assert.ok(mono.every(Number.isFinite)&&rms(mono,200,1400)>.14);

@@ -1,3 +1,8 @@
+## [Feature] Expanded nylon guitar samples and playback room (2026-11-29)
+
+- The nylon guitar library now covers substantially more string and fret positions, with 348 recordings. In Samples mode, the app prioritizes likely notes, keeps decoded memory bounded and falls back to the guitar model as needed.
+- **Playback tools → Room** adds adjustable room reverb. Playback remains dry by default. Room settings are saved on this device and do not change your score.
+
 ## [Feature] Record continuous bandoneon bellows pressure (2026-11-29)
 
 - Hold one or more bandoneon buttons and move **Bellows pressure** in Record to capture a shared swell. Review and arrangement playback replay the movement with each note; the inspector can switch a note back to constant pressure as an undoable edit.
