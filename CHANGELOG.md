@@ -1,3 +1,8 @@
+## [Feature] Guitar and bandoneon in Record Focus (2026-11-29)
+
+- Enlarge **Note Editor → Record** to play and strum guitar on a playable fretboard. Choose finger or pick, edit a chord shape, and damp the strings. The take keeps actual string positions and timing, including two strings sounding the same note.
+- Bandoneon uses the part’s real keyboard layout, push/pull and one bellows-pressure control. The take remembers the button, direction and pressure at each note’s attack. Compact Record, MIDI and microphone entry still work as before.
+
 ## Guitar harmonics in MusicXML TAB (2026-11-29)
 
 - Exported TAB keeps the actual touch fret for a natural harmonic in MuseScore. The standard staff still plays the sounding note; the TAB stays silent.
