@@ -55,6 +55,14 @@ assert.match(tab,/<staff-type>alternate<\/staff-type>/);
 assert.match(tab,/<transpose number="1">/);
 assert.ok((tab.match(/<cue\/>/g)||[]).length>=notes.length,'alternate tablature contains silent full-size cue notes to avoid duplicate playback');
 assert.match(tab,/<type size="full">/);
+const harmonicTab='<note><cue/><pitch><step>B</step><octave>2</octave></pitch><duration>240</duration><voice>3</voice><type size="full">eighth</type><staff>2</staff><notations><technical><harmonic><natural/><touching-pitch/></harmonic><string>6</string><fret>7</fret></technical></notations></note>';
+assert.ok(tab.includes(harmonicTab),'silent TAB uses the touched B2, not the sounding B3, to keep the low-E string and fret 7');
+const olderHarmonicTab=harmonicTab.replace('<octave>2</octave>','<octave>3</octave>').replace('<harmonic><natural/><touching-pitch/></harmonic>','');
+assert.deepEqual(parseMusicXmlDetailed(tab.replace(harmonicTab,olderHarmonicTab)).parts[0].notes.map(simplify).sort(byStart),expected,'existing exports with sounding-pitch alternate TAB still read correctly');
+const removedGuitarFret=tab.replace('<harmonic><natural/></harmonic><pluck>i</pluck><string>6</string><fret>7</fret>','<harmonic><natural/></harmonic><pluck>i</pluck><string>6</string>')
+ .replace('<staff-type>alternate</staff-type>','<staff-type>regular</staff-type>').replace('<touching-pitch/>','').replace('<transpose number="1">','<transpose>');
+const recoveredTouch=parseMusicXmlDetailed(removedGuitarFret).parts[0].notes.find(n=>n.start===6);
+assert.deepEqual([recoveredTouch.pitch,recoveredTouch.stringMidi,recoveredTouch.guitarFret],[59,40,7],'a silent harmonic cue restores its fret even if a reader drops the primary fret and touching-pitch role');
 assert.deepEqual(validateMusicXmlDurations(tab,4,1),[]);
 const tabNotes=parseMusicXmlDetailed(tab).parts[0].notes;
 assert.deepEqual(tabNotes.map(simplify).sort(byStart),expected,'TAB is visual, not a second sounding arrangement in this app');

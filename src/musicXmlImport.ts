@@ -262,7 +262,8 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
        const pluck=raw('pluck');
        if(/^[pima]$/.test(pluck))note.guitarRightFinger=pluck as GuitarNotationFields['guitarRightFinger'];
        const string=Number(raw('string')),fretText=raw('fret'),fret=Number(fretText),open=standardStringMidi(string);
-       if(all('harmonic').some(el=>Boolean(descendants(el,'natural').length)))note.guitarTechnique='natural-harmonic';
+       const naturalHarmonic=all('harmonic').find(el=>descendants(el,'natural').length);
+       if(naturalHarmonic)note.guitarTechnique='natural-harmonic';
        else if(all('hammer-on').some(el=>el.getAttribute('type')==='stop'))note.guitarTechnique='hammer-on';
        else if(all('pull-off').some(el=>el.getAttribute('type')==='stop'))note.guitarTechnique='pull-off';
        else if(descendants(child,'tied').some(el=>el.getAttribute('type')==='let-ring'))note.guitarTechnique='let-ring';
@@ -280,7 +281,16 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
         const tuning=guitarTunings.get(staff)??[...guitarTunings.values()][0];
         const sourceOpen=tuning?(tuning.open[6-string]??NaN)+tuning.capo:open;
         const harmonic=note.guitarTechnique==='natural-harmonic';
-        if(soundingGuitarFret(sourceOpen,fret,harmonic)===note.pitch&&sourceOpen===open){note.stringMidi=open;if(harmonic)note.guitarFret=fret;}
+        const sounding=soundingGuitarFret(sourceOpen,fret,harmonic);
+        // MusicXML can encode the touched note explicitly. Restore the real
+        // pitch before comparing an alternate TAB staff with its regular staff.
+        // MuseScore retains the touch pitch and fret but drops the role on re-export.
+        const touchPitch=naturalHarmonic&&(descendants(naturalHarmonic,'touching-pitch').length||mirror);
+        // Some readers also widen the standard staff's octave transpose to the
+        // whole part. A declared mirror can use its raw pitch against its tuning.
+        if(sounding!==undefined&&sourceOpen===open&&touchPitch&&
+          (note.pitch===sourceOpen+fret||mirror&&pitch===sourceOpen+fret))note.pitch=sounding;
+        if(sounding===note.pitch&&sourceOpen===open){note.stringMidi=open;if(harmonic)note.guitarFret=fret;}
         else if(!mirror)guitarIssue('guitar string/fret does not match the sounding pitch on the standard instrument; omitted the inconsistent position');
        }else if(open!==undefined&&!fretText&&note.guitarTechnique!=='natural-harmonic'&&note.pitch-open>=0&&note.pitch-open<=GUITAR_NOTATION_MAX_FRET){
         const tuning=guitarTunings.get(staff)??[...guitarTunings.values()][0];
