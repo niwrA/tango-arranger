@@ -50,3 +50,14 @@ assert.deepEqual(bellows.map(n=>[n.bandoneonButtonId,n.bellowsDirection,n.bellow
  assert.deepEqual(calls,['stop'],'stale audio unlock cannot leave a sounding gesture');
  console.log('PASS expressive Record uses one transport, preserves physical voices, attack metadata, raw timing, and stop/cancel semantics');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+{
+ const take=[];
+ const input=useExpressiveRecordInput({beat:at=>at/500,writePitch:p=>p,prepare(){},record:e=>take.push(e),sound(){}});
+ input.attack({id:'short',at:100,pitch:64,velocity:98,physicalKey:'right:1',staffOverride:1,bellowsAttack:'short',bellowsDirection:'push'});
+ input.release({id:'short',at:250});
+ assert.equal(take[0].bellowsAttack,'short');
+ assert.equal(take[0].bellowsDirection,'push');
+ assert.ok(Math.abs(take[0].durationBeats-.13)<1e-9);
+ console.log('PASS short bellows taps retain physical metadata and cap recorded length under a long hold');
+}

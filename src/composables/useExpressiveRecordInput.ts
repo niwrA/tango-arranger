@@ -26,7 +26,8 @@ export function useExpressiveRecordInput(sink:Sink){
   key.release=event;
   if(event.cancelled)key.voice?.stop();
   else key.voice?.release(event.damped);
-  const beat=event.cancelled?-1:sink.beat(event.at);
+  const at=key.attack.bellowsAttack==='short'?Math.min(event.at,key.attack.at+65):event.at;
+  const beat=event.cancelled?-1:sink.beat(at);
   if(key.start<0||beat<key.start)return;
   const durationBeats=beat-key.start;
   sink.record({startBeat:key.start,...(durationBeats>=1e-6?{durationBeats}:{}),pitch:key.pitch,
