@@ -6,6 +6,7 @@ import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrum
 
 const props=defineProps<{layout:PhysicalBandoneonLayout;transpose:number;disabled?:boolean}>();
 const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[pressure:number]}>();
+const attackStyle=ref<'normal'|'short'|'knee'|'arrastre'|'shake'>('normal');
 const direction=ref<BellowsDirection>('pull'),pressure=ref(1);
 const pointers=new Map<number,{id:string;button:string}>();
 const held=ref<string[]>([]);
@@ -18,7 +19,8 @@ function stamp(event:Event){
 }
 function setDirection(next:BellowsDirection){if(!pointers.size&&!props.disabled)direction.value=next;}
 function action(id:string,at:number,button:BandoneonButton):RecordSurfaceAttack{
- return {id,at,physicalKey:button.id,pitch:button[direction.value],velocity:92,
+ return {id,at,physicalKey:button.id,pitch:button[direction.value],velocity:attackStyle.value==='short'?98:92,
+  ...(attackStyle.value==='shake'?{bellowsShake:7}:attackStyle.value!=='normal'?{bellowsAttack:attackStyle.value}:{}),
   staffOverride:button.hand==='right'?1:2,bandoneonButtonId:button.id,bellowsDirection:direction.value,bellowsPressure:pressure.value};
 }
 function down(event:PointerEvent,button:BandoneonButton){
@@ -66,6 +68,14 @@ defineExpose({cancelGestures});
     </label>
    </template>
   </BandoneonCaptureKeyboard>
+  <label class="bellows-attack">Articulation
+   <select v-model="attackStyle" :disabled="disabled||held.length>0" aria-label="Bandoneon articulation">
+    <option value="normal">Natural</option><option value="short">Short tap · staccato</option>
+    <option value="knee">Knee bounce · marcato</option><option value="arrastre">Arrastre · lead-in</option>
+    <option value="shake">Bellows shake</option>
+   </select>
+   <small v-if="attackStyle==='arrastre'">Press just before the beat. The sound leans into the accent without changing pitch.</small>
+  </label>
  </section>
 </template>
 <style scoped>
@@ -74,4 +84,6 @@ defineExpose({cancelGestures});
 .bellows-expression span{display:flex;justify-content:space-between;gap:.3em;font-size:.78rem}
 .bellows-expression output{font-variant-numeric:tabular-nums}
 .bellows-expression input{width:100%;min-height:26px;touch-action:pan-y}
+.bellows-attack{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .65rem;margin:.35rem 0}
+.bellows-attack small{flex-basis:100%}
 </style>

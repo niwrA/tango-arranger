@@ -45,7 +45,7 @@ export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:num
  if(isGuitarPart(inst)){playGuitarNote(ctx,inst,event,at,{referenceHz,sampleBaseUrl:guitarSampleBaseUrl});return;}
  if(isVoiceGuidePart(inst)){playVoiceGuide(ctx,inst,event,at,{referenceHz,vibrato:event.vibrato===true});return;}
  if(inst.startsWith('Bandoneon')){
-  playBandoneonNote(ctx,inst,event,at,{referenceHz,hand:event.bandoneonStaff===2?'left':event.bandoneonStaff===1?'right':undefined});
+  playBandoneonNote(ctx,inst,event,at,{referenceHz,direction:event.bandoneonDirection,pressure:event.bandoneonPressure,hand:event.bandoneonStaff===2?'left':event.bandoneonStaff===1?'right':undefined});
   return;
  }
  const end=at+event.durationSeconds;

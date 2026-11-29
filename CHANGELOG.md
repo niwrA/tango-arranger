@@ -1,6 +1,7 @@
-## [Feature] Try expressive input in compact Record (2026-11-29)
+## [Feature] Expressive input in compact Record (2026-11-29)
 
-- Guitar and bandoneon players can opt in to the Full-screen Record controls directly in compact Record. Guitar can highlight lead-sheet chord tones or load a playable grip without sounding notes. An optional guitar compás plays a lead-sheet rhythm and can capture its individual attacks in the take. The previous input and review workflow are still available.
+- Compact Record uses the expressive guitar controls and known physical bandoneon layouts by default, with a clearly marked switch back to the legacy version. Guitar can highlight lead-sheet chord tones or load a playable grip without sounding notes. An optional guitar compás plays a lead-sheet rhythm and can capture its individual attacks in the take. The previous input and review workflow are still available.
+- Bandoneon Record adds short taps, knee-bounce accents, arrastre lead-ins, and bellows shake. Takes retain the chosen effect for review and playback.
 - Closing full-screen recording while still holding a note now keeps that note in the ongoing take.
 
 ## [Feature] Guitar and bandoneon in Record Focus (2026-11-29)

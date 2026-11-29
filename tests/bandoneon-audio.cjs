@@ -130,3 +130,17 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  close(hard.gains.at(-1).gain.calls[1][2],2.05);
  console.log('PASS explicit pressure, shake rate and rapid reversal release');
 }
+
+{
+ const natural=mockAudio(),short=mockAudio(),knee=mockAudio(),drag=mockAudio();
+ playBandoneonNote(natural,'Bandoneon I',normal(),2);
+ playBandoneonNote(short,'Bandoneon I',normal({bellowsAttack:'short'}),2,{held:true});
+ playBandoneonNote(knee,'Bandoneon I',normal({bellowsAttack:'knee'}),2);
+ playBandoneonNote(drag,'Bandoneon I',normal({bellowsAttack:'arrastre'}),2);
+ assert.ok(short.oscs[0].stops[0]<2.08);
+ const naturalLevel=natural.gains[3].gain.calls,kneeLevel=knee.gains[3].gain.calls,dragLevel=drag.gains[3].gain.calls;
+ assert.ok(kneeLevel[1][1]>naturalLevel[1][1]&&kneeLevel[1][2]<naturalLevel[1][2]);
+ assert.ok(dragLevel[1][1]<naturalLevel[1][1]&&dragLevel[2][1]>naturalLevel[1][1]&&dragLevel[2][2]>naturalLevel[1][2]);
+ assert.deepEqual(drag.oscs[0].frequency.calls,natural.oscs[0].frequency.calls);
+ console.log('PASS Short tap, knee bounce and arrastre have distinct pressure envelopes without pitch slides');
+}

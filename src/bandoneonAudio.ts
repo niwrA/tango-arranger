@@ -74,13 +74,13 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
  if(ctx.state==='closed'||!Number.isFinite(event.pitch)||event.pitch<0||event.pitch>127||
     !Number.isFinite(event.durationSeconds)||event.durationSeconds<=0)return;
  const start=commandTime(ctx,when);
- const duration=Math.max(.014,event.durationSeconds),end=start+duration;
+ const duration=Math.max(.014,event.bellowsAttack==='short'?Math.min(.065,event.durationSeconds):event.durationSeconds),end=start+duration;
  const referenceHz=typeof options.referenceHz==='number'&&Number.isFinite(options.referenceHz)&&options.referenceHz>0?options.referenceHz:440;
  const paths=event.gesture?.points.length
   ?[event.gesture.points,...(event.gesture.partner?.length?[event.gesture.partner]:[])]
   :[[{at:0,pitch:event.pitch},{at:1,pitch:event.slideTo??event.pitch}]];
  if(paths.some(points=>points.length<2||points.some((p,i)=>!validPoint(p)||(i>0&&p.at<=points[i-1].at))))return;
- const held=options.held===true;
+ const held=options.held===true&&event.bellowsAttack!=='short';
  const push=options.direction==='push';
  const pressureScale=clamp(Number.isFinite(options.pressure)?options.pressure!:1,.05,1.5);
  const [lowWave,highWave]=reedWaves(ctx);
@@ -94,7 +94,7 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
  const cleanupNodes:AudioNode[]=[output];
  const bellows: {param:AudioParam;stages:Stage[]}[]=[];
  let outputLevels:Stage[]=[{time:ctx.currentTime,level:adjustment(options.gainDb??0)}];
- const quick=event.bellowsQuickRelease===true;
+ const quick=event.bellowsQuickRelease===true||event.bellowsAttack==='short';
  let stopAt=held?Infinity:end+(quick?.013:.095);
  let tracked:TrackedVoice;
  let ended=0,disposed=false;
@@ -159,7 +159,12 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
    {time:start+attack,level:level*initial*1.08},
    {time:start+attack+settle,level:level*initial},
   ];
-  const swellTime=Math.max(start+attack+settle,end-Math.min(.04,duration*.14));
+  const shape=event.bellowsAttack;
+  const lift=shape==='arrastre'?Math.min(.105,duration*.52):Math.min(.035,duration*.32);
+  if(shape==='short')stages.splice(1,2,{time:start+Math.min(.009,duration*.25),level:level*initial*1.20},{time:start+duration*.58,level:level*initial*.88});
+  if(shape==='knee')stages.splice(1,2,{time:start+Math.min(.008,lift*.4),level:level*initial*1.52},{time:start+lift,level:level*initial*.78},{time:start+lift*1.6,level:level*initial});
+  if(shape==='arrastre')stages.splice(1,2,{time:start+lift*.28,level:level*initial*.32},{time:start+lift,level:level*initial*1.48},{time:start+Math.min(lift+.04,duration*.88),level:level*initial});
+  const swellTime=Math.max(stages.at(-1)!.time,end-Math.min(.04,duration*.14));
   if(event.endVelocity!==undefined)stages.push({time:swellTime,level:level*final});
   if(!held){
    stages.push({time:end,level:level*final},{time:end+(quick?.008:.086),level:0});

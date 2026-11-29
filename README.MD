@@ -16,7 +16,7 @@ See [Guitar support](docs/guitar-support.md), [arranging patterns](docs/guitar-a
 
 ### Expressive Record pilot
 
-In **Note Editor → Record**, choose **Strings** for guitar or **Bandoneon** for a physical bandoneon layout, then enable **Expressive input** to try the same controls in compact view as in Full-screen Record. Toggle it off to return to the previous layout. For guitar, **Chord tones** shows the lead-sheet harmony and **Use … grip** prepares a playable chord without playing it. **Guitar compás** can also play a time-signature-appropriate pattern from the lead sheet; leave it Off to play manually. On Record, the audible pattern attacks go into the same draft. No notes are restricted, and recordings still go through **Review take** before they change the score.
+In **Note Editor → Record**, guitar strings and known bandoneon layouts use **Expressive input** by default in compact view and Full-screen Record. Tap the checked control in compact view to switch to the legacy input. Bandoneon’s **Articulation** menu offers short taps, knee bounce, arrastre, and bellows shake; for arrastre, press just before the beat. These are playback approximations, not sensed gestures. For guitar, **Chord tones** shows the lead-sheet harmony and **Use … grip** prepares a playable chord without playing it. **Guitar compás** can also play a time-signature-appropriate pattern from the lead sheet; leave it Off to play manually. On Record, the audible pattern attacks go into the same draft. No notes are restricted, and recordings still go through **Review take** before they change the score.
 
 ## Current Note Editor — unified musical editing
 

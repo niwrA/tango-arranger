@@ -26,3 +26,33 @@ export function planRecordedGuitarCompas(project:Project,inst:Instrument,bar:num
    raw:{...recordedPerformanceFields(note),pitch:note.pitch,velocity,startBeat:localBeat,durationBeats,stringMidi:physical.guitarStringMidi,guitarFret:physical.guitarFret}}];
  });
 }
+
+/** Capture is keyed to scheduled audio, not to a frame deadline. The timer
+ * keeps the draft responsive; stop() also flushes despite timer throttling. */
+export function createGuitarCompasCaptureQueue(now:()=>number,commit:(raw:InstrumentCaptureEvent)=>void){
+ const pending:{at:number;raw:InstrumentCaptureEvent}[]=[];
+ let timer:ReturnType<typeof setTimeout>|undefined,stopped=false;
+ function drain(){
+  const time=now();
+  while(pending.length&&pending[0].at<=time)commit(pending.shift()!.raw);
+ }
+ function arm(){
+  clearTimeout(timer);timer=undefined;
+  if(stopped||!pending.length)return;
+  const delay=Math.max(8,Math.min(100,(pending[0].at-now())*1000));
+  timer=setTimeout(()=>{timer=undefined;drain();arm();},delay);
+ }
+ return {
+  enqueue(at:number,raw:InstrumentCaptureEvent){
+   if(stopped||!Number.isFinite(at))return;
+   pending.push({at,raw});
+   if(pending.length>1&&pending[pending.length-2].at>at)pending.sort((a,b)=>a.at-b.at);
+   if(timer===undefined)arm();
+  },
+  stop(commitDue=true){
+   if(stopped)return;
+   stopped=true;clearTimeout(timer);timer=undefined;
+   try{if(commitDue)drain();}finally{pending.length=0;}
+  },
+ };
+}
