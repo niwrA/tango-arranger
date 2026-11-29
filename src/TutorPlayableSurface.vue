@@ -12,7 +12,7 @@ const props=defineProps<{
  /** Only Learn can temporarily expose an authored natural-harmonic touch. */
  harmonicTouch?:TutorHarmonicTouch;
  /** Record uses its explicit written-pitch bounds, not the score-following tutor window. */
- pianoCapture?:{bounds:readonly [number,number]};
+ pianoCapture?:{bounds:readonly [number,number];range?:readonly [number,number];pitchUnavailable?:(pitch:number)=>boolean};
 }>();
 const emit=defineEmits<{
  down:[event:PointerEvent,pitch:number,location?:TutorInputLocation];
@@ -51,7 +51,10 @@ const pointerCount=ref(0);
 // Do not move keys underneath a held chord when advancing to the next target.
 const fixedPiano=ref<ReturnType<typeof tutorPianoKeys>|null>(null),fixedFrets=ref<number[]|null>(null),fixedPads=ref<number[]|null>(null);
 const piano=computed(()=>fixedPiano.value??tutorPianoKeys(props.registerPitches,props.targetPitch??null,pianoStart.value,props.pianoCapture?.bounds));
-const allCaptureKeys=computed(()=>!!props.pianoCapture&&piano.value.start===PIANO_LOW&&piano.value.end===PIANO_HIGH);
+const pianoLimits=computed(()=>props.pianoCapture?.range??[PIANO_LOW,PIANO_HIGH]);
+const allCaptureKeys=computed(()=>!!props.pianoCapture&&piano.value.start===pianoLimits.value[0]&&piano.value.end===pianoLimits.value[1]);
+const isFullPianoRange=computed(()=>pianoLimits.value[0]===PIANO_LOW&&pianoLimits.value[1]===PIANO_HIGH);
+const pianoKeyDisabled=(pitch:number)=>props.disabled||props.pianoCapture?.pitchUnavailable?.(pitch)===true;
 const fretCount=computed(()=>Math.min(9,Math.max(4,Math.floor((stringWidth.value-36)/42)-1)));
 const physicalFrets=computed(()=>fixedFrets.value??visibleFingerboardFrets(fretStart.value??tutorFretStart(strings.value,scorePitch.value,props.targetStringMidi,fretCount.value,range.value,maxFret.value,props.harmonicTouch),fretCount.value));
 const frets=computed(()=>[0,...physicalFrets.value]);
@@ -148,18 +151,18 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
    <span v-else class="tutor-playable-range">{{label(pads[0])}}–{{label(pads.at(-1)!)}}</span>
    <div class="tutor-playable-register" role="group" :aria-label="mode==='strings'?'Fingerboard positions':'Pitch register'">
     <button v-if="mode==='piano'" type="button" class="secondary" aria-label="Lower piano register" title="Lower register"
-      :disabled="disabled||pointerCount>0||(panLeft<=1&&piano.start<=PIANO_LOW)" @click="adjustPiano(-12)">‹</button>
+      :disabled="disabled||pointerCount>0||(panLeft<=1&&piano.start<=pianoLimits[0])" @click="adjustPiano(-12)">‹</button>
     <button v-else-if="mode==='strings'" type="button" class="secondary" aria-label="Lower fingerboard positions" title="Lower positions"
       :disabled="disabled||pointerCount>0||physicalFrets[0]===1" @click="adjustFrets(-Math.max(3,fretCount-2))">‹</button>
     <button v-else type="button" class="secondary" aria-label="Lower pitch pads" title="Lower register"
       :disabled="disabled||pointerCount>0||pads[0]===padRange[0]" @click="adjustPads(-9)">‹</button>
     <button v-if="pianoCapture" type="button" class="secondary tutor-follow-button"
-      :aria-label="allCaptureKeys?'Fit piano keys to screen':'Show all 88 piano keys'"
+      :aria-label="allCaptureKeys?'Fit piano keys to screen':isFullPianoRange?'Show all 88 piano keys':'Show all keys for this part'"
       :disabled="disabled||pointerCount>0" :aria-pressed="allCaptureKeys" @click="emit('piano-range-toggle')">{{allCaptureKeys?'Fit keys':'All keys'}}</button>
     <button v-else type="button" class="secondary tutor-follow-button" aria-label="Follow the score register" title="Follow the score register"
       :aria-pressed="pianoStart===null&&fretStart===null&&padStart===null" :disabled="disabled||pointerCount>0" @click="follow">Follow</button>
     <button v-if="mode==='piano'" type="button" class="secondary" aria-label="Higher piano register" title="Higher register"
-      :disabled="disabled||pointerCount>0||(panLeft>=panMax-1&&piano.end>=PIANO_HIGH)" @click="adjustPiano(12)">›</button>
+      :disabled="disabled||pointerCount>0||(panLeft>=panMax-1&&piano.end>=pianoLimits[1])" @click="adjustPiano(12)">›</button>
     <button v-else-if="mode==='strings'" type="button" class="secondary" aria-label="Higher fingerboard positions" title="Higher positions"
       :disabled="disabled||pointerCount>0||physicalFrets.at(-1)===maxFret" @click="adjustFrets(Math.max(3,fretCount-2))">›</button>
     <button v-else type="button" class="secondary" aria-label="Higher pitch pads" title="Higher register"
@@ -173,7 +176,7 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
       :data-practice-key-state="pianoPracticeFeedback?.has(key.pitch)?pianoPracticeFeedback.get(key.pitch)?'correct':'extra':pianoPracticeFeedback&&showTarget(key.pitch)?'target':undefined"
       :class="{'tutor-black-key':key.black,'is-held':held.has(key.pitch),'is-target':showTarget(key.pitch)}"
       :data-pitch="key.pitch" :style="{left:key.left+'%',width:key.width+'%'}"
-      :aria-label="label(key.pitch)+' piano key'" :aria-pressed="held.has(key.pitch)" :disabled="disabled"
+      :aria-label="label(key.pitch)+' piano key'" :aria-pressed="held.has(key.pitch)" :disabled="pianoKeyDisabled(key.pitch)"
       @pointerdown.prevent="down($event,key.pitch)" @pointermove.prevent="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
       @click="tap($event,key.pitch)"><span><b v-if="pianoPracticeFeedback?.has(key.pitch)" aria-hidden="true">{{pianoPracticeFeedback.get(key.pitch)?'✓ ':'× '}}</b>{{label(key.pitch)}}</span></button>
    </div>

@@ -1,3 +1,7 @@
+## Bandoneon and Piano recording layouts (2026-11-29)
+
+- **Note Editor → Record** opens on the physical keyboard for Bandoneon parts. Choose **Piano** to enter notes on the modern piano keys without changing the part. Compact and full-screen Record keep the same selection.
+
 ## [Feature] Expanded nylon guitar samples and playback room (2026-11-29)
 
 - The nylon guitar library now covers substantially more string and fret positions, with 348 recordings. In Samples mode, the app prioritizes likely notes, keeps decoded memory bounded and falls back to the guitar model as needed.
