@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import {onBeforeUnmount,ref,watch} from 'vue';
+import DigitalInstrumentSurface from './DigitalInstrumentSurface.vue';
+import {useExpressiveRecordInput} from '../../composables/useExpressiveRecordInput';
+import {startAudioFromGesture} from '../../toneSession';
+import {playGuitarNote} from '../../guitarAudio';
+import {prepareGuitarSamplePilot} from '../../guitarSamplePilot';
+import {playBandoneonNote} from '../../bandoneonAudio';
+import type {RecordSurfaceAttack} from '../../recordInstrumentEvents';
+import type {InstrumentPracticeCue} from '../../interactiveInstrument';
+import type {BellowsDirection,PhysicalBandoneonLayout} from '../../bandoneonLayout';
+import type {GuitarInputHarmony} from '../../smartGuitarInput';
+
+const props=defineProps<{
+ family:'Guitar'|'Bandoneon';instrument:string;layout?:PhysicalBandoneonLayout;transpose:number;
+ mode:'tutor'|'free';initialDirection?:BellowsDirection;cue?:InstrumentPracticeCue;harmony?:GuitarInputHarmony;
+ disabled?:boolean;referenceHz?:number;gainDb?:number;audioEngine?:'samples'|'synth';
+}>();
+const emit=defineEmits<{played:[attack:RecordSurfaceAttack]}>();
+const surface=ref<{cancelGestures:()=>void}|null>(null);
+const audioError=ref('');
+let context:AudioContext|undefined,generation=0;
+const input=useExpressiveRecordInput({
+ beat:()=>-1,writePitch:pitch=>pitch,prepare(){},record(){},
+ sound:attack=>{
+  const epoch=generation;
+  const play=(ctx:AudioContext)=>{
+   if(props.disabled||epoch!==generation)return;
+   const at=ctx.currentTime;
+   const event={pitch:attack.pitch,velocity:attack.velocity,durationSeconds:attack.bellowsAttack==='short'?.065:1,
+    guitarAttack:attack.guitarAttack,guitarStringMidi:attack.stringMidi,guitarFret:attack.guitarFret,
+    guitarTechnique:attack.guitarTechnique,guitarStroke:attack.guitarStroke,guitarRightFinger:attack.guitarRightFinger,
+    bellowsAttack:attack.bellowsAttack,bellowsShake:attack.bellowsShake};
+   const gain=props.gainDb??-4;
+   const sampleBaseUrl=props.audioEngine!=='synth'?import.meta.env.BASE_URL:undefined;
+   if(props.family==='Guitar'&&sampleBaseUrl!==undefined)void prepareGuitarSamplePilot(ctx,sampleBaseUrl);
+   const voice=props.family==='Guitar'?playGuitarNote(ctx,props.instrument,event,at,{held:true,referenceHz:props.referenceHz,gainDb:gain,sampleBaseUrl}):
+    playBandoneonNote(ctx,props.instrument,event,at,{held:true,referenceHz:props.referenceHz,gainDb:gain,
+     hand:attack.staffOverride===1?'right':attack.staffOverride===2?'left':undefined,direction:attack.bellowsDirection,pressure:attack.bellowsPressure});
+   if(!voice)return;
+   const minimum=at+.085,short=attack.bellowsAttack==='short';
+   return {release:(damped?:boolean)=>damped?voice.stop():short?undefined:voice.release(Math.max(ctx.currentTime,minimum)),
+    stop:()=>voice.stop(),expression:attack.bellowsPressure===undefined?undefined:(p:number)=>
+     voice.setGainDb(gain+16*Math.log10(Math.max(.35,p)/attack.bellowsPressure!))};
+  };
+  if(context?.state==='running')return play(context);
+  return startAudioFromGesture().then(tone=>{
+   if(epoch!==generation)return;
+   context=tone.getContext().rawContext as AudioContext;
+   return play(context);
+  });
+ },
+ error:()=>{audioError.value='Sound is unavailable. Try playing a key again.';},
+});
+function attack(event:RecordSurfaceAttack){
+ if(props.disabled)return;
+ audioError.value='';
+ input.attack(event);
+ if(props.mode==='tutor')emit('played',event);
+}
+function cancelGestures(){generation++;input.clear(performance.now());surface.value?.cancelGestures();}
+watch([()=>props.disabled,()=>props.instrument,()=>props.audioEngine],cancelGestures,{flush:'sync'});
+onBeforeUnmount(cancelGestures);
+defineExpose({cancelGestures});
+</script>
+
+<template>
+ <DigitalInstrumentSurface ref="surface" :family="family" :layout="layout" :transpose="transpose" :disabled="disabled"
+  compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony"
+  @attack="attack" @release="input.release" @expression="input.expression">
+  <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
+ </DigitalInstrumentSurface>
+ <p v-if="audioError" role="status">{{audioError}}</p>
+</template>

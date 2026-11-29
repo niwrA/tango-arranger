@@ -4,11 +4,12 @@ import {GUITAR_CLASSICAL_MAX_FRET,GUITAR_STANDARD_TUNING,guitarPitchAtFret} from
 import {rankGuitarFingerings} from '../../guitarVoicing';
 import {isPlayableKeyActivation} from '../../playableKeyActivation';
 import {guitarHarmonyGrip,type GuitarInputHarmony} from '../../smartGuitarInput';
+import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import {midiName} from '../../music';
 import {createGuitarInputOwnership,GUITAR_INPUT_GRIPS,guitarInputRightFinger,guitarInputTimestamp,guitarStrumCrossings,
  type GuitarAttackStyle,type GuitarInputAttack,type GuitarInputFinger,type GuitarInputGrip,type GuitarInputRelease,type GuitarInputStroke,type GuitarInputTechnique} from '../../guitarInputGesture';
 
-const props=defineProps<{disabled?:boolean;compact?:boolean;harmony?:GuitarInputHarmony}>();
+const props=defineProps<{disabled?:boolean;compact?:boolean;harmony?:GuitarInputHarmony;tutor?:boolean;practice?:InstrumentPracticeCue}>();
 const emit=defineEmits<{attack:[event:GuitarInputAttack];release:[event:GuitarInputRelease]}>();
 defineExpose({cancelGestures});
 
@@ -38,6 +39,16 @@ const maxIndex=computed(()=>GUITAR_CLASSICAL_MAX_FRET-fretCount.value+1);
 function pageFrets(step:number){cancelGestures();fretStart.value=Math.max(1,Math.min(maxIndex.value,firstFret.value+step*(fretCount.value-1)));}
 const name=(pitch:number)=>midiName(pitch).replace('#','♯');
 const pitchAt=(row:number,fret:number)=>guitarPitchAtFret(GUITAR_STANDARD_TUNING[row],fret);
+const practicePitch=(open:number,fret:number)=>{
+ const h=props.practice?.harmonicTouch;
+ return h?.stringMidi===open&&h.fret===fret?h.pitch:open+fret;
+};
+function practiceTarget(open:number,fret:number){
+ const target=props.practice;
+ if(!target)return false;
+ if(target.harmonicTouch)return target.harmonicTouch.stringMidi===open&&target.harmonicTouch.fret===fret;
+ return practicePitch(open,fret)===target.pitch&&(target.stringMidi===undefined||target.stringMidi===open);
+}
 const isActive=(row:number,fret:number)=>active.value.some(a=>a.stringMidi===GUITAR_STANDARD_TUNING[row]&&a.fret===fret);
 const selectedGrip=computed(()=>grip.value.flatMap((fret,row)=>{
  if(fret===null)return [];
@@ -205,6 +216,9 @@ function endAll(cancelled:boolean,damped=false){
 }
 function dampStrings(){if(!props.disabled)endAll(false,true);}
 function cancelGestures(){endAll(true);}
+watch([()=>props.practice?.fret,()=>active.value.length,fretCount],([fret,held])=>{
+ if(!held&&fret&&fret>0&&!frets.value.includes(fret))fretStart.value=Math.max(1,Math.min(maxIndex.value,fret-1));
+},{immediate:true});
 watch(()=>props.disabled,value=>{if(value)cancelGestures();},{flush:'sync'});
 watch(fretCount,()=>{if(directContacts.size||keyboardContacts.size)cancelGestures();},{flush:'sync'});
 watch(fretPanel,(panel,_old,onCleanup)=>{
@@ -229,8 +243,9 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
- <section class="guitar-input" :class="{'guitar-input-compact':compact}" aria-label="Playable guitar">
-  <div class="guitar-input-controls">
+ <section class="guitar-input" :class="{'guitar-input-compact':compact,'guitar-input-tutor':tutor}" aria-label="Playable guitar">
+  <slot name="practice-cue"/>
+  <div v-if="!tutor" class="guitar-input-controls">
    <div class="guitar-input-segment" role="group" aria-label="Attack style">
     <button type="button" :aria-pressed="attackStyle==='finger'" :disabled="disabled" @click="attackStyle='finger'">Finger</button>
     <button type="button" :aria-pressed="attackStyle==='pick'" :disabled="disabled" @click="attackStyle='pick'">Pick</button>
@@ -251,7 +266,7 @@ onBeforeUnmount(()=>{
   <div class="guitar-input-workspace">
    <div ref="fretPanel" class="guitar-input-neck">
     <div class="guitar-input-neck-top">
-     <div class="guitar-input-segment" role="group" aria-label="Fretboard action">
+     <div v-if="!tutor" class="guitar-input-segment" role="group" aria-label="Fretboard action">
       <button type="button" :aria-pressed="!editingGrip" :disabled="disabled" @click="setEditingGrip(false)">Play notes</button>
       <button type="button" :aria-pressed="editingGrip" :disabled="disabled" @click="setEditingGrip(true)">Set chord</button>
      </div>
@@ -269,17 +284,17 @@ onBeforeUnmount(()=>{
        :aria-label="'Mute string '+string.number+' ('+name(string.pitch)+')'" :disabled="disabled" @click="toggleGripString(string.row)">{{string.number}} {{name(string.pitch)}}</button>
       <strong v-else class="guitar-input-string-label">{{string.number}} {{name(string.pitch)}}</strong>
       <button v-for="fret in frets" :key="fret" type="button" class="guitar-input-key"
-       :class="{'is-open':fret===0,'is-sounding':isActive(string.row,fret),'is-grip':editingGrip&&grip[string.row]===fret,'is-chord-tone':harmonyPitches.has((string.pitch+fret)%12)}"
+       :class="{'is-open':fret===0,'is-sounding':isActive(string.row,fret),'is-grip':editingGrip&&grip[string.row]===fret,'is-chord-tone':harmonyPitches.has((string.pitch+fret)%12),'is-practice-target':practiceTarget(string.pitch,fret)}"
        :data-string-midi="string.pitch" :data-fret="fret" :data-sounding="isActive(string.row,fret)||undefined"
-       :aria-label="(editingGrip?'Set ':'Play ')+name(string.pitch+fret)+' on string '+string.number+(fret?' fret '+fret:' open')+(harmonyPitches.has((string.pitch+fret)%12)?', chord tone':'')"
+       :aria-label="(editingGrip?'Set ':'Play ')+name(practicePitch(string.pitch,fret))+' on string '+string.number+(fret?' fret '+fret:' open')+(harmonyPitches.has((string.pitch+fret)%12)?', chord tone':'')+(practiceTarget(string.pitch,fret)?', practice target':'')"
        :disabled="disabled" :aria-pressed="editingGrip?grip[string.row]===fret:isActive(string.row,fret)"
        @pointerdown.prevent="directDown($event,string.row,fret)" @pointerup="directUp" @pointercancel="directUp($event,true)" @lostpointercapture="directUp($event,true)"
        @keydown="onKeyDown($event,string.row,fret)" @keyup="onKeyUp($event,string.row,fret)" @blur="stopKey(string.row,fret,$event)"
-       @contextmenu.prevent @click="tapString($event,string.row,fret)"><span>{{name(string.pitch+fret)}}</span></button>
+       @contextmenu.prevent @click="tapString($event,string.row,fret)"><span>{{name(practicePitch(string.pitch,fret))}}</span></button>
      </div>
     </div>
    </div>
-   <div class="guitar-input-strum-section">
+   <div v-if="!tutor" class="guitar-input-strum-section">
     <div class="guitar-input-strum-header">
      <label>Chord <select :value="preset" :disabled="disabled" aria-label="Guitar chord shape" @change="applyPreset(($event.target as HTMLSelectElement).value)">
       <option v-for="(_,label) in GUITAR_INPUT_GRIPS" :key="label" :value="label">{{label}}</option><option v-if="preset==='Custom'" value="Custom">Custom</option>
@@ -353,4 +368,6 @@ onBeforeUnmount(()=>{
 @media(min-width:730px){
  .guitar-input-compact .guitar-input-workspace{grid-template-columns:minmax(0,1.9fr) minmax(170px,1fr);align-items:start}
 }
+.guitar-input-tutor .guitar-input-workspace{grid-template-columns:minmax(0,1fr)}
+.guitar-input .guitar-input-key.is-practice-target:not(.is-sounding){outline:2px solid #ffdf9f;outline-offset:-3px}
 </style>
