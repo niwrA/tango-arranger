@@ -28,6 +28,11 @@ import {deleteProjectSection} from './sectionDeletion';
 import LiveCaptureTransport from './LiveCaptureTransport.vue';
 import RecordFocusView from './components/recording/RecordFocusView.vue';
 import RecordInputSettings from './components/recording/RecordInputSettings.vue';
+import {createGuitarCompasCaptureQueue,planRecordedGuitarCompas,type RecordGuitarCompas} from './guitarCompasCapture';
+import RecordGuitarCompasControl from './components/recording/RecordGuitarCompas.vue';
+import {isPlayableKeyActivation} from './playableKeyActivation';
+import {guitarInputHarmony} from './smartGuitarInput';
+import PlayableInstrumentSurface from './components/instruments/PlayableInstrumentSurface.vue';
 import DigitalInstrumentSurface from './components/instruments/DigitalInstrumentSurface.vue';
 import {useExpressiveRecordInput} from './composables/useExpressiveRecordInput';
 import {recordedPerformanceFields,type RecordedPerformanceFields,type RecordSurfaceAttack} from './recordInstrumentEvents';
@@ -88,10 +93,12 @@ import {EDITION_LEVELS,applyPhrasePlan,currentEditionLevel,getEditionInfo,regene
 import {effectiveRole as plannedEffectiveRole,effectiveViolinTechnique as plannedViolinTechnique,effectiveBassTechnique as plannedBassTechnique,plannedArticulation,plannedMeasureActive,phraseMeasureMap,phrasePlanIsCurrent,type Phrase,type PhrasePlan} from './phrasePlan';
 import {playExpressiveEvent,type ExpressiveEvent} from './expressiveAudio';
 import {playGuitarNote,stopGuitarVoices,setGuitarGain,type GuitarVoice} from './guitarAudio';
-import {guitarPlaybackNotes,guitarSampleLocation,isGuitarPart,type GuitarAudioEvent} from './guitarPlayback';
-import {prepareGuitarSamplePilot} from './guitarSamplePilot';
-import {readRoom,setRoom,roomInput,roomPresets} from './audioEffects';
+import {guitarAudioExpression,guitarPlaybackNotes,guitarSampleLocation,isGuitarPart,type GuitarAudioEvent} from './guitarPlayback';
+import {prepareGuitarSamplePilot,snapshotGuitarSamplePilot,type GuitarSampleLookup} from './guitarSamplePilot';
+import {clearRoomTail,readRoom,setRoom,roomInput} from './audioEffects';
+import RoomReverbSettings from './RoomReverbSettings.vue';
 import {playBandoneonNote,stopBandoneonVoices,setBandoneonGain} from './bandoneonAudio';
+import {sliceBellowsPressureCurve,validBellowsPressureCurve} from './bellowsPressureCurve';
 import {isVoiceGuidePart,usesModeledAudio,playVoiceGuide,stopVoiceGuide,setVoiceGuideGain,type VoiceGuideHandle} from './voiceGuideAudio';
 import BandoneonLayoutEditor from './BandoneonLayoutEditor.vue';
 import BandoneonExpression from './BandoneonExpression.vue';
@@ -187,12 +194,16 @@ function stopPlayback(){
     quickAuditionOutput=undefined;
     quickAuditionPlaying.value=false;
   }
-  // Invalidate a pending Tone.start() before it can schedule anything.
-  noteLoopSession++;rhythmLoopSession++;captureSession++;
+  // Flush heard compás attacks before invalidating the current take.
   // A failed node release must not strand the flags in the recording state.
-  // Continue cleanup so the next Play click can start a fresh audio session.
   let cleanupError:unknown=null;
   const safeRelease=(release:()=>void)=>{try{release();}catch(error){cleanupError??=error;}};
+  if(typeof compasCaptureQueue!=='undefined'){
+    const previous=compasCaptureQueue;compasCaptureQueue=undefined;
+    if(previous)safeRelease(()=>previous.stop(captureRecording.value));
+  }
+  // Invalidate a pending Tone.start() before it can schedule anything.
+  noteLoopSession++;rhythmLoopSession++;captureSession++;
   if(typeof stopReviewMeter==='function')safeRelease(stopReviewMeter);
   if(typeof cancelPendingMidiCapture==='function')cancelPendingMidiCapture();
   if(typeof cancelMidiStep==='function')cancelMidiStep();
@@ -200,6 +211,8 @@ function stopPlayback(){
   if(typeof panicMidi==='function')safeRelease(()=>panicMidi());
   if(typeof expressiveRecordInput!=='undefined')safeRelease(()=>expressiveRecordInput.clear(performance.now(),captureRecording.value));
   if(typeof expressiveRecordSurface!=='undefined')safeRelease(()=>expressiveRecordSurface.value?.cancelGestures());
+  if(Tone&&typeof clearRoomTail==='function'&&(wasPlayingArrangement||wasPlayingQuickDraft||noteLoopPlaying.value||rhythmLoopPlaying.value||capturePlaying.value))
+    safeRelease(()=>clearRoomTail(Tone.getContext().rawContext as AudioContext));
   // Keep the final held notes when Stop is pressed before the selected range ends.
   if(captureRecording.value)for(const id of [...heldCaptureKeys.keys()])
     safeRelease(()=>releaseCapturePianoKey({pointerId:id,type:'transport-end'} as PointerEvent));
@@ -679,6 +692,20 @@ const performanceScoreView=ref<'off'|'score'|'both'>('off');
 const performanceGuitarTab=ref(false);
 const focusShowsScore=computed(()=>performanceScoreView.value!=='off');
 const instrumentLearnMode=ref(false);
+const performanceFreePlay=ref(false);
+const freePlayFamily=computed(()=>{
+ const inst=performanceExpandedInstrument.value;
+ if(!inst)return;
+ const family=instrumentFamily(inst);
+ if(family==='Guitar')return 'Guitar' as const;
+ if(family==='Bandoneon'&&authoritativeBandoneonLayoutForPart(project.value,inst))return 'Bandoneon' as const;
+});
+watch([performanceMode,performanceView,performanceExpandedInstrument,instrumentLearnMode,playing,homeOpen],
+ ()=>{performanceFreePlay.value=false;},{flush:'sync'});
+function togglePerformanceFreePlay(){
+ if(!playing.value&&freePlayFamily.value)performanceFreePlay.value=!performanceFreePlay.value;
+}
+
 const focusedPhysicalBandoneon=computed(()=>{
  const inst=performanceExpandedInstrument.value;
  return !instrumentLearnMode.value&&!!inst?.startsWith('Bandoneon')&&
@@ -933,6 +960,12 @@ const performanceVocalCue=computed(()=>{
 });
 const stagePlaybackBpm=computed(()=>Math.round(arrangementCountingIn.value?effectivePlaybackBpm.value:performanceTempoAtBeat(project.value,performanceBeat.value)*rehearsalSpeed.value));
 const performanceMelodyPart=computed<Instrument|null>(()=>{const bar=performanceBar.value;const roster=projectInstruments(project.value);const candidates=roster.filter(inst=>effectiveRole(inst,bar)==='melody');return candidates.find(inst=>(score.value[inst]??[]).some(n=>Math.floor(n.start/project.value.beats)===bar))??candidates[0]??null;});
+const performanceFreePlayHarmony=computed(()=>{
+ const p=project.value,b=p.bars[performanceBar.value];
+ if(performanceFreePlay.value&&freePlayFamily.value==='Guitar'&&b)
+  return guitarInputHarmony(b.chord,p.beats,Math.min(p.beats-1,Math.max(0,Math.floor(performanceMeasureBeat.value)-1)),
+   sectionKey(p,b.section),p.transposeSemitones??0);
+});
 const performanceDisplayedPart=computed(()=>performanceFocus.value??performanceMelodyPart.value);
 const performanceRoll=computed(()=>{const inst=performanceDisplayedPart.value;if(!inst)return null;const beats=project.value.beats;const first=Math.max(0,performanceBar.value-1)*beats;const length=beats*4;const notes=(score.value[inst]??[]).filter(n=>n.start<first+length&&n.start+(n.stringGlissando?.beats??n.duration)>first);const pitches=notes.flatMap(n=>[n.pitch,...(n.gesture?.points.map(p=>p.pitch)??[]),...(n.gesture?.partner?.map(p=>p.pitch)??[]),...(n.slideTo!==undefined?[n.slideTo]:[]),...(n.stringGlissando?[n.pitch+n.stringGlissando.interval]:[])]);
  const low=Math.max(24,Math.min(84,...pitches)-2);const high=Math.min(108,Math.max(low+12,...pitches)+2);return {first,length,low,high,notes,slices:splitAtMeasureBoundaries(notes,beats,first,length)};});
@@ -1702,6 +1735,7 @@ const captureEndPitch=ref(83);
 const captureEditedRhythms=ref<Record<number,RhythmSlot[]>>({});
 const captureEditBar=ref(1);
 let captureSession=0;
+let compasCaptureQueue:ReturnType<typeof createGuitarCompasCaptureQueue>|undefined;
 let captureKeySynth:PolySynth|null=null;
 let captureClickSynth:Synth|null=null;
 const captureKind=computed((): 'rhythm'|'melody'=>active.value==='notes'?'melody':'rhythm');
@@ -1834,6 +1868,8 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
   const session=captureSession;
   const first=captureFirst.value,last=captureLast.value;
   const editor=active.value;
+  const assistedPart=editor==='notes'&&expressiveRecordFamily.value==='Guitar'&&recordGuitarCompas.value!=='off'?noteInst.value:undefined;
+  const assistedPattern=assistedPart&&recordGuitarCompas.value!=='off'?recordGuitarCompas.value:undefined;
   const playbackTranspose=frozenPlaybackTranspose??((project.value.transposeSemitones??0)
     +(editor==='notes'&&captureInputSource.value==='microphone'?captureTranspose.value:0));
   try{
@@ -1842,6 +1878,7 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
     const mutedBacking=recording&&editor==='notes'&&captureInputSource.value==='microphone'&&captureMuteBacking.value;
     const needed=mutedBacking?[]:projectInstruments(project.value).filter(inst=>score.value[inst]?.length);
     // Warm the selected guitar even when this is the project's first take.
+    if(assistedPart)needed.push(assistedPart);
     if(recording&&editor==='notes'&&captureInputSource.value==='instrument'&&isGuitarPart(noteInst.value))
       needed.push(noteInst.value);
     if(recording&&editor==='notes'&&captureCountIn.value&&chordAt(project.value.bars[first]?.chord??'',project.value.beats,0).trim())
@@ -1855,13 +1892,39 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
     transport.timeSignature=project.value.beats;transport.bpm.value=project.value.bpm*captureSpeed.value;
     const countInBeats=recording&&captureCountIn.value?project.value.beats:0;
     const countInSeconds=countInBeats*60/(project.value.bpm*captureSpeed.value);
+    const compasPlans=assistedPart&&assistedPattern?Array.from({length:last-first+1},(_,i)=>
+     planRecordedGuitarCompas(project.value,assistedPart,first+i,assistedPattern,60/(project.value.bpm*captureSpeed.value))
+    ):undefined;
+    const compasQueue=recording&&assistedPart&&compasPlans?createGuitarCompasCaptureQueue(()=>Tone.immediate(),raw=>{
+     if(session!==captureSession||!captureRecording.value||noteInst.value!==assistedPart||
+        captureFirst.value!==first||captureLast.value!==last)return;
+     // A throttled timer may catch up behind a newer manual attack. Do not
+     // reopen the prior loop pass when the player chose Replace.
+     const pass=Math.floor(raw.startBeat/((last-first+1)*project.value.beats));
+     if(captureTakeMode.value==='replace'&&pass<captureRecordedPass)return;
+     prepareInstrumentCapture(raw.startBeat);
+     recordInstrumentCapture(raw);
+    }):undefined;
+    if(compasQueue)compasCaptureQueue=compasQueue;
     let measure=0;
     transport.scheduleRepeat(time=>{
       if(session!==captureSession||active.value!==editor)return;
-      const b=first+measure%(last-first+1);measure++;
+      const relativeMeasure=measure++,b=first+relativeMeasure%(last-first+1);
+      if(assistedPart&&compasPlans&&noteInst.value===assistedPart){
+       const secondsPerBeat=60/(project.value.bpm*captureSpeed.value);
+       for(const attack of compasPlans[b-first]){
+        const at=Math.max(Tone.immediate(),time+attack.localBeat*secondsPerBeat);
+        const voice=renderModeledPart(assistedPart,attack.audio,at);
+        if(voice&&compasQueue){
+         const startBeat=relativeMeasure*project.value.beats+attack.localBeat;
+         compasQueue.enqueue(at,{...attack.raw,startBeat});
+        }
+       }
+      }
       const currentScore=score.value;
       if(recording&&editor==='notes'&&captureInputSource.value==='microphone'&&captureMuteBacking.value)return;
       for(const inst of projectInstruments(project.value)){
+        if(inst===assistedPart&&compasPlans?.[b-first].length)continue;
         const p=project.value,beats=p.beats,notes=currentScore[inst]??[],nativePedal=midiPianoAvailable(inst);
         if(nativePedal)for(const span of pianoPedalWindows(notes,first*beats,(last+1)*beats)){
           if(span.start>=b*beats&&span.start<(b+1)*beats&&focusInstrumentAudible(inst))
@@ -2249,11 +2312,21 @@ const captureFullscreen=ref(false);
 const captureFocusButton=ref<HTMLButtonElement|null>(null);
 let compactCaptureLayout:typeof captureInputLayout.value|undefined;
 const expressiveRecordSurface=ref<{cancelGestures:()=>void}|null>(null);
+const compactExpressiveRecord=ref(true);
+const recordGuitarCompas=ref<RecordGuitarCompas|'off'>('off');
+const compactExpressiveAvailable=computed(()=>captureInputSource.value==='instrument'&&(captureIsGuitar.value&&captureInputLayout.value==='fingerboard'||captureShowsBandoneon.value));
 const expressiveRecordFamily=computed(()=>{
- if(!captureFullscreen.value||captureInputSource.value!=='instrument')return undefined;
+ if((!captureFullscreen.value&&!compactExpressiveRecord.value)||captureInputSource.value!=='instrument')return undefined;
  if(captureIsGuitar.value&&captureInputLayout.value==='fingerboard')return 'Guitar' as const;
  if(captureShowsBandoneon.value&&captureBandoneonLayout.value)return 'Bandoneon' as const;
  return undefined;
+});
+const recordSurfaceHarmony=computed(()=>{
+ if(expressiveRecordFamily.value!=='Guitar')return;
+ const p=project.value,barIndex=capturePlaying.value?(capturePlayBar.value>=0?capturePlayBar.value:captureFirst.value):selectedBar.value;
+ const bar=p.bars[barIndex];
+ if(bar)return guitarInputHarmony(bar.chord,p.beats,capturePlaying.value&&capturePlayBar.value>=0?Math.max(0,capturePlayBeat.value):0,
+  sectionKey(p,bar.section),p.transposeSemitones??0);
 });
 function expressiveRecordAttack(event:RecordSurfaceAttack){
  capturePitch.value=event.pitch-(project.value.transposeSemitones??0);
@@ -2276,28 +2349,29 @@ function capturePilotSound(attack:RecordSurfaceAttack){
  const inst=noteInst.value;
  const play=()=>{
   const now=Tone.now();
-  const voice=renderModeledPart(inst,{pitch:attack.pitch,durationSeconds:1,velocity:attack.velocity,
+  const short=attack.bellowsAttack==='short';
+  const voice=renderModeledPart(inst,{pitch:attack.pitch,durationSeconds:short?.065:1,velocity:attack.velocity,
    guitarAttack:attack.guitarAttack,guitarStringMidi:attack.stringMidi,guitarFret:attack.guitarFret,
-   guitarTechnique:attack.guitarTechnique,guitarStroke:attack.guitarStroke,guitarRightFinger:attack.guitarRightFinger},
-   now,attack.staffOverride,undefined,true,attack.bellowsDirection,attack.bellowsPressure);
+   guitarTechnique:attack.guitarTechnique,guitarStroke:attack.guitarStroke,guitarRightFinger:attack.guitarRightFinger,
+   bellowsAttack:attack.bellowsAttack,bellowsShake:attack.bellowsShake,bellowsQuickRelease:short},
+   now,attack.staffOverride,undefined,!short,attack.bellowsDirection,attack.bellowsPressure);
   if(!voice)return;
   return {
-   release:(damped?:boolean)=>damped?voice.stop():voice.release(Math.max(Tone.now(),now+CAPTURE_MONITOR_TAP_SECONDS)),
+   release:(damped?:boolean)=>damped?voice.stop():short?undefined:voice.release(Math.max(Tone.now(),now+CAPTURE_MONITOR_TAP_SECONDS)),
    stop:()=>voice.stop(),
-   expression:attack.bellowsPressure===undefined?undefined:(pressure:number)=>
-    voice.setGainDb(instrumentGainDb(inst)+16*Math.log10(Math.max(.35,pressure)/attack.bellowsPressure!)),
+   expression:'setPressure' in voice?(pressure:number)=>voice.setPressure(pressure):undefined,
   };
  };
  if(Tone?.getContext().state==='running')return play();
  return startAudioFromGesture().then(tone=>{
-  if(inst!==noteInst.value||!captureFullscreen.value)return undefined;
+  if(inst!==noteInst.value||!expressiveRecordFamily.value)return undefined;
   Tone=tone;return play();
  });
 }
-function setCaptureFullscreen(open:boolean,restoreFocus=true){
+function setCaptureFullscreen(open:boolean,restoreFocus=true,commitHeld=false){
  if(captureFullscreen.value===open)return;
  if(!open){
-  expressiveRecordInput.clear(performance.now());expressiveRecordSurface.value?.cancelGestures();
+  expressiveRecordInput.clear(performance.now(),commitHeld&&captureRecording.value);expressiveRecordSurface.value?.cancelGestures();
   if(compactCaptureLayout!==undefined)setCaptureSurface(compactCaptureLayout);
   compactCaptureLayout=undefined;
  }else if(captureInputSource.value==='instrument'&&(captureIsGuitar.value||captureBandoneonLayout.value)){
@@ -2369,7 +2443,7 @@ function captureTap(pitch?:number,stringMidi?:number){
   }catch(error){captureFeedback.value=`Tap not captured: ${String(error)}`;}
 }
 function capturePointerTap(event:PointerEvent,pitch?:number){if(!event.isPrimary||event.button!==0)return;captureTap(pitch);}
-function captureKeyboardClick(event:MouseEvent,pitch?:number){if(event.detail===0)captureTap(pitch);}
+function captureKeyboardClick(event:MouseEvent,pitch?:number){if(isPlayableKeyActivation(event))captureTap(pitch);}
 function ensureCaptureKeySynth(){
  if(!captureKeySynth){
    captureKeySynth=new Tone.PolySynth(Tone.Synth,{envelope:{attack:0.025,decay:0.07,sustain:0.92,release:0.22}}).toDestination();
@@ -2545,7 +2619,7 @@ function releaseCapturePianoKey(event:PointerEvent){
 }
 function capturePianoKeyClick(event:MouseEvent,pitch:number,stringMidi?:number){
   if(captureRecording.value&&captureInputSource.value==='microphone')return;
-  if(event.detail!==0)return;
+  if(!isPlayableKeyActivation(event))return;
   capturePitch.value=pitch;
   captureSelectedString.value=stringMidi;
   if(captureRecording.value)captureTap(pitch,stringMidi);else void auditionPitch(pitch);
@@ -2865,11 +2939,11 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
   for(const n of notes){
    const pitch=Math.max(0,Math.min(127,n.pitch+(project.value.transposeSemitones??0)));
    const startBeat=n.startBeat??nextBeat,duration=n.duration*secondsPerBeat;
-   const sounding=Math.max(0.01,duration*0.9),time=origin+startBeat*secondsPerBeat;
+   const sounding=Math.max(0.01,duration*(validBellowsPressureCurve(n.bellowsPressureCurve)?1:0.9)),time=origin+startBeat*secondsPerBeat;
    if(isGuitarPart(inst)||inst.startsWith('Bandoneon'))renderModeledPart(inst,{
     pitch,durationSeconds:sounding,velocity:n.velocity??89,guitarAttack:n.guitarAttack,
     guitarStringMidi:n.stringMidi,guitarFret:n.guitarFret,guitarTechnique:n.guitarTechnique,
-    guitarStroke:n.guitarStroke,guitarRightFinger:n.guitarRightFinger},
+    guitarStroke:n.guitarStroke,guitarRightFinger:n.guitarRightFinger,bellowsAttack:n.bellowsAttack,bellowsShake:n.bellowsShake,bellowsPressureCurve:n.bellowsPressureCurve},
     time,n.staffOverride,undefined,false,n.bellowsDirection,n.bellowsPressure);
    else triggerInstrument(inst,pitch,sounding,time,.7);
    nextBeat=startBeat+n.duration;
@@ -3030,6 +3104,8 @@ function applyCapturedMelody(){
         if(t.stringMidi!==undefined)note.stringMidi=t.stringMidi;
         if(t.staffOverride!==undefined)note.staffOverride=t.staffOverride;
         Object.assign(note,recordedPerformanceFields(t));
+        if(t.bellowsAttack==='short'){note.articulation='staccato';note.gate=Math.min(1,.16/note.duration);}
+        else if(t.bellowsAttack==='knee'||t.bellowsAttack==='arrastre')note.accent=true;
         return note;
       });
       next=replaceInstrumentMeasure(next,source,noteInst.value,b,notes);
@@ -4745,6 +4821,7 @@ function setFocusMonitorMode(mode:'solo'|'mute'){
   stopBandoneonVoices(context,inst=>!focusInstrumentAudible(inst));
   stopVoiceGuide(context,inst=>!focusInstrumentAudible(inst));
   stopGuitarVoices(context,inst=>!focusInstrumentAudible(inst));
+  clearRoomTail(context);
  }
  for(const [inst,voice] of instrumentSynths)if(!focusInstrumentAudible(inst))voice.releaseAll();
  for(const [inst,voice] of samplePlayers)if(!focusInstrumentAudible(inst))voice.releaseAll();
@@ -4785,10 +4862,15 @@ function loadSamples(inst:string,pizzicato=false,legacyPiano=false,variant:'prim
  samplePending.set(key,result);return result;
 }
 let openPianoAvailable=false;
-async function prepareSamples(instruments:string[]){
+async function prepareSamples(instruments:string[],guitarFromBeat=-Infinity){
  if(audioEngine.value!=='samples')return;
- const guitarPilot=instruments.some(isGuitarPart)
-  ?prepareGuitarSamplePilot(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL)
+ const guitarParts=instruments.filter(isGuitarPart);
+ const shift=project.value.transposeSemitones??0;
+ const guitarPilot=guitarParts.length
+  ?prepareGuitarSamplePilot(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL,
+   guitarParts.flatMap(inst=>(score.value[inst]??[]).filter(n=>n.start+n.duration>guitarFromBeat).slice(0,512).map(n=>({
+    ...guitarAudioExpression(n,n.duration,shift),pitch:n.pitch+shift,velocity:noteSoundingVelocity(n),slideTo:n.slideTo,gesture:n.gesture
+   }))))
   :undefined;
  instruments=instruments.filter(inst=>!usesModeledAudio(inst)&&!midiPianoAvailable(inst));
  if(!instruments.length){
@@ -4813,10 +4895,10 @@ function selectPizzicatoPlayer(inst:string,velocity:number){
  const variant=pizzicatoVariant(velocity,index);
  return (variant==='soft'?pizzicatoSoftPlayers.get(inst):variant==='alternate'?pizzicatoAlternates.get(inst):undefined)??pizzicatoPlayers.get(inst);
 }
-function renderModeledPart(inst:Instrument,event:ExpressiveEvent&GuitarAudioEvent,time:number,staff?:number,destination?:AudioNode,held=false,direction?:import('./bandoneonLayout').BellowsDirection,pressure?:number){
+function renderModeledPart(inst:Instrument,event:ExpressiveEvent&GuitarAudioEvent,time:number,staff?:number,destination?:AudioNode,held=false,direction?:import('./bandoneonLayout').BellowsDirection,pressure?:number,sampleLookup?:GuitarSampleLookup){
  if(!focusInstrumentAudible(inst))return;
- const context=Tone.getContext().rawContext as AudioContext,options={gainDb:instrumentGainDb(inst),destination:destination??arrangementRoom(),held};
- if(isGuitarPart(inst))return playGuitarNote(context,inst,event,time,{...options,sampleBaseUrl:audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined});
+ const context=Tone.getContext().rawContext as AudioContext,options={gainDb:instrumentGainDb(inst),destination:destination??(held?context.destination:arrangementRoom()),held};
+ if(isGuitarPart(inst))return playGuitarNote(context,inst,event,time,{...options,sampleBaseUrl:audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined,sampleLookup});
  if(isVoiceGuidePart(inst))return playVoiceGuide(context,inst,event,time,options);
  const hand=staff===1?'right':staff===2?'left':bandoneonHandForPitch(event.pitch,bandoneonProfileForPart(project.value,inst))??(event.pitch<(project.value.pianoSplitPitch??60)?'left':'right');
  return playBandoneonNote(context,inst,event,time,{...options,hand,direction,pressure});
@@ -4840,12 +4922,13 @@ function triggerInstrument(inst:string,pitch:number,duration:number,time:number,
  else instrumentSynth(inst).triggerAttackRelease(Tone.Frequency(pitch,'midi').toFrequency(),duration,time,velocity);
 }
 type DraftInstrumentPreview={project:Project;output:AudioNode;review?:boolean};
-function renderBellowsSegment(inst:Instrument,event:ReturnType<typeof measureLoopEvents>[number],segment:BellowsPlaybackSegment,duration:number,time:number,focusGain:number,destination?:AudioNode){
+function renderBellowsSegment(inst:Instrument,event:ReturnType<typeof measureLoopEvents>[number],segment:BellowsPlaybackSegment,duration:number,time:number,focusGain:number,destination?:AudioNode,note?:Note){
  const scale=(v:number)=>Math.max(1,Math.min(127,Math.round(v*focusGain)));
- renderModeledPart(inst,{...event,durationSeconds:duration,velocity:scale(event.velocity),endVelocity:event.endVelocity===undefined?undefined:scale(event.endVelocity),bellowsQuickRelease:segment.quickRelease},time,segment.button.hand==='right'?1:2,destination,false,segment.direction,event.bandoneonPressure??segment.pressure);
+ const curve=note?sliceBellowsPressureCurve(note.bellowsPressureCurve,(segment.start-note.start)/note.duration,(segment.end-note.start)/note.duration):event.bellowsPressureCurve;
+ renderModeledPart(inst,{...event,durationSeconds:duration,velocity:scale(event.velocity),endVelocity:event.endVelocity===undefined?undefined:scale(event.endVelocity),bellowsQuickRelease:segment.quickRelease,bellowsPressureCurve:curve},time,segment.button.hand==='right'?1:2,destination,false,segment.direction,curve?.[0].pressure??event.bandoneonPressure??segment.pressure);
 }
 // Both orchestra and isolated preview use the same instrument renderer.
-function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measureLoopEvents>[number],duration:number,time:number,focusGain=1,preview?:DraftInstrumentPreview){
+function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measureLoopEvents>[number],duration:number,time:number,focusGain=1,preview?:DraftInstrumentPreview,sampleLookup?:GuitarSampleLookup){
  if(!focusInstrumentAudible(inst))return;
  const velocity=Math.max(1,Math.min(127,Math.round(event.velocity*focusGain)));
 
@@ -4858,9 +4941,9 @@ function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measur
    for(const segment of segments){
     const start=Math.max(0,clock(segment.start)-origin),length=Math.min(duration-start,clock(segment.end)-clock(segment.start));
     if(length<=0)continue;
-    renderBellowsSegment(inst as Instrument,event,segment,length,time+start,focusGain,preview?.output);
+    renderBellowsSegment(inst as Instrument,event,segment,length,time+start,focusGain,preview?.output,n);
    }
-  }else return renderModeledPart(inst,expression,time,event.bandoneonStaff,preview?.output,false,event.bandoneonDirection,event.bandoneonPressure);
+  }else return renderModeledPart(inst,expression,time,event.bandoneonStaff,preview?.output,false,event.bandoneonDirection,event.bandoneonPressure,sampleLookup);
   return;
  }
  const bar=Math.floor(n.start/(preview?.project??project.value).beats);
@@ -4894,6 +4977,7 @@ function continueAfterSingerCue(){
  transport.start();audioStatus.value='Continuing after singer cue';
 }
 async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
+  performanceFreePlay.value=false;
   // Both play buttons always start a fresh pass. Stop is a separate control.
   stopPlayback();
   performanceBellowsPlans.value=new Map();
@@ -4915,9 +4999,10 @@ async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
     // has a bounded timeout; a failed instrument can still use its fallback.
     if(audioEngine.value==='samples'){
       audioStatus.value='Loading instrument samples…';
-      await prepareSamples(projectInstruments(project.value));
+      await prepareSamples(projectInstruments(project.value),window.startBeat);
     }
     if(session!==noteLoopSession)return;
+    const guitarLookup=audioEngine.value==='samples'?snapshotGuitarSamplePilot(import.meta.env.BASE_URL):undefined;
     const transport=Tone.getTransport();transport.stop();transport.cancel();transport.position=0;
     const startBpm=performanceTempoAtBeat(project.value,window.startBeat);
     transport.bpm.value=startBpm*rehearsalSpeed.value;
@@ -4970,7 +5055,7 @@ async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
         const event=measureLoopEvents([n],bar,p.beats,p.bpm,p.transposeSemitones??0,p.expressionRanges??[],inst,p,true)[0];
         if(!event)return;
         const duration=scoreClockSeconds(tempoMarks,startBpm,segment.start,segment.end,rehearsalSpeed.value);
-        renderBellowsSegment(inst,event,segment,duration,time,performanceFocus.value&&performanceFocus.value!==inst?0.3:1);
+        renderBellowsSegment(inst,event,segment,duration,time,performanceFocus.value&&performanceFocus.value!==inst?0.3:1,undefined,n);
        },beatOffsetTicks(segment.start-transportStartBeat,transport.PPQ));
        continue;
       }
@@ -4981,7 +5066,7 @@ async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
         const defaultDuration=soundingSeconds(project.value,n.start,noteSoundingDuration(n),rehearsalSpeed.value);
         const focusGain=performanceFocus.value&&performanceFocus.value!==inst?0.3:1;
         if(!event)return;
-        renderArrangementNote(inst,n,event,defaultDuration,time,focusGain);
+        renderArrangementNote(inst,n,event,defaultDuration,time,focusGain,undefined,guitarLookup);
       },whenTicks);
     }}
     if(!noteCount){audioStatus.value=`No notes to play from measure ${window.startMeasure+1}`;message.value=`Nothing to play from measure ${window.startMeasure+1}. Choose an earlier measure, enter notes or generate the orchestra.`;return;}
@@ -5579,6 +5664,10 @@ function setDuckingReduction(e:Event){project.value.melodyDucking??={enabled:tru
 const currentExpressionRanges=computed(()=>project.value.expressionRanges?.map((r,index)=>({...r,index})).filter(r=>r.instrument===noteInst.value)??[]);
 const slideSupported=computed(()=>noteInst.value!=='Piano'&&selectedEvent.value?.technique!=='pizzicato');
 const noteInst=ref<Instrument>(activeRoster.value.includes('Violin I')?'Violin I':activeRoster.value[0]);
+watch(expressiveRecordFamily,(_family,previous)=>{
+ if(previous){expressiveRecordInput.clear(performance.now());expressiveRecordSurface.value?.cancelGestures();}
+},{flush:'sync'});
+watch([noteInst,localSongId,()=>project.value.beats],()=>{recordGuitarCompas.value='off';});
 watch(captureMaxFret,max=>{
  captureFretManual=false;
  captureFretCount.value=max+1;
@@ -6351,7 +6440,7 @@ function openNoteEditor(inst:Instrument=overviewInstrument.value,b:number=select
   const previousBar=selectedBar.value;
   const previousLoopLength=Math.max(1,noteLoopTo.value-noteLoopFrom.value+1);
   noteInst.value=inst;selectedBar.value=Math.max(0,Math.min(project.value.bars.length-1,b));
-   captureInputLayout.value=fingerboardStrings(inst).length?'fingerboard':'keyboard';
+   captureInputLayout.value=authoritativeBandoneonLayoutForPart(project.value,inst)?'bandoneon':fingerboardStrings(inst).length?'fingerboard':'keyboard';
    captureSelectedString.value=undefined;fitCaptureStrings();
   overviewFocus.value=selectedBar.value;
   if(arrivingFromAnotherView||previousBar!==selectedBar.value){
@@ -6904,13 +6993,15 @@ function updateSelectedFingering(field:'stringMidi'|'handPosition'|'finger',raw:
  catch(error){message.value='Fingering edit rejected: '+String(error);}
 }
 
-function setSelectedBellows(field:'bellowsDirection'|'bandoneonButtonId'|'bellowsPressure'|'bellowsShake',value:string){
+function setSelectedBellows(field:'bellowsDirection'|'bandoneonButtonId'|'bellowsPressure'|'bellowsShake'|'bellowsAttack',value:string){
  const old=selectedEvent.value;if(!old||!noteInst.value.startsWith('Bandoneon'))return;
  const next:Note={...old};
  if(field==='bellowsDirection'){
   if(value==='pull'||value==='push')next.bellowsDirection=value;else delete next.bellowsDirection;
  }else if(field==='bandoneonButtonId'){
   if(value)next.bandoneonButtonId=value;else delete next.bandoneonButtonId;
+ }else if(field==='bellowsAttack'){
+  if(value==='short'||value==='knee'||value==='arrastre')next.bellowsAttack=value;else delete next.bellowsAttack;
  }else if(value==='')delete next[field];
  else{
   const n=Number(value),min=field==='bellowsPressure'?.25:3,max=field==='bellowsPressure'?1.5:12;
@@ -6918,6 +7009,13 @@ function setSelectedBellows(field:'bellowsDirection'|'bandoneonButtonId'|'bellow
   next[field]=n;
  }
  try{commitInspectedNote(old,next);}catch(e){message.value=String(e);}
+}
+function flattenSelectedBellowsPressure(){
+ const old=selectedEvent.value;
+ if(!old||!noteInst.value.startsWith('Bandoneon')||!validBellowsPressureCurve(old.bellowsPressureCurve))return;
+ const next={...old,bellowsPressure:old.bellowsPressureCurve[0].pressure};
+ delete next.bellowsPressureCurve;
+ try{commitInspectedNote(old,next);}catch(error){message.value=String(error);}
 }
 const selectedBellowsSuggestion=computed(()=>{
  const n=selectedEvent.value,inst=noteInst.value,p=project.value;
@@ -7331,7 +7429,7 @@ async function homePractise(inst:Instrument){
     <button v-if="performanceMode" type="button" class="secondary icon-action performance-editor-button" title="Return to editor" aria-label="Return to editor" @click="switchActivity('arrange')"><AppIcon name="arrow-left"/></button>
     </div>
     <button v-if="!performanceMode" type="button" class="secondary performance-topbar-button" @click="switchActivity('perform')" title="Show live performance" aria-label="Show live performance"><AppIcon name="presentation"/><span>Performance</span></button>
-    <details v-if="!performanceMode" class="topbar-menu playback-menu" @toggle="onTopbarMenuToggle" @keydown.esc.stop.prevent="closeTopbarMenuFromKey($event)"><summary class="icon-action" title="Playback tools" aria-label="Playback tools"><AppIcon name="volume-2"/><AppIcon name="chevron-down" class="menu-chevron"/></summary><div class="topbar-menu-panel" @click="closeTopbarMenuOnAction($event)" role="group" aria-label="Playback tools"><label class="playback-engine-choice">Playback engine <select v-model="audioEngine" @change="stopPlayback" aria-label="Playback engine"><option value="samples">Sampled instruments (default)</option><option value="synth">Original synthesizer</option></select></label><span v-if="audioEngine==='samples'&&/unavailable/i.test(sampleStatus)" class="header-save-status" role="status">{{sampleStatus}}</span><details class="playback-mix-settings" @click.stop><summary>Room reverb</summary><label>Room <select v-model="roomSettings.preset" aria-label="Reverb room"><option v-for="(_,name) in roomPresets" :key="name" :value="name">{{name}}</option></select></label><label>Amount <input v-model.number="roomSettings.amount" type="range" min="0" max="0.6" step="0.01" aria-label="Reverb amount"/> {{Math.round(roomSettings.amount*100)}}%</label></details><details class="playback-mix-settings" @click.stop><summary>Instrument volumes</summary><div v-for="inst in projectInstruments(project)" :key="inst" class="playback-mix-row" style="display:flex;align-items:center;gap:.5rem;margin:.45rem 0"><label :for="'mix-'+inst" style="flex:1;min-width:6rem">{{rosterDisplayName(inst)}}</label><input :id="'mix-'+inst" type="range" min="-18" max="12" step="1" :value="instrumentGainDb(inst)" @input="updateInstrumentGain(inst,$event)" :aria-label="inst+' volume adjustment in decibels'" style="width:8rem;max-width:45%"/><output style="min-width:3rem;text-align:right">{{instrumentGainDb(inst)>0?'+':''}}{{instrumentGainDb(inst)}} dB</output></div><button type="button" class="secondary" @click="resetInstrumentMix">Reset volumes</button><small class="hint">Changes apply to sampled instruments and synthesizers; saved on this device.</small></details><button type="button" class="secondary" @click="testAudio"><AppIcon name="music"/> Test audio</button><span v-if="/fail|unavailable|error/i.test(audioStatus)" class="header-save-status" role="alert">{{audioStatus}}</span></div></details>
+    <details v-if="!performanceMode" class="topbar-menu playback-menu" @toggle="onTopbarMenuToggle" @keydown.esc.stop.prevent="closeTopbarMenuFromKey($event)"><summary class="icon-action" title="Playback tools" aria-label="Playback tools"><AppIcon name="volume-2"/><AppIcon name="chevron-down" class="menu-chevron"/></summary><div class="topbar-menu-panel" @click="closeTopbarMenuOnAction($event)" role="group" aria-label="Playback tools"><label class="playback-engine-choice">Playback engine <select v-model="audioEngine" @change="stopPlayback" aria-label="Playback engine"><option value="samples">Sampled instruments (default)</option><option value="synth">Original synthesizer</option></select></label><span v-if="audioEngine==='samples'&&/unavailable/i.test(sampleStatus)" class="header-save-status" role="status">{{sampleStatus}}</span><RoomReverbSettings v-model="roomSettings"/><details class="playback-mix-settings" @click.stop><summary>Instrument volumes</summary><div v-for="inst in projectInstruments(project)" :key="inst" class="playback-mix-row" style="display:flex;align-items:center;gap:.5rem;margin:.45rem 0"><label :for="'mix-'+inst" style="flex:1;min-width:6rem">{{rosterDisplayName(inst)}}</label><input :id="'mix-'+inst" type="range" min="-18" max="12" step="1" :value="instrumentGainDb(inst)" @input="updateInstrumentGain(inst,$event)" :aria-label="inst+' volume adjustment in decibels'" style="width:8rem;max-width:45%"/><output style="min-width:3rem;text-align:right">{{instrumentGainDb(inst)>0?'+':''}}{{instrumentGainDb(inst)}} dB</output></div><button type="button" class="secondary" @click="resetInstrumentMix">Reset volumes</button><small class="hint">Changes apply to sampled instruments and synthesizers; saved on this device.</small></details><button type="button" class="secondary" @click="testAudio"><AppIcon name="music"/> Test audio</button><span v-if="/fail|unavailable|error/i.test(audioStatus)" class="header-save-status" role="alert">{{audioStatus}}</span></div></details>
   </div>
   <div v-if="!performanceMode" class="topbar-group topbar-song" role="group" aria-label="Song and file operations">
     <label class="topbar-song-label" for="header-song-picker">Song</label>
@@ -7396,6 +7494,7 @@ async function homePractise(inst:Instrument){
           <div class="compact-audio-group" @click.stop>
             <strong class="files-group-title">Audio</strong>
             <label>Playback engine<select v-model="audioEngine" @change="stopPlayback"><option value="samples">Samples</option><option value="synth">Synth</option></select></label>
+            <RoomReverbSettings v-model="roomSettings"/>
             <details><summary>Instrument mix</summary><div v-for="inst in projectInstruments(project)" :key="inst" class="compact-instrument-mix"><label :for="'compact-mix-'+inst">{{rosterDisplayName(inst)}}</label><input :id="'compact-mix-'+inst" type="range" min="-18" max="12" step="1" :value="instrumentGainDb(inst)" @input="updateInstrumentGain(inst,$event)"/><output>{{instrumentGainDb(inst)}} dB</output></div><button type="button" class="secondary" @click="resetInstrumentMix">Reset volumes</button></details>
           </div>
           <button type="button" class="secondary" @click="testAudio"><AppIcon name="music"/> Test audio</button>
@@ -7610,12 +7709,14 @@ async function homePractise(inst:Instrument){
        <header class="instrument-focus-header">
          <div class="instrument-focus-title"><button class="focus-home-brand" type="button" @click="showHome" aria-label="Tango Arranger home" title="Tango Arranger home"><span class="focus-brand-label">Tango Arranger <small>{{appDisplayBuild}}</small></span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span></button><small class="focus-title-line"><span>{{instrumentLearnMode?'Practice':'Instrument focus'}} · {{project.title||'Untitled tango'}}</span></small><h2>{{part.display}} <span>{{part.role}}</span></h2></div>
          <div class="instrument-focus-toolbar">
-           <div v-if="!instrumentLearnMode" class="instrument-focus-mode-switch" role="group" :aria-label="part.display+' view'">
+           <div v-if="!instrumentLearnMode&&!performanceFreePlay" class="instrument-focus-mode-switch" role="group" :aria-label="part.display+' view'">
              <button type="button" :class="{selected:!focusShowsScore&&cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&cardShowsDiagram(part.inst)" @click="performanceScoreView='off';setPerformanceCardMode(part.inst,'diagram')">Diagram</button>
              <button type="button" :class="{selected:performanceScoreView==='score'}" :aria-pressed="performanceScoreView==='score'" @click="performanceScoreView='score'">Score</button>
              <button type="button" :class="{selected:performanceScoreView==='both'}" :aria-pressed="performanceScoreView==='both'" @click="performanceScoreView='both'">Both</button>
              <button type="button" :class="{selected:!focusShowsScore&&!cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&!cardShowsDiagram(part.inst)" @click="performanceScoreView='off';setPerformanceCardMode(part.inst,'cues')">Role &amp; cues</button>
            </div>
+           <button v-if="!instrumentLearnMode&&freePlayFamily" type="button" class="secondary"
+            :disabled="playing" :aria-pressed="performanceFreePlay" @click="togglePerformanceFreePlay">{{performanceFreePlay?'✓ Free Play':'Free Play'}}</button>
            <BandoneonViewOptions v-if="focusedPhysicalBandoneon"/>
            <button v-if="!instrumentLearnMode&&part.guitarCue&&performanceScoreView!=='score'&&(focusShowsScore||cardShowsDiagram(part.inst))"
              class="secondary instrument-focus-guitar-tab" type="button" :aria-pressed="performanceGuitarTab" @click="performanceGuitarTab=!performanceGuitarTab"
@@ -7683,6 +7784,13 @@ async function homePractise(inst:Instrument){
            </template>
            <template #diagram="{targetPitch,currentBeat,showTargetLabel,feedbackProgress,feedbackState,measurePitches,bassGuide,violinGuide,shiftDuration,bandoneonHands,bandoneonTargetHand}"><PerformanceChordDiagram focus learn :show-target-label="showTargetLabel" :target-pitch="targetPitch" :feedback-progress="feedbackProgress" :feedback-state="feedbackState" :instrument="part.inst" :chord="performanceHarmony.chord" :next-chord="performanceHarmony.nextChord" :current-beats="performanceChordBeats.current" :upcoming-beats="performanceChordBeats.next" :active-beat="currentBeat" :active-pitches="[]" :dim-unplayed-chord-tones="false" :measure-pitches="measurePitches" :split-pitch="pianoSplit" :violin-position="violinGuide" :position-guide="bassGuide" :shift-duration="shiftDuration" :bandoneon-hands="bandoneonHands" :bandoneon-target-hand="bandoneonTargetHand"/></template>
          </InstrumentLearnView>
+         <section v-else-if="performanceFreePlay&&freePlayFamily" class="instrument-free-play" aria-label="Instrument Free Play">
+          <p class="hint">Play this instrument without changing your arrangement. Arrangement playback leaves Free Play.</p>
+          <PlayableInstrumentSurface :key="part.inst" mode="free" :family="freePlayFamily" :instrument="part.inst"
+           :layout="authoritativeBandoneonLayoutForPart(project,part.inst)??undefined" :transpose="project.transposeSemitones??0"
+           :reference-hz="tuningReferenceFor(project,part.inst)" :gain-db="instrumentGainDb(part.inst)-4" :audio-engine="audioEngine"
+           :harmony="performanceFreePlayHarmony"/>
+         </section>
          <template v-else>
          <div v-if="part.vocalRest" class="stage-vocal-rest is-focused"><strong>{{part.vocalEntranceMeasure===null?'Finished':part.vocalEntranceMeasure-(performanceBar+1)}}</strong><span>{{part.vocalEntranceMeasure===null?'No further entrance':'Measures until entrance · M'+part.vocalEntranceMeasure}}</span></div>
          <ScorePreview v-else-if="focusShowsScore" :project="project" :score="score" :instrument="part.inst"
@@ -8584,7 +8692,7 @@ async function homePractise(inst:Instrument){
     <ScorePreview v-if="noteEditorTab==='score'||quickSplit" :project="quickDraft?.result.project??project" :score="quickDisplayScore" :instrument="noteInst" :from-measure="noteLoopFrom" :to-measure="noteLoopTo" :selected-note="multiNoteMode||quickDraft||quickScope!=='notes'?undefined:selectedEvent" :selected-notes="quickDraft||multiNoteMode||quickScope!=='notes'?Array.from(quickSelectedDisplayNotes):undefined" :entry-mode="quickMode==='create'&&!quickDraft&&!quickBrushActive" :brush-mode="quickBrushActive" @brush="brushFromSurface" :entry-step="noteStep" :preview-marks="quickPreviewMarks" :workspace-viewport="scoreWorkspaceViewport" @viewport="beat=>setNoteWorkspaceViewport(beat,'score')" :move-mode="quickMode==='select'&&quickScope==='notes'&&!quickDraft&&!multiNoteMode&&!mergeAnchor" @insert-at="insertFromScore" @move-note="moveScoreNote" @select="selectScoreNote" @edit="editScoreSelection" @range="selectQuickRange" @edit-range="(first,last)=>editScoreRange(noteInst,first,last)" />
   </section>
   <section id="note-panel-capture" v-show="noteEditorTab==='capture'" role="tabpanel" aria-labelledby="note-tab-capture">
-    <RecordFocusView :open="captureFullscreen" :title="rosterDisplayName(noteInst)" @exit="setCaptureFullscreen(false)">
+    <RecordFocusView :open="captureFullscreen" :title="rosterDisplayName(noteInst)" @exit="setCaptureFullscreen(false,true,true)">
       <RecordInputSettings v-model:source="captureInputSource" v-model:speed="captureSpeed"
        v-model:recording-shift="captureTranspose" :playing="capturePlaying" :microphone-starting="microphoneStarting"
        :microphone-monitoring="microphoneMonitoring" :midi-supported="midiSupported" :midi-connected="!!midiInputId"
@@ -8599,6 +8707,8 @@ async function homePractise(inst:Instrument){
            <button v-if="captureFingerboardRows.length" type="button" :class="{selected:captureInputLayout==='fingerboard'}" :aria-pressed="captureInputLayout==='fingerboard'" @click="setCaptureSurface('fingerboard')">Strings</button>
            <button v-if="captureBandoneonLayout" type="button" :class="{selected:captureShowsBandoneon}" :aria-pressed="captureShowsBandoneon" @click="setCaptureSurface('bandoneon')">Bandoneon</button>
            <button type="button" :class="{selected:captureShowsKeys}" :aria-pressed="captureShowsKeys" @click="setCaptureSurface('keyboard')">Keys</button>
+          <button v-if="!captureFullscreen&&compactExpressiveAvailable" type="button" :aria-pressed="compactExpressiveRecord" :class="{selected:compactExpressiveRecord}" :disabled="capturePlaying"
+           @click="compactExpressiveRecord=!compactExpressiveRecord">{{compactExpressiveRecord?'✓ Expressive input':'Legacy input'}}</button>
           <BandoneonViewOptions v-if="captureShowsBandoneon" :disabled="capturePlaying||captureHeldButtons.length>0"/>
          </div>
          <button v-if="!captureFullscreen" ref="captureFocusButton" type="button" class="capture-enlarge-button"
@@ -8704,8 +8814,9 @@ async function homePractise(inst:Instrument){
         <label class="capture-setting-check"><input type="checkbox" v-model="vocalAlignmentEnabled"/> Align lyrics on Apply</label>
       </div>
     <template v-if="captureInputSource!=='microphone'">
+      <RecordGuitarCompasControl v-if="expressiveRecordFamily==='Guitar'" v-model="recordGuitarCompas" :beats="project.beats" :playing="capturePlaying"/>
       <DigitalInstrumentSurface v-if="expressiveRecordFamily" :key="noteInst" ref="expressiveRecordSurface"
-       :family="expressiveRecordFamily" :layout="captureBandoneonLayout??undefined" :transpose="project.transposeSemitones??0"
+       :family="expressiveRecordFamily" :compact="!captureFullscreen" :harmony="recordSurfaceHarmony" :layout="captureBandoneonLayout??undefined" :transpose="project.transposeSemitones??0"
        @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression"/>
       <BandoneonCaptureKeyboard v-else-if="captureShowsBandoneon&&captureBandoneonLayout" :layout="captureBandoneonLayout"
         :direction="captureBellowsDirection" :held="captureHeldButtons" :transpose="project.transposeSemitones??0"
@@ -8742,7 +8853,7 @@ async function homePractise(inst:Instrument){
       @up="releaseCapturePianoKey" @tap="(event,pitch)=>capturePianoKeyClick(event,pitch)"
       @piano-range-shift="shiftCapturePianoRange" @piano-range-toggle="toggleCapturePianoRange"/>
   </div>
-  <div v-else ref="capturePianoElement" v-show="captureShowsKeys" class="capture-piano" :class="{'capture-piano-auto':captureAutoFit,'capture-large-instrument':captureLargeView}" role="group" aria-label="Playable chromatic keyboard for melody entry, from selected start note to end note"><div class="capture-keybed"><button v-for="pitch in captureKeyboardPitches" :key="pitch" type="button" :class="['capture-piano-key',{'capture-piano-black':[1,3,6,8,10].includes(pitch%12),'capture-piano-selected':capturePitch===pitch,'is-held':captureHeldDisplay.includes(pitch)}]" :data-pitch="pitch" :disabled="noteInst.startsWith('Bandoneon')&&!writtenInstrumentPitchPlayable(noteInst,pitch,project)" :aria-label="`Tap ${midiName(pitch)} to record its pitch and onset`" @pointerdown.prevent="capturePianoKey($event,pitch)" @pointermove.prevent="capturePianoKeyMove($event)" @pointerup="releaseCapturePianoKey($event)" @pointercancel="releaseCapturePianoKey($event)" @lostpointercapture="releaseCapturePianoKey($event)" @click="capturePianoKeyClick($event,pitch)"><span>{{captureNoteLabels[pitch%12]}}</span><small>{{Math.floor(pitch/12)-1}}</small></button></div></div>
+  <div v-else-if="!expressiveRecordFamily" ref="capturePianoElement" v-show="captureShowsKeys" class="capture-piano" :class="{'capture-piano-auto':captureAutoFit,'capture-large-instrument':captureLargeView}" role="group" aria-label="Playable chromatic keyboard for melody entry, from selected start note to end note"><div class="capture-keybed"><button v-for="pitch in captureKeyboardPitches" :key="pitch" type="button" :class="['capture-piano-key',{'capture-piano-black':[1,3,6,8,10].includes(pitch%12),'capture-piano-selected':capturePitch===pitch,'is-held':captureHeldDisplay.includes(pitch)}]" :data-pitch="pitch" :disabled="noteInst.startsWith('Bandoneon')&&!writtenInstrumentPitchPlayable(noteInst,pitch,project)" :aria-label="`Tap ${midiName(pitch)} to record its pitch and onset`" @pointerdown.prevent="capturePianoKey($event,pitch)" @pointermove.prevent="capturePianoKeyMove($event)" @pointerup="releaseCapturePianoKey($event)" @pointercancel="releaseCapturePianoKey($event)" @lostpointercapture="releaseCapturePianoKey($event)" @click="capturePianoKeyClick($event,pitch)"><span>{{captureNoteLabels[pitch%12]}}</span><small>{{Math.floor(pitch/12)-1}}</small></button></div></div>
 
       <button v-if="!expressiveRecordFamily&&!captureShowsBandoneon" type="button" class="capture-tap-pad" :class="{'capture-compact-piano-tap':capturePianoPart}" :disabled="!captureRecording" @pointerdown.prevent="capturePointerTap($event,capturePitch)" @click="captureKeyboardClick($event,capturePitch)" :aria-label="`Tap rhythm at ${midiName(capturePitch)}`"><template v-if="capturePianoPart">Tap rhythm · {{midiName(capturePitch)}}</template><template v-else>TAP RHYTHM<span>Record {{midiName(capturePitch)}} at each tap · Space / Enter when focused</span></template></button>
     </template>
@@ -9047,7 +9158,7 @@ async function homePractise(inst:Instrument){
        <label>Bellows direction<select :value="selectedEvent.bellowsDirection??''" @change="setSelectedBellows('bellowsDirection',($event.target as HTMLSelectElement).value)"><option value="">Auto / unmarked</option><option value="pull">Pull · open</option><option value="push">Push · close</option></select></label>
        <label v-if="selectedPhysicalLayout">Physical button<select :value="selectedEvent.bandoneonButtonId??''" @change="setSelectedBellows('bandoneonButtonId',($event.target as HTMLSelectElement).value)"><option value="">Auto</option><option v-if="selectedEvent.bandoneonButtonId&&!selectedBandoneonButtons.some(b=>b.id===selectedEvent.bandoneonButtonId)" :value="selectedEvent.bandoneonButtonId">Unavailable: {{selectedEvent.bandoneonButtonId}}</option><option v-for="b in selectedBandoneonButtons" :key="b.id" :value="b.id">{{b.hand}} · {{b.id}}</option></select></label>
        <small v-if="selectedBellowsSuggestion" class="hint">Suggested: {{selectedBellowsSuggestion.direction??'No continuous assignment'}}{{selectedBellowsSuggestion.button?' · button '+selectedBellowsSuggestion.button:''}}{{selectedBellowsSuggestion.reversal?' · reversal':''}}</small><small class="hint">Explicit direction and button choices constrain physical planning. Check conflicts in Arrangement Review.</small>
-       <BandoneonExpression :pressure="selectedEvent.bellowsPressure" :shake="selectedEvent.bellowsShake" @pressure="setSelectedBellows('bellowsPressure',$event)" @shake="setSelectedBellows('bellowsShake',$event)"/>
+       <BandoneonExpression :pressure="selectedEvent.bellowsPressure" :curve="selectedEvent.bellowsPressureCurve" @flatten="flattenSelectedBellowsPressure" :shake="selectedEvent.bellowsShake" :attack="selectedEvent.bellowsAttack" @attack="setSelectedBellows('bellowsAttack',$event)" @pressure="setSelectedBellows('bellowsPressure',$event)" @shake="setSelectedBellows('bellowsShake',$event)"/>
       </template>
       <label>Base velocity · {{selectedEvent.velocity??80}} / 127<input type="range" min="1" max="127" :value="selectedEvent.velocity??80" @input="updateSelectedNote('velocity',($event.target as HTMLInputElement).value)"/><input type="number" min="1" max="127" :value="selectedEvent.velocity??80" @change="updateSelectedNote('velocity',($event.target as HTMLInputElement).value)"/></label>
       <label>Articulation<select :value="selectedEvent.articulation??'inherit'" @change="updateSelectedNote('articulation',($event.target as HTMLSelectElement).value)"><option value="inherit">Unmarked</option><option value="staccato">Staccato · (short playback)</option><option value="marcato_staccato">Marcato &gt; (accented)</option><option value="legato">Legato</option></select></label>
@@ -10005,6 +10116,7 @@ async function homePractise(inst:Instrument){
 .instrument-focus-pulse-beats .is-current.is-downbeat{border:2px solid #fff2d8}
 .instrument-focus-pulse.is-count-in{border-color:#f5c27c;background:#344332}
 @media(max-width:600px){.instrument-focus-pulse{padding:6px;gap:6px}.instrument-focus-pulse-beats{gap:3px}.instrument-focus-pulse-label small,.instrument-focus-harmony small{font-size:10px}.instrument-focus-harmony span{font-size:10px}}
+.instrument-free-play{width:100%;min-width:0;overflow:auto}
 .instrument-focus-content{display:flex;justify-content:center;align-items:stretch;flex:1 1 auto;min-height:0}
 .instrument-focus-score-content{flex-direction:column;justify-content:flex-start;align-items:stretch;gap:8px}
 .instrument-focus-score-content>.score-preview{width:100%;max-width:none;box-sizing:border-box;align-self:center;flex:1 1 0;min-height:0;display:flex;flex-direction:column}

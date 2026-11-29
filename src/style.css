@@ -2008,3 +2008,20 @@ button:not(.song-cell):not(.note-grid-cell):not(.note-beat-swipe-header):not(.pe
 .capture-piano-surface{min-width:0;margin:7px 0}
 .capture-fullscreen .capture-piano-surface{--piano-key-height:clamp(125px,30dvh,265px)}
 .live-capture .capture-tap-pad.capture-compact-piano-tap{width:auto;min-height:39px;margin:1px 0 4px;padding:5px 10px;font-size:.82rem}
+
+/* Give the playable surface, rather than the surrounding controls, the
+ * available width. Full-screen still leaves the iPad/phone safe areas clear. */
+#capture-focus-panel{--record-keys-left:7px;--record-keys-right:7px}
+#capture-focus-panel.capture-fullscreen{
+ --record-keys-left:max(0px,calc(10px - max(4px,env(safe-area-inset-left))));
+ --record-keys-right:max(0px,calc(10px - max(4px,env(safe-area-inset-right))));
+}
+#capture-focus-panel>:is(.digital-instrument-surface,.capture-bandoneon,.capture-fingerboard-scroll,.capture-piano-surface,.capture-piano){
+ box-sizing:border-box;width:calc(100% + var(--record-keys-left) + var(--record-keys-right));max-width:none;
+ margin-left:calc(0px - var(--record-keys-left));margin-right:calc(0px - var(--record-keys-right));
+}
+#capture-focus-panel .digital-instrument-surface .capture-bandoneon{max-width:none}
+@supports(width:1cqw){
+ #capture-focus-panel .capture-bandoneon-scroll{container-type:inline-size}
+ #capture-focus-panel .capture-bandoneon-board{--button-pitch:clamp(29px,calc(100cqw / var(--board-cols)),62px)}
+}

@@ -29,7 +29,7 @@ assert.doesNotMatch(xml,/tango-bellows:/,'inferences are only printable words, n
 assert.deepEqual(validateMusicXmlDurations(xml,4,2),[]);
 assert.equal(JSON.stringify({project,score}),snapshot);
 assert.doesNotMatch(exportMusicXml(project,score,{onlyInstrument:'Piano'}),/\[(?:Push|Pull)\]/);
-const explicit={[inst]:[note(34,0,1,{bellowsDirection:'pull',bandoneonButtonId:'L1',bellowsPressure:1.35,bellowsShake:8}),note(35,1.5)]};
+const explicit={[inst]:[note(34,0,1,{bellowsDirection:'pull',bandoneonButtonId:'L1',bellowsPressure:1.35,bellowsShake:8,bellowsAttack:'arrastre'}),note(35,1.5)]};
 const authored=exportMusicXml(project,explicit,{onlyInstrument:inst});
 assert.match(authored,/<words>Pull \(open\) · Button L1<\/words>/);
 assert.match(authored,/<other-technical print-object="no">tango-bellows:pull<\/other-technical>/);
@@ -37,7 +37,7 @@ assert.match(authored,/<other-technical print-object="no">tango-button:L1<\/othe
 assert.doesNotMatch(authored,/\[Pull\]/,'identical explicit directions do not get a redundant automatic label');
 assert.match(authored,/\[Push\]/);
 const reimported=parseMusicXmlDetailed(authored).parts[0].notes;
-assert.deepEqual(reimported.map(n=>[n.bellowsDirection,n.bandoneonButtonId,n.bellowsPressure,n.bellowsShake]),[['pull','L1',1.35,8],[undefined,undefined,undefined,undefined]],'only authored metadata survives MusicXML reimport');
+assert.deepEqual(reimported.map(n=>[n.bellowsDirection,n.bandoneonButtonId,n.bellowsPressure,n.bellowsShake,n.bellowsAttack]),[['pull','L1',1.35,8,'arrastre'],[undefined,undefined,undefined,undefined,undefined]],'only authored metadata survives MusicXML reimport');
 const withoutGuide=exportMusicXml(project,explicit,{onlyInstrument:inst,automaticBellows:false});
 assert.match(withoutGuide,/Pull \(open\)/);
 assert.doesNotMatch(withoutGuide,/\[Push\]/);
@@ -66,4 +66,26 @@ console.log('PASS bellows guidance on concert pitches, shared staves, beat offse
 })().catch(error=>{console.error(error);process.exitCode=1;});
 if(process.env.BELLOWS_BROWSER_FIXTURE){
  require('node:fs').writeFileSync(process.env.BELLOWS_BROWSER_FIXTURE,JSON.stringify({...project,generatedScore:score}));
+}
+
+{
+ const curve=[{at:0,pressure:.5},{at:3/7,pressure:.75},{at:1,pressure:1.25}];
+ const input={...note(34,3.25,1.75,{bellowsPressure:.5,bellowsPressureCurve:curve})};
+ const xml=exportMusicXml(project,{[inst]:[input]},{onlyInstrument:inst});
+ assert.match(xml,/<other-technical print-object="no">tango-bellows-pressure-curve:/);
+ const parsed=parseMusicXmlDetailed(xml).parts[0].notes;
+ const {tiedPlaybackNotes,playbackNotesInRange}=load('src/arrangementPlayback.ts');
+ const reunited=tiedPlaybackNotes(parsed,inst);
+ assert.equal(reunited.length,1);
+ assert.equal(reunited[0].duration,1.75);
+ const rejoinedCurve=reunited[0].bellowsPressureCurve;
+ assert.equal(rejoinedCurve[0].pressure,.5);
+ assert.equal(rejoinedCurve.at(-1).pressure,1.25);
+ assert.ok(rejoinedCurve.some(n=>Math.abs(n.at-3/7)<1e-5&&Math.abs(n.pressure-.75)<1e-5));
+ const clipped=playbackNotesInRange([input],4,4.5,0,false,inst)[0];
+ assert.equal(clipped.bellowsPressure,.75);
+ assert.deepEqual(clipped.bellowsPressureCurve,[{at:0,pressure:.75},{at:1,pressure:1}]);
+ const invalid=xml.replaceAll(/tango-bellows-pressure-curve:[^<]+/g,'tango-bellows-pressure-curve:0,0;1,99');
+ assert.ok(parseMusicXmlDetailed(invalid).parts[0].notes.every(n=>n.bellowsPressureCurve===undefined));
+ console.log('PASS bounded pressure curve survives hidden MusicXML tie pieces and playback window clipping');
 }

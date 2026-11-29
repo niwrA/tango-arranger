@@ -33,7 +33,7 @@ const ctx={
  createGain:node,createBiquadFilter:node,createBufferSource(){const source=node();this.sources.push(source);return source;}
 };
 (async()=>{
- execFileSync(process.execPath,['scripts/verify-meta-nylon-pilot.mjs'],{stdio:'inherit'});
+ execFileSync(process.execPath,['scripts/verify-meta-nylon-pilot.mjs','--full'],{stdio:'inherit'});
  assert.equal(guitarPilotLayer({velocity:127}), 'finger');
  assert.equal(guitarPilotLayer({guitarAttack:'pick',velocity:76}), 'pick-light');
  assert.equal(guitarPilotLayer({guitarAttack:'pick',velocity:105}), 'pick-firm');
@@ -70,5 +70,57 @@ const ctx={
  ctx.currentTime=.1;stopGuitarVoices(ctx,p=>p==='Guitar');
  assert.equal(recording.stops.at(-1),.1);assert.equal(model.stops.at(-1),.1);
  assert.ok(damp.stops.at(-1)>.8);
+ await verifyDemandAndRecovery();
  console.log('PASS released recordings, physical string inheritance, attack vs velocity, corrupt/missing fallback, shared cancellation and synth override');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function verifyDemandAndRecovery(){
+ let time=1000,online=false;
+ const fetched=[];
+ const selected='55-12-finger.mp3',missing='45-0-finger.mp3';
+ const byName=new Map(manifest.assets.map(row=>[row.file,row]));
+ const fetchBank=async url=>{
+  if(url.endsWith('manifest.json'))return {ok:true,json:async()=>manifest};
+  const name=url.split('/').at(-1);fetched.push(name);
+  const row=byName.get(name);
+  if(!row||name===missing&&!online)return {ok:false};
+  const bytes=new ArrayBuffer(row.bytes);bytes.sample=row;
+  return {ok:true,arrayBuffer:async()=>bytes};
+ };
+ const {prepareGuitarSamplePilot:prepare,guitarPilotSample:lookup,snapshotGuitarSamplePilot:snapshot,GUITAR_SAMPLE_MAX_DECODED_BYTES}=
+  createDomainLoader({globals:{fetch:fetchBank,Date:{now:()=>time}}})('src/guitarSamplePilot.ts');
+ const ctx2={...ctx,sampleRate:48000,decodeCalls:[],sources:[]};
+ ctx2.decodeAudioData=async function(encoded){
+  this.decodeCalls.push(encoded.sample);
+  const result=this.createBuffer(1,170400,48000);result.sample=encoded.sample;result.getChannelData().fill(.17);return result;
+ };
+ const requested=sample(67,{guitarStringMidi:55,guitarFret:12});
+ const open=sample(45,{guitarStringMidi:45,guitarFret:0});
+ const first=await prepare(ctx2,'/full/',[requested]);
+ assert.equal(first,47);
+ assert.equal(fetched[0],selected);
+ assert.equal(fetched.length,48);
+ assert.ok(first*170400*4<=GUITAR_SAMPLE_MAX_DECODED_BYTES);
+ assert.equal(lookup('/full/',requested)?.buffer.sample.file,selected);
+ const startSnapshot=snapshot('/full/');
+ assert.equal(startSnapshot(open),undefined);
+ await prepare(ctx2,'/full/',[requested]);
+ assert.equal(fetched.length,48,'no refetch or redecode during retry cooldown');
+ online=true;time+=30000;
+ assert.equal(await prepare(ctx2,'/full/',[requested]),48);
+ assert.deepEqual(fetched.slice(48),[missing]);
+ assert.equal(lookup('/full/',open)?.buffer.sample.file,missing);
+ assert.equal(startSnapshot(open),undefined,'active arrangement keeps its original bank');
+ const next=sample(78,{guitarStringMidi:64,guitarFret:14});
+ assert.equal(await prepare(ctx2,'/full/',[next]),48);
+ assert.equal(lookup('/full/',next)?.buffer.sample.file,'64-14-finger.mp3');
+ assert.ok(fetched.length<55,'new score should replace a few cached positions, not preload the library');
+ let expire,started;
+ const decoderReached=new Promise(resolve=>{started=resolve;});
+ const toStall=createDomainLoader({globals:{fetch:fetchBank,setTimeout(job,ms){assert.equal(ms,1800);expire=job;return 7;},clearTimeout(){}}});
+ const hung=toStall('src/guitarSamplePilot.ts').prepareGuitarSamplePilot({...ctx2,decodeAudioData:()=>{started();return new Promise(()=>{});}},'/timed/');
+ await decoderReached;
+ expire();
+ assert.equal(await hung,0,'even a decoder that never settles cannot hold playback');
+ console.log('PASS full catalog preloads only needed/default positions, respects memory, recovers individual misses, and freezes active sessions');
+}

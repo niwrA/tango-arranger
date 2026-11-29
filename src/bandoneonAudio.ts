@@ -1,12 +1,14 @@
 import type {ExpressiveEvent} from './expressiveAudio';
 import type {BellowsDirection} from './bandoneonLayout';
 import type {GesturePoint} from './tangoGestures';
+import {sliceBellowsPressureCurve,validBellowsPressure} from './bellowsPressureCurve';
 
 export type BandoneonHand='left'|'right';
 export type BandoneonVoice={
  release:(when?:number)=>void;
  stop:(when?:number)=>void;
  setGainDb:(db:number,when?:number)=>void;
+ setPressure:(pressure:number,when?:number)=>void;
 };
 type BandoneonOptions={
  gainDb?:number;
@@ -74,15 +76,17 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
  if(ctx.state==='closed'||!Number.isFinite(event.pitch)||event.pitch<0||event.pitch>127||
     !Number.isFinite(event.durationSeconds)||event.durationSeconds<=0)return;
  const start=commandTime(ctx,when);
- const duration=Math.max(.014,event.durationSeconds),end=start+duration;
+ const duration=Math.max(.014,event.bellowsAttack==='short'?Math.min(.065,event.durationSeconds):event.durationSeconds),end=start+duration;
  const referenceHz=typeof options.referenceHz==='number'&&Number.isFinite(options.referenceHz)&&options.referenceHz>0?options.referenceHz:440;
  const paths=event.gesture?.points.length
   ?[event.gesture.points,...(event.gesture.partner?.length?[event.gesture.partner]:[])]
   :[[{at:0,pitch:event.pitch},{at:1,pitch:event.slideTo??event.pitch}]];
  if(paths.some(points=>points.length<2||points.some((p,i)=>!validPoint(p)||(i>0&&p.at<=points[i-1].at))))return;
- const held=options.held===true;
+ const held=options.held===true&&event.bellowsAttack!=='short';
  const push=options.direction==='push';
- const pressureScale=clamp(Number.isFinite(options.pressure)?options.pressure!:1,.05,1.5);
+ const curve=sliceBellowsPressureCurve(event.bellowsPressureCurve,0,duration/event.durationSeconds);
+ const pressureScale=curve?.[0]?.pressure??clamp(Number.isFinite(options.pressure)?options.pressure!:1,.05,1.5);
+ const livePressure=held&&validBellowsPressure(options.pressure);
  const [lowWave,highWave]=reedWaves(ctx);
  const trackedVoices=activeVoices.get(ctx)??new Set<TrackedVoice>();
  activeVoices.set(ctx,trackedVoices);
@@ -93,8 +97,11 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
  const oscillators:OscillatorNode[]=[];
  const cleanupNodes:AudioNode[]=[output];
  const bellows: {param:AudioParam;stages:Stage[]}[]=[];
+ let airflow:GainNode|undefined;
+ let airflowLevels:Stage[]=[{time:start,level:1}];
+ const liveReedFilters:{param:AudioParam;stages:Stage[];cutoffFor:(pressure:number)=>number}[]=[];
  let outputLevels:Stage[]=[{time:ctx.currentTime,level:adjustment(options.gainDb??0)}];
- const quick=event.bellowsQuickRelease===true;
+ const quick=event.bellowsQuickRelease===true||event.bellowsAttack==='short';
  let stopAt=held?Infinity:end+(quick?.013:.095);
  let tracked:TrackedVoice;
  let ended=0,disposed=false;
@@ -104,9 +111,37 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   trackedVoices.delete(tracked);
   for(const node of cleanupNodes)node.disconnect();
  };
+ function airflowOutput(){
+  if(!curve&&!livePressure)return output;
+  if(airflow)return airflow;
+  airflow=ctx.createGain();
+  airflow.connect(output);cleanupNodes.push(airflow);
+  airflow.gain.setValueAtTime(1,start);
+  for(const point of curve?.slice(1)??[]){
+   const stage={time:start+point.at*duration,level:point.pressure/pressureScale};
+   airflow.gain.linearRampToValueAtTime(stage.level,stage.time);
+   airflowLevels.push(stage);
+  }
+  return airflow;
+ }
+ function rampLivePressure(param:AudioParam,stages:Stage[],time:number,value:number):Stage[]{
+  const previous=levelAt(stages,time);
+  param.cancelScheduledValues(time);
+  if(time>ctx.currentTime&&stages.some(stage=>stage.time>=time))param.linearRampToValueAtTime(previous,time);
+  else param.setValueAtTime(previous,time);
+  param.linearRampToValueAtTime(value,time+.025);
+  return [{time,level:previous},{time:time+.025,level:value}];
+ }
  const voice:BandoneonVoice={
   release:when=>finish(commandTime(ctx,when),.065),
   stop:when=>finish(commandTime(ctx,when),.012),
+  setPressure:(value,when)=>{
+   if(!airflow||!livePressure||disposed||!validBellowsPressure(value))return;
+   const t=Math.max(start,commandTime(ctx,when));
+   if(t>=stopAt)return;
+   airflowLevels=rampLivePressure(airflow.gain,airflowLevels,t,value/pressureScale);
+   for(const filter of liveReedFilters)filter.stages=rampLivePressure(filter.param,filter.stages,t,filter.cutoffFor(value));
+  },
   setGainDb:(db,when)=>{
    if(disposed||!Number.isFinite(db))return;
    const t=commandTime(ctx,when);
@@ -159,7 +194,12 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
    {time:start+attack,level:level*initial*1.08},
    {time:start+attack+settle,level:level*initial},
   ];
-  const swellTime=Math.max(start+attack+settle,end-Math.min(.04,duration*.14));
+  const shape=event.bellowsAttack;
+  const lift=shape==='arrastre'?Math.min(.105,duration*.52):Math.min(.035,duration*.32);
+  if(shape==='short')stages.splice(1,2,{time:start+Math.min(.009,duration*.25),level:level*initial*1.20},{time:start+duration*.58,level:level*initial*.88});
+  if(shape==='knee')stages.splice(1,2,{time:start+Math.min(.008,lift*.4),level:level*initial*1.52},{time:start+lift,level:level*initial*.78},{time:start+lift*1.6,level:level*initial});
+  if(shape==='arrastre')stages.splice(1,2,{time:start+lift*.28,level:level*initial*.32},{time:start+lift,level:level*initial*1.48},{time:start+Math.min(lift+.04,duration*.88),level:level*initial});
+  const swellTime=Math.max(stages.at(-1)!.time,end-Math.min(.04,duration*.14));
   if(event.endVelocity!==undefined)stages.push({time:swellTime,level:level*final});
   if(!held){
    stages.push({time:end,level:level*final},{time:end+(quick?.008:.086),level:0});
@@ -173,8 +213,16 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   filter.type='lowpass';filter.Q.value=left ? .30 : .48;
   const cutoff=(left?1750:2650)+(left?1500:1950)*register;
   const filterAt=(pressure:number)=>Math.min(ctx.sampleRate*.45,cutoff*(.78+.46*pressure)*(push?1.08:1));
-  filter.frequency.setValueAtTime(filterAt(initial*pressureScale),start);
-  if(event.endVelocity!==undefined)filter.frequency.linearRampToValueAtTime(filterAt(final*pressureScale),swellTime);
+  const filterStages:Stage[]=[{time:start,level:filterAt(initial*pressureScale)}];
+  if(curve){
+   for(const point of curve.slice(1)){
+    const velocity=initial+(final-initial)*point.at;
+    filterStages.push({time:start+point.at*duration,level:filterAt(velocity*point.pressure)});
+   }
+  }else if(event.endVelocity!==undefined)filterStages.push({time:swellTime,level:filterAt(final*pressureScale)});
+  filter.frequency.setValueAtTime(filterStages[0].level,start);
+  for(const stage of filterStages.slice(1))filter.frequency.linearRampToValueAtTime(stage.level,stage.time);
+  if(livePressure)liveReedFilters.push({param:filter.frequency,stages:filterStages,cutoffFor:value=>filterAt(initial*value)});
   for(const [oscillator,ratio] of [[fundamental,1],[octave,2]] as const){
    const hz=(p:number)=>Math.min(ctx.sampleRate*.225,pitchHz(p,referenceHz))*ratio;
    oscillator.frequency.setValueAtTime(hz(root),start);
@@ -197,7 +245,7 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   if(shakeRate){
    // Modulate shared bellows pressure; do not convert tremolo into pitch wobble.
    const shake=ctx.createGain();
-   pressure.connect(shake);shake.connect(output);
+   pressure.connect(shake);shake.connect(airflowOutput());
    shake.gain.setValueAtTime(1,start);
    const period=1/shakeRate,turns=Math.min(240,Math.ceil(duration/period));
    for(let i=0;i<turns;i++){
@@ -205,7 +253,7 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
     if((i+1)*period<duration)shake.gain.linearRampToValueAtTime(1,start+(i+1)*period);
    }
    cleanupNodes.push(shake);
-  }else pressure.connect(output);
+  }else pressure.connect(airflowOutput());
   cleanupNodes.push(low,high,filter,pressure);
   oscillators.push(fundamental,octave);
   for(const oscillator of [fundamental,octave]){

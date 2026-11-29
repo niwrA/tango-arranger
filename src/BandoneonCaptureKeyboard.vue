@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import {computed,shallowRef,watch} from 'vue';
+import AppIcon from './AppIcon.vue';
 import {isPlayableKeyActivation} from './playableKeyActivation';
 import {midiName} from './music';
 import {bandoneonDisplayButton,type BandoneonKeyboardView} from './bandoneonKeyboardGeometry';
 import {useBandoneonKeyboardView} from './bandoneonKeyboardView';
+import type {InstrumentPracticeCue} from './interactiveInstrument';
 import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from './bandoneonLayout';
 
-const props=defineProps<{layout:PhysicalBandoneonLayout;direction:BellowsDirection;held:readonly string[];transpose:number;disabled?:boolean}>();
+const props=defineProps<{layout:PhysicalBandoneonLayout;direction:BellowsDirection;held:readonly string[];transpose:number;disabled?:boolean;practice?:InstrumentPracticeCue}>();
 const emit=defineEmits<{
  (event:'direction',direction:BellowsDirection):void;
  (event:'down',pointer:PointerEvent,button:BandoneonButton):void;
@@ -35,6 +37,11 @@ const directions=['pull','push'] as const;
 const label=(button:BandoneonButton)=>midiName(button[props.direction]);
 const valid=(button:BandoneonButton)=>Number.isInteger(button[props.direction]-props.transpose)&&button[props.direction]-props.transpose>=0&&button[props.direction]-props.transpose<=127;
 const idLabel=(button:BandoneonButton)=>button.id.replace(/^(left|right):/,'');
+function matchesTarget(b:BandoneonButton){
+ const cue=props.practice;
+ return !!cue&&(!cue.direction||cue.direction===props.direction)&&(!cue.hand||cue.hand===b.hand)&&
+  (!cue.buttonId||cue.buttonId===b.id)&&b[props.direction]===cue.pitch;
+}
 function keyClick(event:MouseEvent,button:BandoneonButton){
  if(isPlayableKeyActivation(event))emit('tap',event,button);
 }
@@ -42,17 +49,19 @@ function keyClick(event:MouseEvent,button:BandoneonButton){
 
 <template>
  <div class="capture-bandoneon" role="group" aria-label="Playable bandoneon keyboard">
-  <div class="capture-bandoneon-toolbar" :class="{'has-practice-cue':!!$slots['practice-cue']}">
-   <slot name="practice-cue"/>
+  <div class="capture-bandoneon-toolbar" :class="{'has-practice-cue':!!$slots['practice-cue'],'has-articulation':!!$slots.articulation}">
+   <div v-if="$slots.articulation" class="capture-bandoneon-extra"><slot name="practice-cue"/></div>
+   <slot v-else name="practice-cue"/>
    <div class="capture-bandoneon-bellows" role="group" aria-label="Bellows direction">
     <button v-for="dir in directions" :key="dir" type="button" class="secondary"
      :disabled="disabled||held.length>0" :aria-pressed="direction===dir"
-     :aria-label="dir==='pull'?'← Pull · Open →':'→ Push · Close ←'"
+     :aria-label="dir==='pull'?'← Pull · Open →':'→ Push · Close ←'" :title="dir==='pull'?'Pull · Open':'Push · Close'"
      @click="emit('direction',dir)">
-     <template v-if="$slots['practice-cue']"><span>{{dir==='pull'?'Pull':'Push'}}</span><span class="capture-bandoneon-dir-detail">{{dir==='pull'?' · Open':' · Close'}}</span></template>
-     <template v-else>{{dir==='pull'?'← Pull · Open →':'→ Push · Close ←'}}</template>
+     <AppIcon :name="dir==='pull'?'bellows-open':'bellows-close'"/>
+     <template v-if="!$slots.articulation"><span>{{dir==='pull'?'Pull':'Push'}}</span><span class="capture-bandoneon-dir-detail">{{dir==='pull'?' · Open':' · Close'}}</span></template>
     </button>
    </div>
+   <div v-if="$slots.articulation" class="capture-bandoneon-articulation"><slot name="articulation"/></div>
   </div>
   <div class="capture-bandoneon-banks">
    <section v-for="bank in banks" :key="bank.hand" class="capture-bandoneon-bank" :aria-label="bank.hand+' hand'">
@@ -60,9 +69,9 @@ function keyClick(event:MouseEvent,button:BandoneonButton){
     <div v-if="bank.buttons.length" class="capture-bandoneon-scroll">
      <div class="capture-bandoneon-board" :style="{'--board-cols':bank.cols,'--board-rows':bank.rows}">
       <button v-for="entry in bank.buttons" :key="entry.button.id" type="button" class="capture-bandoneon-key"
-       :class="{'is-held':held.includes(entry.button.id)}" :disabled="disabled||!valid(entry.button)"
+       :class="{'is-held':held.includes(entry.button.id),'is-practice-target':matchesTarget(entry.button)}" :disabled="disabled||!valid(entry.button)"
        :style="{left:entry.x*100+'%',top:entry.y*100+'%'}"
-       :aria-label="(bank.hand==='left'?'Left':'Right')+' button '+idLabel(entry.button)+' · '+label(entry.button)"
+       :aria-label="(bank.hand==='left'?'Left':'Right')+' button '+idLabel(entry.button)+' · '+label(entry.button)+(matchesTarget(entry.button)?', practice target':'')"
        :title="idLabel(entry.button)+' · pull '+midiName(entry.button.pull)+' / push '+midiName(entry.button.push)"
        @pointerdown.prevent.stop="emit('down',$event,entry.button)" @pointerup="emit('up',$event)"
        @pointercancel="emit('up',$event)" @lostpointercapture="emit('up',$event)"
@@ -85,7 +94,14 @@ function keyClick(event:MouseEvent,button:BandoneonButton){
  .has-practice-cue .capture-bandoneon-dir-detail{display:none}
  .has-practice-cue .capture-bandoneon-bellows button{padding-inline:6px}
 }
-.capture-bandoneon-bellows button{font-size:.86rem;min-height:38px;padding:4px 8px}
+.capture-bandoneon-toolbar.has-articulation{display:grid;grid-template-columns:auto minmax(0,1fr);justify-content:start}
+.has-articulation .capture-bandoneon-bellows{grid-column:1;grid-row:1}
+.has-articulation .capture-bandoneon-bellows button{min-width:40px;padding-inline:.42rem}
+.capture-bandoneon-articulation{grid-column:2;grid-row:1;min-width:0}
+.capture-bandoneon-extra{grid-column:1/-1;grid-row:2;display:flex;gap:.4rem;align-items:center;min-width:0;flex-wrap:wrap}
+
+.capture-bandoneon-bellows button svg{width:1.05rem;height:1.05rem;flex:none}
+.capture-bandoneon-bellows button{display:inline-flex;align-items:center;justify-content:center;gap:.18rem;font-size:.86rem;min-height:38px;padding:4px 8px}
 .capture-bandoneon-bellows button[aria-pressed=true]{background:#eed49e;color:#17272d;border-color:#ffebb9;opacity:1}
 .capture-bandoneon-banks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .capture-bandoneon-bank{min-width:0;text-align:center;background:linear-gradient(155deg,#253e4c,#1a303e);border:1px solid #526b7a;border-radius:12px;padding:4px;box-shadow:inset 0 1px #ffffff13}
@@ -111,4 +127,5 @@ function keyClick(event:MouseEvent,button:BandoneonButton){
 .capture-bandoneon-key:focus-visible{outline:2px solid #ffe8a9;outline-offset:2px;z-index:1}
 @media(prefers-reduced-motion:reduce){.capture-bandoneon-key{transition:none}}
 @media(max-width:640px) and (orientation:portrait){.capture-bandoneon-banks{grid-template-columns:1fr}.capture-bandoneon-board{--button-pitch:clamp(29px,8vw,39px)}}
+.capture-bandoneon-key.is-practice-target:not(.is-held){outline:2px solid #ffdb93;outline-offset:1px}
 </style>

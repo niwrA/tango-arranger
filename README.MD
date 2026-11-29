@@ -14,6 +14,14 @@ Add Guitar in **Structure, Keys & Ensemble → Orchestra roster**, choose an edi
 
 See [Guitar support](docs/guitar-support.md), [arranging patterns](docs/guitar-arranging.md) and [modeled guitar audio](docs/guitar-audio.md). The code targets a standard six-string nylon instrument; MIDI can be polyphonic, microphone tracking cannot. Computer checks do not replace a guitarist’s playability or device test.
 
+### Expressive Record pilot
+
+In **Note Editor → Record**, guitar strings and known bandoneon layouts use **Expressive input** by default in compact view and Full-screen Record. Tap the checked control in compact view to switch to the legacy input. Bandoneon’s **Articulation** menu offers short taps, knee bounce, arrastre, and bellows shake; for arrastre, press just before the beat. These are playback approximations, not sensed gestures. For guitar, **Chord tones** shows the lead-sheet harmony and **Use … grip** prepares a playable chord without playing it. **Guitar compás** can also play a time-signature-appropriate pattern from the lead sheet; leave it Off to play manually. On Record, the audible pattern attacks go into the same draft. No notes are restricted, and recordings still go through **Review take** before they change the score.
+
+**Learn** offers **Play on screen → Expressive keys** for Guitar and physical Bandoneon. **Performance** offers **Free Play** from instrument focus for those parts. Both reuse the recording controls without writing to the score; passive Performance stays unchanged.
+
+While recording bandoneon, move **Bellows pressure** while holding one or more buttons. Every sounding note keeps its own part of that shared swell. Review and score playback replay the curve; the note inspector can flatten it as an undoable edit. Portable projects and Tango Arranger MusicXML reimport preserve the curve; other notation apps may ignore it. The slider is manual, not a pressure sensor.
+
 ## Current Note Editor — unified musical editing
 
 The score and note grid share a contextual editing toolbar, note and measure selection, Select/Create/Erase modes and a persistent Preview preference. Split view displays both surfaces, and proposed edits can be auditioned before Apply or Cancel. Use Create to click a staff position or enter a pitch and beat in the toolbar. In Select mode, drag a notehead to move its pitch or onset. Create mode also offers role-aware material. **Fill empty measures** preserves occupied measures, **Replace with role** explicitly regenerates selected measures, and **Change role** preserves existing notes.

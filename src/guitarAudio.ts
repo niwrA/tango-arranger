@@ -1,12 +1,12 @@
-import {guitarPilotSample} from './guitarSamplePilot';
+import {guitarPilotSample,type GuitarSampleLookup} from './guitarSamplePilot';
 import type {ExpressiveEvent} from './expressiveAudio';
 import type {GuitarAudioEvent} from './guitarPlayback';
 
 export type GuitarVoice={release:(when?:number)=>void;stop:()=>void;setGainDb:(db:number)=>void};
 type GuitarEvent=ExpressiveEvent&GuitarAudioEvent;
-type Options={referenceHz?:number;destination?:AudioNode;held?:boolean;gainDb?:number;sampleBaseUrl?:string};
+type Options={referenceHz?:number;destination?:AudioNode;held?:boolean;gainDb?:number;sampleBaseUrl?:string;sampleLookup?:GuitarSampleLookup};
 type Active={part:string;voice:GuitarVoice};
-type Bank={tones:Map<string,AudioBuffer>;active:Set<Active>};
+type Bank={tones:Map<string,AudioBuffer>;active:Set<Active>;attackCounter:number};
 const banks=new WeakMap<BaseAudioContext,Bank>();
 const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n));
 const gainDb=(db:number)=>10**(clamp(Number.isFinite(db)?db:0,-60,18)/20);
@@ -14,7 +14,7 @@ const hz=(pitch:number,ref=440)=>ref*2**((pitch-69)/12);
 
 function bankFor(ctx:BaseAudioContext):Bank{
  let bank=banks.get(ctx);
- if(!bank){bank={tones:new Map(),active:new Set()};banks.set(ctx,bank);}
+ if(!bank){bank={tones:new Map(),active:new Set(),attackCounter:0};banks.set(ctx,bank);}
  return bank;
 }
 
@@ -43,7 +43,7 @@ function nylonTone(ctx:BaseAudioContext,bank:Bank,pitch:number,brighter:boolean,
   const radius=Math.exp(-decay/rate),rc=radius*Math.cos(angle),rs=radius*Math.sin(angle);
   let a=0,b=amplitude;
   const count=Math.min(wave.length,Math.ceil(rate*Math.log(Math.max(1,Math.abs(amplitude)/.00016))/decay));
-  for(let i=0;i<count;i++){wave[i]+=a;const next=a*rc+b*rs;b=b*rc-a*rs;a=next;}
+ for(let i=0;i<count;i++){wave[i]+=a;const next=a*rc+b*rs;b=b*rc-a*rs;a=next;}
  }
  // A soft fingernail transient followed by a little hollow body knock.
  if(!harmonic){
@@ -88,7 +88,7 @@ export function playGuitarNote(ctx:BaseAudioContext,part:string,event:GuitarEven
  const muted=technique==='damp',harmonic=technique==='natural-harmonic';
  const connected=(technique==='hammer-on'||technique==='pull-off')&&event.guitarConnected===true;
  const count=technique==='tremolo'?Math.min(96,Math.max(1,Math.floor(event.guitarPlucks??duration*8)),Math.max(1,Math.floor(duration/.033))):1;
- const recorded=options.sampleBaseUrl!==undefined?guitarPilotSample(options.sampleBaseUrl,event):undefined;
+ const recorded=options.sampleLookup?options.sampleLookup(event):options.sampleBaseUrl!==undefined?guitarPilotSample(options.sampleBaseUrl,event):undefined;
  const velocity=clamp(Number.isFinite(event.velocity)?event.velocity:85,1,127)/127;
  const finger=event.guitarRightFinger;
  const brighter=!harmonic&&!connected&&(event.guitarAttack!==undefined?event.guitarAttack==='pick':
@@ -133,11 +133,12 @@ export function playGuitarNote(ctx:BaseAudioContext,part:string,event:GuitarEven
   return previous.pitch;
  };
  const spacing=duration/count;
+ const attackVariant=recorded?0:bank.attackCounter++%3;
  for(let i=0;i<count;i++){
   const at=start+i*spacing,t0=i/count,pitch=pitchAt(t0);
   const anchor=recorded?.pitch??clamp(40+3*Math.round((pitch-40)/3),34,100);
   const source=ctx.createBufferSource(),gain=ctx.createGain(),filter=ctx.createBiquadFilter();
-  source.buffer=recorded?.buffer??nylonTone(ctx,bank,anchor,brighter,harmonic,event.guitarStringMidi,event.guitarFret,Math.abs(Math.round(when*1000)+i)%3);
+  source.buffer=recorded?.buffer??nylonTone(ctx,bank,anchor,brighter,harmonic,event.guitarStringMidi,event.guitarFret,harmonic?0:(attackVariant+i)%3);
   const rate=(p:number)=>hz(clamp(p,0,127),ref)/hz(anchor);
   source.playbackRate.setValueAtTime(rate(pitch),at);
   const tail=event.guitarCut?.014:muted?.024:harmonic?.095:.063;

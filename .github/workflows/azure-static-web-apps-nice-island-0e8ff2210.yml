@@ -33,6 +33,12 @@ jobs:
           VITE_APP_BUILD_SHA: ${{ github.sha }}
         run: npm run build
 
+      - name: Install Chromium for Record Focus browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Test real Record Focus interactions in Chromium
+        run: npm run test:record-focus-browser
+
       - name: Run full regression suite including shared musical editing
         run: npm run test:regression
 

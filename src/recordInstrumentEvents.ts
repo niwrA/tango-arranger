@@ -1,6 +1,7 @@
 import type {Note} from './music';
+import {validBellowsPressureCurve} from './bellowsPressureCurve';
 
-export type RecordedPerformanceFields=Pick<Note,'guitarAttack'|'guitarTechnique'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'>;
+export type RecordedPerformanceFields=Pick<Note,'guitarAttack'|'guitarTechnique'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
 
 export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedPerformanceFields {
  return {
@@ -11,7 +12,10 @@ export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedP
   ...(n.guitarFret!==undefined?{guitarFret:n.guitarFret}:{}),
   ...(n.bandoneonButtonId!==undefined?{bandoneonButtonId:n.bandoneonButtonId}:{}),
   ...(n.bellowsDirection!==undefined?{bellowsDirection:n.bellowsDirection}:{}),
+  ...(n.bellowsAttack!==undefined?{bellowsAttack:n.bellowsAttack}:{}),
+  ...(n.bellowsShake!==undefined?{bellowsShake:n.bellowsShake}:{}),
   ...(n.bellowsPressure!==undefined?{bellowsPressure:n.bellowsPressure}:{}),
+  ...(validBellowsPressureCurve(n.bellowsPressureCurve)?{bellowsPressureCurve:n.bellowsPressureCurve.map(point=>({...point}))}:{}),
  };
 }
 

@@ -29,7 +29,7 @@ const learn=read('InstrumentLearnView.vue');
 const cue=read('TutorPracticeCue.vue');
 const playable=read('TutorPlayableSurface.vue');
 const bandoneon=read('BandoneonCaptureKeyboard.vue');
-assert.equal((learn.match(/<template #practice-cue><TutorPracticeCue /g)||[]).length,2);
+assert.equal((learn.match(/<template #practice-cue><TutorPracticeCue /g)||[]).length,3);
 assert.doesNotMatch(learn,/class="learn-onscreen-header"/);
 assert.match(playable,/<slot name="practice-cue"\/>[\s\S]*class="tutor-playable-register" role="group"/);
 assert.match(bandoneon,/<slot name="practice-cue"\/>[\s\S]*class="capture-bandoneon-bellows" role="group"/);
@@ -57,3 +57,13 @@ assert.equal(isPlayableKeyActivation({detail:0,pointerType:'touch'}),false,'one 
 assert.equal(isPlayableKeyActivation({detail:0,sourceCapabilities:{firesTouchEvents:true}}),false,'compatibility click without pointer type');
 assert.equal(isPlayableKeyActivation({detail:1,pointerType:'mouse'}),false,'mouse was handled on pointerdown');
 console.log('PASS playable keys accept keyboard clicks without duplicating pointer taps');
+
+const {instrumentPracticeAttack,interactiveTutorLocation}=loader('src/interactiveInstrument.ts');
+const harmonic={stringMidi:64,fret:12,pitch:76};
+const attack={id:'h',at:1,physicalKey:'guitar:64',velocity:84,pitch:76,stringMidi:64,guitarFret:12};
+const converted=instrumentPracticeAttack(attack,{pitch:76,harmonicTouch:harmonic});
+assert.equal(converted.guitarTechnique,'natural-harmonic');
+assert.equal(interactiveTutorLocation(converted).harmonic,true);
+assert.equal(instrumentPracticeAttack({...attack,guitarFret:5},{pitch:76,harmonicTouch:harmonic}).guitarTechnique,undefined);
+assert.equal(interactiveTutorLocation({staffOverride:2,bandoneonButtonId:'left:3',bellowsDirection:'pull'}).hand,'left');
+console.log('PASS shared Tutor routes exact harmonic touches and physical bellows location without rewriting notes');

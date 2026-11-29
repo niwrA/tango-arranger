@@ -130,3 +130,64 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  close(hard.gains.at(-1).gain.calls[1][2],2.05);
  console.log('PASS explicit pressure, shake rate and rapid reversal release');
 }
+
+{
+ const natural=mockAudio(),short=mockAudio(),knee=mockAudio(),drag=mockAudio();
+ playBandoneonNote(natural,'Bandoneon I',normal(),2);
+ playBandoneonNote(short,'Bandoneon I',normal({bellowsAttack:'short'}),2,{held:true});
+ playBandoneonNote(knee,'Bandoneon I',normal({bellowsAttack:'knee'}),2);
+ playBandoneonNote(drag,'Bandoneon I',normal({bellowsAttack:'arrastre'}),2);
+ assert.ok(short.oscs[0].stops[0]<2.08);
+ const naturalLevel=natural.gains[3].gain.calls,kneeLevel=knee.gains[3].gain.calls,dragLevel=drag.gains[3].gain.calls;
+ assert.ok(kneeLevel[1][1]>naturalLevel[1][1]&&kneeLevel[1][2]<naturalLevel[1][2]);
+ assert.ok(dragLevel[1][1]<naturalLevel[1][1]&&dragLevel[2][1]>naturalLevel[1][1]&&dragLevel[2][2]>naturalLevel[1][2]);
+ assert.deepEqual(drag.oscs[0].frequency.calls,natural.oscs[0].frequency.calls);
+ console.log('PASS Short tap, knee bounce and arrastre have distinct pressure envelopes without pitch slides');
+}
+
+{
+ const ctx=mockAudio();
+ const curve=[{at:0,pressure:.75},{at:.5,pressure:.45},{at:1,pressure:1.35}];
+ playBandoneonNote(ctx,'Bandoneon I',normal({durationSeconds:2,bellowsPressureCurve:curve}),2.1);
+ const pressure=ctx.gains[4].gain.calls;
+ assert.deepEqual(pressure[0],['set',1,2.1]);
+ close(pressure[1][2],3.1);close(pressure[1][1],.6);
+ close(pressure[2][2],4.1);close(pressure[2][1],1.8);
+ assert.ok(ctx.filters[0].frequency.calls[1][1]<ctx.filters[0].frequency.calls[0][1]);
+ assert.ok(ctx.filters[0].frequency.calls[2][1]>ctx.filters[0].frequency.calls[0][1]);
+ const live=mockAudio();
+ const voice=playBandoneonNote(live,'Bandoneon I',normal(),2,{pressure:1,held:true});
+ live.currentTime=2.2;
+ setBandoneonGain(live,'Bandoneon I',-6);
+ const gainCalls=live.gains[0].gain.calls.slice();
+ voice.setPressure(1.35);
+ assert.deepEqual(live.gains[0].gain.calls,gainCalls,'live pressure must not overwrite part mix');
+ close(live.gains[4].gain.calls.at(-1)[1],1.35);
+ voice.setPressure(999);
+ close(live.gains[4].gain.calls.at(-1)[1],1.35);
+ console.log('PASS recorded airflow ramps replay without pitch wobble, and live pressure preserves mix gain');
+}
+
+{
+ const ctx=mockAudio();
+ const earlier=playBandoneonNote(ctx,'Bandoneon I',normal(),1.1,{held:true,pressure:.5});
+ const later=playBandoneonNote(ctx,'Bandoneon I',normal(),1.4,{held:true,pressure:1.5});
+ ctx.currentTime=1.7;
+ setBandoneonGain(ctx,'Bandoneon I',-6);
+ const output=ctx.gains.filter(g=>g.links[0]===ctx.destination);
+ assert.equal(output.length,2);
+ const levelBefore=output.map(g=>g.gain.calls.slice());
+ earlier.setPressure(1);
+ later.setPressure(1);
+ const firstReedLevel=ctx.gains[3].gain.calls[2][1];
+ const secondReedLevel=ctx.gains[8].gain.calls[2][1];
+ const firstAirflow=ctx.gains[4].gain.calls.at(-1)[1];
+ const secondAirflow=ctx.gains[9].gain.calls.at(-1)[1];
+ close(firstAirflow,2);close(secondAirflow,2/3);
+ close(firstReedLevel*firstAirflow,secondReedLevel*secondAirflow);
+ assert.notEqual(ctx.filters[0].frequency.calls[0][1],ctx.filters[1].frequency.calls[0][1],'the original pressure controls the first attack');
+ close(ctx.filters[0].frequency.calls.at(-1)[1],ctx.filters[1].frequency.calls.at(-1)[1]);
+ assert.deepEqual(ctx.oscs[0].frequency.calls.map(x=>x[1]),ctx.oscs[2].frequency.calls.map(x=>x[1]),'pressure does not retune either reed');
+ assert.deepEqual(output.map(g=>g.gain.calls),levelBefore,'shared pressure leaves all part mixer settings intact');
+ console.log('PASS staggered held reeds converge to the same absolute pressure independently of attack pressure');
+}

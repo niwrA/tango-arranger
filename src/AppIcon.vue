@@ -1,6 +1,13 @@
 <script setup lang="ts">
-const props=defineProps<{name:'plus'|'save'|'upload'|'file-down'|'archive'|'settings'|'ellipsis'|'play'|'play-from-start'|'square'|'x'|'music'|'pencil'|'layers'|'list-check'|'refresh-cw'|'copy'|'trash'|'info'|'chevron-down'|'folder-open'|'volume-2'|'sliders-horizontal'|'circle-help'|'presentation'|'arrow-left'|'maximize'|'minimize'|'headphones'|'volume-x'|'metronome'|'count-in'|'repeat'|'record'|'file-plus-2'|'arrow-left-right'|'clipboard-copy'|'clipboard-paste'|'mouse-pointer-2'|'move'|'alert-circle'|'check-circle'|'check'|'graduation-cap'|'staff'|'fingerboard'|'lyrics'|'split-view'|'tuning-fork'|'home'|'undo'|'redo'}>();
+const props=defineProps<{name:'plus'|'save'|'upload'|'file-down'|'archive'|'settings'|'ellipsis'|'play'|'play-from-start'|'square'|'x'|'music'|'pencil'|'layers'|'list-check'|'refresh-cw'|'copy'|'trash'|'info'|'chevron-down'|'folder-open'|'volume-2'|'sliders-horizontal'|'circle-help'|'presentation'|'arrow-left'|'maximize'|'minimize'|'headphones'|'volume-x'|'metronome'|'count-in'|'repeat'|'record'|'file-plus-2'|'arrow-left-right'|'clipboard-copy'|'clipboard-paste'|'mouse-pointer-2'|'move'|'alert-circle'|'check-circle'|'check'|'graduation-cap'|'staff'|'fingerboard'|'lyrics'|'split-view'|'tuning-fork'|'home'|'undo'|'redo'|'bellows-open'|'bellows-close'|'bellows-natural'|'bellows-short'|'bellows-knee'|'bellows-arrastre'|'bellows-shake'}>();
 const paths:Record<typeof props.name,string>={
+  'bellows-open':'M9 12H3 M7 8l-4 4 4 4 M15 12h6 M17 8l4 4-4 4 M10 5v14 M14 5v14',
+  'bellows-close':'M3 12h6 M5 8l4 4-4 4 M21 12h-6 M19 8l-4 4 4 4 M11 5v14 M13 5v14',
+  'bellows-natural':'M4 14c3 0 3-4 6-4h10',
+  'bellows-short':'M8 15h8 M12 8h.01',
+  'bellows-knee':'M3 15h5l3-9 3 11 3-4h4',
+  'bellows-arrastre':'M3 17h3c4 0 5-2 7-5l4-6 2 7h2',
+  'bellows-shake':'M3 15l3-6 3 6 3-6 3 6 3-6 3 6',
   home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
   'tuning-fork':'M12 3v9 M8 3v7a4 4 0 0 0 8 0V3 M12 14v7 M8 21h8',
   plus:'M12 5v14 M5 12h14',
