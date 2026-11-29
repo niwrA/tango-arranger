@@ -25,7 +25,7 @@ const states=['capturePlaying','captureRecording','captureLoopEnabled','rhythmCa
  'heldCaptureKeys','captureMonitorPitches','captureMonitorStarts','CAPTURE_MONITOR_TAP_SECONDS','captureModeledVoices','captureHeldDisplay','captureHeldButtons','captureBellowsDirection','captureViolinMode','captureViolinTraces','captureLastExpression',
  'capturePlayBar','capturePlayBeat','captureFeedback','capturePitch','captureSelectedString','captureEditedRhythms',
  'captureSession','captureKeySynth','captureClickSynth','rhythmAuditionPlaying','captureKind','captureFirst','captureLast',
- 'captureBarNumbers','captureIsGuitar','captureInputSource','captureMuteBacking','midiCapturePattern','midiCaptureStrength',
+ 'captureBarNumbers','captureIsGuitar','recordGuitarCompas','captureInputSource','captureMuteBacking','midiCapturePattern','midiCaptureStrength',
  'auditionEnabled','noteSelectionAudition','guitarNoteAudition'];
 const extracted=[],found=new Set();
 for(const statement of ast.statements){
@@ -45,6 +45,8 @@ const code=ts.transpileModule(extracted.join('\n')+`\nmodule.exports={${function
  {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 const load=createDomainLoader();
 const {quantizeInstrumentCapture}=load('src/instrumentCaptureTiming.ts');
+const {isPlayableKeyActivation}=load('src/playableKeyActivation.ts');
+const {planRecordedGuitarCompas}=load('src/guitarCompasCapture.ts');
 const {recordedPerformanceFields}=load('src/recordInstrumentEvents.ts');
 const {classifyViolinCapture}=load('src/violinCapture.ts');
 const {isGuitarInstrument}=load('src/guitarFretboard.ts');
@@ -77,7 +79,7 @@ function harness(){
  const project=demoProject();project.bpm=120;project.beats=4;project.bars=project.bars.slice(0,4);
  const reeds=[],attacks=[],backing=[],banks=[],midiNotes=[],pedals=[],timers=[];
  const ctx={console,module:{exports:{}},ref,computed,project:ref(project),reeds,attacks,backing,banks,midiNotes,pedals,
-  homeOpen:ref(false),performanceMode:ref(false),
+  homeOpen:ref(false),performanceMode:ref(false),expressiveRecordFamily:ref(undefined),planRecordedGuitarCompas,isPlayableKeyActivation,
   prepareSamples:async parts=>banks.push([...parts]),
   triggerInstrument(inst,pitch,duration,time,velocity){attacks.push({inst,pitch,duration,time,velocity});},
   renderArrangementNote(inst,note,event,duration,time,gain){
@@ -332,6 +334,8 @@ function harness(){
    {bar:0,beat:0.91,pitch:64,duration:1,provisional:true}]);
   assert.equal(h.state().instrumentCaptureEvents.value[0].durationBeats,undefined);
   h.beat(1.2);h.api.capturePianoKeyClick({detail:1},67);
+  h.api.capturePianoKeyClick({detail:0,pointerType:'touch'},67);
+  h.api.capturePianoKeyClick({detail:0,sourceCapabilities:{firesTouchEvents:true}},67);
   assert.equal(h.state().instrumentCaptureEvents.value.length,2);
  });
  await check('keyboard-accessible string input preserves the selected string for equal pitches',async()=>{
@@ -418,6 +422,32 @@ function harness(){
   assert.equal(typeof ready,'function');
   h.api.stopPlayback();ready();await draft;
   assert.deepEqual(h.ctx.attacks,[]);
+ });
+ await check('assisted guitar compás records only attacks that reach the transport, then discards stale callbacks after Stop',async()=>{
+  const h=harness();
+  h.ctx.noteInst.value='Guitar I';
+  h.ctx.expressiveRecordFamily.value='Guitar';
+  h.ctx.project.value.instruments=['Guitar I'];
+  h.ctx.project.value.bars[0].chord='Dm,G7/B';
+  h.state().recordGuitarCompas.value='marcato-four';
+  h.state().captureCountIn.value=true;
+  const emitted=[];
+  h.tone.getDraw=()=>({schedule:(callback,time)=>emitted.push({callback,time})});
+  await h.api.startCaptureTransport(true);
+  const bar=h.transport.repeats.find(x=>x.interval==='1m');
+  assert.equal(bar.at,'1m'); // explicit count-in remains before the pattern
+  assert.ok(h.ctx.banks.flat().includes('Guitar I'));
+  bar.callback(100);
+  assert.ok(emitted.length>3);
+  assert.equal(h.state().instrumentCaptureEvents.value.length,0);
+  emitted[0].callback();emitted[1].callback();
+  const recorded=h.state().instrumentCaptureEvents.value.slice();
+  assert.equal(recorded.length,2);
+  assert.ok(recorded[0].startBeat<recorded[1].startBeat&&recorded.every(n=>n.stringMidi!==undefined));
+  assert.equal(h.ctx.reeds[1].time,emitted[1].time);
+  h.api.stopPlayback();
+  emitted.at(-1).callback();
+  assert.deepEqual(h.state().instrumentCaptureEvents.value,recorded);
  });
  console.log(`${count} instrument recording integration checks passed`);
  for(const suite of ['record-focus-expressive.cjs','guitar-input-gesture.cjs']){

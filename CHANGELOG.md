@@ -1,6 +1,7 @@
 ## [Feature] Try expressive input in compact Record (2026-11-29)
 
-- Guitar and bandoneon players can opt in to the Full-screen Record controls directly in compact Record. Guitar can highlight lead-sheet chord tones or load a playable grip without sounding notes. The previous input and review workflow are still available.
+- Guitar and bandoneon players can opt in to the Full-screen Record controls directly in compact Record. Guitar can highlight lead-sheet chord tones or load a playable grip without sounding notes. An optional guitar compás plays a lead-sheet rhythm and can capture its individual attacks in the take. The previous input and review workflow are still available.
+- Closing full-screen recording while still holding a note now keeps that note in the ongoing take.
 
 ## [Feature] Guitar and bandoneon in Record Focus (2026-11-29)
 

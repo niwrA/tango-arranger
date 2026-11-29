@@ -28,6 +28,9 @@ import {deleteProjectSection} from './sectionDeletion';
 import LiveCaptureTransport from './LiveCaptureTransport.vue';
 import RecordFocusView from './components/recording/RecordFocusView.vue';
 import RecordInputSettings from './components/recording/RecordInputSettings.vue';
+import {planRecordedGuitarCompas,type RecordGuitarCompas} from './guitarCompasCapture';
+import RecordGuitarCompasControl from './components/recording/RecordGuitarCompas.vue';
+import {isPlayableKeyActivation} from './playableKeyActivation';
 import {guitarInputHarmony} from './smartGuitarInput';
 import DigitalInstrumentSurface from './components/instruments/DigitalInstrumentSurface.vue';
 import {useExpressiveRecordInput} from './composables/useExpressiveRecordInput';
@@ -1834,6 +1837,8 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
   const session=captureSession;
   const first=captureFirst.value,last=captureLast.value;
   const editor=active.value;
+  const assistedPart=editor==='notes'&&expressiveRecordFamily.value==='Guitar'&&recordGuitarCompas.value!=='off'?noteInst.value:undefined;
+  const assistedPattern=assistedPart&&recordGuitarCompas.value!=='off'?recordGuitarCompas.value:undefined;
   const playbackTranspose=frozenPlaybackTranspose??((project.value.transposeSemitones??0)
     +(editor==='notes'&&captureInputSource.value==='microphone'?captureTranspose.value:0));
   try{
@@ -1842,6 +1847,7 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
     const mutedBacking=recording&&editor==='notes'&&captureInputSource.value==='microphone'&&captureMuteBacking.value;
     const needed=mutedBacking?[]:projectInstruments(project.value).filter(inst=>score.value[inst]?.length);
     // Warm the selected guitar even when this is the project's first take.
+    if(assistedPart)needed.push(assistedPart);
     if(recording&&editor==='notes'&&captureInputSource.value==='instrument'&&isGuitarPart(noteInst.value))
       needed.push(noteInst.value);
     if(recording&&editor==='notes'&&captureCountIn.value&&chordAt(project.value.bars[first]?.chord??'',project.value.beats,0).trim())
@@ -1855,13 +1861,30 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
     transport.timeSignature=project.value.beats;transport.bpm.value=project.value.bpm*captureSpeed.value;
     const countInBeats=recording&&captureCountIn.value?project.value.beats:0;
     const countInSeconds=countInBeats*60/(project.value.bpm*captureSpeed.value);
+    const compasPlans=assistedPart&&assistedPattern?Array.from({length:last-first+1},(_,i)=>
+     planRecordedGuitarCompas(project.value,assistedPart,first+i,assistedPattern,60/(project.value.bpm*captureSpeed.value))
+    ):undefined;
     let measure=0;
     transport.scheduleRepeat(time=>{
       if(session!==captureSession||active.value!==editor)return;
-      const b=first+measure%(last-first+1);measure++;
+      const relativeMeasure=measure++,b=first+relativeMeasure%(last-first+1);
+      if(assistedPart&&compasPlans&&noteInst.value===assistedPart){
+       const secondsPerBeat=60/(project.value.bpm*captureSpeed.value);
+       for(const attack of compasPlans[b-first]){
+        const at=time+attack.localBeat*secondsPerBeat;
+        const voice=renderModeledPart(assistedPart,attack.audio,at);
+        if(voice&&recording)Tone.getDraw().schedule(()=>{
+         if(session!==captureSession||!captureRecording.value||noteInst.value!==assistedPart)return;
+         const startBeat=relativeMeasure*project.value.beats+attack.localBeat;
+         prepareInstrumentCapture(startBeat);
+         recordInstrumentCapture({...attack.raw,startBeat});
+        },at);
+       }
+      }
       const currentScore=score.value;
       if(recording&&editor==='notes'&&captureInputSource.value==='microphone'&&captureMuteBacking.value)return;
       for(const inst of projectInstruments(project.value)){
+        if(inst===assistedPart&&compasPlans?.[b-first].length)continue;
         const p=project.value,beats=p.beats,notes=currentScore[inst]??[],nativePedal=midiPianoAvailable(inst);
         if(nativePedal)for(const span of pianoPedalWindows(notes,first*beats,(last+1)*beats)){
           if(span.start>=b*beats&&span.start<(b+1)*beats&&focusInstrumentAudible(inst))
@@ -2250,6 +2273,7 @@ const captureFocusButton=ref<HTMLButtonElement|null>(null);
 let compactCaptureLayout:typeof captureInputLayout.value|undefined;
 const expressiveRecordSurface=ref<{cancelGestures:()=>void}|null>(null);
 const compactExpressiveRecord=ref(false);
+const recordGuitarCompas=ref<RecordGuitarCompas|'off'>('off');
 const compactExpressiveAvailable=computed(()=>captureInputSource.value==='instrument'&&(captureIsGuitar.value&&captureInputLayout.value==='fingerboard'||captureShowsBandoneon.value));
 const expressiveRecordFamily=computed(()=>{
  if((!captureFullscreen.value&&!compactExpressiveRecord.value)||captureInputSource.value!=='instrument')return undefined;
@@ -2306,10 +2330,10 @@ function capturePilotSound(attack:RecordSurfaceAttack){
   Tone=tone;return play();
  });
 }
-function setCaptureFullscreen(open:boolean,restoreFocus=true){
+function setCaptureFullscreen(open:boolean,restoreFocus=true,commitHeld=false){
  if(captureFullscreen.value===open)return;
  if(!open){
-  expressiveRecordInput.clear(performance.now());expressiveRecordSurface.value?.cancelGestures();
+  expressiveRecordInput.clear(performance.now(),commitHeld&&captureRecording.value);expressiveRecordSurface.value?.cancelGestures();
   if(compactCaptureLayout!==undefined)setCaptureSurface(compactCaptureLayout);
   compactCaptureLayout=undefined;
  }else if(captureInputSource.value==='instrument'&&(captureIsGuitar.value||captureBandoneonLayout.value)){
@@ -2381,7 +2405,7 @@ function captureTap(pitch?:number,stringMidi?:number){
   }catch(error){captureFeedback.value=`Tap not captured: ${String(error)}`;}
 }
 function capturePointerTap(event:PointerEvent,pitch?:number){if(!event.isPrimary||event.button!==0)return;captureTap(pitch);}
-function captureKeyboardClick(event:MouseEvent,pitch?:number){if(event.detail===0)captureTap(pitch);}
+function captureKeyboardClick(event:MouseEvent,pitch?:number){if(isPlayableKeyActivation(event))captureTap(pitch);}
 function ensureCaptureKeySynth(){
  if(!captureKeySynth){
    captureKeySynth=new Tone.PolySynth(Tone.Synth,{envelope:{attack:0.025,decay:0.07,sustain:0.92,release:0.22}}).toDestination();
@@ -2557,7 +2581,7 @@ function releaseCapturePianoKey(event:PointerEvent){
 }
 function capturePianoKeyClick(event:MouseEvent,pitch:number,stringMidi?:number){
   if(captureRecording.value&&captureInputSource.value==='microphone')return;
-  if(event.detail!==0)return;
+  if(!isPlayableKeyActivation(event))return;
   capturePitch.value=pitch;
   captureSelectedString.value=stringMidi;
   if(captureRecording.value)captureTap(pitch,stringMidi);else void auditionPitch(pitch);
@@ -5588,6 +5612,7 @@ function setDuckingReduction(e:Event){project.value.melodyDucking??={enabled:tru
 const currentExpressionRanges=computed(()=>project.value.expressionRanges?.map((r,index)=>({...r,index})).filter(r=>r.instrument===noteInst.value)??[]);
 const slideSupported=computed(()=>noteInst.value!=='Piano'&&selectedEvent.value?.technique!=='pizzicato');
 const noteInst=ref<Instrument>(activeRoster.value.includes('Violin I')?'Violin I':activeRoster.value[0]);
+watch([noteInst,localSongId,()=>project.value.beats],()=>{recordGuitarCompas.value='off';});
 watch(captureMaxFret,max=>{
  captureFretManual=false;
  captureFretCount.value=max+1;
@@ -8593,7 +8618,7 @@ async function homePractise(inst:Instrument){
     <ScorePreview v-if="noteEditorTab==='score'||quickSplit" :project="quickDraft?.result.project??project" :score="quickDisplayScore" :instrument="noteInst" :from-measure="noteLoopFrom" :to-measure="noteLoopTo" :selected-note="multiNoteMode||quickDraft||quickScope!=='notes'?undefined:selectedEvent" :selected-notes="quickDraft||multiNoteMode||quickScope!=='notes'?Array.from(quickSelectedDisplayNotes):undefined" :entry-mode="quickMode==='create'&&!quickDraft&&!quickBrushActive" :brush-mode="quickBrushActive" @brush="brushFromSurface" :entry-step="noteStep" :preview-marks="quickPreviewMarks" :workspace-viewport="scoreWorkspaceViewport" @viewport="beat=>setNoteWorkspaceViewport(beat,'score')" :move-mode="quickMode==='select'&&quickScope==='notes'&&!quickDraft&&!multiNoteMode&&!mergeAnchor" @insert-at="insertFromScore" @move-note="moveScoreNote" @select="selectScoreNote" @edit="editScoreSelection" @range="selectQuickRange" @edit-range="(first,last)=>editScoreRange(noteInst,first,last)" />
   </section>
   <section id="note-panel-capture" v-show="noteEditorTab==='capture'" role="tabpanel" aria-labelledby="note-tab-capture">
-    <RecordFocusView :open="captureFullscreen" :title="rosterDisplayName(noteInst)" @exit="setCaptureFullscreen(false)">
+    <RecordFocusView :open="captureFullscreen" :title="rosterDisplayName(noteInst)" @exit="setCaptureFullscreen(false,true,true)">
       <RecordInputSettings v-model:source="captureInputSource" v-model:speed="captureSpeed"
        v-model:recording-shift="captureTranspose" :playing="capturePlaying" :microphone-starting="microphoneStarting"
        :microphone-monitoring="microphoneMonitoring" :midi-supported="midiSupported" :midi-connected="!!midiInputId"
@@ -8715,6 +8740,7 @@ async function homePractise(inst:Instrument){
         <label class="capture-setting-check"><input type="checkbox" v-model="vocalAlignmentEnabled"/> Align lyrics on Apply</label>
       </div>
     <template v-if="captureInputSource!=='microphone'">
+      <RecordGuitarCompasControl v-if="expressiveRecordFamily==='Guitar'" v-model="recordGuitarCompas" :beats="project.beats" :playing="capturePlaying"/>
       <DigitalInstrumentSurface v-if="expressiveRecordFamily" :key="noteInst" ref="expressiveRecordSurface"
        :family="expressiveRecordFamily" :compact="!captureFullscreen" :harmony="recordSurfaceHarmony" :layout="captureBandoneonLayout??undefined" :transpose="project.transposeSemitones??0"
        @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression"/>
