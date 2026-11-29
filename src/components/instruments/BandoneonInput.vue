@@ -7,7 +7,7 @@ import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
 const props=defineProps<{layout:PhysicalBandoneonLayout;transpose:number;disabled?:boolean;practice?:InstrumentPracticeCue;initialDirection?:BellowsDirection}>();
-const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[pressure:number]}>();
+const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[pressure:number,at:number]}>();
 const attackOptions=[
  ['normal','Natural','Natural','bellows-natural'],['short','Short tap','Short tap · staccato','bellows-short'],['knee','Knee bounce','Knee bounce · marcato','bellows-knee'],
  ['arrastre','Arrastre','Arrastre · lead-in','bellows-arrastre'],['shake','Shake','Bellows shake','bellows-shake'],
@@ -50,7 +50,7 @@ function tap(event:MouseEvent,button:BandoneonButton){
 }
 function setPressure(event:Event){
  const p=Number((event.target as HTMLInputElement).value);
- if(Number.isFinite(p)&&p>=.35&&p<=1.5){pressure.value=p;emit('expression',p);}
+ if(Number.isFinite(p)&&p>=.35&&p<=1.5){pressure.value=p;emit('expression',p,stamp(event));}
 }
 function cancelGestures(){
  for(const {id} of pointers.values())emit('release',{id,at:performance.now(),cancelled:true});
@@ -69,7 +69,7 @@ defineExpose({cancelGestures});
    @direction="setDirection" @down="down" @up="up" @tap="tap">
    <template #practice-cue>
     <slot name="practice-cue"/>
-    <label class="bellows-expression" title="Changes playback loudness for the whole instrument. The take stores the pressure at each attack.">
+    <label class="bellows-expression" title="Changes playback loudness for the whole instrument. The take records pressure changes while a note sounds.">
      <span>Bellows pressure <output>{{inputPressure}}%</output></span>
      <input type="range" min=".35" max="1.5" step=".01" :value="pressure" :disabled="disabled" aria-label="Bellows pressure" @input="setPressure">
     </label>

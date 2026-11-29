@@ -61,3 +61,42 @@ assert.deepEqual(bellows.map(n=>[n.bandoneonButtonId,n.bellowsDirection,n.bellow
  assert.ok(Math.abs(take[0].durationBeats-.13)<1e-9);
  console.log('PASS short bellows taps retain physical metadata and cap recorded length under a long hold');
 }
+
+{
+ const take=[],played=[];
+ const input=useExpressiveRecordInput({beat:at=>at/500,writePitch:p=>p,prepare(){},record:e=>take.push(e),
+  sound:e=>({release(){},stop(){},expression:value=>played.push([e.id,value])})});
+ const button=(id,at)=>({id,at,physicalKey:id,bandoneonButtonId:id,pitch:64,velocity:92,bellowsPressure:1});
+ input.attack(button('left:1',100));
+ input.attack(button('right:1',200));
+ input.expression(.6,300);
+ input.expression(1.4,400);
+ input.expression(5,450); // invalid pressure must affect neither playback nor the take
+ input.release({id:'left:1',at:500});
+ input.expression(1.1,525);
+ input.clear(600,true);
+ assert.deepEqual(played,[['left:1',.6],['right:1',.6],['left:1',1.4],['right:1',1.4],['right:1',1.1]]);
+ const left=[{at:0,pressure:1},{at:.5,pressure:.6},{at:.75,pressure:1.4},{at:1,pressure:1.4}];
+ assert.deepEqual(take[0].bellowsPressureCurve,left);
+ assert.deepEqual(take[1].bellowsPressureCurve,[{at:0,pressure:1},{at:.25,pressure:.6},{at:.5,pressure:1.4},{at:.8125,pressure:1.1},{at:1,pressure:1.1}]);
+ for(const raw of [true,false]){
+  const review=captureReviewNotes(captureTimingPreview(take,[],settings,raw));
+  const score=captureReviewScore(review,4,'Bandoneon I');
+  assert.deepEqual(score.map(n=>n.bellowsPressureCurve),take.map(n=>n.bellowsPressureCurve));
+  assert.notEqual(score[0].bellowsPressureCurve,take[0].bellowsPressureCurve);
+ }
+ const across=[{...take[0],startBeat:3.5,durationBeats:1,bellowsPressureCurve:[{at:0,pressure:.5},{at:1,pressure:1.5}]}];
+ const split=captureReviewNotes(captureTimingPreview(across,[],settings,true));
+ assert.deepEqual(split.map(n=>[n.bar,n.bellowsPressure,n.bellowsPressureCurve]),[
+  [0,.5,[{at:0,pressure:.5},{at:1,pressure:1}]],
+  [1,1,[{at:0,pressure:1},{at:1,pressure:1.5}]]
+ ]);
+ input.attack(button('right:cancel',700));input.expression(.5,750);input.release({id:'right:cancel',at:800,cancelled:true});
+ assert.equal(take.length,2,'a canceled gesture cannot leave an automation event');
+ const {appendBellowsPressureSample,captureBellowsPressureCurve,validBellowsPressureCurve,BELLOW_PRESSURE_POINTS}=load('src/bellowsPressureCurve.ts');
+ const dense=[];for(let i=0;i<1000;i++)appendBellowsPressureSample(dense,i,.25+1.2*Math.abs(Math.sin(i/5)));
+ assert.equal(dense.length,BELLOW_PRESSURE_POINTS);
+ const bounded=captureBellowsPressureCurve(dense,0,1000);
+ assert.ok(validBellowsPressureCurve(bounded)&&bounded.length<=BELLOW_PRESSURE_POINTS);
+ console.log('PASS shared pressure uses transport beats, overlaps independently, bounds samples, clips barlines and survives Raw/Snapped');
+}

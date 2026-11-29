@@ -1,4 +1,5 @@
 import type {CapturedTap} from './tapCapture';
+import {sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import type {TangoGesture} from './tangoGestures';
 import {recordedPerformanceFields,type RecordedPerformanceFields} from './recordInstrumentEvents';
 
@@ -70,6 +71,7 @@ export function quantizeInstrumentCapture(
   // A tap has no release timestamp. Its inferred length may not erase a rest
   // or cover the following attack, even with a coarse duration grid.
   if(event.durationBeats===undefined)duration=Math.min(duration,provisionalLimit);
+  const fullDuration=duration;
   duration=round(Math.min(duration,loop?total:total-start));
   let cursor=start,remaining=duration,firstSegment=true;
   while(remaining>0){
@@ -78,7 +80,10 @@ export function quantizeInstrumentCapture(
    const beat=round(position%beats);
    const segment=round(Math.min(remaining,beats-beat));
    if(segment<=0)break;
-   const note:TimedInstrumentCapture={bar,beat,pitch:event.pitch,duration:segment,...recordedPerformanceFields(event),
+   const elapsed=duration-remaining;
+   const pressureCurve=sliceBellowsPressureCurve(event.bellowsPressureCurve,elapsed/fullDuration,(elapsed+segment)/fullDuration);
+   const note:TimedInstrumentCapture={bar,beat,pitch:event.pitch,duration:segment,...recordedPerformanceFields({
+    ...event,bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve?.[0].pressure??event.bellowsPressure}),
     ...(event.velocity!==undefined?{velocity:event.velocity}:{}),
     ...(event.durationBeats===undefined?{provisional:true as const}:{}),
     ...(event.stringMidi!==undefined?{stringMidi:event.stringMidi}:{}),

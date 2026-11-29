@@ -2,6 +2,7 @@
 import {computed,defineAsyncComponent,ref,watch} from 'vue';
 import AppIcon from './AppIcon.vue';
 import {GUITAR_STANDARD_TUNING,isGuitarInstrument} from './guitarFretboard';
+import {validBellowsPressureCurve} from './bellowsPressureCurve';
 import {captureReviewScore,type CaptureReviewNote,type CaptureTakeTiming} from './captureTakeReview';
 import {midiName,type Instrument,type Project,type Score} from './music';
 
@@ -30,7 +31,7 @@ function guitarString(note:CaptureReviewNote){
  const index=note.stringMidi===undefined?-1:GUITAR_STANDARD_TUNING.findIndex(pitch=>pitch===note.stringMidi);
  return isGuitarInstrument(props.instrument)&&index>=0?'String '+(6-index):'';
 }
-function noteLabel(n:CaptureReviewNote){return label(n.pitch)+(guitarString(n)?', '+guitarString(n):'')+', measure '+(n.bar+1)+', beat '+short(n.beat+1)+', '+durationLabel(n.duration);}
+function noteLabel(n:CaptureReviewNote){return label(n.pitch)+(guitarString(n)?', '+guitarString(n):'')+', measure '+(n.bar+1)+', beat '+short(n.beat+1)+', '+durationLabel(n.duration)+(validBellowsPressureCurve(n.bellowsPressureCurve)?', recorded bellows pressure curve':'');}
 function left(n:CaptureReviewNote){return ((n.bar-props.first)*beats.value+n.beat)/totalBeats.value*100+'%';}
 function width(n:CaptureReviewNote){return n.duration/totalBeats.value*100+'%';}
 function audition(index:number){selected.value=index;const note=props.notes[index];if(note&&!props.disabled)emit('audition',note);}

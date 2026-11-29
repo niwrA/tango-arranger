@@ -1,3 +1,8 @@
+## [Feature] Record continuous bandoneon bellows pressure (2026-11-29)
+
+- Hold one or more bandoneon buttons and move **Bellows pressure** in Record to capture a shared swell. Review and arrangement playback replay the movement with each note; the inspector can switch a note back to constant pressure as an undoable edit.
+- The slider also changes loudness and reed brightness in Expressive Tutor and Free Play, without recording there. Portable projects and Tango Arranger MusicXML reimport preserve the recording; other notation apps may not play the pressure changes.
+
 ## [Feature] Expressive guitar and bandoneon in Learn and Performance (2026-11-29)
 
 - **Learn → Play on screen → Expressive keys** brings the Record input into Tutor, including guitar harmonics and the exact bandoneon buttons and bellows directions in the exercise. The classic controls remain available.

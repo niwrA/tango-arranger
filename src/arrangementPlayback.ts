@@ -1,4 +1,5 @@
 import {guitarPlaybackNotes,isGuitarPart} from './guitarPlayback';
+import {joinBellowsPressureCurves,sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import {bellowsOpeningAt} from './bandoneonPracticeGuide';
 import {authoritativeBandoneonLayoutForPart} from './bandoneon';
 import {customBandoneonLayoutForPart} from './bandoneonLayoutFormat';
@@ -49,7 +50,10 @@ export function tiedPlaybackNotes(notes:readonly Note[],instrument?:Instrument):
   const previous=last.get(key);
   if(note.xmlTieContinuation&&previous&&Math.abs(previous.start+previous.duration-note.start)<1e-5){
    const audible=note.start-previous.start+noteSoundingDuration(note);
-   previous.duration=note.start+note.duration-previous.start;
+   const combinedDuration=note.start+note.duration-previous.start;
+   const pressureCurve=joinBellowsPressureCurves(previous.bellowsPressureCurve,note.bellowsPressureCurve,previous.duration/combinedDuration,bellowsNotePressure(previous),bellowsNotePressure(note));
+   if(pressureCurve)previous.bellowsPressureCurve=pressureCurve;
+   previous.duration=combinedDuration;
    previous.gate=audible/previous.duration;
   }else{
    const copy={...note};result.push(copy);last.set(key,copy);
@@ -114,7 +118,9 @@ export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infi
   if(n.start>=start&&n.start+n.duration<=end)return [n];
   const onset=Math.max(start,n.start),duration=Math.min(end,n.start+n.duration)-onset;
   if(duration<=1e-7)return [];
-  return [{...n,start:onset,duration,gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration)}].filter(n=>n.gate>0);
+  const pressureCurve=sliceBellowsPressureCurve(n.bellowsPressureCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
+  return [{...n,start:onset,duration,gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
+   ...(pressureCurve?{bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve[0].pressure}:{})}].filter(n=>n.gate>0);
  });
 }
 

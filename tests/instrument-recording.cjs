@@ -48,6 +48,7 @@ const {quantizeInstrumentCapture}=load('src/instrumentCaptureTiming.ts');
 const {isPlayableKeyActivation}=load('src/playableKeyActivation.ts');
 const {planRecordedGuitarCompas}=load('src/guitarCompasCapture.ts');
 const {recordedPerformanceFields}=load('src/recordInstrumentEvents.ts');
+const {validBellowsPressureCurve}=load('src/bellowsPressureCurve.ts');
 const {classifyViolinCapture}=load('src/violinCapture.ts');
 const {isGuitarInstrument}=load('src/guitarFretboard.ts');
 const {capturePosition,addCapturedTap,melodyFromTaps}=load('src/tapCapture.ts');
@@ -105,7 +106,7 @@ function harness(){
   active:ref('notes'),noteInst:ref('Piano'),noteLoopFrom:ref(1),noteLoopTo:ref(1),
   plannedPhrasesByMeasure:ref({}),score:ref({Piano:[],'Violin I':[]}),INSTRUMENTS:['Piano','Violin I'],Tone:tone,
   startAudioFromGesture:async()=>tone,stopMicrophoneCapture(){},playExpressiveEvent(){},
-  recordedPerformanceFields,quantizeInstrumentCapture,classifyViolinCapture,capturePosition,addCapturedTap,melodyFromTaps,
+  recordedPerformanceFields,validBellowsPressureCurve,quantizeInstrumentCapture,classifyViolinCapture,capturePosition,addCapturedTap,melodyFromTaps,
   measureArticulation,measureLoopEvents,chordAt,chordTones,midiName,isGuitarInstrument,
   auditionPitch:async()=>{},clearInterval(){},performanceTicker:null,noteLoopSession:0,rhythmLoopSession:0,
   synth:null,loopSynth:null,rhythmLoopSynth:null,instrumentSynths:new Map(),samplePlayers:new Map(),

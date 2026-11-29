@@ -96,6 +96,7 @@ import {playGuitarNote,stopGuitarVoices,setGuitarGain,type GuitarVoice} from './
 import {guitarPlaybackNotes,guitarSampleLocation,isGuitarPart,type GuitarAudioEvent} from './guitarPlayback';
 import {prepareGuitarSamplePilot} from './guitarSamplePilot';
 import {playBandoneonNote,stopBandoneonVoices,setBandoneonGain} from './bandoneonAudio';
+import {sliceBellowsPressureCurve,validBellowsPressureCurve} from './bellowsPressureCurve';
 import {isVoiceGuidePart,usesModeledAudio,playVoiceGuide,stopVoiceGuide,setVoiceGuideGain,type VoiceGuideHandle} from './voiceGuideAudio';
 import BandoneonLayoutEditor from './BandoneonLayoutEditor.vue';
 import BandoneonExpression from './BandoneonExpression.vue';
@@ -2354,8 +2355,7 @@ function capturePilotSound(attack:RecordSurfaceAttack){
   return {
    release:(damped?:boolean)=>damped?voice.stop():short?undefined:voice.release(Math.max(Tone.now(),now+CAPTURE_MONITOR_TAP_SECONDS)),
    stop:()=>voice.stop(),
-   expression:attack.bellowsPressure===undefined?undefined:(pressure:number)=>
-    voice.setGainDb(instrumentGainDb(inst)+16*Math.log10(Math.max(.35,pressure)/attack.bellowsPressure!)),
+   expression:'setPressure' in voice?(pressure:number)=>voice.setPressure(pressure):undefined,
   };
  };
  if(Tone?.getContext().state==='running')return play();
@@ -2935,11 +2935,11 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
   for(const n of notes){
    const pitch=Math.max(0,Math.min(127,n.pitch+(project.value.transposeSemitones??0)));
    const startBeat=n.startBeat??nextBeat,duration=n.duration*secondsPerBeat;
-   const sounding=Math.max(0.01,duration*0.9),time=origin+startBeat*secondsPerBeat;
+   const sounding=Math.max(0.01,duration*(validBellowsPressureCurve(n.bellowsPressureCurve)?1:0.9)),time=origin+startBeat*secondsPerBeat;
    if(isGuitarPart(inst)||inst.startsWith('Bandoneon'))renderModeledPart(inst,{
     pitch,durationSeconds:sounding,velocity:n.velocity??89,guitarAttack:n.guitarAttack,
     guitarStringMidi:n.stringMidi,guitarFret:n.guitarFret,guitarTechnique:n.guitarTechnique,
-    guitarStroke:n.guitarStroke,guitarRightFinger:n.guitarRightFinger,bellowsAttack:n.bellowsAttack,bellowsShake:n.bellowsShake},
+    guitarStroke:n.guitarStroke,guitarRightFinger:n.guitarRightFinger,bellowsAttack:n.bellowsAttack,bellowsShake:n.bellowsShake,bellowsPressureCurve:n.bellowsPressureCurve},
     time,n.staffOverride,undefined,false,n.bellowsDirection,n.bellowsPressure);
    else triggerInstrument(inst,pitch,sounding,time,.7);
    nextBeat=startBeat+n.duration;
@@ -4909,9 +4909,10 @@ function triggerInstrument(inst:string,pitch:number,duration:number,time:number,
  else instrumentSynth(inst).triggerAttackRelease(Tone.Frequency(pitch,'midi').toFrequency(),duration,time,velocity);
 }
 type DraftInstrumentPreview={project:Project;output:AudioNode;review?:boolean};
-function renderBellowsSegment(inst:Instrument,event:ReturnType<typeof measureLoopEvents>[number],segment:BellowsPlaybackSegment,duration:number,time:number,focusGain:number,destination?:AudioNode){
+function renderBellowsSegment(inst:Instrument,event:ReturnType<typeof measureLoopEvents>[number],segment:BellowsPlaybackSegment,duration:number,time:number,focusGain:number,destination?:AudioNode,note?:Note){
  const scale=(v:number)=>Math.max(1,Math.min(127,Math.round(v*focusGain)));
- renderModeledPart(inst,{...event,durationSeconds:duration,velocity:scale(event.velocity),endVelocity:event.endVelocity===undefined?undefined:scale(event.endVelocity),bellowsQuickRelease:segment.quickRelease},time,segment.button.hand==='right'?1:2,destination,false,segment.direction,event.bandoneonPressure??segment.pressure);
+ const curve=note?sliceBellowsPressureCurve(note.bellowsPressureCurve,(segment.start-note.start)/note.duration,(segment.end-note.start)/note.duration):event.bellowsPressureCurve;
+ renderModeledPart(inst,{...event,durationSeconds:duration,velocity:scale(event.velocity),endVelocity:event.endVelocity===undefined?undefined:scale(event.endVelocity),bellowsQuickRelease:segment.quickRelease,bellowsPressureCurve:curve},time,segment.button.hand==='right'?1:2,destination,false,segment.direction,curve?.[0].pressure??event.bandoneonPressure??segment.pressure);
 }
 // Both orchestra and isolated preview use the same instrument renderer.
 function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measureLoopEvents>[number],duration:number,time:number,focusGain=1,preview?:DraftInstrumentPreview){
@@ -4927,7 +4928,7 @@ function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measur
    for(const segment of segments){
     const start=Math.max(0,clock(segment.start)-origin),length=Math.min(duration-start,clock(segment.end)-clock(segment.start));
     if(length<=0)continue;
-    renderBellowsSegment(inst as Instrument,event,segment,length,time+start,focusGain,preview?.output);
+    renderBellowsSegment(inst as Instrument,event,segment,length,time+start,focusGain,preview?.output,n);
    }
   }else return renderModeledPart(inst,expression,time,event.bandoneonStaff,preview?.output,false,event.bandoneonDirection,event.bandoneonPressure);
   return;
@@ -5040,7 +5041,7 @@ async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
         const event=measureLoopEvents([n],bar,p.beats,p.bpm,p.transposeSemitones??0,p.expressionRanges??[],inst,p,true)[0];
         if(!event)return;
         const duration=scoreClockSeconds(tempoMarks,startBpm,segment.start,segment.end,rehearsalSpeed.value);
-        renderBellowsSegment(inst,event,segment,duration,time,performanceFocus.value&&performanceFocus.value!==inst?0.3:1);
+        renderBellowsSegment(inst,event,segment,duration,time,performanceFocus.value&&performanceFocus.value!==inst?0.3:1,undefined,n);
        },beatOffsetTicks(segment.start-transportStartBeat,transport.PPQ));
        continue;
       }
@@ -6994,6 +6995,13 @@ function setSelectedBellows(field:'bellowsDirection'|'bandoneonButtonId'|'bellow
   next[field]=n;
  }
  try{commitInspectedNote(old,next);}catch(e){message.value=String(e);}
+}
+function flattenSelectedBellowsPressure(){
+ const old=selectedEvent.value;
+ if(!old||!noteInst.value.startsWith('Bandoneon')||!validBellowsPressureCurve(old.bellowsPressureCurve))return;
+ const next={...old,bellowsPressure:old.bellowsPressureCurve[0].pressure};
+ delete next.bellowsPressureCurve;
+ try{commitInspectedNote(old,next);}catch(error){message.value=String(error);}
 }
 const selectedBellowsSuggestion=computed(()=>{
  const n=selectedEvent.value,inst=noteInst.value,p=project.value;
@@ -9135,7 +9143,7 @@ async function homePractise(inst:Instrument){
        <label>Bellows direction<select :value="selectedEvent.bellowsDirection??''" @change="setSelectedBellows('bellowsDirection',($event.target as HTMLSelectElement).value)"><option value="">Auto / unmarked</option><option value="pull">Pull · open</option><option value="push">Push · close</option></select></label>
        <label v-if="selectedPhysicalLayout">Physical button<select :value="selectedEvent.bandoneonButtonId??''" @change="setSelectedBellows('bandoneonButtonId',($event.target as HTMLSelectElement).value)"><option value="">Auto</option><option v-if="selectedEvent.bandoneonButtonId&&!selectedBandoneonButtons.some(b=>b.id===selectedEvent.bandoneonButtonId)" :value="selectedEvent.bandoneonButtonId">Unavailable: {{selectedEvent.bandoneonButtonId}}</option><option v-for="b in selectedBandoneonButtons" :key="b.id" :value="b.id">{{b.hand}} · {{b.id}}</option></select></label>
        <small v-if="selectedBellowsSuggestion" class="hint">Suggested: {{selectedBellowsSuggestion.direction??'No continuous assignment'}}{{selectedBellowsSuggestion.button?' · button '+selectedBellowsSuggestion.button:''}}{{selectedBellowsSuggestion.reversal?' · reversal':''}}</small><small class="hint">Explicit direction and button choices constrain physical planning. Check conflicts in Arrangement Review.</small>
-       <BandoneonExpression :pressure="selectedEvent.bellowsPressure" :shake="selectedEvent.bellowsShake" :attack="selectedEvent.bellowsAttack" @attack="setSelectedBellows('bellowsAttack',$event)" @pressure="setSelectedBellows('bellowsPressure',$event)" @shake="setSelectedBellows('bellowsShake',$event)"/>
+       <BandoneonExpression :pressure="selectedEvent.bellowsPressure" :curve="selectedEvent.bellowsPressureCurve" @flatten="flattenSelectedBellowsPressure" :shake="selectedEvent.bellowsShake" :attack="selectedEvent.bellowsAttack" @attack="setSelectedBellows('bellowsAttack',$event)" @pressure="setSelectedBellows('bellowsPressure',$event)" @shake="setSelectedBellows('bellowsShake',$event)"/>
       </template>
       <label>Base velocity · {{selectedEvent.velocity??80}} / 127<input type="range" min="1" max="127" :value="selectedEvent.velocity??80" @input="updateSelectedNote('velocity',($event.target as HTMLInputElement).value)"/><input type="number" min="1" max="127" :value="selectedEvent.velocity??80" @change="updateSelectedNote('velocity',($event.target as HTMLInputElement).value)"/></label>
       <label>Articulation<select :value="selectedEvent.articulation??'inherit'" @change="updateSelectedNote('articulation',($event.target as HTMLSelectElement).value)"><option value="inherit">Unmarked</option><option value="staccato">Staccato · (short playback)</option><option value="marcato_staccato">Marcato &gt; (accented)</option><option value="legato">Legato</option></select></label>
