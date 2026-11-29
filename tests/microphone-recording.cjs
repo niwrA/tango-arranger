@@ -64,6 +64,7 @@ const {playbackNotesInRange}=loadModule('arrangementPlayback');
 const {chordAt,chordTones}=loadModule('music');
 const {addCapturedTap,melodyFromTaps}=loadModule('tapCapture');
 const {quantizeInstrumentCapture}=loadModule('instrumentCaptureTiming');
+const {recordedPerformanceFields}=loadModule('recordInstrumentEvents');
 const {microphoneScoreMidi}=loadModule('microphoneTuner');
 const {practiceMidi,expectedFrequency}=loadModule('learnPitch');
 const {isGuitarInstrument}=loadModule('guitarFretboard');
@@ -100,7 +101,7 @@ function harness(){
    const loaded=unlocks.length?unlocks.shift():Promise.resolve(tone);
    return Promise.all([loaded,resume]).then(([module])=>module);
   },
-  measureLoopEvents,playbackNotesInRange,chordAt,chordTones,addCapturedTap,melodyFromTaps,microphoneScoreMidi,quantizeInstrumentCapture,
+  measureLoopEvents,playbackNotesInRange,chordAt,chordTones,addCapturedTap,melodyFromTaps,microphoneScoreMidi,recordedPerformanceFields,quantizeInstrumentCapture,
   reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS,practiceMidi,isGuitarInstrument,tuningReferenceFor,
   usesModeledAudio,projectInstruments:()=>Object.keys(ctx.score.value),
   prepareSamples:async()=>{},midiPianoAvailable:()=>false,panicMidi(){},

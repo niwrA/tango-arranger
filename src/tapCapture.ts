@@ -1,7 +1,7 @@
 /** Live tap capture: transport-time input is quantized into written beats.
  * Pure functions here deliberately do not depend on the audio engine or DOM.
  * A take remains a draft until explicitly applied by an editor. */
-export type CapturedTap={bar:number;beat:number;pitch?:number;stringMidi?:number};
+export type CapturedTap={bar:number;beat:number;pitch?:number;stringMidi?:number;bandoneonButtonId?:string};
 export type CapturedRhythm={beat:number;duration:number;accent:boolean};
 const round=(n:number)=>Math.round(n*1000000)/1000000;
 export function capturePosition(seconds:number,bpm:number,beats:number,first:number,last:number,step=0.25,latencyMs=0):Pick<CapturedTap,'bar'|'beat'>{
@@ -18,7 +18,7 @@ export function addCapturedTap(taps:CapturedTap[],tap:CapturedTap,mode:'rhythm'|
   if(!Number.isInteger(tap.bar)||tap.bar<0||!Number.isFinite(tap.beat)||tap.beat<0||
     (mode==='melody'&&(!Number.isInteger(tap.pitch)||tap.pitch!<0||tap.pitch!>127)))throw Error('Invalid captured tap');
   return [...taps.filter(t=>!(t.bar===tap.bar&&Math.abs(t.beat-tap.beat)<1e-7&&
-    (mode==='rhythm'||t.pitch===tap.pitch&&t.stringMidi===tap.stringMidi))),{...tap}];
+    (mode==='rhythm'||t.pitch===tap.pitch&&t.stringMidi===tap.stringMidi&&t.bandoneonButtonId===tap.bandoneonButtonId))),{...tap}];
 }
 /** Short taps produce a 1-beat maximum written duration; gaps remain rests.
  * Duration is always limited to the next attack or measure boundary. */

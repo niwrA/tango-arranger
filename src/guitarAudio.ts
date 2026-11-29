@@ -87,7 +87,8 @@ export function playGuitarNote(ctx:BaseAudioContext,part:string,event:GuitarEven
  const count=technique==='tremolo'?Math.min(96,Math.max(1,Math.floor(event.guitarPlucks??duration*8)),Math.max(1,Math.floor(duration/.033))):1;
  const velocity=clamp(Number.isFinite(event.velocity)?event.velocity:85,1,127)/127;
  const finger=event.guitarRightFinger;
- const brighter=!harmonic&&!connected&&(finger==='p'||finger==='a'||Boolean(event.guitarStroke)||velocity>.7);
+ const brighter=!harmonic&&!connected&&(event.guitarAttack!==undefined?event.guitarAttack==='pick':
+  finger==='p'||finger==='a'||Boolean(event.guitarStroke)||velocity>.7);
  const bank=bankFor(ctx),mix=ctx.createGain(),stopGate=ctx.createGain();
  mix.gain.value=gainDb(options.gainDb??0);
  mix.connect(stopGate);stopGate.connect(options.destination??ctx.destination);
