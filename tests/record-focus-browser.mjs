@@ -291,3 +291,20 @@ test('Bandoneon articulation sits beside the bellows direction, with icons on wi
   assert.deepEqual(errors,[]);
  }
 });
+
+test('Bandoneon Record uses the available width in compact and full-screen layouts',async t=>{
+ const {page,button,dialog}=await recordFocus(t,'Bandoneon I',{width:1536,height:1060});
+ const toolbar=dialog.locator('.capture-bandoneon-toolbar');
+ assert.equal(await toolbar.getByRole('button',{name:'← Pull · Open →'}).innerText(),'','Pull has an icon and an accessible name, not a visible label');
+ const full=await dialog.getByRole('group',{name:'Playable bandoneon keyboard'}).boundingBox();
+ const dialogBox=await dialog.boundingBox();
+ assert.ok(full.width>=dialogBox.width-26,`Full-screen keyboard must follow window width: ${full.width}/${dialogBox.width}`);
+ await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+ const compact=page.locator('#capture-focus-panel');
+ await compact.getByRole('button',{name:'Bandoneon',exact:true}).click();
+ const board=compact.getByRole('group',{name:'Playable bandoneon keyboard'});
+ await board.waitFor();
+ const inner=await board.boundingBox(),outer=await compact.boundingBox();
+ assert.ok(inner.width>=outer.width-18,`Compact keyboard must follow panel width: ${inner.width}/${outer.width}`);
+ assert.equal(await compact.getByRole('button',{name:'✓ Expressive input'}).getAttribute('aria-pressed'),'true');
+});
