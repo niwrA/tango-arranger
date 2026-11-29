@@ -344,10 +344,9 @@ test('Bandoneon Record uses the available width in compact and full-screen layou
  assert.ok(full.width>=dialogBox.width-26,`Full-screen keyboard must follow window width: ${full.width}/${dialogBox.width}`);
  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
  const compact=page.locator('#capture-focus-panel');
- await compact.getByRole('button',{name:'Bandoneon',exact:true}).click();
  const board=compact.getByRole('group',{name:'Playable bandoneon keyboard'});
  await board.waitFor();
  const inner=await board.boundingBox(),outer=await compact.boundingBox();
  assert.ok(inner.width>=outer.width-18,`Compact keyboard must follow panel width: ${inner.width}/${outer.width}`);
- assert.equal(await compact.getByRole('button',{name:'✓ Expressive input'}).getAttribute('aria-pressed'),'true');
+ assert.equal(await compact.getByRole('button',{name:'Bandoneon',exact:true}).getAttribute('aria-pressed'),'true');
 });
