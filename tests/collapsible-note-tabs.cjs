@@ -16,7 +16,7 @@ check('tab panels have visible state, labels and role',()=>{for(const tab of ['n
 check('navigation and shared controls appear before tabs',()=>{for(const label of ['<MeasureRangeControl','select v-model="noteInst"','@click="toggleNoteLoop"'])assert.ok(idx(label)>=0&&idx(label)<idx('class="note-subtabs"'),label);});
 check('note settings are collapsible',()=>{assert.match(editor,/aria-controls="note-settings-popup"/);assert.match(editor,/v-if="noteSettingsOpen" id="note-settings-popup"/);});
 check('note grid remains in Notes panel',()=>assert.ok(idx('id="note-panel-notes"')<idx('class="note-grid-scroll"')));
-check('live capture stays in Live input panel',()=>assert.ok(idx('id="note-panel-capture"')<idx('id="capture-focus-panel"')&&idx('id="capture-focus-panel"')<idx('id="note-panel-figures"')));
+check('live capture stays in Live input panel',()=>assert.ok(idx('id="note-panel-capture"')<idx('<RecordFocusView')&&idx('<RecordFocusView')<idx('id="note-panel-figures"')));
 check('figure controls only in Figures panel',()=>assert.ok(idx('id="note-panel-figures"')<idx('aria-label="Note figure generator"')&&idx('aria-label="Note figure generator"')<idx('id="note-panel-expression"')));
 check('expression controls in Expression panel',()=>assert.ok(idx('id="note-panel-expression"')<idx('aria-label="Expression ranges"')&&idx('aria-label="Expression ranges"')<idx('id="note-panel-notes"')));
 check('note entry settings and selected note essentials retain separate controls',()=>{assert.match(editor,/aria-label="Note entry"/);assert.match(editor,/<details class="control-fold selected-note-fold" open><summary>Essentials/);});

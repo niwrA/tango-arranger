@@ -1,9 +1,10 @@
 import type {CapturedTap} from './tapCapture';
 import type {TangoGesture} from './tangoGestures';
+import {recordedPerformanceFields,type RecordedPerformanceFields} from './recordInstrumentEvents';
 
 /** Original transport timing, before any note grid is applied. Starts are
  * relative to the selected recording range; a missing duration is a tap. */
-export type InstrumentCaptureEvent={
+export type InstrumentCaptureEvent=RecordedPerformanceFields&{
  startBeat:number;durationBeats?:number;pitch:number;velocity?:number;stringMidi?:number;staffOverride?:1|2;
  approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;
 };
@@ -13,7 +14,7 @@ export type InstrumentCaptureTimingOptions={
  /** Optional rhythm target in the same measure. No matching target uses the onset grid. */
  onsetTarget?:(bar:number,beat:number)=>number|undefined;
 };
-export type TimedInstrumentCapture=CapturedTap&{
+export type TimedInstrumentCapture=CapturedTap&RecordedPerformanceFields&{
  pitch:number;duration:number;velocity?:number;stringMidi?:number;staffOverride?:1|2;provisional?:true;
  approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;
 };
@@ -77,7 +78,7 @@ export function quantizeInstrumentCapture(
    const beat=round(position%beats);
    const segment=round(Math.min(remaining,beats-beat));
    if(segment<=0)break;
-   const note:TimedInstrumentCapture={bar,beat,pitch:event.pitch,duration:segment,
+   const note:TimedInstrumentCapture={bar,beat,pitch:event.pitch,duration:segment,...recordedPerformanceFields(event),
     ...(event.velocity!==undefined?{velocity:event.velocity}:{}),
     ...(event.durationBeats===undefined?{provisional:true as const}:{}),
     ...(event.stringMidi!==undefined?{stringMidi:event.stringMidi}:{}),
@@ -89,7 +90,7 @@ export function quantizeInstrumentCapture(
      ...(event.gesture.partner?{partner:event.gesture.partner.map(point=>({...point}))}:{})}}:{})
    };
    // Different physical strings can deliberately sound the same pitch.
-   result.set(`${bar}:${beat}:${event.pitch}:${event.stringMidi??''}`,note);
+   result.set(`${bar}:${beat}:${event.pitch}:${event.stringMidi??event.bandoneonButtonId??''}`,note);
    cursor=round(cursor+segment);remaining=round(remaining-segment);firstSegment=false;
   }
  }

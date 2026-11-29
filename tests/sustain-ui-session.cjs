@@ -52,7 +52,7 @@ check('note-editor capture pointer sustains outside recording and releases on po
  assert.ok(section.includes('heldCaptureKeys.set(id,touch)'));
  assert.ok(section.includes('startCaptureKeyAudio(touch,id)'));
  assert.ok(app.includes('const held=heldCaptureKeys.get(id)===touch'));
- assert.ok(app.includes('monitorCapturePitch(touch.pitch,touch.bellows,!held)'));
+ assert.ok(app.includes('monitorCapturePitch(touch.pitch,touch.bellows,!held,touch.stringMidi)'));
  assert.ok(section.includes('releaseCaptureMonitorPitch('));
  assert.ok(section.includes("if(event.type==='pointercancel'||!captureRecording.value||held.started<0)return;"));
  assert.ok(app.includes('const captureMonitorPitches=new Set<number>()'));

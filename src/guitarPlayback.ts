@@ -8,8 +8,12 @@ type GuitarNote=Note&{
  guitarStroke?:'down'|'up';guitarRightFinger?:'p'|'i'|'m'|'a';
  guitarConnected?:boolean;
  guitarCut?:boolean;
+ guitarAttack?:'pick'|'finger';
 };
 export type GuitarAudioEvent={
+ guitarAttack?:'pick'|'finger';
+ guitarStringMidi?:number;
+ guitarFret?:number;
  guitarTechnique?:GuitarNote['guitarTechnique'];
  guitarStroke?:GuitarNote['guitarStroke'];
  guitarRightFinger?:GuitarNote['guitarRightFinger'];
@@ -19,10 +23,20 @@ export type GuitarAudioEvent={
  guitarPlucks?:number;
 };
 const EPS=1e-7;
+export function guitarSampleLocation(pitch:number,stringMidi?:number,guitarFret?:number):Pick<GuitarAudioEvent,'guitarStringMidi'|'guitarFret'>{
+ const positions=stringMidi===undefined?guitarPitchCandidates(pitch):[];
+ const position=stringMidi===undefined?positions.find(p=>guitarFret===undefined||p.fret===guitarFret):guitarPosition(pitch,stringMidi);
+ return position&&(guitarFret===undefined||position.fret===guitarFret)?{guitarStringMidi:position.stringMidi,guitarFret:position.fret}:{};
+}
 export function guitarAudioExpression(note:Note,soundingBeats:number,transpose:number):GuitarAudioEvent{
  const n=note as GuitarNote;
  const approach=n.approachSlideFrom===undefined?undefined:Math.max(0,Math.min(127,n.approachSlideFrom+transpose));
+ const physical=n.guitarTechnique==='natural-harmonic'&&n.stringMidi!==undefined&&n.guitarFret!==undefined
+  ?guitarNaturalHarmonicPosition(n.pitch+transpose,n.stringMidi,n.guitarFret)
+  :undefined;
+ const location=physical?{guitarStringMidi:physical.stringMidi,guitarFret:physical.fret}:guitarSampleLocation(n.pitch+transpose,n.stringMidi,n.guitarFret);
  return {
+  ...location,guitarAttack:n.guitarAttack,
   guitarTechnique:n.guitarTechnique,guitarStroke:n.guitarStroke,guitarRightFinger:n.guitarRightFinger,
   guitarConnected:n.guitarConnected,guitarCut:n.guitarCut,guitarApproachFrom:approach,
   guitarPlucks:n.guitarTechnique==='tremolo'?Math.max(1,Math.min(96,Math.ceil(soundingBeats*4-EPS))):undefined,

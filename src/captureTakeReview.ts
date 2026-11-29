@@ -1,9 +1,10 @@
 import {quantizeInstrumentCapture,type InstrumentCaptureEvent,type InstrumentCaptureTimingOptions,type TimedInstrumentCapture} from './instrumentCaptureTiming';
 import {addCapturedTap,type CapturedTap} from './tapCapture';
 import type {Instrument,Note} from './music';
+import {recordedPerformanceFields,type RecordedPerformanceFields} from './recordInstrumentEvents';
 
 export type CaptureTakeTiming='draft'|'raw'|'snapped';
-export type CaptureReviewNote=Pick<TimedInstrumentCapture,'bar'|'beat'|'pitch'|'duration'|'velocity'|'stringMidi'|'approachSlideFrom'|'vibrato'|'gesture'>&{
+export type CaptureReviewNote=RecordedPerformanceFields&Pick<TimedInstrumentCapture,'bar'|'beat'|'pitch'|'duration'|'velocity'|'stringMidi'|'approachSlideFrom'|'vibrato'|'gesture'>&{
  held:boolean;staffOverride?:1|2;
 };
 
@@ -20,7 +21,7 @@ export function captureReviewNotes(
  taps:readonly (CapturedTap & Partial<Omit<TimedInstrumentCapture,'provisional'>> & {provisional?:boolean;staffOverride?:1|2})[]
 ):CaptureReviewNote[]{
  return taps.flatMap(tap=>tap.pitch===undefined||tap.duration===undefined?[]:[{
-  bar:tap.bar,beat:tap.beat,pitch:tap.pitch,duration:tap.duration,held:!tap.provisional,
+  bar:tap.bar,beat:tap.beat,pitch:tap.pitch,duration:tap.duration,held:!tap.provisional,...recordedPerformanceFields(tap),
   velocity:tap.velocity,stringMidi:tap.stringMidi,approachSlideFrom:tap.approachSlideFrom,
   vibrato:tap.vibrato,gesture:tap.gesture,staffOverride:tap.staffOverride,
  }]).sort((a,b)=>a.bar-b.bar||a.beat-b.beat||a.pitch-b.pitch);

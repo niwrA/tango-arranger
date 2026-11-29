@@ -45,6 +45,7 @@ const code=ts.transpileModule(extracted.join('\n')+`\nmodule.exports={${function
  {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 const load=createDomainLoader();
 const {quantizeInstrumentCapture}=load('src/instrumentCaptureTiming.ts');
+const {recordedPerformanceFields}=load('src/recordInstrumentEvents.ts');
 const {classifyViolinCapture}=load('src/violinCapture.ts');
 const {isGuitarInstrument}=load('src/guitarFretboard.ts');
 const {capturePosition,addCapturedTap,melodyFromTaps}=load('src/tapCapture.ts');
@@ -90,12 +91,12 @@ function harness(){
   sendMidiPedal:(duration,delay)=>pedals.push({duration,delay}),
   sendMidiNote:(pitch,velocity,duration,delay)=>{midiNotes.push({pitch,velocity,duration,delay});return true;},
   usesModeledAudio:load('src/voiceGuideAudio.ts').usesModeledAudio,
-  isGuitarPart:load('src/guitarPlayback.ts').isGuitarPart,
+  isGuitarPart:load('src/guitarPlayback.ts').isGuitarPart,guitarSampleLocation:load('src/guitarPlayback.ts').guitarSampleLocation,
   renderModeledPart(inst,event,time,staff,_destination,held,direction){const reed={inst,event,time,staff,held,direction,released:false,release(at){this.released=true;this.releaseAt=at;}};reeds.push(reed);return reed;},
   active:ref('notes'),noteInst:ref('Piano'),noteLoopFrom:ref(1),noteLoopTo:ref(1),
   plannedPhrasesByMeasure:ref({}),score:ref({Piano:[],'Violin I':[]}),INSTRUMENTS:['Piano','Violin I'],Tone:tone,
   startAudioFromGesture:async()=>tone,stopMicrophoneCapture(){},playExpressiveEvent(){},
-  quantizeInstrumentCapture,classifyViolinCapture,capturePosition,addCapturedTap,melodyFromTaps,
+  recordedPerformanceFields,quantizeInstrumentCapture,classifyViolinCapture,capturePosition,addCapturedTap,melodyFromTaps,
   measureArticulation,measureLoopEvents,chordAt,chordTones,midiName,isGuitarInstrument,
   auditionPitch:async()=>{},clearInterval(){},performanceTicker:null,noteLoopSession:0,rhythmLoopSession:0,
   synth:null,loopSynth:null,rhythmLoopSynth:null,instrumentSynths:new Map(),samplePlayers:new Map(),
@@ -419,4 +420,7 @@ function harness(){
   assert.deepEqual(h.ctx.attacks,[]);
  });
  console.log(`${count} instrument recording integration checks passed`);
+ for(const suite of ['record-focus-expressive.cjs','guitar-input-gesture.cjs']){
+  require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,suite)],{stdio:'inherit'});
+ }
 })().catch(error=>{console.error(error);process.exitCode=1;});

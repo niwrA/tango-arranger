@@ -14,6 +14,10 @@ Add Guitar in **Structure, Keys & Ensemble → Orchestra roster**, choose an edi
 
 See [Guitar support](docs/guitar-support.md), [arranging patterns](docs/guitar-arranging.md) and [modeled guitar audio](docs/guitar-audio.md). The code targets a standard six-string nylon instrument; MIDI can be polyphonic, microphone tracking cannot. Computer checks do not replace a guitarist’s playability or device test.
 
+### Expressive Record pilot
+
+In **Note Editor → Record**, choose **Strings** for guitar or **Bandoneon** for a physical bandoneon layout, then enable **Expressive input** to try the same controls in compact view as in Full-screen Record. Toggle it off to return to the previous layout. For guitar, **Chord tones** shows the lead-sheet harmony and **Use … grip** prepares a playable chord without playing it. No notes are restricted, and recordings still go through **Review take** before they change the score.
+
 ## Current Note Editor — unified musical editing
 
 The score and note grid share a contextual editing toolbar, note and measure selection, Select/Create/Erase modes and a persistent Preview preference. Split view displays both surfaces, and proposed edits can be auditioned before Apply or Cancel. Use Create to click a staff position or enter a pitch and beat in the toolbar. In Select mode, drag a notehead to move its pitch or onset. Create mode also offers role-aware material. **Fill empty measures** preserves occupied measures, **Replace with role** explicitly regenerates selected measures, and **Change role** preserves existing notes.

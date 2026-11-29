@@ -7,6 +7,8 @@ import {computed,ref,shallowRef,watch,onBeforeUnmount} from 'vue';
 import {enableMidi,midiSupported,midiInputId,midiStatus,subscribeMidi} from './midiSession';
 import {assessTimedMidi,normalizeMidiTargets,recordMidiPracticeKey,type PlayedMidiNote,type ExpectedMidiNote} from './timedMidiPractice';
 import {buildPracticePreview,practicePreviewNotes,loadPreviewBank,renderPracticePreview} from './practicePreviewAudio';
+import {guitarSampleLocation} from './guitarPlayback';
+import {prepareGuitarSamplePilot} from './guitarSamplePilot';
 import {stringPitchAtBeat,type Project} from './music';
 import {usesPizzicatoBank} from './pizzicatoSamples';
 import {bandoneonProfileForPart,physicalBandoneonLayoutForPart,authoritativeBandoneonLayoutForPart} from './bandoneon';
@@ -449,9 +451,11 @@ async function listenToNotes(){
    loadPreviewBank(ctx,props.instrument),
    events.some(e=>usesPizzicatoBank(props.instrument,e.technique))?loadPreviewBank(ctx,props.instrument,true):Promise.resolve([])
   ]):[[],[]];
+  const guitarSampleBase=props.audioEngine!=='synth'&&family.value==='Guitar'?import.meta.env.BASE_URL:undefined;
+  if(guitarSampleBase!==undefined)await prepareGuitarSamplePilot(ctx,guitarSampleBase);
   if(demoAudio!==ctx)return;
   const start=ctx.currentTime+0.06;
-  for(const event of events)renderPracticePreview(ctx,event,start+event.onsetSeconds,props.instrument,referenceHz.value,ordinary,pizzicato);
+  for(const event of events)renderPracticePreview(ctx,event,start+event.onsetSeconds,props.instrument,referenceHz.value,ordinary,pizzicato,guitarSampleBase);
   const followDemo=()=>{
    if(demoAudio!==ctx)return;
    demoBeat.value=(ctx.currentTime-start)/secondsPerBeat;
@@ -903,12 +907,15 @@ function soundTutorKey(key:HeldTutorKey,pointer?:number){
    if(pointer!==undefined&&!held&&!key.tapReleased)return;
    key.audioPlayed=true;
    const now=ctx.currentTime;
-   const event={pitch:key.pitch,onsetSeconds:0,durationSeconds:.25,velocity:84,
+   const guitarSampleBase=props.audioEngine!=='synth'&&family.value==='Guitar'?import.meta.env.BASE_URL:undefined;
+   const location=family.value==='Guitar'?guitarSampleLocation(key.pitch,key.location?.stringMidi):{};
+   if(guitarSampleBase!==undefined)void prepareGuitarSamplePilot(ctx,guitarSampleBase);
+   const event={...location,pitch:key.pitch,onsetSeconds:0,durationSeconds:.25,velocity:84,
     guitarTechnique:key.location?.harmonic?'natural-harmonic' as const:undefined};
    if(family.value==='Bandoneon'){
     const voice=playBandoneonNote(ctx,instrument,event,now,{hand:key.location?.hand,direction:key.location?.direction,referenceHz:referenceHz.value,held,gainDb:-4});
     if(held){key.release=voice?.release;key.audioStart=now;}
-   }else renderPracticePreview(ctx,event,now,instrument,referenceHz.value,[],[]);
+   }else renderPracticePreview(ctx,event,now,instrument,referenceHz.value,[],[],guitarSampleBase);
   };
   if(ctx.state==='running')play();
   else void ctx.resume().then(play).catch(()=>{/* Pitch feedback does not require a working audio device. */});
