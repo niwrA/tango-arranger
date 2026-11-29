@@ -139,6 +139,26 @@ Goal: make six-string nylon-string guitar (guitarra criolla) a first-class instr
 
 ---
 
+## Expressive digital instruments — TA-PLAY phase 1: Record Focus (planned)
+
+Upgrade the existing Note Editor → Record → Focus/enlarge workflow, not a separate workspace. Aim for GarageBand-inspired playable touchscreen instruments with Tango Arranger's own identity, accurate capture and existing musical context. Phase 2 will reuse these surfaces throughout the application only after functional parity. Coordinate guitar technique/audio with TA-GUITAR phase 2 (PR #69) and existing TA-MULTITOUCH-26; neither is a reason to block initial input improvements.
+
+| ID | Status | Work / acceptance criteria |
+|---|---|---|
+| TA-PLAY-01 | Planned | Audit App.vue captureFullscreen/captureFocusPanel, TutorPlayableSurface.vue, GuitarFretboardView.vue, BandoneonCaptureKeyboard.vue, BandoneonPhysicalKeyboard.vue, PianoKeyboardStrip.vue, InstrumentLearnView.vue, playableKeyActivation.ts, practiceGestures.ts and existing capture/audio tests. Map event ownership and all input contexts; retain existing compact surfaces and workflows during pilot. |
+| TA-PLAY-02 | Planned | Shared gesture/voice engine: pointer identity, multi-touch including same-pitch physical unisons, capture/move/up/cancel/lost capture, deduplicate click, glissando/strum hit testing, per-voice expression, timestamps and lifecycle cleanup. Scope touch-action to playing area, preserve scroll elsewhere; keyboard/mouse alternatives, orientation/context-change release, no stuck voices or accidental recording. |
+| TA-PLAY-03 | Planned | Shared expressive audio/capture event adapter, reusing existing types/renderers. Attack/release/expression with stable voice identity, sounding pitch, monotonic timestamp, velocity, physical location and technique as supported. Distinguish raw timing/expression from quantized notation, preserve count-in, loop, take preview, MIDI/mic and protected material. Use explicit expression, touch position/speed or calibrated proxies, never assume iOS pressure is physical force. Measure latency and jitter; preserve stop/mute. |
+| TA-PLAY-04 | Planned | Upgrade existing Record Focus panel: maximize playable area, landscape/portrait/phone responsive layout, compact transport/count-in/loop/current harmony and collapsible settings, easy exit/focus restoration, safe areas, orientation changes, accessible controls. No new top-level workspace or duplicate capture engine. Keep existing recording range, playback speed, metronome and review/commit workflows. |
+| TA-PLAY-05 | Planned | Guitar: fretboard with open strings and register navigation, individual picks/plucks, multi-touch, directional strum with speed-derived timing/velocity, damp, slides/bends where supported, playable chord strips and bass zones. Use actual guitar solver/physical identity and existing audio fallback; integrate hybrid picking/sample events when PR #69 lands, no fabricated fingerings or velocity-driven technique changes. |
+| TA-PLAY-06 | Planned | Piano: responsive key width/register, continuous glissando, independent multi-touch, optional split keyboard, sustain and release semantics, velocity controls, playable chord strips. Preserve 88-key reach and existing recording bounds, hand/staff assignment and keyboard accessibility. |
+| TA-PLAY-07 | Planned | Bandoneon: reuse authentic bisonoric physical layouts and per-part custom mappings, simultaneous buttons plus explicit bellows push/pull and expression strip; preserve pressure/direction metadata and correct held-note behavior. Assisted direction optional, no invented layout or unvalidated sensor claims. |
+| TA-PLAY-08 | Planned | Violin/contrabass: expressive fingerboard, tap pizzicato and bow gesture/expression, position/slide/vibrato using existing supported gesture models; avoid ambiguous slide vs bow vs scrolling, preserve written/sounding pitch and bow/technique metadata. Include safe shared pitch-pad fallback for remaining families until phase 2. |
+| TA-PLAY-14 | Planned · phase 1 gate | Build/full regression/CI; domain and browser tests for gesture lifecycle, multi-touch, same pitch/different strings, recording round trip, cancel, note-off, expression, count-in and mode changes. Physical iPad Safari/PWA and Apple Pencil, portrait/landscape, desktop keyboard/mouse, audio latency/jitter and musician acceptance; record actual results. Repeat after phase 2. |
+
+Phase 1 exit: the existing Record Focus hosts responsive playable surfaces, with no regression in existing capture, review, undo, pitch mapping or accessibility. Compact Record, Learn/Tutor and Performance stay unchanged except shared fixes proven compatible. Record actual acceptance before migration; keep legacy fallback until replacement parity. Phase 2 tasks TA-PLAY-09–13 are tracked in the dependent migration branch. Update README.MD and PROJECT-GOALS.MD as implementation ships.
+
+---
+
 ## Active engineering tasks — 2026-11-20
 
 This section records unfinished work even when an initial implementation ships. **Status refers to implemented code, not acceptance on a physical iPad or by professional musicians.** The source of truth for outstanding tasks is this board; linked issues add technical detail.
