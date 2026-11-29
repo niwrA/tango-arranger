@@ -1,3 +1,7 @@
+## Guitar harmonics in MusicXML TAB (2026-11-29)
+
+- Exported TAB keeps the actual touch fret for a natural harmonic in MuseScore. The standard staff still plays the sounding note; the TAB stays silent.
+
 ## Guitar harmonic practice and playback (2026-11-29)
 
 - On-screen Guitar Practice marks natural harmonics at the point where you touch the string, and plays the harmonic rather than the fretted note. A later note on that same string now stops the earlier harmonic in playback.

@@ -160,7 +160,9 @@ type GuitarXmlMode='staff'|'tab'|'preview';
 function guitarTechnicalXml(n:NotatedGuitarNote,atOriginalHead:boolean,mode:GuitarXmlMode){
  const position=guitarWrittenPosition(n);
  const positionXml=position?`<string>${position.stringNumber}</string><fret>${position.fret}</fret>`:'';
- if(!atOriginalHead||mode==='tab')return positionXml;
+ if(mode==='tab')return (position&&n.guitarTechnique==='natural-harmonic'
+  ?'<harmonic><natural/><touching-pitch/></harmonic>':'')+positionXml;
+ if(!atOriginalHead)return positionXml;
  const right=n.guitarRightFinger,left=guitarWrittenFinger(n),technique=n.guitarTechnique,stroke=n.guitarStroke,barre=n.guitarBarre;
  return (technique==='natural-harmonic'?'<harmonic><natural/></harmonic>':'')+
   (left?`<fingering>${left}</fingering>`:'')+
@@ -336,7 +338,12 @@ function writeVoice(notes:Note[],bar:number,beats:number,key='C',voice?:number,s
         const color=latest.noteheadColor;
         const notehead=color&&!sources.some(n=>n.originStart===latest.originStart&&n.noteheadColor!==color)
           ?`<notehead color="${color}">normal</notehead>`:'';
-        out+=`<note>${guitarMode==='tab'?'<cue/>':''}${j?'<chord/>':''}${pitchXml(pitch+writtenOctave,key)}<duration>${dur}</duration>${ties}${voiceTag}${noteType}${dot}${timeMod}${notehead}${staffTag}${notations}${lyricXml}</note>`;
+        // The silent alternate staff depicts the touch, not the sounding pitch.
+        // Readers such as MuseScore otherwise refret the upper partial as a stopped note.
+        const touch=guitarMode==='tab'&&latest.guitarTechnique==='natural-harmonic'
+         ?guitarWrittenPosition({...latest,duration:latest.end-latest.start}):undefined;
+        const xmlPitch=touch&&latest.stringMidi!==undefined?latest.stringMidi+touch.fret:pitch+writtenOctave;
+        out+=`<note>${guitarMode==='tab'?'<cue/>':''}${j?'<chord/>':''}${pitchXml(xmlPitch,key)}<duration>${dur}</duration>${ties}${voiceTag}${noteType}${dot}${timeMod}${notehead}${staffTag}${notations}${lyricXml}</note>`;
       }
       elapsed+=dur;
     }
