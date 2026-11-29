@@ -90,6 +90,7 @@ import {playExpressiveEvent,type ExpressiveEvent} from './expressiveAudio';
 import {playGuitarNote,stopGuitarVoices,setGuitarGain,type GuitarVoice} from './guitarAudio';
 import {guitarPlaybackNotes,guitarSampleLocation,isGuitarPart,type GuitarAudioEvent} from './guitarPlayback';
 import {prepareGuitarSamplePilot} from './guitarSamplePilot';
+import {readRoom,setRoom,roomInput,roomPresets} from './audioEffects';
 import {playBandoneonNote,stopBandoneonVoices,setBandoneonGain} from './bandoneonAudio';
 import {isVoiceGuidePart,usesModeledAudio,playVoiceGuide,stopVoiceGuide,setVoiceGuideGain,type VoiceGuideHandle} from './voiceGuideAudio';
 import BandoneonLayoutEditor from './BandoneonLayoutEditor.vue';
@@ -4688,7 +4689,7 @@ function instrumentSynth(inst:string):PolySynth{
   const oscillator=name.includes('violin')?'sawtooth':name.includes('bass')?'triangle':name.includes('piano')?'triangle':'sine';
   const attack=name.includes('violin')?0.08:0.008;
   const release=name.includes('violin')?0.32:name.includes('bass')?0.18:0.12;
-  const voice=new Tone.PolySynth(Tone.Synth,{oscillator:{type:oscillator as 'sine'|'square'|'triangle'|'sawtooth'},envelope:{attack,decay:name.includes('violin')?0.045:0.12,sustain:name.includes('violin')?0.93:0.72,release}}).toDestination();
+  const voice=new Tone.PolySynth(Tone.Synth,{oscillator:{type:oscillator as 'sine'|'square'|'triangle'|'sawtooth'},envelope:{attack,decay:name.includes('violin')?0.045:0.12,sustain:name.includes('violin')?0.93:0.72,release}}).connect(arrangementRoom());
   voice.volume.value=-7+instrumentGainDb(inst);
   instrumentSynths.set(inst,voice);
   return voice;
@@ -4750,6 +4751,9 @@ function setFocusMonitorMode(mode:'solo'|'mute'){
  for(const players of [pizzicatoPlayers,pizzicatoAlternates,pizzicatoSoftPlayers])for(const [inst,voice] of players)if(!focusInstrumentAudible(inst))voice.releaseAll();
 }
 const audioEngine=ref<'samples'|'synth'>('samples');
+const roomSettings=ref(readRoom());
+watch(roomSettings,value=>setRoom(value,Tone?Tone.getContext().rawContext as AudioContext:undefined),{deep:true});
+function arrangementRoom(){return roomInput(Tone.getContext().rawContext as AudioContext);}
 const sampleStatus=ref('Samples load when playback starts');
 const samplePlayers=new Map<string,InstanceType<typeof Tone.Sampler>>();
 const samplePending=new Map<string,Promise<boolean>>();
@@ -4773,7 +4777,7 @@ function loadSamples(inst:string,pizzicato=false,legacyPiano=false,variant:'prim
   const finish=(ok:boolean)=>{if(finished)return;finished=true;clearTimeout(timeout);if(ok&&player)players.set(inst,player);else player?.dispose();resolve(ok);};
   const timeout=setTimeout(()=>finish(false),bank&&!pizzicato?15000:7000);
   try{
-   player=new Tone.Sampler({urls:bank?.urls??(sampleName(inst)==='violin'?{A3:'A3.mp3',C4:'C4.mp3',C5:'C5.mp3',C6:'C6.mp3'}:sampleName(inst)==='contrabass'?{C2:'C2.mp3',E2:'E2.mp3',E3:'E3.mp3'}:{C3:'C3.mp3',C4:'C4.mp3',C5:'C5.mp3',C6:'C6.mp3'}),baseUrl:bank?.baseUrl??'https://raw.githubusercontent.com/nbrosowsky/tonejs-instruments/master/samples/'+sampleName(inst)+'/',onload:()=>finish(true),onerror:()=>finish(false)}).toDestination();
+   player=new Tone.Sampler({urls:bank?.urls??(sampleName(inst)==='violin'?{A3:'A3.mp3',C4:'C4.mp3',C5:'C5.mp3',C6:'C6.mp3'}:sampleName(inst)==='contrabass'?{C2:'C2.mp3',E2:'E2.mp3',E3:'E3.mp3'}:{C3:'C3.mp3',C4:'C4.mp3',C5:'C5.mp3',C6:'C6.mp3'}),baseUrl:bank?.baseUrl??'https://raw.githubusercontent.com/nbrosowsky/tonejs-instruments/master/samples/'+sampleName(inst)+'/',onload:()=>finish(true),onerror:()=>finish(false)}).connect(arrangementRoom());
    player.volume.value=-5+instrumentGainDb(inst);
   }catch{finish(false);}
  });
@@ -4811,7 +4815,7 @@ function selectPizzicatoPlayer(inst:string,velocity:number){
 }
 function renderModeledPart(inst:Instrument,event:ExpressiveEvent&GuitarAudioEvent,time:number,staff?:number,destination?:AudioNode,held=false,direction?:import('./bandoneonLayout').BellowsDirection,pressure?:number){
  if(!focusInstrumentAudible(inst))return;
- const context=Tone.getContext().rawContext as AudioContext,options={gainDb:instrumentGainDb(inst),destination,held};
+ const context=Tone.getContext().rawContext as AudioContext,options={gainDb:instrumentGainDb(inst),destination:destination??arrangementRoom(),held};
  if(isGuitarPart(inst))return playGuitarNote(context,inst,event,time,{...options,sampleBaseUrl:audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined});
  if(isVoiceGuidePart(inst))return playVoiceGuide(context,inst,event,time,options);
  const hand=staff===1?'right':staff===2?'left':bandoneonHandForPitch(event.pitch,bandoneonProfileForPart(project.value,inst))??(event.pitch<(project.value.pianoSplitPitch??60)?'left':'right');
@@ -4829,7 +4833,7 @@ function triggerInstrument(inst:string,pitch:number,duration:number,time:number,
   renderModeledPart(inst,{...location,pitch,durationSeconds:duration,velocity:velocity*127},time,undefined,reviewOutput);
   return;
  }
- if(audioEngine.value==='samples'&&!usesPizzicatoBank(inst,technique)&&arcoBank(inst)&&!canUseArcoSample(inst,duration)&&playArcoSustain(Tone.getContext().rawContext as AudioContext,inst,pitch,duration,time,velocity,-5+instrumentGainDb(inst),undefined,reviewOutput))return;
+ if(audioEngine.value==='samples'&&!usesPizzicatoBank(inst,technique)&&arcoBank(inst)&&!canUseArcoSample(inst,duration)&&playArcoSustain(Tone.getContext().rawContext as AudioContext,inst,pitch,duration,time,velocity,-5+instrumentGainDb(inst),undefined,reviewOutput??arrangementRoom()))return;
  // Never substitute a bowed sample for missing pizzicato, or vice versa.
  const sampler=audioEngine.value!=='samples'?undefined:usesPizzicatoBank(inst,technique)?selectPizzicatoPlayer(inst,velocity):arcoBank(inst)?(canUseArcoSample(inst,duration)?samplePlayers.get(inst):undefined):!needsSustainingSynth(inst,duration)?samplePlayers.get(inst):undefined;
  if(sampler)sampler.triggerAttackRelease(Tone.Frequency(pitch,'midi').toNote(),duration,time,velocity);
@@ -4862,14 +4866,14 @@ function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measur
  const bar=Math.floor(n.start/(preview?.project??project.value).beats);
  const planned=preview?plannedViolinTechnique(preview.project,inst as Instrument,bar):violinTechnique(inst as Instrument,bar);
  const technique=resolveStringTechnique(inst,n.technique,planned,Boolean(n.stringGlissando||n.bowedTremolo||n.gesture||n.slideTo!==undefined||n.approachSlideFrom!==undefined));
- if(audioEngine.value==='samples'&&arcoBank(inst)&&!usesPizzicatoBank(inst,technique)&&event.endVelocity!==undefined&&!event.gesture&&event.slideTo===undefined&&!event.bowedTremolo&&playArcoSustain(Tone.getContext().rawContext as AudioContext,inst,event.pitch,duration,time,velocity/127,-5+instrumentGainDb(inst),Math.max(1,Math.min(127,Math.round(event.endVelocity*focusGain)))/127,preview?.output))return;
+ if(audioEngine.value==='samples'&&arcoBank(inst)&&!usesPizzicatoBank(inst,technique)&&event.endVelocity!==undefined&&!event.gesture&&event.slideTo===undefined&&!event.bowedTremolo&&playArcoSustain(Tone.getContext().rawContext as AudioContext,inst,event.pitch,duration,time,velocity/127,-5+instrumentGainDb(inst),Math.max(1,Math.min(127,Math.round(event.endVelocity*focusGain)))/127,preview?.output??arrangementRoom()))return;
  // Piano dynamics affect the attack; a held piano string cannot crescendo.
  // Never substitute a triangle oscillator for a piano merely due to a wedge.
  if(!inst.toLowerCase().includes('piano')&&!usesPizzicatoBank(inst,technique)&&(event.gesture||event.slideTo!==undefined||event.endVelocity!==undefined||event.bowedTremolo)){
   const expressive={...event,durationSeconds:duration,velocity,endVelocity:event.endVelocity===undefined?undefined:Math.max(1,Math.min(127,Math.round(event.endVelocity*focusGain)))};
   const ctx=Tone.getContext().rawContext as AudioContext;
-  if(audioEngine.value==='samples'&&arcoBank(inst)&&playSampleGesture(ctx,inst,expressive,time,-5+instrumentGainDb(inst),preview?.output))return;
-  playExpressiveEvent(ctx,expressive,time,preview?.output);
+  if(audioEngine.value==='samples'&&arcoBank(inst)&&playSampleGesture(ctx,inst,expressive,time,-5+instrumentGainDb(inst),preview?.output??arrangementRoom()))return;
+  playExpressiveEvent(ctx,expressive,time,preview?.output??arrangementRoom());
  }else if(preview?.review)triggerInstrument(inst,event.pitch,duration,time,velocity/127,technique,preview.output);
  else triggerInstrument(inst,event.pitch,duration,time,velocity/127,technique);
 }
@@ -7327,7 +7331,7 @@ async function homePractise(inst:Instrument){
     <button v-if="performanceMode" type="button" class="secondary icon-action performance-editor-button" title="Return to editor" aria-label="Return to editor" @click="switchActivity('arrange')"><AppIcon name="arrow-left"/></button>
     </div>
     <button v-if="!performanceMode" type="button" class="secondary performance-topbar-button" @click="switchActivity('perform')" title="Show live performance" aria-label="Show live performance"><AppIcon name="presentation"/><span>Performance</span></button>
-    <details v-if="!performanceMode" class="topbar-menu playback-menu" @toggle="onTopbarMenuToggle" @keydown.esc.stop.prevent="closeTopbarMenuFromKey($event)"><summary class="icon-action" title="Playback tools" aria-label="Playback tools"><AppIcon name="volume-2"/><AppIcon name="chevron-down" class="menu-chevron"/></summary><div class="topbar-menu-panel" @click="closeTopbarMenuOnAction($event)" role="group" aria-label="Playback tools"><label class="playback-engine-choice">Playback engine <select v-model="audioEngine" @change="stopPlayback" aria-label="Playback engine"><option value="samples">Sampled instruments (default)</option><option value="synth">Original synthesizer</option></select></label><span v-if="audioEngine==='samples'&&/unavailable/i.test(sampleStatus)" class="header-save-status" role="status">{{sampleStatus}}</span><details class="playback-mix-settings" @click.stop><summary>Instrument volumes</summary><div v-for="inst in projectInstruments(project)" :key="inst" class="playback-mix-row" style="display:flex;align-items:center;gap:.5rem;margin:.45rem 0"><label :for="'mix-'+inst" style="flex:1;min-width:6rem">{{rosterDisplayName(inst)}}</label><input :id="'mix-'+inst" type="range" min="-18" max="12" step="1" :value="instrumentGainDb(inst)" @input="updateInstrumentGain(inst,$event)" :aria-label="inst+' volume adjustment in decibels'" style="width:8rem;max-width:45%"/><output style="min-width:3rem;text-align:right">{{instrumentGainDb(inst)>0?'+':''}}{{instrumentGainDb(inst)}} dB</output></div><button type="button" class="secondary" @click="resetInstrumentMix">Reset volumes</button><small class="hint">Changes apply to sampled instruments and synthesizers; saved on this device.</small></details><button type="button" class="secondary" @click="testAudio"><AppIcon name="music"/> Test audio</button><span v-if="/fail|unavailable|error/i.test(audioStatus)" class="header-save-status" role="alert">{{audioStatus}}</span></div></details>
+    <details v-if="!performanceMode" class="topbar-menu playback-menu" @toggle="onTopbarMenuToggle" @keydown.esc.stop.prevent="closeTopbarMenuFromKey($event)"><summary class="icon-action" title="Playback tools" aria-label="Playback tools"><AppIcon name="volume-2"/><AppIcon name="chevron-down" class="menu-chevron"/></summary><div class="topbar-menu-panel" @click="closeTopbarMenuOnAction($event)" role="group" aria-label="Playback tools"><label class="playback-engine-choice">Playback engine <select v-model="audioEngine" @change="stopPlayback" aria-label="Playback engine"><option value="samples">Sampled instruments (default)</option><option value="synth">Original synthesizer</option></select></label><span v-if="audioEngine==='samples'&&/unavailable/i.test(sampleStatus)" class="header-save-status" role="status">{{sampleStatus}}</span><details class="playback-mix-settings" @click.stop><summary>Room reverb</summary><label>Room <select v-model="roomSettings.preset" aria-label="Reverb room"><option v-for="(_,name) in roomPresets" :key="name" :value="name">{{name}}</option></select></label><label>Amount <input v-model.number="roomSettings.amount" type="range" min="0" max="0.6" step="0.01" aria-label="Reverb amount"/> {{Math.round(roomSettings.amount*100)}}%</label></details><details class="playback-mix-settings" @click.stop><summary>Instrument volumes</summary><div v-for="inst in projectInstruments(project)" :key="inst" class="playback-mix-row" style="display:flex;align-items:center;gap:.5rem;margin:.45rem 0"><label :for="'mix-'+inst" style="flex:1;min-width:6rem">{{rosterDisplayName(inst)}}</label><input :id="'mix-'+inst" type="range" min="-18" max="12" step="1" :value="instrumentGainDb(inst)" @input="updateInstrumentGain(inst,$event)" :aria-label="inst+' volume adjustment in decibels'" style="width:8rem;max-width:45%"/><output style="min-width:3rem;text-align:right">{{instrumentGainDb(inst)>0?'+':''}}{{instrumentGainDb(inst)}} dB</output></div><button type="button" class="secondary" @click="resetInstrumentMix">Reset volumes</button><small class="hint">Changes apply to sampled instruments and synthesizers; saved on this device.</small></details><button type="button" class="secondary" @click="testAudio"><AppIcon name="music"/> Test audio</button><span v-if="/fail|unavailable|error/i.test(audioStatus)" class="header-save-status" role="alert">{{audioStatus}}</span></div></details>
   </div>
   <div v-if="!performanceMode" class="topbar-group topbar-song" role="group" aria-label="Song and file operations">
     <label class="topbar-song-label" for="header-song-picker">Song</label>

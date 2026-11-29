@@ -2,7 +2,7 @@ import {GUITAR_STANDARD_TUNING} from './guitarFretboard';
 import type {GuitarAudioEvent} from './guitarPlayback';
 
 type Layer='finger'|'pick-light'|'pick-firm';
-type ManifestAsset={stringMidi:number;fret:0|5;pitch:number;layer:Layer;file:string;bytes:number};
+type ManifestAsset={stringMidi:number;fret:number;pitch:number;layer:Layer;file:string;bytes:number};
 type GuitarSample={buffer:AudioBuffer;pitch:number;gain:number};
 type Bank={samples:Map<string,GuitarSample>;pending?:Promise<number>;completed:boolean;retryAt:number};
 const basePath='samples/meta-nylon-guitar-pilot/';
@@ -12,7 +12,7 @@ const timeoutMs=1800;
 function validAsset(row:unknown):row is ManifestAsset{
  if(!row||typeof row!=='object')return false;
  const a=row as ManifestAsset;
- return (GUITAR_STANDARD_TUNING as readonly number[]).includes(a.stringMidi)&&(a.fret===0||a.fret===5)&&
+ return (GUITAR_STANDARD_TUNING as readonly number[]).includes(a.stringMidi)&&Number.isInteger(a.fret)&&a.fret>=0&&a.fret<=24&&
   a.pitch===a.stringMidi+a.fret&&(a.layer==='finger'||a.layer==='pick-light'||a.layer==='pick-firm')&&
   a.file===assetKey(a.stringMidi,a.fret,a.layer)+'.mp3'&&Number.isInteger(a.bytes)&&a.bytes>0&&a.bytes<100_000;
 }
@@ -41,7 +41,7 @@ export function prepareGuitarSamplePilot(ctx:BaseAudioContext,baseUrl:string):Pr
    const response=await fetch(url+'manifest.json',active);
    if(!response.ok)return 0;
    const m=await response.json();
-   if(m?.version!==1||m.id!=='meta-nylon-guitar-pilot'||m.license!=='CC0-1.0'||m.format!=='mp3'||!Array.isArray(m.assets)||m.assets.length>36)return 0;
+   if(m?.version!==1||m.id!=='meta-nylon-guitar-pilot'||m.license!=='CC0-1.0'||m.format!=='mp3'||!Array.isArray(m.assets)||m.assets.length>384)return 0;
    const candidates=(m.assets as unknown[]).filter(validAsset);
    const seen=new Set<string>();
    const assets=candidates.filter((a:ManifestAsset)=>{if(seen.has(a.file))return false;seen.add(a.file);return true;});
@@ -81,11 +81,21 @@ export function guitarPilotLayer(event:Pick<SampleRequest,'guitarAttack'|'veloci
 }
 export function guitarPilotSample(baseUrl:string,event:SampleRequest):GuitarSample|undefined{
  // This is a normal attack pilot, not a substitute for the extended model.
- if((event.guitarTechnique!==undefined&&event.guitarTechnique!=='pluck')||
+ if((event.guitarTechnique!==undefined&&event.guitarTechnique!=='pluck'&&event.guitarTechnique!=='let-ring')||
     event.slideTo!==undefined||event.guitarApproachFrom!==undefined||event.gesture)return;
  const string=event.guitarStringMidi,fret=event.guitarFret;
- if(string===undefined||(fret!==0&&fret!==5)||event.pitch!==string+fret)return;
+ if(string===undefined||fret===undefined||!Number.isInteger(fret)||fret<0||fret>24||event.pitch!==string+fret)return;
  const bank=banks.get(baseUrl)?.samples,layer=guitarPilotLayer(event);
- return bank?.get(assetKey(string,fret,layer))??
-  (layer==='pick-firm'?bank?.get(assetKey(string,fret,'pick-light')):undefined);
+ // Prefer exact physical positions, then nearby frets on the same string.
+ if(!bank)return;
+ for(const offset of [0,-1,1,-2,2]){
+  const candidate=fret+offset;
+  if(candidate<0)continue;
+  const exact=bank.get(assetKey(string,candidate,layer));
+  if(exact)return exact;
+  if(layer==='pick-firm'||layer==='pick-light'){
+   const alternate=bank.get(assetKey(string,candidate,layer==='pick-firm'?'pick-light':'pick-firm'));
+   if(alternate)return alternate;
+  }
+ }
 }

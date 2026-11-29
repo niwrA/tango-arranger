@@ -53,10 +53,12 @@ const ctx={
  assert.equal(guitarPilotSample(base,sample(40,pos))?.buffer.sample.layer,'finger');
  assert.equal(guitarPilotSample(base,sample(40,{...pos,guitarAttack:'pick'}))?.buffer.sample.layer,'pick-light'); // missing firm layer
  assert.equal(guitarPilotSample(base,sample(45,{guitarStringMidi:45,guitarFret:0}))?.buffer.sample.stringMidi,45);
+ assert.equal(guitarPilotSample(base,sample(41,{guitarStringMidi:40,guitarFret:1}))?.pitch,40);
+ assert.equal(guitarPilotSample(base,sample(40,{...pos,guitarTechnique:'let-ring'}))?.pitch,40);
  for(const event of [
-  sample(40),sample(40,{guitarStringMidi:45,guitarFret:0}),sample(41,{guitarStringMidi:40,guitarFret:1}),
+  sample(40),sample(40,{guitarStringMidi:45,guitarFret:0}),
   sample(40,{...pos,guitarTechnique:'natural-harmonic'}),sample(40,{...pos,guitarTechnique:'damp'}),
-  sample(40,{...pos,guitarTechnique:'let-ring'}),sample(40,{...pos,slideTo:45})
+  sample(40,{...pos,slideTo:45})
  ])assert.equal(guitarPilotSample(base,event),undefined);
  playGuitarNote(ctx,'Guitar',sample(40,pos),.8,{sampleBaseUrl:base});
  playGuitarNote(ctx,'Guitar',sample(40,pos),.8); // synth-only, even with a ready cache

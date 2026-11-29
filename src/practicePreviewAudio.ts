@@ -1,6 +1,7 @@
 import {isVoiceGuidePart,usesModeledAudio,playVoiceGuide} from './voiceGuideAudio';
 import {isGuitarPart} from './guitarPlayback';
 import {playGuitarNote} from './guitarAudio';
+import {roomInput} from './audioEffects';
 import {playBandoneonNote} from './bandoneonAudio';
 import {measureLoopEvents,type MeasureLoopEvent} from './measureLoop';
 import {playbackNotesInRange} from './arrangementPlayback';
@@ -42,10 +43,10 @@ export async function loadPreviewBank(ctx:AudioContext,inst:string,pizzicato=fal
  return result.filter((a):a is Anchor=>a!==null);
 }
 export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:number,inst:string,referenceHz:number,ordinary:Anchor[],pizzicato:Anchor[],guitarSampleBaseUrl?:string){
- if(isGuitarPart(inst)){playGuitarNote(ctx,inst,event,at,{referenceHz,sampleBaseUrl:guitarSampleBaseUrl});return;}
- if(isVoiceGuidePart(inst)){playVoiceGuide(ctx,inst,event,at,{referenceHz,vibrato:event.vibrato===true});return;}
+ if(isGuitarPart(inst)){playGuitarNote(ctx,inst,event,at,{referenceHz,sampleBaseUrl:guitarSampleBaseUrl,destination:roomInput(ctx)});return;}
+ if(isVoiceGuidePart(inst)){playVoiceGuide(ctx,inst,event,at,{referenceHz,vibrato:event.vibrato===true,destination:roomInput(ctx)});return;}
  if(inst.startsWith('Bandoneon')){
-  playBandoneonNote(ctx,inst,event,at,{referenceHz,hand:event.bandoneonStaff===2?'left':event.bandoneonStaff===1?'right':undefined});
+  playBandoneonNote(ctx,inst,event,at,{referenceHz,destination:roomInput(ctx),hand:event.bandoneonStaff===2?'left':event.bandoneonStaff===1?'right':undefined});
   return;
  }
  const end=at+event.durationSeconds;
@@ -53,7 +54,7 @@ export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:num
  const plucked=usesPizzicatoBank(inst,event.technique),id=inst.toLowerCase(),sustain=!plucked&&!id.includes('piano');
  for(const points of paths){
   const anchor=[...(plucked?pizzicato:ordinary)].sort((a,b)=>Math.abs(a.pitch-points[0].pitch)-Math.abs(b.pitch-points[0].pitch))[0];
-  const gain=ctx.createGain();gain.connect(ctx.destination);
+  const gain=ctx.createGain();gain.connect(roomInput(ctx));
   const level=(anchor?.buffer?.numberOfChannels?0.38:0.075)*event.velocity/127/paths.length;
   gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(level,at+Math.min(.025,event.durationSeconds*.15));
   gain.gain.linearRampToValueAtTime(level*(event.endVelocity??event.velocity)/Math.max(1,event.velocity),Math.max(at+Math.min(.025,event.durationSeconds*.15),end-Math.min(.035,event.durationSeconds*.2)));

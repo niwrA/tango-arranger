@@ -32,3 +32,11 @@ node scripts/verify-meta-nylon-pilot.mjs --upstream  # adds the pinned license/s
 ```
 
 This pilot does not complete TA-GUITAR-17–21. Full neck coverage, comparison with other candidate libraries, a musician's loudness-matched A/B, physical Safari/iPad audio, per-device timing and memory measurement, and a separate offline-download workflow remain open.
+
+## Expanded sample preparation and room effects
+
+Normal plucks and let-ring now prefer the exact physical sample, then a recording on the same string within two frets. Pick layers can substitute for each other, not fingerstyle. Model fallback is retained for special gestures. The model now varies decay by physical string/fret and uses three subtle deterministic attack variants. Recorded velocity also influences the low-pass response.
+
+The Playback tools menu includes room presets and amount, stored on the device. Native Web Audio convolution uses a generated stereo decay (not a measured room response). Dry is the default. Main instrument voices and Learn preview use a shared room bus per context; explicit review outputs and click/monitor paths can remain dry. Reverb tails naturally outlast note release. Verify stop, focus mute, iPad and browser behavior before release.
+
+To prepare an expanded local MP3 library from the pinned CC0 upstream manifest, run `node scripts/prepare-meta-nylon-full.mjs` with Node and ffmpeg on PATH. It writes the expanded bank under the existing sample directory; review the manifest and assets before committing. The shipped pilot remains unchanged until those binary assets are generated and reviewed. The existing pilot-only verification script is deliberately unchanged; the expanded bank has its own generation checks. Full-bank loading and memory budgeting require further work before making this the default deployment.
