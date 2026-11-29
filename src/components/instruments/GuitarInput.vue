@@ -52,7 +52,7 @@ function toggleGripString(row:number){setGrip(row,grip.value[row]===null?0:null)
 type Timer=ReturnType<typeof setTimeout>;
 type Style={attackStyle:GuitarAttackStyle;finger:GuitarInputFinger|'auto';guitarTechnique:GuitarInputTechnique};
 type DirectContact={owner:string;style:Style};
-type StrumContact={owner:string;style:Style;grip:GuitarInputGrip;last:{row:number;at:number};swept:boolean};
+type StrumContact={owner:string;style:Style;grip:GuitarInputGrip;downAt:number;last:{row:number;at:number};swept:boolean};
 const directContacts=new Map<number,DirectContact>(),strumContacts=new Map<number,StrumContact>();
 const keyboardContacts=new Map<string,DirectContact>();
 const scheduledNotes=new Set<Timer>(),releaseTimers=new Map<string,Timer>();
@@ -125,19 +125,23 @@ function strumRow(clientY:number){
 }
 function strumDown(event:PointerEvent){
  if(props.disabled||!canStrum.value||event.button!==0||strumContacts.has(event.pointerId))return;
- strumContacts.set(event.pointerId,{owner:'strum-'+(++sequence),style:style(),grip:grip.value,
-  last:{row:strumRow(event.clientY),at:time(event)},swept:false});
+ const at=time(event);
+ strumContacts.set(event.pointerId,{owner:'strum-'+(++sequence),style:style(),grip:grip.value,downAt:at,
+  last:{row:strumRow(event.clientY),at},swept:false});
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already lifted. */}
 }
 function strumSample(contact:StrumContact,event:PointerEvent){
  const next={row:strumRow(event.clientY),at:Math.max(contact.last.at,time(event))};
  const strokes=guitarStrumCrossings(contact.last,next,!contact.swept);
+ // Same-row motion still tells us where the pointer was just before the
+ // next crossing. Don't interpolate back to a touch held during count-in.
+ contact.last=next;
  if(!strokes.length)return;
  for(const crossing of strokes){
   const fret=contact.grip[crossing.row];
   if(fret!==null)attack(contact.owner,crossing.row,fret,crossing.at,contact.style,crossing.stroke,crossing.velocity);
  }
- contact.swept=true;contact.last=next;
+ contact.swept=true;
 }
 function strumMove(event:PointerEvent){
  const contact=strumContacts.get(event.pointerId);if(!contact)return;
@@ -153,7 +157,7 @@ function strumUp(event:PointerEvent,cancelled=false){
  strumSample(contact,event);
  if(!contact.swept){
   const fret=contact.grip[contact.last.row];
-  if(fret!==null)attack(contact.owner,contact.last.row,fret,contact.last.at,contact.style);
+  if(fret!==null)attack(contact.owner,contact.last.row,fret,contact.downAt,contact.style);
  }
  ringOwner(contact.owner,at,ringTime(contact.style,true));
 }

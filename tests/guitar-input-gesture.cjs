@@ -58,3 +58,33 @@ assert.equal(newer.at,75,'an interpolated crossing cannot start before the voice
 assert.equal(engine.attack('bad',8,0,finger),undefined);
 assert.equal(engine.attack('bad',2,20,finger),undefined);
 console.log('PASS physical Guitar grip, strum crossings, timing, explicit attacks and string-owned release');
+
+// Run the production pointer sampling against a deterministic audio-clock
+// boundary. A motion within a string row is not an attack, but does locate
+// the pointer more recently than the original touch during count-in.
+const fs=require('node:fs'), path=require('node:path'), vm=require('node:vm'), ts=require('typescript');
+const surface=fs.readFileSync(path.join(__dirname,'../src/components/instruments/GuitarInput.vue'),'utf8');
+const section=surface.slice(surface.indexOf('function strumSample('),surface.indexOf('function strumOne('));
+assert.ok(section.includes('function strumUp('));
+const traced=[];
+const strumContacts=new Map();
+const context={strumContacts,guitarStrumCrossings,strumRow:y=>y,time:e=>e.timeStamp,
+ attack:(owner,row,fret,at,style,stroke,velocity)=>traced.push({row,fret,at,stroke,velocity}),
+ engine:{releaseOwner(){}},ringTime:()=>650,ringOwner(){}};
+vm.runInNewContext(ts.transpile(section),context);
+const contact=()=>({owner:'touch',grip:GUITAR_INPUT_GRIPS.Open,style:{},swept:false,downAt:1740,last:{row:0,at:1740}});
+const e=(clientY,timeStamp)=>({clientY,timeStamp,pointerId:1});
+strumContacts.set(1,contact());
+context.strumMove(e(0,2010));
+assert.equal(traced.length,0,'movement within the same row does not trigger a note');
+context.strumMove(e(2,2050));
+assert.deepEqual(traced.map(a=>[a.row,a.at]),[[0,2010],[1,2030],[2,2050]]);
+assert.ok(traced.every(a=>a.at>=2000&&a.velocity===112),'post-count-in swipe is not attributed to the earlier touch');
+context.strumUp(e(2,2060));
+assert.equal(traced.length,3,'release on the final row does not double-trigger');
+traced.length=0;
+strumContacts.set(1,contact());
+context.strumMove(e(0,2020));
+context.strumUp(e(0,2130));
+assert.deepEqual(traced.map(a=>[a.row,a.at,a.stroke]),[[0,1740,undefined]],'single-row tap retains its original press time');
+console.log('PASS strumming anchors to latest same-row motion without retiming a tap');
