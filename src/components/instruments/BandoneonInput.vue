@@ -25,6 +25,9 @@ const autoDirection=ref(false),doubleOctave=ref(false);
 const manualSymbol=ref('');
 const smooth=ref(true),previous=ref<number[]>([]);
 const sweepEnabled=ref(true);
+const rhythm=ref<'off'|'four'|'two'|'syncopated'|'tremolo'>('off'),bpm=ref(120);
+const ornament=ref<'off'|'upper'|'lower'|'mordent'>('off');
+const rhythmTimers=new Map<number,ReturnType<typeof setTimeout>>();
 const sweepContacts=new Map<number,{key:string;hand:string}>();
 const expressionPreset=ref<'steady'|'crescendo'|'diminuendo'|'swell'>('steady');
 const extension=ref(.5),capacityExceeded=ref(false);
@@ -34,7 +37,7 @@ function advanceAir(at:number){
   const raw=extension.value+(direction.value==='pull'?1:-1)*Math.max(0,at-airAt)/1000*sounding.size*pressure.value/20;
   capacityExceeded.value=raw>1||raw<0;extension.value=Math.max(0,Math.min(1,raw));
  }
- airAt=at;
+ airAt=Math.max(airAt,at);
 }
 let clock:ReturnType<typeof setInterval>|undefined;
 function tick(){
@@ -46,7 +49,7 @@ function tick(){
  if(Math.abs(p-pressure.value)>.008){pressure.value=p;emit('expression',p,at);}
 }
 function voiceDistance(notes:readonly BandoneonButton[],dir:BellowsDirection){
- if(!previous.value.length)return 0;
+ if(!previous.value.length||!notes.length)return 0;
  const pitches=notes.map(b=>b[dir]);
  return pitches.reduce((sum,p)=>sum+Math.min(...previous.value.map(q=>Math.abs(p-q))),0)/Math.max(1,pitches.length)
  +previous.value.reduce((sum,p)=>sum+Math.min(...pitches.map(q=>Math.abs(p-q))),0)/previous.value.length;
@@ -113,6 +116,7 @@ function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolea
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already released. */}
  const ordered=group&&arp.value!=='off'?[...buttons].sort((a,b)=>(a[direction.value]-b[direction.value])*(arp.value==='up'?1:-1)):buttons;
  const timers:ReturnType<typeof setTimeout>[]=[];
+ pending.set(event.pointerId,timers);
  function start(button:BandoneonButton,time:number){
   const contact=pointers.get(event.pointerId);if(!contact)return;
   contact.buttons=[...contact.buttons,button];
@@ -123,13 +127,43 @@ function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolea
   sounding.set(button.id,{id,button,contacts:1});
   emit('attack',action(id,time,button));update();
  }
- ordered.forEach((button,i)=>{if(group&&arp.value!=='off'&&i)timers.push(setTimeout(()=>start(button,performance.now()),i*spread.value));else start(button,at);});
- pending.set(event.pointerId,timers);update();
+ const pointer=event.pointerId;
+ function stopNotes(time:number){
+  const contact=pointers.get(pointer);if(!contact)return;
+  advanceAir(time);
+  for(const button of contact.buttons){const key=sounding.get(button.id);if(!key||--key.contacts>0)continue;sounding.delete(button.id);emit('release',{id:key.id,at:time});}
+  contact.buttons=[];update();
+ }
+ function play(time:number){
+  ordered.forEach((button,i)=>{if(group&&arp.value!=='off'&&i)timers.push(setTimeout(()=>start(button,performance.now()),i*spread.value));else start(button,time);});
+ }
+ if(group&&mode.value!=='buttons'&&rhythm.value!=='off'){
+  const beat=60000/Math.max(40,Math.min(240,Number(bpm.value)||120)),pattern=rhythm.value==='four'?[1]:rhythm.value==='two'?[2]:rhythm.value==='syncopated'?[1.5,.5,1,1]:[.25];
+  let step=0;
+  function pulse(time:number){
+   if(!pointers.has(pointer))return;
+   const interval=beat*pattern[step++%pattern.length];
+   play(time);
+   rhythmTimers.set(pointer,setTimeout(()=>{for(const timer of timers)clearTimeout(timer);timers.length=0;stopNotes(performance.now());
+    rhythmTimers.set(pointer,setTimeout(()=>pulse(performance.now()),interval*.4));
+   },interval*.6));
+  }
+  pulse(at);
+ }else if(!group&&mode.value!=='buttons'&&ornament.value!=='off'&&buttons.length===1){
+  const primary=buttons[0],offset=ornament.value==='upper'?1:-1;
+  const grace=props.layout.buttons.find(b=>b.hand===primary.hand&&valid(b)&&b[direction.value]===primary[direction.value]+offset);
+  if(!grace)play(at);
+  else if(ornament.value==='mordent'){
+   start(primary,at);timers.push(setTimeout(()=>{stopNotes(performance.now());start(grace,performance.now());},55),setTimeout(()=>{stopNotes(performance.now());start(primary,performance.now());},110));
+  }else{start(grace,at);timers.push(setTimeout(()=>{stopNotes(performance.now());start(primary,performance.now());},65));}
+ }else play(at);
+ update();
 }
 function noteGroup(button:BandoneonButton){const other=mode.value!=='buttons'&&doubleOctave.value?props.layout.buttons.find(b=>b.hand===button.hand&&valid(b)&&b[direction.value]===button[direction.value]+12):undefined;return other?[button,other]:[button];}
 function down(event:PointerEvent,button:BandoneonButton){hold(event,noteGroup(button),false);}
 function up(event:PointerEvent){sweepContacts.delete(event.pointerId);releasePointer(event.pointerId,stamp(event),event.type!=='pointerup');}
 function releasePointer(pointer:number,at:number,cancelled=false){
+ const repeat=rhythmTimers.get(pointer);if(repeat!==undefined)clearTimeout(repeat);rhythmTimers.delete(pointer);
  for(const timer of pending.get(pointer)??[])clearTimeout(timer);pending.delete(pointer);
  const contact=pointers.get(pointer);
  if(!contact)return;
@@ -172,6 +206,7 @@ function setPressure(event:Event){
 function cancelGestures(){
  const at=performance.now();
  for(const {id} of sounding.values())emit('release',{id,at,cancelled:true});
+ for(const timer of rhythmTimers.values())clearTimeout(timer);rhythmTimers.clear();
  for(const timers of pending.values())for(const timer of timers)clearTimeout(timer);pending.clear();
  advanceAir(at);pointers.clear();sounding.clear();sweepContacts.clear();update();
 }
@@ -186,7 +221,7 @@ defineExpose({cancelGestures});
 <template>
  <section class="focus-bandoneon" aria-label="Expressive bandoneon recording">
   <div v-if="!practice" class="bandoneon-view-switch" role="group" aria-label="Bandoneon view">
-   <button type="button" class="secondary" :aria-pressed="mode==='buttons'" :disabled="disabled||held.length>0" @click="mode='buttons'">Physical</button>
+   <button type="button" class="secondary" :aria-pressed="mode==='buttons'" :disabled="disabled||held.length>0||heldGroups>0" @click="mode='buttons'">Physical</button>
    <button type="button" class="secondary" :aria-pressed="mode==='notes'" :disabled="disabled||held.length>0" @click="mode='notes'">Notes</button>
    <button type="button" class="secondary" :aria-pressed="mode==='chords'" :disabled="disabled||held.length>0" @click="mode='chords'">Chords</button>
   </div>
@@ -198,6 +233,8 @@ defineExpose({cancelGestures});
     <label>Expression <select v-model="expressionPreset"><option value="steady">Manual</option><option value="crescendo">Crescendo</option><option value="diminuendo">Diminuendo</option><option value="swell">Swell</option></select></label>
     <label>Velocity <input type="range" min="1" max="127" v-model.number="velocity"/></label>
     <label>Articulation <select v-model="attackStyle" :disabled="disabled||held.length>0"><option v-for="[id,_,label] in attackOptions" :key="id" :value="id">{{label}}</option></select></label>
+    <label>Rhythm <select v-model="rhythm" :disabled="held.length>0||heldGroups>0"><option value="off">Manual</option><option value="four">Marcato en cuatro</option><option value="two">Marcato en dos</option><option value="syncopated">Syncopated 3-1-2-2</option><option value="tremolo">Repeated notes</option></select></label>
+    <label v-if="rhythm!=='off'">Tempo <input type="number" min="40" max="240" v-model.number="bpm" :disabled="held.length>0||heldGroups>0"/></label>
     <label>Arpeggio <select v-model="arp" :disabled="held.length>0"><option value="off">Block</option><option value="up">Ascending</option><option value="down">Descending</option></select></label>
     <label v-if="arp!=='off'">Spacing <input type="range" min="15" max="160" v-model.number="spread" :disabled="held.length>0"/> {{spread}} ms</label>
    </div>
@@ -216,6 +253,7 @@ defineExpose({cancelGestures});
      </section>
     </div>
    </template>
+   <label>Note ornament <select v-model="ornament" :disabled="held.length>0||heldGroups>0"><option value="off">None</option><option value="upper">Upper grace</option><option value="lower">Lower grace</option><option value="mordent">Lower mordent</option></select></label>
    <label><input type="checkbox" v-model="doubleOctave" :disabled="held.length>0"/> Octave doubling (where playable)</label>
    <label>Treble octave <select v-model.number="octave" :disabled="held.length>0"><option v-for="n in [2,3,4,5,6,7]" :key="n">{{n}}</option></select></label>
    <div v-for="bank in noteBanks" :key="bank.hand" class="bandoneon-note-bank">
