@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onBeforeUnmount,ref,watch} from 'vue';
+import {playMelodicInput} from '../../melodicInput';
 import DigitalInstrumentSurface from './DigitalInstrumentSurface.vue';
 import {useExpressiveRecordInput} from '../../composables/useExpressiveRecordInput';
 import {startAudioFromGesture} from '../../toneSession';
@@ -15,7 +16,7 @@ import type {BellowsDirection,PhysicalBandoneonLayout} from '../../bandoneonLayo
 import type {GuitarInputHarmony} from '../../smartGuitarInput';
 
 const props=defineProps<{
- family:'Guitar'|'Bandoneon'|'BowedStrings';instrument:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;
+ family:'Guitar'|'Bandoneon'|'BowedStrings'|'Melodic';sectionKey?:string;instrument:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;
  mode:'tutor'|'free';initialDirection?:BellowsDirection;cue?:InstrumentPracticeCue;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];
  disabled?:boolean;referenceHz?:number;gainDb?:number;audioEngine?:'samples'|'synth';
 }>();
@@ -52,6 +53,11 @@ const input=useExpressiveRecordInput({
    const sampleBaseUrl=props.audioEngine!=='synth'?import.meta.env.BASE_URL:undefined;
    if(props.family==='Guitar'&&sampleBaseUrl!==undefined)void prepareGuitarSamplePilot(ctx,sampleBaseUrl,[event,...guitarHints]);
    const destination=roomInput(ctx);
+   if(props.family==='Melodic'){
+    const voice=playMelodicInput(ctx,props.instrument,attack.pitch,attack.velocity,destination,props.referenceHz,gain);
+    if(voice)sounded=true;
+    return voice;
+   }
    if(props.family==='BowedStrings'){
     if(sampleBaseUrl!==undefined)void prepareLocalBowed(ctx,sampleBaseUrl,props.instrument,[attack]);
     const voice=playBowedInputAudio(ctx,{...attack,instrument:props.instrument,referenceHz:props.referenceHz,
@@ -94,7 +100,7 @@ defineExpose({cancelGestures});
 </script>
 
 <template>
- <DigitalInstrumentSurface ref="surface" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
+ <DigitalInstrumentSurface ref="surface" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :section-key="sectionKey" :disabled="disabled"
   compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony" :chords="chords"
   @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @sample-hints="warmGuitarChordSamples">
   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>

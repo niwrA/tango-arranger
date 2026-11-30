@@ -1,3 +1,7 @@
+## [Feature] Playable voice and wind melodies (2026-11-30)
+
+- Voice, flute, clarinet, trumpet and trombone have a one-note-at-a-time playing surface in Record and Free Play. Hold or slide to play manually, choose a chromatic or section-scale view, and set the voice or breath level. No automatic accompaniment starts; MIDI and microphone inputs remain available.
+
 ## [Feature] Playable piano chord strips (2026-11-30)
 
 - In Piano Record, switch between **Keys** and **Chords**. Hold an upper voicing and a lower bass key independently or together. The same sustain pedal works in both views. Record opens around middle C and uses piano recordings in Samples mode. Keys can double notes an octave up or down with independent settings for split hands. Hold the onscreen sustain pedal to sustain released keys, or use Latch for one-finger playing.

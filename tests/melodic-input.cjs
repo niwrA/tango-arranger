@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const load=require('./load-domain.cjs').createDomainLoader();
+const {isMelodicPart,melodicCenter,melodicRegister,melodicVelocity}=load('src/melodicInput.ts');
+assert.ok(['Voice','Flute II','Clarinet','Trumpet III','Trombone'].every(isMelodicPart));
+assert.ok(!isMelodicPart('Piano')&&!isMelodicPart('Voiceover'));
+assert.ok(melodicCenter('Trombone')<melodicCenter('Flute'));
+assert.deepEqual(melodicRegister([60,72],60,'C',false,0),Array.from({length:12},(_,i)=>60+i));
+assert.deepEqual(melodicRegister([60,72],72,'C',false,0),Array.from({length:12},(_,i)=>61+i));
+assert.deepEqual(melodicRegister([62,73],65,'C',true,2),[62,64,66,67,69,71,73]);
+assert.deepEqual(melodicRegister([62,64],72,'C',false,0),[62,63,64]);
+assert.equal(melodicVelocity(86,.5),86);
+assert.ok(melodicVelocity(86,.25)<86&&melodicVelocity(86,.9)>86);
+console.log('PASS melodic families, bounded registers, transposed section scale and pressure velocity');

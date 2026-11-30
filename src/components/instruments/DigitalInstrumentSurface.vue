@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {ref} from 'vue';
+import MelodicInput from './MelodicInput.vue';
 import BowedStringInput from './BowedStringInput.vue';
 import GuitarInput from './GuitarInput.vue';
 import BandoneonInput from './BandoneonInput.vue';
@@ -10,7 +11,7 @@ import type {GuitarSampleRequest} from '../../guitarSamplePilot';
 import type {GuitarInputAttack} from '../../guitarInputGesture';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
-const props=defineProps<{family:'Guitar'|'Bandoneon'|'BowedStrings';instrument?:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];tutor?:boolean;practice?:InstrumentPracticeCue;initialDirection?:BellowsDirection}>();
+const props=defineProps<{family:'Guitar'|'Bandoneon'|'BowedStrings'|'Melodic';sectionKey?:string;instrument?:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];tutor?:boolean;practice?:InstrumentPracticeCue;initialDirection?:BellowsDirection}>();
 const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[pressure:number,at:number];pitch:[id:string,pitch:number];'altered-setup':[value:boolean];'sample-hints':[value:GuitarSampleRequest[]]}>();
 const input=ref<{cancelGestures:()=>void;finishGestures?:()=>void}|null>(null);
 function guitarAttack(event:GuitarInputAttack){
@@ -31,6 +32,8 @@ defineExpose({cancelGestures,finishGestures});
    @attack="emit('attack',$event)" @release="emit('release',$event)" @expression="(value,at)=>emit('expression',value,at)" @pitch="(id,pitch)=>emit('pitch',id,pitch)">
    <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
   </BowedStringInput>
+  <MelodicInput v-else-if="family==='Melodic'&&instrument&&range" ref="input" :instrument="instrument" :range="range" :transpose="transpose" :section-key="sectionKey" :disabled="disabled"
+   @attack="emit('attack',$event)" @release="emit('release',$event)"/>
   <BandoneonInput v-else-if="layout" ref="input" :layout="layout" :transpose="transpose" :disabled="disabled" :practice="practice" :initial-direction="initialDirection"
    @attack="emit('attack',$event)" @release="emit('release',$event)" @expression="(pressure,at)=>emit('expression',pressure,at)">
    <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
