@@ -4,7 +4,7 @@ import type {Instrument,Note} from './music';
 import {recordedPerformanceFields,type RecordedPerformanceFields} from './recordInstrumentEvents';
 
 export type CaptureTakeTiming='draft'|'raw'|'snapped';
-export type CaptureReviewNote=RecordedPerformanceFields&Pick<TimedInstrumentCapture,'bar'|'beat'|'pitch'|'duration'|'velocity'|'stringMidi'|'approachSlideFrom'|'vibrato'|'gesture'>&{
+export type CaptureReviewNote=RecordedPerformanceFields&Pick<TimedInstrumentCapture,'bar'|'beat'|'pitch'|'duration'|'xmlTieContinuation'|'velocity'|'stringMidi'|'approachSlideFrom'|'vibrato'|'gesture'>&{
  held:boolean;staffOverride?:1|2;
 };
 
@@ -22,6 +22,7 @@ export function captureReviewNotes(
 ):CaptureReviewNote[]{
  return taps.flatMap(tap=>tap.pitch===undefined||tap.duration===undefined?[]:[{
   bar:tap.bar,beat:tap.beat,pitch:tap.pitch,duration:tap.duration,held:!tap.provisional,...recordedPerformanceFields(tap),
+  ...(tap.xmlTieContinuation?{xmlTieContinuation:true as const}:{}),
   velocity:tap.velocity,stringMidi:tap.stringMidi,approachSlideFrom:tap.approachSlideFrom,
   vibrato:tap.vibrato,gesture:tap.gesture,staffOverride:tap.staffOverride,
  }]).sort((a,b)=>a.bar-b.bar||a.beat-b.beat||a.pitch-b.pitch);
@@ -29,5 +30,5 @@ export function captureReviewNotes(
 
 export function captureReviewScore(notes:readonly CaptureReviewNote[],beats:number,instrument?:Instrument):Note[]{
  return notes.map(({bar,beat,held,...note})=>({...note,start:bar*beats+beat,gate:1,source:'manual',
-  ...(held&&note.stringMidi!==undefined&&!instrument?.startsWith('Guitar')?{articulation:'legato',technique:'arco'}:{})}));
+  ...(held&&note.technique!=='pizzicato'&&note.stringMidi!==undefined&&!instrument?.startsWith('Guitar')?{articulation:'legato',technique:note.technique??'arco'}:{})}));
 }

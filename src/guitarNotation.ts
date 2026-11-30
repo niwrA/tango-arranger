@@ -21,6 +21,9 @@ export const standardStringMidi=guitarStringMidi;
 export const soundingGuitarFret=(open:number,fret:number,harmonic:boolean)=>harmonic?guitarNaturalHarmonicPitchAtFret(open,fret):open+fret;
 
 export function guitarWrittenPosition(note:NotatedGuitarNote):{stringNumber:number;fret:number}|undefined {
+ // This exporter describes a standard-tuned staff. Retain sounding
+ // pitches, but do not print standard string/fret hints for alternate setups.
+ if(note.guitarCaptureSetup&&(note.guitarCaptureSetup.capo||note.guitarCaptureSetup.tuning?.some((p,i)=>p!==GUITAR_STANDARD_TUNING[i])))return undefined;
  const open=note.stringMidi;
  if(open===undefined)return;
  if(note.guitarTechnique==='natural-harmonic')

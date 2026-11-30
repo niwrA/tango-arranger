@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue';
-import {GUITAR_CLASSICAL_MAX_FRET,GUITAR_STANDARD_TUNING,guitarPitchAtFret} from '../../guitarFretboard';
+import {GUITAR_CLASSICAL_MAX_FRET,GUITAR_STANDARD_TUNING,guitarPitchAtFret,type GuitarSetup} from '../../guitarFretboard';
+import {GUITAR_CAPTURE_TUNINGS,guitarLiveGrip,guitarCaptureContour,type GuitarCaptureMotion,type GuitarMotionSample} from '../../guitarPerformanceCapture';
 import {rankGuitarFingerings} from '../../guitarVoicing';
 import {isPlayableKeyActivation} from '../../playableKeyActivation';
 import {guitarHarmonyGrip,type GuitarInputHarmony} from '../../smartGuitarInput';
@@ -9,11 +10,21 @@ import {midiName} from '../../music';
 import {createGuitarInputOwnership,GUITAR_INPUT_GRIPS,guitarInputRightFinger,guitarInputTimestamp,guitarStrumCrossings,
  type GuitarAttackStyle,type GuitarInputAttack,type GuitarInputFinger,type GuitarInputGrip,type GuitarInputRelease,type GuitarInputStroke,type GuitarInputTechnique} from '../../guitarInputGesture';
 
-const props=defineProps<{disabled?:boolean;compact?:boolean;harmony?:GuitarInputHarmony;tutor?:boolean;practice?:InstrumentPracticeCue}>();
-const emit=defineEmits<{attack:[event:GuitarInputAttack];release:[event:GuitarInputRelease]}>();
-defineExpose({cancelGestures});
+const props=defineProps<{disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;tutor?:boolean;practice?:InstrumentPracticeCue}>();
+const emit=defineEmits<{attack:[event:GuitarInputAttack];release:[event:GuitarInputRelease];pitch:[id:string,pitch:number];'altered-setup':[value:boolean]}>();
+defineExpose({cancelGestures,finishGestures});
 
-const attackStyle=ref<GuitarAttackStyle>('finger');
+const attackStyle=ref<GuitarAttackStyle|'hybrid'>('finger');
+const twoHand=ref(false),motion=ref<GuitarCaptureMotion>('notes');
+const tuning=ref<keyof typeof GUITAR_CAPTURE_TUNINGS>('standard'),capo=ref(0);
+const setup=computed<GuitarSetup|undefined>(()=>tuning.value==='standard'&&capo.value===0?undefined:{tuning:GUITAR_CAPTURE_TUNINGS[tuning.value],capo:capo.value});
+const fretLimit=computed(()=>GUITAR_CLASSICAL_MAX_FRET-capo.value);
+const fretContacts=shallowRef(new Map<string,{row:number;fret:number}>());
+function setFretContact(id:string,next?:{row:number;fret:number}){
+ const current=fretContacts.value.get(id);if(current&&next&&current.row===next.row&&current.fret===next.fret)return;
+ const map=new Map(fretContacts.value);if(next){map.delete(id);map.set(id,next);}else map.delete(id);fretContacts.value=map;
+}
+
 const finger=ref<GuitarInputFinger|'auto'>('auto');
 const technique=ref<GuitarInputTechnique>('pluck');
 const editingGrip=ref(false);
@@ -21,7 +32,7 @@ const preset=ref<keyof typeof GUITAR_INPUT_GRIPS|'Custom'>('Em');
 const grip=ref<GuitarInputGrip>(GUITAR_INPUT_GRIPS.Em);
 const showHarmony=ref(false);
 const harmonyPitches=computed(()=>new Set(showHarmony.value?props.harmony?.pitchClasses??[]:[]));
-const suggestedGrip=computed(()=>showHarmony.value&&props.harmony?guitarHarmonyGrip(props.harmony):undefined);
+const suggestedGrip=computed(()=>showHarmony.value&&props.harmony?guitarHarmonyGrip(props.harmony,setup.value):undefined);
 function useSuggestedGrip(){
  if(!suggestedGrip.value||props.disabled)return;
  grip.value=suggestedGrip.value;preset.value='Custom';
@@ -32,16 +43,16 @@ const active=shallowRef<GuitarInputAttack[]>([]);
 const fretPanel=ref<HTMLElement|null>(null),strumPanel=ref<HTMLElement|null>(null);
 const panelWidth=ref(360),fretStart=ref(1);
 let sequence=0;
-const fretCount=computed(()=>Math.max(4,Math.min(10,Math.floor((panelWidth.value-54)/41)-1)));
-const firstFret=computed(()=>Math.min(fretStart.value,GUITAR_CLASSICAL_MAX_FRET-fretCount.value+1));
+const fretCount=computed(()=>Math.min(fretLimit.value,Math.max(4,Math.min(10,Math.floor((panelWidth.value-54)/41)-1))));
+const firstFret=computed(()=>Math.min(fretStart.value,fretLimit.value-fretCount.value+1));
 const frets=computed(()=>[0,...Array.from({length:fretCount.value},(_,i)=>firstFret.value+i)]);
-const maxIndex=computed(()=>GUITAR_CLASSICAL_MAX_FRET-fretCount.value+1);
+const maxIndex=computed(()=>fretLimit.value-fretCount.value+1);
 function pageFrets(step:number){cancelGestures();fretStart.value=Math.max(1,Math.min(maxIndex.value,firstFret.value+step*(fretCount.value-1)));}
 const name=(pitch:number)=>midiName(pitch).replace('#','♯');
-const pitchAt=(row:number,fret:number)=>guitarPitchAtFret(GUITAR_STANDARD_TUNING[row],fret);
+const pitchAt=(row:number,fret:number)=>guitarPitchAtFret(GUITAR_STANDARD_TUNING[row],fret,setup.value);
 const practicePitch=(open:number,fret:number)=>{
  const h=props.practice?.harmonicTouch;
- return h?.stringMidi===open&&h.fret===fret?h.pitch:open+fret;
+ return h?.stringMidi===open&&h.fret===fret?h.pitch:guitarPitchAtFret(open,fret,setup.value)??open;
 };
 function practiceTarget(open:number,fret:number){
  const target=props.practice;
@@ -50,12 +61,18 @@ function practiceTarget(open:number,fret:number){
  return practicePitch(open,fret)===target.pitch&&(target.stringMidi===undefined||target.stringMidi===open);
 }
 const isActive=(row:number,fret:number)=>active.value.some(a=>a.stringMidi===GUITAR_STANDARD_TUNING[row]&&a.fret===fret);
-const selectedGrip=computed(()=>grip.value.flatMap((fret,row)=>{
+const playingGrip=computed(()=>twoHand.value?guitarLiveGrip(grip.value,[...fretContacts.value.values()]):grip.value);
+const selectedGrip=computed(()=>playingGrip.value.flatMap((fret,row)=>{
  if(fret===null)return [];
  const stringMidi=GUITAR_STANDARD_TUNING[row],pitch=pitchAt(row,fret);
  return pitch===undefined?[]:[{pitch,stringMidi}];
 }));
-const canStrum=computed(()=>selectedGrip.value.length>0&&rankGuitarFingerings(selectedGrip.value,{limit:1,difficulty:'advanced'}).shapes.length>0);
+const canStrum=computed(()=>selectedGrip.value.length>0&&rankGuitarFingerings(selectedGrip.value,{limit:1,difficulty:'advanced',setup:setup.value}).shapes.length>0);
+function setTwoHand(value:boolean){
+ if(twoHand.value===value)return;
+ cancelGestures();twoHand.value=value;editingGrip.value=false;motion.value='notes';
+ if(value)applyPreset('Open');
+}
 function applyPreset(key:string){
  if(Object.prototype.hasOwnProperty.call(GUITAR_INPUT_GRIPS,key)){
   const which=key as keyof typeof GUITAR_INPUT_GRIPS;
@@ -70,8 +87,8 @@ function setGrip(row:number,fret:number|null){
 function toggleGripString(row:number){setGrip(row,grip.value[row]===null?0:null);}
 
 type Timer=ReturnType<typeof setTimeout>;
-type Style={attackStyle:GuitarAttackStyle;finger:GuitarInputFinger|'auto';guitarTechnique:GuitarInputTechnique};
-type DirectContact={owner:string;style:Style};
+type Style={attackStyle:GuitarAttackStyle|'hybrid';finger:GuitarInputFinger|'auto';guitarTechnique:GuitarInputTechnique};
+type DirectContact={owner:string;style:Style;path?:{row:number;x:number;startPitch:number;mode:GuitarCaptureMotion;samples:GuitarMotionSample[]}};
 type StrumContact={owner:string;style:Style;grip:GuitarInputGrip;downAt:number;last:{row:number;at:number};swept:boolean};
 const directContacts=new Map<number,DirectContact>(),strumContacts=new Map<number,StrumContact>();
 const keyboardContacts=new Map<string,DirectContact>();
@@ -83,10 +100,12 @@ const engine=createGuitarInputOwnership(event=>{emit('attack',event);snapshot();
  emit('release',event);snapshot();
 });
 const time=(e:Event)=>guitarInputTimestamp(e.timeStamp,performance.now(),performance.timeOrigin);
-function attack(owner:string,row:number,fret:number,at:number,s:Style,stroke?:GuitarInputStroke,velocity=82){
+function attack(owner:string,row:number,fret:number,at:number,s:Style,stroke?:GuitarInputStroke,velocity=82,liveMotion=false){
  if(props.disabled)return;
- engine.attack(owner,row,fret,{at,attackStyle:s.attackStyle,guitarTechnique:s.guitarTechnique,stroke,velocity,
-  rightFinger:s.attackStyle==='finger'?guitarInputRightFinger(row,s.finger):undefined});
+ const attackStyle=s.attackStyle==='hybrid'?(row<3?'pick':'finger'):s.attackStyle;
+ return engine.attack(owner,row,fret,{at,attackStyle,guitarTechnique:s.guitarTechnique,stroke,velocity,
+  ...(setup.value?{guitarCaptureSetup:setup.value}:{}),...(liveMotion?{liveMotion:true as const}:{}),
+  rightFinger:attackStyle==='finger'?guitarInputRightFinger(row,s.finger):undefined});
 }
 function ringTime(s:Style,strum:boolean){return s.guitarTechnique==='let-ring'?1650:s.guitarTechnique==='damp'?105:strum?650:280;}
 function ringOwner(owner:string,end:number,ms:number){
@@ -97,12 +116,14 @@ function ringOwner(owner:string,end:number,ms:number){
 }
 function stopContact(contact:DirectContact,event:Event,cancelled=false){
  const at=time(event);
+ const guitarGesture=!cancelled&&contact.path?guitarCaptureContour(contact.path.samples,at):undefined;
+ if(guitarGesture){engine.releaseOwner(contact.owner,at,{guitarGesture});return;}
  if(!cancelled&&contact.style.guitarTechnique==='let-ring')ringOwner(contact.owner,at,ringTime(contact.style,false));
  else engine.releaseOwner(contact.owner,at,cancelled?{cancelled:true}:{});
 }
 function tapString(event:MouseEvent,row:number,fret:number){
  if(!isPlayableKeyActivation(event)||props.disabled)return;
- if(editingGrip.value){setGrip(row,fret);return;}
+ if(editingGrip.value||twoHand.value){setGrip(row,fret);return;}
  const owner='tap-'+(++sequence),s=style(),at=time(event);
  attack(owner,row,fret,at,s);
  ringOwner(owner,at,ringTime(s,false));
@@ -110,13 +131,40 @@ function tapString(event:MouseEvent,row:number,fret:number){
 function directDown(event:PointerEvent,row:number,fret:number){
  if(props.disabled||event.button!==0||directContacts.has(event.pointerId))return;
  if(editingGrip.value){setGrip(row,fret);return;}
- const contact={owner:'direct-'+(++sequence),style:style()};
+ if(twoHand.value){
+  if(pitchAt(row,fret)===undefined)return;
+  setFretContact('pointer:'+event.pointerId,{row,fret});
+  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* pointer already released */}
+  return;
+ }
+ const contact:DirectContact={owner:'direct-'+(++sequence),style:style()};
  directContacts.set(event.pointerId,contact);
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* A completed activation needs no capture. */}
- attack(contact.owner,row,fret,time(event),contact.style);
+ const at=time(event),withMotion=motion.value!=='notes'&&contact.style.guitarTechnique!=='damp',attackEvent=attack(contact.owner,row,fret,at,contact.style,undefined,82,withMotion);
+ if(withMotion&&attackEvent)contact.path={row,x:event.clientX,startPitch:attackEvent.pitch,mode:motion.value,samples:[{at,pitch:attackEvent.pitch}]};
+}
+function directMove(event:PointerEvent){
+ const hit=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLButtonElement>('.guitar-input-key');
+ const contact=directContacts.get(event.pointerId),pointer='pointer:'+event.pointerId;
+ const row=contact?.path?.row??fretContacts.value.get(pointer)?.row;
+ if(row===undefined)return;
+ const matching=hit&&Number(hit.dataset.stringMidi)===GUITAR_STANDARD_TUNING[row]&&!hit.disabled;
+ const fret=matching?Number(hit.dataset.fret):undefined;
+ if(twoHand.value){if(fret!==undefined)setFretContact(pointer,{row,fret});return;}
+ const path=contact?.path;if(!path)return;
+ const pitch=path.mode==='bend'?Math.min(127,path.startPitch+Math.max(0,Math.min(2,Math.round(Math.abs(event.clientX-path.x)/22))))
+  :fret===undefined?undefined:pitchAt(row,fret);
+ const previous=path.samples.at(-1)!;
+ if(pitch===undefined||pitch===previous.pitch)return;
+ const at=Math.max(previous.at+.001,time(event));path.samples.push({pitch,at});
+ if(path.samples.length>96)path.samples.splice(1,1);
+ for(const id of engine.owned(contact.owner))emit('pitch',id,pitch);
 }
 function directUp(event:PointerEvent,cancelled=false){
+ const pointer='pointer:'+event.pointerId;
+ if(fretContacts.value.has(pointer)){setFretContact(pointer);return;}
  const contact=directContacts.get(event.pointerId);if(!contact)return;
+ if(!cancelled)directMove(event);
  directContacts.delete(event.pointerId);stopContact(contact,event,cancelled);
 }
 function setEditingGrip(value:boolean){if(editingGrip.value!==value){cancelGestures();editingGrip.value=value;}}
@@ -127,6 +175,7 @@ function onKeyDown(event:KeyboardEvent,row:number,fret:number){
  event.preventDefault();
  if(event.repeat||props.disabled||keyboardContacts.has(keyId(row,fret)))return;
  if(editingGrip.value){setGrip(row,fret);return;}
+ if(twoHand.value){setFretContact('key:'+keyId(row,fret),{row,fret});return;}
  const contact={owner:'keyboard-'+(++sequence),style:style()};
  keyboardContacts.set(keyId(row,fret),contact);
  attack(contact.owner,row,fret,time(event),contact.style);
@@ -136,7 +185,8 @@ function onKeyUp(event:KeyboardEvent,row:number,fret:number){
  event.preventDefault();stopKey(row,fret,event);
 }
 function stopKey(row:number,fret:number,event:Event){
- const id=keyId(row,fret),contact=keyboardContacts.get(id);
+ const id=keyId(row,fret);if(fretContacts.value.has('key:'+id)){setFretContact('key:'+id);return;}
+ const contact=keyboardContacts.get(id);
  if(!contact)return;keyboardContacts.delete(id);stopContact(contact,event);
 }
 function strumRow(clientY:number){
@@ -146,7 +196,7 @@ function strumRow(clientY:number){
 function strumDown(event:PointerEvent){
  if(props.disabled||!canStrum.value||event.button!==0||strumContacts.has(event.pointerId))return;
  const at=time(event);
- strumContacts.set(event.pointerId,{owner:'strum-'+(++sequence),style:style(),grip:grip.value,downAt:at,
+ strumContacts.set(event.pointerId,{owner:'strum-'+(++sequence),style:style(),grip:playingGrip.value,downAt:at,
   last:{row:strumRow(event.clientY),at},swept:false});
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already lifted. */}
 }
@@ -183,7 +233,7 @@ function strumUp(event:PointerEvent,cancelled=false){
 }
 function strumOne(event:MouseEvent,row:number){
  if(!isPlayableKeyActivation(event)||props.disabled||!canStrum.value)return;
- const fret=grip.value[row];if(fret===null)return;
+ const fret=playingGrip.value[row];if(fret===null)return;
  const owner='single-'+(++sequence),s=style(),at=time(event);
  attack(owner,row,fret,at,s);ringOwner(owner,at,ringTime(s,true));
 }
@@ -194,7 +244,7 @@ function clearScheduled(){
 function buttonStrum(direction:GuitarInputStroke){
  if(props.disabled||!canStrum.value)return;
  clearScheduled();
- const s=style(),notes=grip.value,owner='strum-button-'+(++sequence);
+ const s=style(),notes=playingGrip.value,owner='strum-button-'+(++sequence);
  const rows=(direction==='down'?[0,1,2,3,4,5]:[5,4,3,2,1,0]).filter(row=>notes[row]!==null);
  rows.forEach((row,index)=>{
   const fret=notes[row];if(fret===null)return;
@@ -209,16 +259,23 @@ function buttonStrum(direction:GuitarInputStroke){
 }
 function endAll(cancelled:boolean,damped=false){
  clearScheduled();
- directContacts.clear();strumContacts.clear();keyboardContacts.clear();
+ directContacts.clear();strumContacts.clear();keyboardContacts.clear();fretContacts.value=new Map();
  for(const timer of releaseTimers.values())clearTimeout(timer);
  releaseTimers.clear();
  engine.releaseAll(performance.now(),cancelled?{cancelled:true}:damped?{damped:true}:{});
 }
 function dampStrings(){if(!props.disabled)endAll(false,true);}
+function finishGestures(){
+ const end=new Event('transport-end');
+ for(const contact of directContacts.values())stopContact(contact,end);
+ endAll(false);
+}
 function cancelGestures(){endAll(true);}
 watch([()=>props.practice?.fret,()=>active.value.length,fretCount],([fret,held])=>{
  if(!held&&fret&&fret>0&&!frets.value.includes(fret))fretStart.value=Math.max(1,Math.min(maxIndex.value,fret-1));
 },{immediate:true});
+watch(setup,value=>emit('altered-setup',!!value),{flush:'sync'});
+watch([tuning,capo,motion],()=>{cancelGestures();fretStart.value=1;},{flush:'sync'});
 watch(()=>props.disabled,value=>{if(value)cancelGestures();},{flush:'sync'});
 watch(fretCount,()=>{if(directContacts.size||keyboardContacts.size)cancelGestures();},{flush:'sync'});
 watch(fretPanel,(panel,_old,onCleanup)=>{
@@ -245,18 +302,24 @@ onBeforeUnmount(()=>{
 <template>
  <section class="guitar-input" :class="{'guitar-input-compact':compact,'guitar-input-tutor':tutor}" aria-label="Playable guitar">
   <slot name="practice-cue"/>
-  <div v-if="!tutor" class="guitar-input-controls">
+  <div v-if="advancedCapture&&!tutor" class="guitar-input-controls">
    <div class="guitar-input-segment" role="group" aria-label="Attack style">
     <button type="button" :aria-pressed="attackStyle==='finger'" :disabled="disabled" @click="attackStyle='finger'">Finger</button>
     <button type="button" :aria-pressed="attackStyle==='pick'" :disabled="disabled" @click="attackStyle='pick'">Pick</button>
+    <button v-if="advancedCapture&&!tutor" type="button" :aria-pressed="attackStyle==='hybrid'" :disabled="disabled" @click="attackStyle='hybrid'">Hybrid</button>
    </div>
-   <label v-if="attackStyle==='finger'">Right hand
+   <label v-if="attackStyle!=='pick'">Right hand
     <select v-model="finger" :disabled="disabled" aria-label="Right-hand finger"><option value="auto">Auto p i m a</option><option value="p">p · Thumb</option><option value="i">i · Index</option><option value="m">m · Middle</option><option value="a">a · Ring</option></select>
    </label>
    <label>Sound <select v-model="technique" :disabled="disabled" aria-label="Guitar articulation"><option value="pluck">Natural</option><option value="let-ring">Let ring</option><option value="damp">Muted</option></select></label>
    <button type="button" class="guitar-input-damp" :disabled="disabled" @click="dampStrings">Damp strings</button>
   </div>
-  <div v-if="harmony||showHarmony" class="guitar-input-controls guitar-input-harmony" role="group" aria-label="Lead-sheet harmony">
+  <div v-if="advancedCapture&&!tutor" class="guitar-input-controls">
+   <label>Guitar tuning <select v-model="tuning" :disabled="disabled||setupLocked||active.length>0"><option value="standard">Standard</option><option value="dropD">Drop D</option><option value="dadgad">DADGAD</option></select></label>
+   <label>Capo <select v-model.number="capo" :disabled="disabled||setupLocked||active.length>0"><option v-for="n in 8" :key="n-1" :value="n-1">{{n-1||'None'}}</option></select></label>
+   <label v-if="!twoHand&&!editingGrip">Finger motion <select v-model="motion" :disabled="disabled||active.length>0"><option value="notes">Notes only</option><option value="slide">Slide along string</option><option value="bend">Bend up to 2 semitones</option></select></label>
+  </div>
+  <div v-if="harmony||showHarmony"  class="guitar-input-controls guitar-input-harmony" role="group" aria-label="Lead-sheet harmony">
    <button type="button" :aria-pressed="showHarmony" :disabled="disabled" @click="showHarmony=!showHarmony">Chord tones</button>
    <template v-if="showHarmony">
     <span>{{harmony?.symbol??'No chord at this position'}}</span>
@@ -267,8 +330,9 @@ onBeforeUnmount(()=>{
    <div ref="fretPanel" class="guitar-input-neck">
     <div class="guitar-input-neck-top">
      <div v-if="!tutor" class="guitar-input-segment" role="group" aria-label="Fretboard action">
-      <button type="button" :aria-pressed="!editingGrip" :disabled="disabled" @click="setEditingGrip(false)">Play notes</button>
-      <button type="button" :aria-pressed="editingGrip" :disabled="disabled" @click="setEditingGrip(true)">Set chord</button>
+      <button type="button" :aria-pressed="!editingGrip&&!twoHand" :disabled="disabled" @click="setTwoHand(false);setEditingGrip(false)">Play notes</button>
+      <button type="button" :aria-pressed="editingGrip" :disabled="disabled" @click="setTwoHand(false);setEditingGrip(true)">Set chord</button>
+      <button v-if="advancedCapture" type="button" :aria-pressed="twoHand" :disabled="disabled" @click="setTwoHand(!twoHand)">Fret + strum</button>
      </div>
      <div class="guitar-input-positions" role="group" aria-label="Fret register">
       <button type="button" aria-label="Lower guitar frets" :disabled="disabled||firstFret===1" @click="pageFrets(-1)">‹</button>
@@ -276,19 +340,19 @@ onBeforeUnmount(()=>{
       <button type="button" aria-label="Higher guitar frets" :disabled="disabled||firstFret>=maxIndex" @click="pageFrets(1)">›</button>
      </div>
     </div>
-    <p v-if="editingGrip" class="guitar-input-instructions">Set one fret per string. Tap a string name to mute it.</p>
+    <p v-if="editingGrip||twoHand" class="guitar-input-instructions">{{twoHand?'Hold frets with one hand and pluck with the other. Each swipe uses the grip at its start.':'Set one fret per string. Tap a string name to mute it.'}}</p>
     <div class="guitar-input-fretboard" :style="{'--fret-slots':frets.length}" role="group" aria-label="Guitar fretboard">
      <div class="guitar-input-fret-labels" aria-hidden="true"><span>String</span><span v-for="fret in frets" :key="fret">{{fret===0?'Open':fret}}</span></div>
      <div v-for="string in strings" :key="string.pitch" class="guitar-input-string-row" :style="{'--string-thickness':(3.5-string.row*.4)+'px'}">
-      <button v-if="editingGrip" type="button" class="guitar-input-string-label" :aria-pressed="grip[string.row]===null"
-       :aria-label="'Mute string '+string.number+' ('+name(string.pitch)+')'" :disabled="disabled" @click="toggleGripString(string.row)">{{string.number}} {{name(string.pitch)}}</button>
-      <strong v-else class="guitar-input-string-label">{{string.number}} {{name(string.pitch)}}</strong>
+      <button v-if="editingGrip||twoHand" type="button" class="guitar-input-string-label" :aria-pressed="grip[string.row]===null"
+       :aria-label="'Mute string '+string.number+' ('+name(pitchAt(string.row,0)??string.pitch)+')'" :disabled="disabled" @click="toggleGripString(string.row)">{{string.number}} {{name(pitchAt(string.row,0)??string.pitch)}}</button>
+      <strong v-else class="guitar-input-string-label">{{string.number}} {{name(pitchAt(string.row,0)??string.pitch)}}</strong>
       <button v-for="fret in frets" :key="fret" type="button" class="guitar-input-key"
-       :class="{'is-open':fret===0,'is-sounding':isActive(string.row,fret),'is-grip':editingGrip&&grip[string.row]===fret,'is-chord-tone':harmonyPitches.has((string.pitch+fret)%12),'is-practice-target':practiceTarget(string.pitch,fret)}"
+       :class="{'is-open':fret===0,'is-sounding':isActive(string.row,fret),'is-grip':(editingGrip||twoHand)&&playingGrip[string.row]===fret,'is-chord-tone':harmonyPitches.has((pitchAt(string.row,fret)??0)%12),'is-practice-target':practiceTarget(string.pitch,fret)}"
        :data-string-midi="string.pitch" :data-fret="fret" :data-sounding="isActive(string.row,fret)||undefined"
-       :aria-label="(editingGrip?'Set ':'Play ')+name(practicePitch(string.pitch,fret))+' on string '+string.number+(fret?' fret '+fret:' open')+(harmonyPitches.has((string.pitch+fret)%12)?', chord tone':'')+(practiceTarget(string.pitch,fret)?', practice target':'')"
-       :disabled="disabled" :aria-pressed="editingGrip?grip[string.row]===fret:isActive(string.row,fret)"
-       @pointerdown.prevent="directDown($event,string.row,fret)" @pointerup="directUp" @pointercancel="directUp($event,true)" @lostpointercapture="directUp($event,true)"
+       :aria-label="(editingGrip?'Set ':'Play ')+name(practicePitch(string.pitch,fret))+' on string '+string.number+(fret?' fret '+fret:' open')+(harmonyPitches.has((pitchAt(string.row,fret)??0)%12)?', chord tone':'')+(practiceTarget(string.pitch,fret)?', practice target':'')"
+       :disabled="disabled" :aria-pressed="editingGrip||twoHand?playingGrip[string.row]===fret:isActive(string.row,fret)"
+       @pointerdown.prevent="directDown($event,string.row,fret)" @pointermove.prevent="directMove" @pointerup="directUp" @pointercancel="directUp($event,true)" @lostpointercapture="directUp($event,true)"
        @keydown="onKeyDown($event,string.row,fret)" @keyup="onKeyUp($event,string.row,fret)" @blur="stopKey(string.row,fret,$event)"
        @contextmenu.prevent @click="tapString($event,string.row,fret)"><span>{{name(practicePitch(string.pitch,fret))}}</span></button>
      </div>
@@ -304,10 +368,10 @@ onBeforeUnmount(()=>{
     <div ref="strumPanel" class="guitar-input-strum-pad" role="group" aria-label="Guitar strum strings, low strings first"
      @pointerdown.prevent="strumDown" @pointermove.prevent="strumMove" @pointerup="strumUp" @pointercancel="strumUp($event,true)" @lostpointercapture="strumUp($event,true)" @contextmenu.prevent>
      <button v-for="string in strings" :key="string.pitch" type="button" class="guitar-input-strum-string"
-      :class="{'is-muted':grip[string.row]===null,'is-sounding':active.some(a=>a.stringMidi===string.pitch)}"
+      :class="{'is-muted':playingGrip[string.row]===null,'is-sounding':active.some(a=>a.stringMidi===string.pitch)}"
       :style="{'--string-thickness':(3.5-string.row*.4)+'px'}" :disabled="disabled||!canStrum" @click="strumOne($event,string.row)"
-      :aria-label="'Strum string '+string.number+(grip[string.row]===null?' muted':' at '+name(string.pitch+grip[string.row]!))">
-      <strong>{{string.number}}</strong><i aria-hidden="true"/><span>{{grip[string.row]===null?'Mute':name(string.pitch+grip[string.row]!)}}</span>
+      :aria-label="'Strum string '+string.number+(playingGrip[string.row]===null?' muted':' at '+name(pitchAt(string.row,playingGrip[string.row]!)??string.pitch))">
+      <strong>{{string.number}}</strong><i aria-hidden="true"/><span>{{playingGrip[string.row]===null?'Mute':name(pitchAt(string.row,playingGrip[string.row]!)??string.pitch)}}</span>
      </button>
     </div>
     <div class="guitar-input-strokes" role="group" aria-label="Guitar strum direction">

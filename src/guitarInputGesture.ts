@@ -1,4 +1,5 @@
-import {GUITAR_STANDARD_TUNING,guitarPitchAtFret,type GuitarStringMidi} from './guitarFretboard';
+import type {TangoGesture} from './tangoGestures';
+import {GUITAR_STANDARD_TUNING,guitarPitchAtFret,type GuitarStringMidi,type GuitarSetup} from './guitarFretboard';
 
 export type GuitarAttackStyle='pick'|'finger';
 export type GuitarInputFinger='p'|'i'|'m'|'a';
@@ -7,9 +8,9 @@ export type GuitarInputStroke='down'|'up';
 export type GuitarInputAttack={
  id:string;pitch:number;stringMidi:GuitarStringMidi;fret:number;at:number;
  attackStyle:GuitarAttackStyle;rightFinger?:GuitarInputFinger;stroke?:GuitarInputStroke;
- guitarTechnique?:GuitarInputTechnique;velocity?:number;
+ guitarTechnique?:GuitarInputTechnique;velocity?:number;guitarCaptureSetup?:GuitarSetup;liveMotion?:true;
 };
-export type GuitarInputRelease={id:string;at:number;cancelled?:boolean;damped?:boolean};
+export type GuitarInputRelease={id:string;at:number;cancelled?:boolean;damped?:boolean;guitarGesture?:TangoGesture};
 export type GuitarInputGrip=readonly [number|null,number|null,number|null,number|null,number|null,number|null];
 type AttackDetails=Omit<GuitarInputAttack,'id'|'pitch'|'stringMidi'|'fret'>;
 
@@ -59,7 +60,7 @@ let attackSequence=0;
 export function createGuitarInputOwnership(onAttack:(event:GuitarInputAttack)=>void,onRelease:(event:GuitarInputRelease)=>void){
  type Owned={attack:GuitarInputAttack;owner:string};
  const byString=new Map<GuitarStringMidi,Owned>();
- function release(id:string,at:number,flags:Pick<GuitarInputRelease,'cancelled'|'damped'>={}){
+ function release(id:string,at:number,flags:Pick<GuitarInputRelease,'cancelled'|'damped'|'guitarGesture'>={}){
   const entry=[...byString.values()].find(row=>row.attack.id===id);
   if(!entry)return false;
   byString.delete(entry.attack.stringMidi);
@@ -68,7 +69,7 @@ export function createGuitarInputOwnership(onAttack:(event:GuitarInputAttack)=>v
  }
  function attack(owner:string,row:number,fret:number,details:AttackDetails){
   const stringMidi=GUITAR_STANDARD_TUNING[row];
-  const pitch=stringMidi===undefined?undefined:guitarPitchAtFret(stringMidi,fret);
+  const pitch=stringMidi===undefined?undefined:guitarPitchAtFret(stringMidi,fret,details.guitarCaptureSetup);
   if(pitch===undefined||!Number.isFinite(details.at))return undefined;
   const previous=byString.get(stringMidi);
   const at=Math.max(details.at,previous?.attack.at??-Infinity);
@@ -80,8 +81,8 @@ export function createGuitarInputOwnership(onAttack:(event:GuitarInputAttack)=>v
   return event;
  }
  function owned(owner:string){return [...byString.values()].filter(n=>n.owner===owner).map(n=>n.attack.id);}
- function releaseOwner(owner:string,at:number,flags?:Pick<GuitarInputRelease,'cancelled'|'damped'>){for(const id of owned(owner))release(id,at,flags);}
- function releaseAll(at:number,flags?:Pick<GuitarInputRelease,'cancelled'|'damped'>){for(const {attack} of [...byString.values()])release(attack.id,at,flags);}
+ function releaseOwner(owner:string,at:number,flags?:Pick<GuitarInputRelease,'cancelled'|'damped'|'guitarGesture'>){for(const id of owned(owner))release(id,at,flags);}
+ function releaseAll(at:number,flags?:Pick<GuitarInputRelease,'cancelled'|'damped'|'guitarGesture'>){for(const {attack} of [...byString.values()])release(attack.id,at,flags);}
  function active(){return [...byString.values()].map(row=>row.attack);}
  return {attack,release,releaseOwner,releaseAll,owned,active};
 }

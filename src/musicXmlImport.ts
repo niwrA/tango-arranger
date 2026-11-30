@@ -1,4 +1,4 @@
-import {bellowsPressureFromText} from './bellowsPressureCurve';
+import {bellowsPressureFromText,validBellowsPressure} from './bellowsPressureCurve';
 /** Robust MusicXML score-partwise reader for OMR imports and merge previews.
  * Time and divisions persist between measures. All note times are quarter-beat
  * units, independent of MusicXML's divisions, voices, staves and backups. */
@@ -255,6 +255,12 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
         if(curve){note.bellowsPressureCurve=curve;note.bellowsPressure=curve[0].pressure;}
        }else if(text.startsWith('tango-bellows-pressure:')){
         const pressure=Number(text.slice('tango-bellows-pressure:'.length));if(Number.isFinite(pressure)&&pressure>=.25&&pressure<=1.5)note.bellowsPressure=pressure;
+       }else if(isBowed&&text.startsWith('tango-bow-expression-curve:')){
+        const curve=bellowsPressureFromText(text.slice('tango-bow-expression-curve:'.length));if(curve){note.bowExpressionCurve=curve;note.bowExpression=curve[0].pressure;}
+       }else if(isBowed&&text.startsWith('tango-bow-expression:')){
+        const expression=Number(text.slice('tango-bow-expression:'.length));if(validBellowsPressure(expression))note.bowExpression=expression;
+       }else if(isBowed&&text.startsWith('tango-bow-string:')){
+        const string=Number(text.slice('tango-bow-string:'.length));if([28,33,38,43,55,62,69,76].includes(string))note.stringMidi=string;
        }else if(text.startsWith('tango-bellows-shake:')){
         const shake=Number(text.slice('tango-bellows-shake:'.length));if(Number.isFinite(shake)&&shake>=3&&shake<=12)note.bellowsShake=shake;
        }else if(text.startsWith('tango-button:')&&text.length>13&&text.length<=113)note.bandoneonButtonId=text.slice(13);
