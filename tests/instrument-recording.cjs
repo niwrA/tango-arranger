@@ -89,7 +89,7 @@ function harness(){
   getDraw:()=>({schedule:callback=>callback()}),Frequency:pitch=>({toFrequency:()=>pitch})};
  const project=demoProject();project.bpm=120;project.beats=4;project.bars=project.bars.slice(0,4);
  const reeds=[],attacks=[],backing=[],banks=[],midiNotes=[],pedals=[],timers=[];
- const ctx={...load('src/recordingStudio.ts'),...load('src/tempoExpressions.ts'),beatOffsetTicks:(beat,PPQ)=>Math.round(beat*PPQ)+'i',pitchProcessing:ref({onsetGridBeats:.25,durationGridBeats:.25}),console,module:{exports:{}},ref,shallowRef:ref,computed,project:ref(project),reeds,attacks,backing,banks,midiNotes,pedals,
+ const ctx={...load('src/recordingStudio.ts'),...load('src/pitchPostprocess.ts'),...load('src/tempoExpressions.ts'),beatOffsetTicks:(beat,PPQ)=>Math.round(beat*PPQ)+'i',pitchProcessing:ref({onsetGridBeats:.25,durationGridBeats:.25}),console,module:{exports:{}},ref,shallowRef:ref,computed,project:ref(project),reeds,attacks,backing,banks,midiNotes,pedals,
   homeOpen:ref(false),performanceMode:ref(false),captureShowsKeys:ref(false),captureIsBowedStrings:ref(false),expressiveRecordFamily:ref(undefined),planRecordedGuitarCompas,createGuitarCompasCaptureQueue,isPlayableKeyActivation,
   prepareSamples:async parts=>banks.push([...parts]),
   triggerInstrument(inst,pitch,duration,time,velocity){attacks.push({inst,pitch,duration,time,velocity});},

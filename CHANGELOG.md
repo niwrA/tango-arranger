@@ -1,3 +1,8 @@
+## Microphone transcription and take timing (2026-12-01)
+
+- Short, repeated notes are separated more reliably, including in 2/4. Recording keeps later notes if the first microphone frame arrives late.
+- **Raw** shows the detected note timing. **Draft** and **Snapped** apply the chosen timing grids without replacing the original take.
+
 ## [Feature] Playable bandoneon chord shapes (2026-11-30)
 
 - **Bandoneon → Chords** highlights available chord buttons for the current Pull or Push layout. Play the real buttons one at a time or hold the suggested Bass and Right-hand reeds separately or together.

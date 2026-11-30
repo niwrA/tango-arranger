@@ -6,7 +6,7 @@ const source=fs.readFileSync(path.join(root,'src/pitchPostprocess.ts'),'utf8');
 const output=ts.transpileModule(source,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
 assert.deepEqual((output.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error),[]);
 const mod={exports:{}};vm.runInNewContext('(function(module,exports){'+output.outputText+'\n})',{})(mod,mod.exports);
-const {reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS}=mod.exports;
+const {reprocessPitchFrames,quantizeMicrophoneNotes,DEFAULT_PITCH_POSTPROCESS,correctHarmonicFrames}=mod.exports;
 const settings=(extra={})=>({...DEFAULT_PITCH_POSTPROCESS,...extra});
 const frames=(notes,offset=0)=>notes.map((n,i)=>({timeSeconds:i*0.05,beat:offset+i*0.1,
   midi:n,frequencyHz:null,clarity:n===null?null:0.99,levelDbfs:n===null?-88:-42}));
@@ -90,6 +90,60 @@ test('temporary recording key is removed before written pitch estimation',()=>{
 test('silence and count-in alone do not generate notes',()=>{
  assert.equal(reprocessPitchFrames(frames([null,null,null]),settings(),0,4).length,0);
  assert.equal(reprocessPitchFrames(frames([68,68,68],-2),settings(),0,4).length,0);
+});
+test('zero default bias preserves sharp but correctly rounded violin notes',()=>{
+ assert.equal(DEFAULT_PITCH_POSTPROCESS.pitchBiasCents,0);
+ assert.equal(reprocessPitchFrames(frames(Array(7).fill(77.4)),settings(),0,4)[0].pitch,77);
+});
+test('articulated sixteenths in 2/4 retain repeated notes and grid durations at different speeds',()=>{
+ for(const speed of [0.5,0.75,1]){
+  const input=[];
+  for(let i=0;i<8;i++){
+   for(let j=0;j<5;j++){
+    const beat=i*.25+j*.05;
+    const midi=j<3?[74.35,81.2,81.2,77.4,82.15,81.25,81.25,77.4][i]:null;
+    input.push({timeSeconds:beat*60/(80*speed),beat,midi,clarity:midi===null?null:.99,levelDbfs:midi===null?-85:-55});
+   }
+  }
+  const notes=reprocessPitchFrames(input,settings(),0,2,[55,103]);
+  assert.deepEqual(Array.from(notes,n=>n.pitch),[74,81,81,77,82,81,81,77]);
+  assert.deepEqual(Array.from(notes,n=>n.startBeat),Array.from({length:8},(_,i)=>i*.25));
+  assert.ok(notes.every(n=>n.durationBeats===.25));
+ }
+});
+test('snapped microphone notes stay monophonic without changing raw events',()=>{
+ const raw=[{pitch:62,startBeat:.14,durationBeats:.27,supportFrames:5},{pitch:70,startBeat:.21,durationBeats:.05,supportFrames:2},
+  {pitch:64,startBeat:.51,durationBeats:.3},{pitch:65,startBeat:.76,durationBeats:.14}];
+ const before=JSON.stringify(raw);
+ const snapped=quantizeMicrophoneNotes(raw,2,.25,.5);
+ assert.deepEqual(Array.from(snapped,n=>[n.pitch,n.startBeat,n.durationBeats]),[[62,.25,.25],[64,.5,.25],[65,.75,.5]]);
+ assert.equal(JSON.stringify(raw),before);
+});
+test('violin range rejects impossible low subharmonics and stale count-in frames',()=>{
+ const input=frames([74,74,41,41,41,77,77,77],0);
+ input.unshift({...input[0],timeSeconds:-1,beat:98});
+ const notes=reprocessPitchFrames(input,settings(),0,2,[55,103]);
+ assert.ok(notes.length>0&&notes.every(n=>n.pitch>=55));
+});
+test('harmonic correction handles octave, third and fifth harmonic errors without mutating raw frames',()=>{
+ for(const ratio of [2,3,4,5,6,7,8]){
+  const delta=12*Math.log2(ratio);
+  const x=frames([81,81,81,81-delta,81,81,81]);
+  const before=JSON.stringify(x);
+  const corrected=correctHarmonicFrames(x,[55,103]);
+  assert.ok(Math.abs(corrected[3].midi-81)<1e-6);
+  assert.equal(JSON.stringify(x),before);
+ }
+});
+test('supported out-of-range subharmonic at a note edge is corrected',()=>{
+ const x=frames([69,69,69,69-12*Math.log2(5),69-12*Math.log2(5)]);
+ const corrected=correctHarmonicFrames(x,[55,103]);
+ assert.ok(Math.abs(corrected[3].midi-69)<1e-6);
+});
+test('real sustained octave leaps remain distinct',()=>{
+ const x=frames([...Array(8).fill(69),...Array(8).fill(81)]);
+ const notes=reprocessPitchFrames(x,settings(),0,4,[55,103]);
+ assert.deepEqual(Array.from(notes,n=>n.pitch),[69,81]);
 });
 const app=fs.readFileSync(path.join(root,'src/App.vue'),'utf8');
 test('raw frames can be processed repeatedly without applying to the score',()=>{
