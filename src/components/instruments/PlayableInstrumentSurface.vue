@@ -12,11 +12,12 @@ import {prepareLocalBowed} from '../../localBowedSamples';
 import type {RecordSurfaceAttack} from '../../recordInstrumentEvents';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {BellowsDirection,PhysicalBandoneonLayout} from '../../bandoneonLayout';
+import type {SmartHarmony} from '../../smartHarmony';
 import type {GuitarInputHarmony} from '../../smartGuitarInput';
 
 const props=defineProps<{
  family:'Guitar'|'Bandoneon'|'BowedStrings';instrument:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;
- mode:'tutor'|'free';initialDirection?:BellowsDirection;cue?:InstrumentPracticeCue;harmony?:GuitarInputHarmony;
+ mode:'tutor'|'free';initialDirection?:BellowsDirection;cue?:InstrumentPracticeCue;harmony?:GuitarInputHarmony;bandoneonChords?:readonly SmartHarmony[];currentBandoneonChord?:string;
  disabled?:boolean;referenceHz?:number;gainDb?:number;audioEngine?:'samples'|'synth';
 }>();
 const emit=defineEmits<{played:[attack:RecordSurfaceAttack]}>();
@@ -80,7 +81,7 @@ defineExpose({cancelGestures});
 </script>
 
 <template>
- <DigitalInstrumentSurface ref="surface" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
+ <DigitalInstrumentSurface ref="surface" :bandoneon-chords="bandoneonChords" :current-bandoneon-chord="currentBandoneonChord" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
   compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony"
   @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch">
   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>

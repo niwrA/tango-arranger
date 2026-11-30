@@ -29,6 +29,8 @@ import LiveCaptureTransport from './LiveCaptureTransport.vue';
 import RecordFocusView from './components/recording/RecordFocusView.vue';
 import RecordInputSettings from './components/recording/RecordInputSettings.vue';
 import {createGuitarCompasCaptureQueue,planRecordedGuitarCompas,type RecordGuitarCompas} from './guitarCompasCapture';
+import {bandoneonChordPalette} from './bandoneonChordShapes';
+import {smartHarmonyAt} from './smartHarmony';
 import SmartPlayPanel from './SmartPlayPanel.vue';
 import {defaultSmartPlay,planSmartBar,smartPatterns,smartPitchAllowed,type SmartPad} from './smartPlay';
 import RecordGuitarCompasControl from './components/recording/RecordGuitarCompas.vue';
@@ -984,6 +986,9 @@ const performanceFreePlayHarmony=computed(()=>{
   return guitarInputHarmony(b.chord,p.beats,Math.min(p.beats-1,Math.max(0,Math.floor(performanceMeasureBeat.value)-1)),
    sectionKey(p,b.section),p.transposeSemitones??0);
 });
+const performanceBandoneonChords=computed(()=>performanceFreePlay.value&&freePlayFamily.value==='Bandoneon'?bandoneonChordPalette(project.value,performanceBar.value):[]);
+const performanceBandoneonChord=computed(()=>performanceFreePlay.value&&freePlayFamily.value==='Bandoneon'?
+ smartHarmonyAt(project.value,performanceBar.value,Math.min(project.value.beats-.001,Math.max(0,performanceMeasureBeat.value-1)))?.symbol:undefined);
 const performanceDisplayedPart=computed(()=>performanceFocus.value??performanceMelodyPart.value);
 const performanceRoll=computed(()=>{const inst=performanceDisplayedPart.value;if(!inst)return null;const beats=project.value.beats;const first=Math.max(0,performanceBar.value-1)*beats;const length=beats*4;const notes=(score.value[inst]??[]).filter(n=>n.start<first+length&&n.start+(n.stringGlissando?.beats??n.duration)>first);const pitches=notes.flatMap(n=>[n.pitch,...(n.gesture?.points.map(p=>p.pitch)??[]),...(n.gesture?.partner?.map(p=>p.pitch)??[]),...(n.slideTo!==undefined?[n.slideTo]:[]),...(n.stringGlissando?[n.pitch+n.stringGlissando.interval]:[])]);
  const low=Math.max(24,Math.min(84,...pitches)-2);const high=Math.min(108,Math.max(low+12,...pitches)+2);return {first,length,low,high,notes,slices:splitAtMeasureBoundaries(notes,beats,first,length)};});
@@ -1601,7 +1606,7 @@ const smartRecordOpen=ref(false),smartRecordSettings=ref(defaultSmartPlay()),sma
 const smartRecordBar=computed(()=>capturePlaying.value?Math.max(captureFirst.value,capturePlayBar.value):selectedBar.value);
 const smartRecordBeat=computed(()=>capturePlaying.value?Math.max(0,capturePlayBeat.value):0);
 function smartAllowsSounding(pitch:number){
- if(typeof smartRecordOpen==='undefined'||!smartRecordOpen.value||captureInputSource.value!=='instrument')return true;
+ if(typeof smartRecordOpen==='undefined'||!smartRecordOpen.value||captureInputSource.value!=='instrument'||expressiveRecordFamily.value==='Bandoneon')return true;
  const allowed=smartPitchAllowed(project.value,smartRecordBar.value,smartRecordBeat.value,smartRecordSettings.value.highlight,pitch);
  if(!allowed)captureFeedback.value='Pitch outside the chosen Smart Play guide. Select Free chromatic to unlock it.';
  return allowed;
@@ -2031,7 +2036,7 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
   const session=captureSession;
   const first=captureFirst.value,last=captureLast.value;
   const editor=active.value;
-  const smart=typeof smartRecordOpen!=='undefined'&&editor==='notes'&&captureInputSource.value==='instrument'&&smartRecordOpen.value&&
+  const smart=typeof smartRecordOpen!=='undefined'&&editor==='notes'&&captureInputSource.value==='instrument'&&smartRecordOpen.value&&expressiveRecordFamily.value!=='Bandoneon'&&
   smartRecordSettings.value.mode==='pattern'&&(!isGuitarPart(noteInst.value)||!recordGuitarSetupAltered.value)&&
   smartPatterns(project.value.beats).some(x=>x.value===smartRecordSettings.value.pattern)?{...smartRecordSettings.value,part:noteInst.value,dir:smartRecordDirection.value}:undefined;
  const assistedPart=!smart&&editor==='notes'&&expressiveRecordFamily.value==='Guitar'&&recordGuitarCompas.value!=='off'?noteInst.value:undefined;
@@ -2552,6 +2557,8 @@ const recordSurfaceHarmony=computed(()=>{
  if(bar)return guitarInputHarmony(bar.chord,p.beats,capturePlaying.value&&capturePlayBar.value>=0?Math.max(0,capturePlayBeat.value):0,
   sectionKey(p,bar.section),p.transposeSemitones??0);
 });
+const recordingBandoneonChords=computed(()=>expressiveRecordFamily.value==='Bandoneon'?bandoneonChordPalette(project.value,capturePlaying.value?captureFirst.value:selectedBar.value):[]);
+const recordingBandoneonChord=computed(()=>expressiveRecordFamily.value==='Bandoneon'?smartHarmonyAt(project.value,smartRecordBar.value,smartRecordBeat.value)?.symbol:undefined);
 function expressiveRecordAttack(event:RecordSurfaceAttack){
  if(typeof smartAllowsSounding==='function'&&!smartAllowsSounding(event.pitch))return;
  capturePitch.value=event.pitch-(project.value.transposeSemitones??0);
@@ -8168,13 +8175,13 @@ async function homePractise(inst:Instrument){
          </InstrumentLearnView>
          <section v-else-if="performanceFreePlay&&freePlayFamily" class="instrument-free-play" aria-label="Instrument Free Play">
           <p class="hint">Play this instrument without changing your arrangement. Arrangement playback leaves Free Play.</p>
-          <SmartPlayPanel :project="project" :instrument="part.inst" :bar="performanceBar" :beat="Math.max(0,Math.min(project.beats-.001,performanceMeasureBeat-1))"
+          <SmartPlayPanel v-if="freePlayFamily!=='Bandoneon'" :project="project" :instrument="part.inst" :bar="performanceBar" :beat="Math.max(0,Math.min(project.beats-.001,performanceMeasureBeat-1))"
            context="free" v-model:open="smartFreeOpen" v-model:settings="smartFreeSettings" v-model:direction="smartFreeDirection"
            @play="(pad,level)=>playSmartPad(part.inst,pad,level,'free')"/>
           <PlayableInstrumentSurface v-if="freePlayFamily!=='Pads'" :key="part.inst" mode="free" :family="freePlayFamily" :instrument="part.inst"
            :layout="authoritativeBandoneonLayoutForPart(project,part.inst)??undefined" :range="instrumentRange(part.inst,project)" :transpose="project.transposeSemitones??0"
            :reference-hz="tuningReferenceFor(project,part.inst)" :gain-db="instrumentGainDb(part.inst)-4" :audio-engine="audioEngine"
-           :harmony="performanceFreePlayHarmony"/>
+           :harmony="performanceFreePlayHarmony" :bandoneon-chords="performanceBandoneonChords" :current-bandoneon-chord="performanceBandoneonChord"/>
          </section>
          <template v-else>
          <div v-if="part.vocalRest" class="stage-vocal-rest is-focused"><strong>{{part.vocalEntranceMeasure===null?'Finished':part.vocalEntranceMeasure-(performanceBar+1)}}</strong><span>{{part.vocalEntranceMeasure===null?'No further entrance':'Measures until entrance · M'+part.vocalEntranceMeasure}}</span></div>
@@ -9206,14 +9213,14 @@ async function homePractise(inst:Instrument){
         <label class="capture-setting-check"><input type="checkbox" v-model="vocalAlignmentEnabled"/> Align lyrics on Apply</label>
       </div>
     <template v-if="captureInputSource!=='microphone'">
-      <SmartPlayPanel v-if="captureInputSource==='instrument'" :project="project" :instrument="noteInst" :bar="smartRecordBar" :beat="smartRecordBeat"
+      <SmartPlayPanel v-if="captureInputSource==='instrument'&&expressiveRecordFamily!=='Bandoneon'" :project="project" :instrument="noteInst" :bar="smartRecordBar" :beat="smartRecordBeat"
         context="record" v-model:open="smartRecordOpen" v-model:settings="smartRecordSettings" v-model:direction="smartRecordDirection"
         :running="capturePlaying" :altered-guitar="recordGuitarSetupAltered" @transport="toggleSmartRecordTransport"
         @play="(pad,level)=>playSmartPad(noteInst,pad,level,'record')"/>
       <RecordGuitarCompasControl v-if="expressiveRecordFamily==='Guitar'&&!recordGuitarSetupAltered" v-model="recordGuitarCompas" :beats="project.beats" :playing="capturePlaying"/>
       <p v-else-if="expressiveRecordFamily==='Guitar'" class="hint">Assisted compás uses standard tuning without a capo. Manual playing and chord suggestions use your setup.</p>
       <DigitalInstrumentSurface v-if="expressiveRecordFamily" :key="noteInst" ref="expressiveRecordSurface"
-       :family="expressiveRecordFamily" advanced-capture :setup-locked="capturePlaying" :instrument="noteInst" :range="instrumentRange(noteInst,project)" :compact="!captureFullscreen" :harmony="recordSurfaceHarmony" :layout="captureBandoneonLayout??undefined" :transpose="project.transposeSemitones??0"
+       :family="expressiveRecordFamily" advanced-capture :setup-locked="capturePlaying" :instrument="noteInst" :range="instrumentRange(noteInst,project)" :compact="!captureFullscreen" :harmony="recordSurfaceHarmony" :bandoneon-chords="recordingBandoneonChords" :current-bandoneon-chord="recordingBandoneonChord" :layout="captureBandoneonLayout??undefined" :transpose="project.transposeSemitones??0"
        @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression" @pitch="expressiveRecordInput.pitch" @altered-setup="setRecordGuitarSetupAltered"/>
       <BandoneonCaptureKeyboard v-else-if="captureShowsBandoneon&&captureBandoneonLayout" :layout="captureBandoneonLayout"
         :direction="captureBellowsDirection" :held="captureHeldButtons" :transpose="project.transposeSemitones??0"

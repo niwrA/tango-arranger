@@ -548,3 +548,25 @@ test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard
  assert.equal(await dialog.locator('.bowed-input').count(),0);
  assert.deepEqual(errors,[]);
 });
+
+test('Bandoneon Chords plays separate physical bass and treble reeds with no false reversal',async t=>{
+ const h=await recordFocus(t,'Bandoneon I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm/F';});
+ const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
+ await input.getByRole('checkbox',{name:'Reattack held buttons on reversal'}).check();
+ await input.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=input.getByRole('region',{name:'Bandoneon chord shapes',exact:true});
+ const bass=deck.getByRole('button',{name:/^Bass /}),treble=deck.getByRole('button',{name:/^Right-hand reeds /});
+ assert.ok(await bass.isEnabled());assert.ok(await treble.isEnabled());
+ assert.equal(await input.locator('.is-chord-button').count(),4);
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const left=await h.point(bass,211),right=await h.point(treble,212);
+ await h.touch('touchStart',[left]);assert.equal(await bass.getAttribute('aria-pressed'),'true');assert.equal(await treble.getAttribute('aria-pressed'),'false');
+ await h.touch('touchStart',[left,right]);assert.equal(await treble.getAttribute('aria-pressed'),'true');
+ assert.ok(await input.getByRole('button',{name:'→ Push · Close ←'}).isDisabled());
+ await h.page.waitForTimeout(155);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.ok(notes.some(n=>n.staffOverride===2&&n.pitchMidi%12===5));
+ assert.deepEqual(new Set(notes.filter(n=>n.staffOverride===1).map(n=>n.pitchMidi%12)),new Set([2,5,9]));
+ assert.equal(new Set(notes.map(n=>n.bandoneonButtonId)).size,4);
+ assert.ok(notes.every(n=>n.bellowsDirection==='pull'));
+});

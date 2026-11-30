@@ -1,3 +1,8 @@
+## [Feature] Playable bandoneon chord shapes (2026-11-30)
+
+- **Bandoneon → Chords** highlights available chord buttons for the current Pull or Push layout. Play the real buttons one at a time or hold the suggested Bass and Right-hand reeds separately or together.
+- Shapes keep the selected slash bass, physical button identity and bellows direction in recording. A chord that doesn’t fit offers guidance, not fabricated notes.
+
 ## [Feature] Recorded violin and bass attacks and shared fingerboards (2026-11-30)
 
 - Sample playback now uses a compact local bank with recorded arco and pizzicato attacks. Long bow strokes loop a crossfaded portion of the recording; bow expression and pitch gestures stay editable. Missing samples fall back to the bowed model.
