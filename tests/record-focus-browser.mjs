@@ -1,5 +1,6 @@
 // Browser acceptance for the production build. Run npm run build first.
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {after,before,test} from 'node:test';
 import {chromium} from 'playwright';
 import {preview} from 'vite';
@@ -421,4 +422,67 @@ test('Record Focus can reattack two held bisonoric buttons at the same reversal'
   assert.ok(pair.every(n=>n.bellowsPressure===1.15));
  }
  assert.equal(new Set(notes.map(n=>n.bandoneonButtonId)).size,2);
+});
+
+test('Recording Studio keeps independent loop takes and clips a held punch note without changing the score before Apply',async t=>{
+ const h=await recordFocus(t,'Piano',{width:834,height:1194});
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});
+ await settings.click();
+ const mode=h.dialog.getByLabel('Recording mode',{exact:true});
+ assert.equal(await mode.inputValue(),'new');
+ await h.dialog.getByLabel('Punch in/out',{exact:true}).check();
+ await h.dialog.getByLabel('Punch in (beats from range start)',{exact:true}).fill('0.5');
+ await h.dialog.getByLabel('Punch out (beats from range start)',{exact:true}).fill('2');
+ await h.dialog.getByLabel('Mute backing while recording',{exact:true}).check();
+ await settings.click();
+ await h.dialog.getByRole('button',{name:'Count-in on',exact:true}).click();
+ await h.dialog.getByRole('button',{name:'Loop off',exact:true}).click();
+ await h.dialog.getByRole('button',{name:'Record and play',exact:true}).click();
+ await h.dialog.getByText(/Rec · m1 beat 1/).waitFor();
+ const white=h.dialog.locator('.tutor-piano-key:not(.tutor-black-key)');
+ const pianoPoint=async (key,id)=>{const box=await key.boundingBox();assert.ok(box);return {x:box.x+box.width*.5,y:box.y+box.height*.8,id};};
+ const c=await pianoPoint(white.nth(2),71);
+ await h.touch('touchStart',[c]);
+ await h.dialog.getByText(/Rec · m1 beat 3/).waitFor();
+ await h.touch('touchEnd');
+ await h.dialog.getByText(/Rec · m1 beat 2.+pass 2/).waitFor({timeout:17000});
+ const d=await pianoPoint(white.nth(4),72);
+ await h.touch('touchStart',[d]);await h.page.waitForTimeout(150);await h.touch('touchEnd');
+ await h.finish();
+ const studio=h.page.getByRole('region',{name:'Recording takes',exact:true});
+ const picker=studio.getByLabel('Compare takes',{exact:true});
+ const passes=await picker.locator('option').allTextContents();
+ assert.equal(passes.filter(x=>x.includes('pass')).length,2);
+ const first=await picker.locator('option').filter({hasText:'pass 1'}).getAttribute('value');
+ await picker.selectOption(first);
+ const take=JSON.parse(await h.page.getByRole('textbox',{name:'Recorded note data in JSON'}).inputValue());
+ assert.equal(take.notes.length,1);
+ assert.equal(take.notes[0].beat,1.5);
+ assert.ok(take.notes[0].beat-1+take.notes[0].durationBeats<=2);
+ await studio.getByLabel('Take name',{exact:true}).fill('Piano punch A');
+ await studio.getByRole('button',{name:'Save as alternative',exact:true}).click();
+ await picker.locator('option:checked').filter({hasText:'Piano punch A'}).waitFor({state:'attached'});
+ async function exportProject(){
+  await h.page.locator('summary[aria-label="File operations"]').click();
+  const [download]=await Promise.all([h.page.waitForEvent('download'),h.button('Save as JSON (.tango.json)').click()]);
+  return JSON.parse(await readFile(await download.path(),'utf8'));
+ }
+ let written=await exportProject();
+ assert.equal(written.generatedScore.Piano.length,0);
+ assert.equal(written.recordingStudio.takes[0].name,'Piano punch A');
+ const apply=h.page.getByRole('button',{name:'Apply to Piano',exact:true});
+ h.page.once('dialog',dialog=>dialog.dismiss());
+ await apply.click();
+ written=await exportProject();
+ assert.equal(written.generatedScore.Piano.length,0);
+ h.page.once('dialog',dialog=>dialog.accept());
+ await apply.click();
+ written=await exportProject();
+ assert.equal(written.generatedScore.Piano.length,1);
+ const undo=h.page.getByRole('button',{name:'Undo',exact:true}).first();
+ assert.ok(await undo.isEnabled());
+ await undo.click();
+ written=await exportProject();
+ assert.equal(written.generatedScore.Piano.length,0);
+ assert.equal(written.recordingStudio.takes[0].name,'Piano punch A');
 });

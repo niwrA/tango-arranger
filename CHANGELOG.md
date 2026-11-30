@@ -1,3 +1,8 @@
+## [Feature] Recording Studio: takes, overdub and punch (2026-11-30)
+
+- **Note Editor → Record** keeps loop passes as separate takes. Compare, audition, name or save an alternative, without changing the score.
+- Punch into part of the selected measures while monitoring the rest. Apply a take as an overdub or replace only its armed region; protected measures stay intact.
+
 ## [Feature] Two-hand guitar and held-button bandoneon gestures (2026-11-30)
 
 - **Guitar → Record** adds **Fret + strum**, Drop D and DADGAD tuning, capo, Hybrid attack, and separate slide and bend modes. Existing tap-to-play and chord grips stay available.

@@ -1,5 +1,7 @@
 # Current application guide (v5.5.3, updated 2026-11-30)
 
+**Recording Studio:** In Note Editor → Record, choose New take, Overdub or Replace armed region. Loop passes stay separate under Review take. Use Punch in/out to write only between two beats within the selected measures, even while monitoring the whole range. Compare, rename, audition or save alternatives in the portable project. Apply is a separate undoable edit and skips protected measures.
+
 **Advanced guitar and bandoneon recording:** In Guitar Record, **Fret + strum** keeps one hand on the fretboard and the other on the strum pad. Each sweep uses the grip at its start. Tuning and capo work with the fretboard and chord suggestions; assisted compás is standard tuning only. **Finger motion** can record a slide or a short bend. On Bandoneon, opt into **Reattack held buttons on reversal** to play each held button’s pitch in the new direction. Direction stays locked during a hold by default.
 
 **Expressive piano recording:** Record uses the full piano range with register navigation. Split the keyboard for explicit left/right staff assignment, use the velocity slider or optional touch-position proxy, and choose momentary or toggle sustain. The manual chord pad records individual notes. Key-up remains the written release; sustain is a separate take lane. On-screen audio monitoring is local; for a hardware controller select MIDI. Switch off **Expressive piano input** in Record settings to use the prior keyboard controls.

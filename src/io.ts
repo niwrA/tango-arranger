@@ -1,3 +1,4 @@
+import {normalizeRecordingStudio} from './recordingStudio';
 import {bellowsPressureText,sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import {bandoneonPlaybackPlan,bellowsGuideMarks,playbackNotesInRange,type BellowsGuideMark} from './arrangementPlayback';
 import {GUITAR_NOTATION_MAX_FRET,GUITAR_TECHNIQUE_LABELS,GUITAR_WRITTEN_OCTAVE,STANDARD_GUITAR_TUNING,guitarVoices,guitarWrittenFinger,guitarWrittenPosition,isGuitarTechnique,type GuitarVoice,type NotatedGuitarNote} from './guitarNotation';
@@ -1084,6 +1085,7 @@ export async function loadProject(file:File):Promise<Project>{
   const p=JSON.parse(raw) as Project;
   if(p.version!==1||!Array.isArray(p.bars))throw Error('Unsupported project format');
   validateProjectBandoneonLayouts(p);
+  if(p.recordingStudio!==undefined)p.recordingStudio=normalizeRecordingStudio(p.recordingStudio,p.bars.length,p.beats);
   p.sectionKeys??=inferSectionKeys(p);
   return p;
 }

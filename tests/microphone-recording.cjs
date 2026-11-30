@@ -10,13 +10,13 @@ const ast=ts.createSourceFile('App.ts',script,ts.ScriptTarget.ES2022,true,ts.Scr
 // Execute the production functions, not copies of their control flow. Only
 // browser/audio boundaries and Vue's ref/watch scheduling are simulated here.
 const functionNames=['stopPlayback','startCaptureTransport','recordFromMicrophone',
- 'stopMicrophoneCapture','finishMicrophoneNote','beginMelodyPassOnNote','prepareInstrumentCapture','capturedMelodyForBar','captureGrid','captureElapsedBeats','reprocessPitchTake'];
+ 'stopMicrophoneCapture','finishMicrophoneNote','chainedStudioTakes','currentStudioKey','captureStudioWindow','armStudioCapture','draftStudioNotes','finalizeStudioCapture','prepareInstrumentCapture','recordInstrumentCapture','updateInstrumentCaptureDraft','capturedMelodyForBar','captureGrid','captureElapsedBeats','reprocessPitchTake'];
 const stateNames=['capturePlaying','captureRecording','captureLoopEnabled','melodyCaptureTaps',
  'captureFrom','captureTo','captureLatency','captureMetronome','captureCountIn','captureCountingIn',
- 'captureSpeed','captureTranspose','captureQuantize','captureTakeMode','captureRecordedPass',
+ 'captureSpeed','captureTranspose','captureQuantize','captureTakeMode','studioDraftTakes','studioSelected','studioSerial','studioStored','studioSelectedTake','studioPass','studioTransportPass','studioPunch','studioPunchStart','studioPunchEnd','studioMuteBacking','studioPassEvents',
  'heldCaptureKeys','captureMonitorPitches','captureHeldDisplay','captureViolinTraces',
  'capturePlayBar','capturePlayBeat','captureFeedback','captureSession','captureClickSynth',
- 'captureKind','captureFirst','captureLast','captureBarNumbers','captureIsGuitar','captureReferenceHz','captureTaps','rhythmCaptureTaps','instrumentCaptureEvents','instrumentCaptureBase','instrumentCaptureSession','instrumentCaptureRangeMatches','rhythmStart','rhythmEnd','captureInputSource','captureMuteBacking',
+ 'captureDurationQuantize','captureKind','captureFirst','captureLast','captureBarNumbers','captureIsGuitar','captureReferenceHz','captureTaps','rhythmCaptureTaps','instrumentCaptureEvents','instrumentCaptureBase','instrumentCaptureSession','instrumentCaptureRangeMatches','rhythmStart','rhythmEnd','captureInputSource','captureMuteBacking',
  'microphoneStatus','microphoneEstimate','microphoneSensitivity','microphoneInputDb',
  'microphoneMonitoring','microphoneListening','microphoneStarting','microphoneSessionShift',
  'microphoneThresholdDb','microphoneScoreShift','microphoneDisplayShift','microphoneStream',
@@ -78,19 +78,21 @@ async function settle(){for(let turn=0;turn<8;turn++)await Promise.resolve();}
 function harness(){
  const permissions=[],unlocks=[],resumes=[],streams=[],contexts=[],frames=new Map(),watches=[];
  const expressive=[],modeled=[],countIn=[];let frameId=0,permissionCalls=0,unlockCalls=0,sharedAudioContext=null;
- const transport={seconds:0,position:0,bpm:{value:120},repeats:[],once:[],starts:0,
+ const transport={seconds:0,position:0,PPQ:192,bpm:{value:120,setValueAtTime(v){this.value=v;}},
+  getTicksAtTime(at){return (this.seconds+at-tone.immediate())*this.bpm.value*this.PPQ/60;},
+  schedule(callback,at){this.repeats.push({callback,at});},repeats:[],once:[],starts:0,
   stop(){},cancel(){this.repeats=[];this.once=[];},start(){this.starts++;},
   scheduleRepeat(callback,interval,at){this.repeats.push({callback,interval,at});},
-  scheduleOnce(callback,at){this.once.push({callback,at});}};
+  scheduleOnce(callback,at){this.once.push({callback,at:typeof at==='string'?Number(at.slice(0,-1))/this.PPQ*60/this.bpm.value:at});}};
  class Synth{
   constructor(){this.volume={value:0};this.calls=[];}
   toDestination(){return this;}
   triggerAttackRelease(pitch,duration,time,velocity){this.calls.push({pitch,duration,time,velocity});}
   releaseAll(){} triggerRelease(){}
  }
- const tone={Synth,PolySynth:Synth,getTransport:()=>transport,getContext:()=>({rawContext:sharedAudioContext}),
+ const tone={Synth,PolySynth:Synth,immediate:()=>100,getTransport:()=>transport,getContext:()=>({rawContext:sharedAudioContext}),
   getDraw:()=>({schedule:callback=>callback()}),Frequency:pitch=>({toFrequency:()=>pitch})};
- const ctx={console,module:{exports:{}},ref,computed,watch:(target,callback)=>watches.push({target,callback}),
+ const ctx={...loadModule('recordingStudio'),...loadModule('midiCapture'),...loadModule('tempoExpressions'),beatOffsetTicks:(beat,PPQ)=>Math.round(beat*PPQ)+'i',midiPedalEvents:ref([]),console,module:{exports:{}},ref,computed,watch:(target,callback)=>watches.push({target,callback}),
   project:ref({bars:[{chord:'C',section:'A'}],beats:4,bpm:120,transposeSemitones:0,melodyDucking:{enabled:false}}),
   active:ref('notes'),noteInst:ref('Voice'),noteEditorTab:ref('capture'),noteLoopFrom:ref(1),noteLoopTo:ref(1),
   score:ref({Voice:[]}),INSTRUMENTS:['Voice'],Tone:tone,
