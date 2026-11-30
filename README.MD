@@ -1,4 +1,6 @@
-# Current application guide (v5.5.3, updated 2026-11-18)
+# Current application guide (v5.5.3, updated 2026-11-30)
+
+**Expressive violin and contrabass recording:** In Note Editor → Record, use **Strings** and **Expressive input**. **Tap to play** supports arco, pizzicato and marcato; **Fingerboard + bow** lets you select one or two adjacent strings before holding the bow. Drag the bow or use the expression slider to vary the sound. Reattack on reversal is optional. The legacy fingerboard remains available. Keep a portable Tango project for full editing; other score apps may omit the continuous bow curve.
 
 Tango Arranger is a local-first Vue/TypeScript workbench for arranging Argentine tango. The current navigation starts at **Structure, Keys & Ensemble** when no tab preference is saved, and restores the last workspace tab on refresh or reopening in the same browser. The Orchestration workspace offers **All**, **Section** (instrumental group), and **Instrument** views.
 
