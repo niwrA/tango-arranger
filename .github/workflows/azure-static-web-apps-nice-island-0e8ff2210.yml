@@ -1,4 +1,3 @@
-
 name: Azure Static Web Apps CI/CD
 
 on:
@@ -11,14 +10,18 @@ on:
       - main
 
 jobs:
-  build_and_deploy_job:
+  browser_test_job:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     runs-on: ubuntu-latest
-    name: Build and Deploy Job
+    name: Build and test in Chromium
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -26,12 +29,23 @@ jobs:
           node-version: '20'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build Tango Arranger
         env:
           VITE_APP_BUILD_SHA: ${{ github.sha }}
         run: npm run build
+
+      - name: Verify and fingerprint the production build
+        run: |
+          test -f dist/index.html
+          test -d dist/assets
+          grep -Fq "<meta name=\"tango-build\" content=\"$GITHUB_SHA\">" dist/index.html
+          if grep -Fq '/src/main.ts' dist/index.html; then
+            echo "ERROR: Development entry point remains in production HTML"
+            exit 1
+          fi
+          (cd dist && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > dist.sha256
 
       - name: Install Chromium for Record Focus browser tests
         run: npx playwright install --with-deps chromium
@@ -39,63 +53,83 @@ jobs:
       - name: Test real Record Focus interactions in Chromium
         run: npm run test:record-focus-browser
 
+      - name: Upload the tested production build
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tango-dist-${{ github.run_attempt }}
+          path: |
+            dist/
+            dist.sha256
+          if-no-files-found: error
+          include-hidden-files: true
+
+  regression_test_job:
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    runs-on: ubuntu-latest
+    name: Full regression and additional release checks
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Run full regression suite including shared musical editing
         run: npm run test:regression
 
-      - name: Test expressive tempo, fermata and native MuseScore ties
-        run: node tests/tempo-expression-export.cjs
-
-      - name: Test leadsheet import and vocal phrase alignment
-        run: node tests/new-song-leadsheet.cjs && node tests/microphone-pitch.cjs && node tests/microphone-tuner.cjs && node tests/microphone-recording.cjs && node tests/pitch-postprocess.cjs && node tests/instrument-badge.cjs
-
-      - name: Test keyboard and string capture timing
-        run: npm run test:instrument-capture
-
-      - name: Test rhythm preview, custom rhythms and editor gestures
-        run: node tests/rhythm-workflow.cjs && node tests/rhythm-editor.cjs && node tests/live-capture-layout.cjs && node tests/topbar-map-layout.cjs && node tests/tap-capture.cjs
-
-      - name: Test virtualized note grid and follow-scrolling
-        run: node tests/note-grid-virtualization.cjs
-
-      - name: Test phone header and section action layout
-        run: node tests/phone-section-layout.cjs
-
-      - name: Test collapsed section icon actions
-        run: node tests/section-icon-layout.cjs
-
-      - name: Test instrument Learn focus and settings
-        run: node tests/instrument-learn-focus.cjs && node tests/learn-pitch-and-range.cjs && node tests/project-tuning.cjs
-
-      - name: Test tango gesture expression and export
-        run: npm run test:gestures
-
-      - name: Test independent difficulty editions and printable export
-        run: npm run test:editions
-
-      - name: Test editable phrase planner and protected editions
-        run: npm run test:phrases
-
-      - name: Test rhythm snapping and contextual editor menus
-        run: npm run test:rhythm-snap
-
-      - name: Test contextual phrase, rhythm and dynamics interactions
-        run: npm run test:contextual
-
-      - name: Test MusicXML parsing, score alignment and protected merges
-        run: npm run test:alignment
-
-      - name: Test Home Screen update detection
-        run: node tests/app-update.cjs
-
-      - name: Verify production output
+      # Everything else in the previous release checks is already included
+      # directly or via a nested npm script in test:regression.
+      - name: Run additional release checks not covered by the regression suite
         run: |
-          grep -Fq '<meta name="tango-build" content="${{ github.sha }}">' dist/index.html
-          test -f dist/index.html
-          test -d dist/assets
-          if grep -q '/src/main.ts' dist/index.html; then
-            echo "ERROR: Development entry point remains in production HTML"
+          node tests/microphone-pitch.cjs
+          node tests/microphone-tuner.cjs
+          node tests/instrument-badge.cjs
+          node tests/phone-section-layout.cjs
+          node tests/section-icon-layout.cjs
+          node tests/instrument-learn-focus.cjs
+          node tests/project-tuning.cjs
+          node tests/app-update.cjs
+
+  build_and_deploy_job:
+    needs: [browser_test_job, regression_test_job]
+    if: needs.browser_test_job.result == 'success' && needs.regression_test_job.result == 'success'
+    runs-on: ubuntu-latest
+    name: Build and Deploy Job
+
+    steps:
+      - name: Require the successful browser job's artifact ID
+        env:
+          BUILD_ARTIFACT_ID: ${{ needs.browser_test_job.outputs.artifact-id }}
+        run: |
+          if ! [[ "$BUILD_ARTIFACT_ID" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: The successful browser job did not supply a build artifact ID"
             exit 1
           fi
+
+      - name: Download the tested production build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.browser_test_job.outputs.artifact-id }}
+          path: .
+          # ID-based downloads otherwise create a directory named for the artifact.
+          merge-multiple: true
+
+      - name: Verify the artifact matches the browser-tested build
+        run: |
+          test -f dist/index.html
+          test -d dist/assets
+          grep -Fq "<meta name=\"tango-build\" content=\"$GITHUB_SHA\">" dist/index.html
+          (cd dist && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > downloaded-dist.sha256
+          cmp dist.sha256 downloaded-dist.sha256
 
       - name: Deploy to Azure Static Web Apps
         uses: Azure/static-web-apps-deploy@v1
