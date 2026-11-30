@@ -765,3 +765,43 @@ test('Overlapping piano chord buttons release independently and never show an un
  const notes=await h.finish();
  assert.equal(notes.length,2,'The shared bass note should not retrigger or record twice');
 });
+
+test('A piano swipe plays every crossed chord in both directions without letting go of held bass',async t=>{
+ const h=await recordFocus(t,'Piano',{width:1180,height:900},undefined,p=>{
+  p.transposeSemitones=0;p.bars[0].chord='C';p.bars[1].chord='D';p.bars[2].chord='F';
+ });
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const settings=h.dialog.locator('summary[aria-label="Recording settings"]');
+ await settings.click();
+ for(const name of ['Note start grid','Note duration grid']){
+  await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ }
+ await settings.click();
+ const group=name=>surface.getByRole('group',{name:name+' piano strip',exact:true});
+ const chord=name=>group(name).locator('button[data-register="default"]');
+ const bass=group('C').getByRole('button',{name:/^C Bass,/});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const from=await h.point(chord('C'),309),to=await h.point(chord('F'),309),low=await h.point(bass,310);
+ await h.touch('touchStart',[low]);await h.touch('touchStart',[low,from]);
+ assert.equal(await chord('C').getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(170);
+ await h.touch('touchMove',[low,to]);
+ await chord('F').and(h.page.locator('[aria-pressed=true]')).waitFor();
+ assert.equal(await chord('C').getAttribute('aria-pressed'),'false');
+ assert.equal(await chord('F').getAttribute('aria-pressed'),'true');
+ assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(170);
+ await h.touch('touchMove',[low,from]);
+ await chord('C').and(h.page.locator('[aria-pressed=true]')).waitFor();
+ assert.equal(await chord('F').getAttribute('aria-pressed'),'false');
+ assert.equal(await chord('C').getAttribute('aria-pressed'),'true');
+ await h.touch('touchEnd',[from]);
+ assert.equal(await chord('C').getAttribute('aria-pressed'),'false');
+ assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ await h.touch('touchEnd');
+ const notes=await h.finish();
+ const sequence=notes.filter(n=>n.staffOverride===1&&[4,5,6].includes(n.pitchMidi%12)).map(n=>n.pitchMidi%12);
+ assert.deepEqual(sequence,[4,6,5,6,4]);
+ assert.equal(notes.filter(n=>n.staffOverride===2).length,1);
+});

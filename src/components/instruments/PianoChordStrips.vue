@@ -4,7 +4,7 @@ import {midiName} from '../../music';
 import {pianoWindowCovering} from '../../pianoRegisters';
 import type {PianoChordStrip,PianoChordZone} from '../../pianoChordStrips';
 const props=defineProps<{strips:readonly PianoChordStrip[];current?:string;held:ReadonlySet<string>;transpose:number}>();
-const emit=defineEmits<{down:[event:PointerEvent,zone:PianoChordZone,zoneKey:string];up:[event:PointerEvent];tap:[event:MouseEvent,zone:PianoChordZone]}>();
+const emit=defineEmits<{down:[event:PointerEvent,zone:PianoChordZone,zoneKey:string];up:[event:PointerEvent];sweep:[pointer:number,zone:PianoChordZone,zoneKey:string,at:number,y:number,target:HTMLButtonElement,monitorDelay:number];tap:[event:MouseEvent,zone:PianoChordZone]}>();
 const voicings=defineModel<'auto'|'simple'|'more'>('voicings',{required:true});
 const rail=ref<HTMLElement|null>(null),earlier=ref(false),later=ref(false),wide=ref(false);
 function zonesFor(strip:PianoChordStrip){
@@ -19,9 +19,66 @@ function update(){const el=rail.value;if(!el)return;wide.value=el.clientWidth>=7
 function page(dir:number){if(rail.value)rail.value.scrollBy({left:dir*rail.value.clientWidth*.8,behavior:'smooth'});}
 watch(()=>props.strips,()=>void nextTick(update),{immediate:true});
 let observer:ResizeObserver|undefined;
-onMounted(()=>{if(rail.value&&typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(update);observer.observe(rail.value);}});
-onBeforeUnmount(()=>observer?.disconnect());
+onMounted(()=>{
+ if(rail.value&&typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(update);observer.observe(rail.value);}
+ for(const type of ['pointerup','pointercancel'] as const)window.addEventListener(type,clearSweep,true);
+ window.addEventListener('blur',clearSweeps);
+});
+onBeforeUnmount(()=>{
+ observer?.disconnect();clearSweeps();
+ for(const type of ['pointerup','pointercancel'] as const)window.removeEventListener(type,clearSweep,true);
+ window.removeEventListener('blur',clearSweeps);
+});
 const zoneKey=(strip:PianoChordStrip,zone:PianoChordZone)=>strip.id+'|'+zone.id;
+const visibleZones=computed(()=>new Map(props.strips.flatMap(strip=>zonesFor(strip).map(zone=>[zoneKey(strip,zone),zone] as const))));
+type Sweep={x:number;y:number;at:number;last:string;hand:1|2};
+const sweeps=new Map<number,Sweep>();
+const time=(e:PointerEvent)=>e.timeStamp||performance.now();
+function clearSweep(e:PointerEvent){sweeps.delete(e.pointerId);}
+function clearSweeps(){sweeps.clear();}
+function startSweep(e:PointerEvent,zone:PianoChordZone,key:string){
+ if(e.button!==0||sweeps.has(e.pointerId))return;
+ sweeps.set(e.pointerId,{x:e.clientX,y:e.clientY,at:time(e),last:key,hand:zone.hand});
+ emit('down',e,zone,key);
+}
+// Intersect the whole path with visible buttons so rapid motion cannot skip
+// a chord between pointer events. Only the pressed hand's buttons belong to
+// this gesture; another finger can hold or sweep the other hand.
+function entry(from:Sweep,x:number,y:number,left:number,right:number,top:number,bottom:number){
+ if(left>=right||top>=bottom)return;
+ let first=0,last=1;
+ for(const [a,d,min,max] of [[from.x,x-from.x,left,right],[from.y,y-from.y,top,bottom]]){
+  if(d===0){if(a<min||a>max)return;continue;}
+  const start=(min-a)/d,end=(max-a)/d;
+  first=Math.max(first,Math.min(start,end));last=Math.min(last,Math.max(start,end));
+  if(first>=last)return;
+ }
+ return first;
+}
+function moveSweep(e:PointerEvent){
+ const sweep=sweeps.get(e.pointerId),el=rail.value;
+ if(!sweep||!el)return;
+ const x=e.clientX,y=e.clientY,at=time(e);
+ if(x===sweep.x&&y===sweep.y)return;
+ const viewport=el.getBoundingClientRect();
+ const crossed=Array.from(el.querySelectorAll<HTMLButtonElement>('button[data-zone]')).flatMap(target=>{
+  const key=target.dataset.zone!,zone=visibleZones.value.get(key);
+  if(!zone||zone.hand!==sweep.hand)return [];
+  const r=target.getBoundingClientRect();
+  const t=entry(sweep,x,y,Math.max(0,viewport.left,r.left),Math.min(window.innerWidth,viewport.right,r.right),
+   Math.max(0,viewport.top,r.top),Math.min(window.innerHeight,viewport.bottom,r.bottom));
+  return t===undefined?[]:[{key,zone,t,target}];
+ }).sort((a,b)=>a.t-b.t);
+ let index=0;
+ for(const {key,zone,t,target} of crossed){
+  if(key===sweep.last)continue;
+  sweep.last=key;
+  emit('sweep',e.pointerId,zone,key,sweep.at+Math.max(0,at-sweep.at)*t,sweep.y+(y-sweep.y)*t,target,Math.min(.1,index++*.024));
+ }
+ sweep.x=x;sweep.y=y;sweep.at=at;
+}
+function finishSweep(e:PointerEvent){clearSweep(e);emit('up',e);}
+
 const pitches=(zone:PianoChordZone)=>zone.pitches.map(n=>midiName(n+props.transpose)).join(' ');
 const diagrams=computed(()=>new Map(props.strips.map(strip=>{
  const zones=[strip.upper,strip.lower].flatMap(positions=>{
@@ -50,14 +107,14 @@ const diagrams=computed(()=>new Map(props.strips.map(strip=>{
    <div><button class="secondary" type="button" aria-label="Earlier piano chords" :disabled="!earlier" @click="page(-1)">‹</button>
     <button class="secondary" type="button" aria-label="Later piano chords" :disabled="!later" @click="page(1)">›</button></div>
   </div>
-  <div ref="rail" class="piano-strip-scroll" @scroll.passive="update">
+  <div ref="rail" class="piano-strip-scroll" @scroll.passive="update" @pointermove.prevent="moveSweep">
    <div v-for="strip in strips" :key="strip.id" class="piano-strip" :class="{'is-current':strip.symbol===current}" role="group" :aria-label="strip.symbol+' piano strip'">
     <strong>{{strip.symbol}} <span v-if="strip.symbol===current" title="Current lead-sheet chord" aria-label="Current lead-sheet chord">●</span></strong>
     <div class="piano-voicings">
-     <button v-for="zone in zonesFor(strip)" :key="zone.id" type="button" class="piano-zone" :class="{'is-bass':zone.hand===2,'is-default':zone.register==='default'}" :data-register="zone.register"
+     <button v-for="zone in zonesFor(strip)" :key="zone.id" type="button" class="piano-zone" :class="{'is-bass':zone.hand===2,'is-default':zone.register==='default'}" :data-register="zone.register" :data-zone="zoneKey(strip,zone)"
       :aria-label="strip.symbol+' '+zone.label+', '+pitches(zone)" :aria-pressed="held.has(zoneKey(strip,zone))"
-      @pointerdown.prevent="emit('down',$event,zone,zoneKey(strip,zone))" @pointerup="emit('up',$event)" @pointercancel="emit('up',$event)"
-      @lostpointercapture="emit('up',$event)" @contextmenu.prevent @click="emit('tap',$event,zone)">
+      @pointerdown.prevent="startSweep($event,zone,zoneKey(strip,zone))" @pointerup="finishSweep" @pointercancel="finishSweep"
+      @lostpointercapture="finishSweep" @contextmenu.prevent @click="emit('tap',$event,zone)">
       <svg v-for="d in [diagrams.get(strip.id)?.get(zone.id)]" :key="zone.id" viewBox="0 0 100 23" preserveAspectRatio="none" aria-hidden="true" focusable="false" class="mini-piano">
        <template v-if="d">
         <rect v-for="k in d.whites" :key="k.pitch" :x="k.x" :width="d.width" y="0" height="22" :class="{'is-key-active':k.active}"/>

@@ -46,15 +46,18 @@ function shift(hand:Hand,delta:number){
 }
 function toggle(hand:Hand){if(!hand)emit('toggle');else full.value={...full.value,[hand]:!full.value[hand]};}
 function velocity(e:PointerEvent,target=e.currentTarget as HTMLElement){
+ return contactVelocity(e.clientY,target);
+}
+function contactVelocity(y:number,target:HTMLElement){
  const box=target.getBoundingClientRect();
- return pianoSurfaceVelocity(adjustment.value,positionVelocity.value?(e.clientY-box.top)/Math.max(1,box.height):undefined);
+ return pianoSurfaceVelocity(adjustment.value,positionVelocity.value?(y-box.top)/Math.max(1,box.height):undefined);
 }
 function playable(pitch:number){return Number.isInteger(pitch)&&pitch>=props.config.range[0]&&pitch<=props.config.range[1];}
-function begin(hand:Hand,pitch:number,at:number,v:number):Key|undefined{
+function begin(hand:Hand,pitch:number,at:number,v:number,monitorDelay=0):Key|undefined{
  if(!playable(pitch)||down.value.some(k=>k.hand===hand&&k.pitch===pitch))return;
  const key={id:'piano-'+(++id),pitch,hand};down.value=[...down.value,key];
  emit('attack',{id:key.id,physicalKey:'piano:'+hand+':'+pitch,pitch,at,velocity:v,
-  pianoSurface:true,...(hand===0?{}:{staffOverride:hand})});return key;
+  pianoSurface:true,...(monitorDelay?{pianoMonitorDelay:monitorDelay}:{}),...(hand===0?{}:{staffOverride:hand})});return key;
 }
 function end(key:Key,at:number,cancelled=false){
  down.value=down.value.filter(k=>k.id!==key.id);emit('release',{id:key.id,at,cancelled});
@@ -82,14 +85,15 @@ function keyMove(e:PointerEvent){
  const next=beginKeys(old.hand,pitch,at,velocity(e,found));
  if(next.length)contacts.set(e.pointerId,next);else{contacts.delete(e.pointerId);movingKeys.delete(e.pointerId);}
 }
-function contactEnd(e:PointerEvent){
- const keys=contacts.get(e.pointerId);if(!keys)return;
- contacts.delete(e.pointerId);movingKeys.delete(e.pointerId);
- const strip=stripOwners.value.delete(e.pointerId);
+function contactEnd(e:PointerEvent){releaseContact(e.pointerId,stamp(e),e.type!=='pointerup');}
+function releaseContact(pointer:number,at:number,cancelled:boolean){
+ const keys=contacts.get(pointer);if(!keys)return;
+ contacts.delete(pointer);movingKeys.delete(pointer);
+ const strip=stripOwners.value.delete(pointer);
  for(const key of keys){
   // Other chord buttons can still own this physical note.
   if(strip&&[...stripOwners.value.keys()].some(pointer=>contacts.get(pointer)?.some(k=>k.id===key.id)))continue;
-  end(key,stamp(e),e.type!=='pointerup');
+  end(key,at,cancelled);
  }
 }
 function keyboardTap(e:MouseEvent,hand:Hand,pitch:number,doubled=true){
@@ -117,11 +121,20 @@ function chordDown(e:PointerEvent){
 function chordClick(e:MouseEvent){if(e.detail===0)for(const pitch of chord.value)keyboardTap(e,props.split?1:0,pitch,false);}
 function stripDown(e:PointerEvent,zone:PianoChordZone,zoneKey:string){
  if(e.button!==0||contacts.has(e.pointerId))return;
- const at=stamp(e),v=velocity(e);
- const keys=zone.pitches.flatMap(p=>down.value.find(k=>k.hand===zone.hand&&k.pitch===p)??begin(zone.hand,p,at,v)??[]);
- if(!keys.length)return;
- contacts.set(e.pointerId,keys);stripOwners.value.set(e.pointerId,zoneKey);
+ if(!engageStrip(e.pointerId,zone,zoneKey,stamp(e),velocity(e)))return;
  try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* Window release is the fallback. */}
+}
+function engageStrip(pointer:number,zone:PianoChordZone,zoneKey:string,at:number,v:number,monitorDelay=0){
+ const keys=zone.pitches.flatMap(p=>down.value.find(k=>k.hand===zone.hand&&k.pitch===p)??begin(zone.hand,p,at,v,monitorDelay)??[]);
+ if(!keys.length)return false;
+ contacts.set(pointer,keys);stripOwners.value.set(pointer,zoneKey);
+ return true;
+}
+function stripSweep(pointer:number,zone:PianoChordZone,zoneKey:string,at:number,y:number,target:HTMLButtonElement,monitorDelay:number){
+ const previous=stripOwners.value.get(pointer);
+ if(previous===undefined||previous===zoneKey)return;
+ releaseContact(pointer,at,false);
+ engageStrip(pointer,zone,zoneKey,at,contactVelocity(y,target),monitorDelay);
 }
 function stripTap(e:MouseEvent,zone:PianoChordZone){if(e.detail===0)for(const pitch of zone.pitches)keyboardTap(e,zone.hand,pitch,false);}
 function setPedal(value:boolean,at:number){
@@ -172,7 +185,7 @@ defineExpose({cancelGestures});
 
   </div>
   <PianoChordStrips v-if="pianoView==='chords'&&strips.length" v-model:voicings="voicings" :strips="strips" :current="currentChord" :held="heldZones" :transpose="transpose??0"
-   @down="stripDown" @up="contactEnd" @tap="stripTap"/>
+   @down="stripDown" @up="contactEnd" @sweep="stripSweep" @tap="stripTap"/>
   <template v-else>
   <div v-for="hand in hands" :key="hand" :data-piano-hand="hand" role="group" :aria-label="hand===2?'Left hand keyboard':hand===1?'Right hand keyboard':'Piano keyboard'">
    <div class="piano-hand-head">

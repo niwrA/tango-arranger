@@ -2619,7 +2619,7 @@ function capturePilotSound(attack:RecordSurfaceAttack){
   const now=Tone.now();
   if(attack.pianoSurface){
    const sound=()=>{
-    const at=Tone.now(),sampler=audioEngine.value==='samples'?samplePlayers.get(inst):undefined;
+    const at=Tone.now()+(attack.pianoMonitorDelay??0),sampler=audioEngine.value==='samples'?samplePlayers.get(inst):undefined;
     const frequency=Tone.Frequency(attack.pitch,'midi');
     if(sampler){
      const key=inst+':'+attack.pitch,name=frequency.toNote();
