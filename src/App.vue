@@ -119,7 +119,7 @@ import {pianoChordPalette} from './pianoChordStrips';
 import PianoRecordInput from './components/instruments/PianoRecordInput.vue';
 import {createPianoRecordMonitor} from './pianoRecordModel';
 import {playBowedInputAudio,setBowedInputGain,stopBowedInputAudio} from './bowedInputAudio';
-import {localBowedFamily,prepareLocalBowed} from './localBowedSamples';
+import {localBowedFamily,prepareLocalBowed,type BowedSampleRequest} from './localBowedSamples';
 import {prepareArcoSustain,playArcoSustain,stopArcoSustain,setArcoSustainGain,playSampleGesture} from './arcoSustain';
 import {clampWrittenDuration,dragWrittenDuration,dragWrittenNotePosition,dragWrittenNoteLeftEdge,dragAbsoluteNotePosition,dragAbsoluteNoteLeftEdge} from './noteEditing';
 import {RHYTHM_PRESETS,rhythmSlots,applyRhythmPreset,applyRhythmPattern,orchestraStyleRhythmForMeasure,validateRhythmPattern,quantizeRhythmPreset,addRhythmAttack,updateRhythmAttack,splitRhythmAttack,retimeMeasure,type RhythmSlot,type RhythmPreset,type RhythmMode} from './rhythmEditor';
@@ -2585,6 +2585,17 @@ function setRecordGuitarSampleHints(requests:GuitarSampleRequest[]){
  recordGuitarSampleHints.value=requests;
  if(requests.length&&Tone?.getContext().state==='running'&&audioEngine.value==='samples')
   void prepareGuitarSamplePilot(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL,requests);
+}
+function warmRecordBowedChords(requests:BowedSampleRequest[]){
+ const inst=noteInst.value;
+ if(!requests.length||!localBowedFamily(inst)||audioEngine.value!=='samples')return;
+ if(Tone?.getContext().state==='running'){
+  void prepareLocalBowed(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL,inst,requests);return;
+ }
+ void startAudioFromGesture().then(tone=>{
+  if(noteInst.value!==inst||audioEngine.value!=='samples')return;
+  return prepareLocalBowed(tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL,inst,requests);
+ }).catch(()=>{/* A played note can retry audio unlock. */});
 }
 function expressiveRecordAttack(event:RecordSurfaceAttack){
  if(typeof smartAllowsSounding==='function'&&!smartAllowsSounding(event.pitch))return;
@@ -9294,7 +9305,7 @@ async function homePractise(inst:Instrument){
       <p v-else-if="expressiveRecordFamily==='Guitar'" class="hint">Assisted compás uses standard tuning without a capo. Manual playing and chord suggestions use your setup.</p>
       <DigitalInstrumentSurface v-if="expressiveRecordFamily" :key="noteInst" ref="expressiveRecordSurface"
        :family="expressiveRecordFamily" advanced-capture :setup-locked="capturePlaying" :instrument="noteInst" :range="instrumentRange(noteInst,project)" :compact="!captureFullscreen" :harmony="recordSurfaceHarmony" :chords="recordGuitarPalette" :bowed-chords="recordingBowedChords" :current-bowed-chord="recordingBowedChord" :layout="captureBandoneonLayout??undefined" :transpose="project.transposeSemitones??0"
-       @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression" @pitch="expressiveRecordInput.pitch" @vibrato="expressiveRecordInput.vibrato" @tremolo="expressiveRecordInput.tremolo" @altered-setup="setRecordGuitarSetupAltered" @sample-hints="setRecordGuitarSampleHints"/>
+       @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression" @pitch="expressiveRecordInput.pitch" @vibrato="expressiveRecordInput.vibrato" @tremolo="expressiveRecordInput.tremolo" @altered-setup="setRecordGuitarSetupAltered" @sample-hints="setRecordGuitarSampleHints" @bowed-sample-hints="warmRecordBowedChords"/>
       <BandoneonCaptureKeyboard v-else-if="captureShowsBandoneon&&captureBandoneonLayout" :layout="captureBandoneonLayout"
         :direction="captureBellowsDirection" :held="captureHeldButtons" :transpose="project.transposeSemitones??0"
         @direction="setCaptureBellowsDirection" @down="captureBandoneonDown" @up="releaseCapturePianoKey" @tap="captureBandoneonTap"/>

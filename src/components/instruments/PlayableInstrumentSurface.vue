@@ -8,7 +8,7 @@ import {playGuitarNote} from '../../guitarAudio';
 import {prepareGuitarSamplePilot,type GuitarSampleRequest} from '../../guitarSamplePilot';
 import {playBandoneonNote} from '../../bandoneonAudio';
 import {playBowedInputAudio} from '../../bowedInputAudio';
-import {prepareLocalBowed} from '../../localBowedSamples';
+import {prepareLocalBowed,type BowedSampleRequest} from '../../localBowedSamples';
 import type {RecordSurfaceAttack} from '../../recordInstrumentEvents';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {BellowsDirection,PhysicalBandoneonLayout} from '../../bandoneonLayout';
@@ -37,6 +37,16 @@ function warmGuitarChordSamples(requests:GuitarSampleRequest[]){
   context=tone.getContext().rawContext as AudioContext;
   return prepareGuitarSamplePilot(context,import.meta.env.BASE_URL,guitarHints);
  }).catch(()=>{/* An actual touch will retry audio unlock. */}).finally(()=>{warmingGuitar=false;});
+}
+function warmBowedChordSamples(requests:BowedSampleRequest[]){
+ if(!requests.length||props.family!=='BowedStrings'||props.mode!=='free'||props.disabled||props.audioEngine==='synth')return;
+ if(context?.state==='running'){void prepareLocalBowed(context,import.meta.env.BASE_URL,props.instrument,requests);return;}
+ const epoch=generation;
+ void startAudioFromGesture().then(tone=>{
+  if(epoch!==generation||props.disabled||props.audioEngine==='synth')return;
+  context=tone.getContext().rawContext as AudioContext;
+  return prepareLocalBowed(context,import.meta.env.BASE_URL,props.instrument,requests);
+ }).catch(()=>{/* The next played note can still unlock audio. */});
 }
 const input=useExpressiveRecordInput({
  beat:()=>-1,writePitch:pitch=>pitch,prepare(){},record(){},
@@ -97,7 +107,7 @@ defineExpose({cancelGestures});
 <template>
  <DigitalInstrumentSurface ref="surface" :bowed-chords="bowedChords" :current-bowed-chord="currentBowedChord" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
   compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony" :chords="chords"
-  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @vibrato="input.vibrato" @tremolo="input.tremolo" @sample-hints="warmGuitarChordSamples">
+  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @vibrato="input.vibrato" @tremolo="input.tremolo" @sample-hints="warmGuitarChordSamples" @bowed-sample-hints="warmBowedChordSamples">
   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
  </DigitalInstrumentSurface>
  <p v-if="audioError" role="status">{{audioError}}</p>

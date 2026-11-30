@@ -1,9 +1,9 @@
-## [Feature] Play harmony on violin and bass fingerboards (2026-11-30)
+## [Feature] Play violin chords and fingerboard harmony (2026-11-30)
 
-- **Violin → Harmony** highlights chord tones on the actual fingerboard. Set a reachable pair of adjacent strings and hold the bow to play a double stop on your own timing.
+- **Violin → Fingerboard + bow → Chord tones** highlights playable notes on the fingerboard. Set a reachable pair of adjacent strings and hold the bow to sound a double stop. In **Chords**, swipe across the four physical strings for rolled bows, pluck strings together in **Pizz**, or play ascending, descending, and turning arpeggios. Partial voicings are marked instead of adding impossible notes.
 - **Contrabass → Harmony** gives physical single-string bass, third, fifth, and approach positions, including the selected slash bass. No patterns start on their own.
 
-- Bow strokes follow vertical drags; use the separate Bow pressure control with a second finger. Finger Gestures switches arco monitoring to a straight modeled tone. Press and drag **Vibrato** or **Depth** while sounding a note to set each separately. You can also rock the note finger left and right: faster motion speeds up the vibrato and wider motion deepens it. Drag the same finger along the string to slide to another pitch, then rock it there for vibrato. Recording preserves the changing speed and depth. In **Bow tremolo**, the same speed pad adjusts the tremolo rate on a held note, and the take keeps those changes. With Finger Gestures off, Samples mode uses the recorded bow sound as before.
+- Bow strokes follow vertical drags. Faster movement sounds louder, and you can still adjust bow pressure with a second finger. Finger Gestures switches arco monitoring to a straight modeled tone. Press and drag **Vibrato** or **Depth** while sounding a note to set each separately. You can also rock the note finger left and right: faster motion speeds up the vibrato and wider motion deepens it. Drag the same finger along the string to slide to another pitch, then rock it there for vibrato. Recording preserves the changing speed and depth. In **Bow tremolo**, the same speed pad adjusts the tremolo rate on a held note, and the take keeps those changes. With Finger Gestures off, Samples mode uses the recorded bow sound as before.
 
 ## [Feature] Playable piano chord strips (2026-11-30)
 

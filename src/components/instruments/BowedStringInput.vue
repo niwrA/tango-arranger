@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue';
+import ViolinChordInput from './ViolinChordInput.vue';
 import {fingerboardMidi,fingerboardStrings,visibleFingerboardFrets} from '../../stringFingerboard';
 import {bowedBassTargets,bowedChordPair} from '../../bowedHarmony';
 import {pitchClass,type SmartHarmony} from '../../smartHarmony';
+import {BOW_REST_GAIN,bowStrokeGain} from '../../bowStrokeInput';
 import {midiName} from '../../music';
 import {bowTremoloRate,BOW_TREMOLO_DEFAULT,bowVibratoDepth,bowVibratoRate,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH,classifyViolinCapture,trackBowFingerRock,type BowFingerRock,type ViolinCaptureMode,type ViolinCaptureSample} from '../../violinCapture';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
+import type {BowedSampleRequest} from '../../localBowedSamples';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
 const props=defineProps<{instrument:string;range:[number,number];compact?:boolean;disabled?:boolean;practice?:InstrumentPracticeCue;chords?:readonly SmartHarmony[];currentChord?:string}>();
-const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number];vibrato:[id:string,at:number,rate:number,depth:number];tremolo:[id:string,at:number,rate:number]}>();
+const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number];vibrato:[id:string,at:number,rate:number,depth:number];tremolo:[id:string,at:number,rate:number];'sample-hints':[value:BowedSampleRequest[]]}>();
 type Direction='up'|'down';
 type Style='arco'|'pizzicato'|'marcato'|'tremolo';
 type Position={stringMidi:number;pitch:number};
@@ -99,9 +102,16 @@ function changeGesture(next:ViolinCaptureMode){
  }
 }
 const harmonyView=ref(false),selectedChord=ref('');
+const chordView=ref(false),chordInput=ref<InstanceType<typeof ViolinChordInput>|null>(null);
+const useChordStrips=computed(()=>chordView.value&&!bass.value&&!props.practice&&!!props.chords?.length);
+function setViolinView(chords:boolean){
+ if(chordView.value===chords)return;
+ cancelGestures();chordView.value=chords;
+}
+const showHarmony=computed(()=>harmonyView.value&&(bass.value||mode.value==='bow'));
 const harmony=computed(()=>props.chords?.find(h=>h.symbol===selectedChord.value)??props.chords?.find(h=>h.symbol===props.currentChord)??props.chords?.[0]);
-const doubleStop=computed(()=>harmonyView.value&&harmony.value?bowedChordPair(props.instrument,props.range,harmony.value):[]);
-const bassTargets=computed(()=>harmonyView.value&&harmony.value?bowedBassTargets(props.instrument,props.range,harmony.value):[]);
+const doubleStop=computed(()=>showHarmony.value&&harmony.value?bowedChordPair(props.instrument,props.range,harmony.value):[]);
+const bassTargets=computed(()=>showHarmony.value&&harmony.value?bowedBassTargets(props.instrument,props.range,harmony.value):[]);
 function loadDoubleStop(){
  if(doubleStop.value.length!==2||sounding.value.length)return;
  mode.value='bow';if(style.value==='pizzicato')style.value='arco';
@@ -109,7 +119,7 @@ function loadDoubleStop(){
  presetStrings=new Set(selected.value.map(p=>p.stringMidi));
 }
 function highlighted(pitch:number|null){
- if(pitch===null||!harmonyView.value||!harmony.value)return false;
+ if(pitch===null||!showHarmony.value||!harmony.value)return false;
  const pc=pitchClass(pitch);
  return harmony.value.pitchClasses.includes(pc)||harmony.value.bass===pc;
 }
@@ -123,7 +133,19 @@ function clearPreset(){
 watch(()=>harmony.value?.symbol,clearPreset,{flush:'sync'});
 const pointerVoices=new Map<number,InputVoice>(),bowVoices=new Map<number,InputVoice>(),fingerOwners=new Map<number,number>();
 let pressurePointer:number|undefined;
-let sequence=0,bowPointer:number|undefined,lastMotion:{y:number;anchor:number}|undefined;
+let sequence=0,bowPointer:number|undefined,lastMotion:{y:number;anchor:number;at:number}|undefined;
+let bowGain=.88,bowIdle:ReturnType<typeof setTimeout>|undefined;
+function effectivePressure(){
+ return Math.max(.25,Math.min(1.5,force.value*(mode.value==='bow'&&bowPointer!==undefined&&bowPointer!==-1?bowGain:1)));
+}
+function sendPressure(now:number){emit('expression',effectivePressure(),now);}
+function settleBow(){
+ clearTimeout(bowIdle);
+ bowIdle=setTimeout(()=>{
+  if(bowPointer===undefined||bowPointer===-1)return;
+  bowGain=BOW_REST_GAIN;sendPressure(performance.now());
+ },155);
+}
 function at(event:Event){return event.timeStamp>0?event.timeStamp:performance.now();}
 function sync(){
  sounding.value=[...pointerVoices.values(),...bowVoices.values()].map(({stringMidi,pitch,livePitch})=>({stringMidi,pitch:livePitch??pitch}));
@@ -133,7 +155,7 @@ function start(position:Position,now:number,x:number):InputVoice{
  const id='bowed-'+(++sequence),v={...position,id,style:style.value,gesture:gesturesEnabled.value?gesture.value:'notes' as ViolinCaptureMode,samples:[{pitch:position.pitch,x,t:now}]};
  emit('attack',{id,at:now,pitch:v.pitch,stringMidi:v.stringMidi,physicalKey:'bowed:'+v.stringMidi,
   velocity:v.style==='marcato'?106:84,technique:v.style==='pizzicato'?'pizzicato':'arco',
-  bowExpression:v.style==='pizzicato'?1:force.value,
+  bowExpression:v.style==='pizzicato'?1:effectivePressure(),
   ...(gesturesEnabled.value&&v.style!=='pizzicato'?{bowGestureControlled:true as const}:{}),
   ...(v.style!=='pizzicato'?{bowDirection:direction.value}:{}),
   ...(v.style==='marcato'?{accent:true}:{}),
@@ -247,28 +269,33 @@ function startBow(now:number,x:number){
  sync();
 }
 function releaseBow(now:number,cancelled=false){
+ clearTimeout(bowIdle);bowIdle=undefined;bowGain=.88;
  for(const v of bowVoices.values())end(v,now,cancelled);
  bowVoices.clear();bowPointer=undefined;lastMotion=undefined;sync();
 }
 function bowDown(e:PointerEvent){
  if(props.disabled||e.button!==0||bowPointer!==undefined||!selected.value.length)return;
- bowPointer=e.pointerId;lastMotion={y:e.clientY,anchor:e.clientY};
- takePointer(e);startBow(at(e),e.clientX);
+ const now=at(e);
+ bowPointer=e.pointerId;bowGain=.88;lastMotion={y:e.clientY,anchor:e.clientY,at:now};
+ takePointer(e);startBow(now,e.clientX);settleBow();
 }
 function bowMove(e:PointerEvent){
  const previous=lastMotion;if(bowPointer!==e.pointerId||!previous)return;
  const now=at(e),delta=e.clientY-previous.y;
  if(Math.abs(delta)<1)return;
+ const speed=Math.abs(delta)*1000/Math.max(8,now-previous.at);
+ bowGain=Math.round((bowGain*.43+bowStrokeGain(speed)*.57)*100)/100;
  const next:Direction=delta<0?'up':'down';
  if(next!==direction.value&&Math.abs(e.clientY-previous.anchor)>=10){
   direction.value=next;previous.anchor=e.clientY;
   if(rearticulate.value){for(const v of bowVoices.values())end(v,now);bowVoices.clear();startBow(now,e.clientX);}
  }else if(next===direction.value)previous.anchor=e.clientY;
- previous.y=e.clientY;
+ previous.y=e.clientY;previous.at=now;
+ sendPressure(now);settleBow();
 }
 function bowUp(e:PointerEvent){if(bowPointer===e.pointerId)releaseBow(at(e),e.type!=='pointerup');}
 function updatePressure(value:number,now:number){
- force.value=Math.min(1.5,Math.max(.35,value));emit('expression',force.value,now);
+ force.value=Math.min(1.5,Math.max(.35,value));sendPressure(now);
 }
 function pressureMove(e:PointerEvent){
  if(pressurePointer!==e.pointerId)return;
@@ -288,6 +315,7 @@ function bowKey(e:KeyboardEvent,down:boolean){
  else if(bowPointer===-1)releaseBow(at(e));
 }
 function finishGestures(cancelled=false){
+ chordInput.value?.finishGestures(cancelled);
  const now=performance.now();
  for(const v of pointerVoices.values())end(v,now,cancelled);
  pressurePointer=undefined;vibratoDrags.clear();pointerVoices.clear();fingerOwners.clear();releaseBow(now,cancelled);
@@ -320,17 +348,26 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
  <section ref="panel" class="bowed-input" :aria-label="bass?'Playable contrabass input':'Playable violin input'">
   <slot name="practice-cue"/>
   <div class="bowed-header">
-  <div v-if="!practice&&chords?.length" class="bowed-tools" role="group" aria-label="Fingerboard view">
-   <button type="button" class="secondary" :aria-pressed="!harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=false">Notes</button>
-   <button type="button" class="secondary" :aria-pressed="harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=true">Harmony</button>
+   <div v-if="!practice&&chords?.length" class="bowed-tools" role="group" :aria-label="bass?'Fingerboard view':'Violin view'">
+    <template v-if="bass">
+     <button type="button" class="secondary" :aria-pressed="!harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=false">Notes</button>
+     <button type="button" class="secondary" :aria-pressed="harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=true">Harmony</button>
+    </template>
+    <template v-else>
+     <button type="button" class="secondary" :aria-pressed="!useChordStrips" :disabled="disabled||sounding.length>0" @click="setViolinView(false)">Fingerboard</button>
+     <button type="button" class="secondary" :aria-pressed="useChordStrips" :disabled="disabled||sounding.length>0" @click="setViolinView(true)">Chords</button>
+    </template>
+   </div>
+   <div v-if="!useChordStrips" class="bowed-range" role="group" aria-label="Fingerboard register">
+    <button type="button" class="secondary" :disabled="first===0||sounding.length>0" aria-label="Lower string positions" @click="first=Math.max(0,first-width+1)">‹</button>
+    <span>{{first===0?'Open':first}}–{{frets.at(-1)}}</span>
+    <button type="button" class="secondary" :disabled="frets.at(-1)===24||sounding.length>0" aria-label="Higher string positions" @click="first=Math.min(26-width,first+width-1)">›</button>
+   </div>
   </div>
-  <div class="bowed-range" role="group" aria-label="Fingerboard register">
-   <button type="button" class="secondary" :disabled="first===0||sounding.length>0" aria-label="Lower string positions" @click="first=Math.max(0,first-width+1)">‹</button>
-   <span>{{first===0?'Open':first}}–{{frets.at(-1)}}</span>
-   <button type="button" class="secondary" :disabled="frets.at(-1)===24||sounding.length>0" aria-label="Higher string positions" @click="first=Math.min(26-width,first+width-1)">›</button>
-  </div>
-  </div>
-  <div v-if="harmonyView&&harmony" class="bowed-harmony" aria-label="Fingerboard harmony controls" role="region">
+  <ViolinChordInput v-if="useChordStrips&&chords" ref="chordInput" :chords="chords" :current-chord="currentChord" :range="range" :disabled="disabled"
+   @attack="emit('attack',$event)" @release="emit('release',$event)" @sample-hints="emit('sample-hints',$event)"/>
+  <template v-else>
+  <div v-if="showHarmony&&harmony" class="bowed-harmony" aria-label="Fingerboard harmony controls" role="region">
    <div class="bowed-tools" role="group" aria-label="Choose fingerboard harmony">
     <button v-for="chord in chords" :key="chord.symbol" type="button" class="secondary" :aria-pressed="chord.symbol===harmony.symbol"
       :disabled="disabled||sounding.length>0" @click="selectedChord=chord.symbol">{{chord.symbol}}</button>
@@ -351,6 +388,8 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     <button type="button" class="secondary" :aria-pressed="mode==='tap'" @click="mode='tap'">Tap to play</button>
     <button type="button" class="secondary" :aria-pressed="mode==='bow'" @click="mode='bow';if(style==='pizzicato')style='arco'">Fingerboard + bow</button>
    </div>
+   <button v-if="!bass&&!practice&&mode==='bow'&&chords?.length" type="button" class="secondary"
+    :aria-pressed="harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=!harmonyView">Chord tones</button>
    <label>Articulation <select v-model="style" :disabled="disabled">
     <option value="arco">Arco</option><option v-if="mode==='tap'" value="pizzicato">Pizzicato</option>
     <option value="marcato">Marcato</option><option v-if="!bass" value="tremolo">Bow tremolo</option>
@@ -416,6 +455,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
    <label><input v-model="rearticulate" type="checkbox"/> Reattack on reversal</label>
    </div>
   </div>
+  </template>
  </section>
 </template>
 

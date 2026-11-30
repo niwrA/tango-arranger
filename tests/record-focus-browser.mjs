@@ -553,7 +553,8 @@ test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard
 test('Violin Harmony sets reachable physical double stops and only plays when the player bows',async t=>{
  const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm';p.bars[1].chord='C';});
  const input=h.dialog.getByRole('region',{name:'Playable violin input'});
- await input.getByRole('button',{name:'Harmony',exact:true}).click();
+ await input.getByRole('button',{name:'Fingerboard + bow',exact:true}).click();
+ await input.getByRole('button',{name:'Chord tones',exact:true}).click();
  const deck=input.getByRole('region',{name:'Fingerboard harmony controls',exact:true});
  await deck.getByRole('button',{name:/^Set double stop/}).click();
  const bow=input.getByRole('button',{name:/Hold bow/});
@@ -919,7 +920,7 @@ test('Violin finger vibrato starts on a second touch and vertical bow direction 
  const notes=await h.finish();
  assert.deepEqual(notes.map(n=>n.bowDirection),['down','up','down']);
  assert.ok(notes[0].bowVibratoStart>.1&&notes[0].bowVibratoStart<.9,'Vibrato starts within the held note');
-  assert.ok(notes[0].bowExpressionCurve.at(-1).pressure>1.25);
+ assert.ok(Math.max(...notes[0].bowExpressionCurve.map(p=>p.pressure))>.87,'A pressure adjustment remains audible on a resting bow');
  assert.equal(notes[0].bowVibratoRateCurve[0].hz,5.8);
  assert.equal(notes[0].bowVibratoRateCurve.at(-1).hz,7.9);
  assert.equal(notes[0].bowVibratoRateCurve[0].cents,23);
@@ -998,4 +999,80 @@ test('Bow tremolo reuses the speed pad and records live rate changes without a n
  assert.deepEqual(notes.map(n=>n.pitchMidi),[66]);
  assert.deepEqual([notes[0].bowedTremolo.rateCurve[0].hz,notes[0].bowedTremolo.rateCurve.at(-1).hz],[14,20]);
  assert.equal(notes[0].bowVibratoStart,undefined);
+});
+
+
+test('Vertical bow speed shapes volume independently of the pressure control',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await surface.getByRole('button',{name:'Fingerboard + bow',exact:true}).click();
+ await surface.getByRole('checkbox',{name:/Reattack/}).uncheck();
+ await surface.locator('button[data-string-midi="62"][data-pitch="66"]').tap();
+ const bow=surface.getByRole('button',{name:/^Hold bow/});
+ const pressure=surface.getByRole('slider',{name:'Bow pressure'});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const p=await h.point(bow,412),move=dy=>h.touch('touchMove',[{...p,y:p.y+dy}]);
+ await h.touch('touchStart',[p]);await h.page.waitForTimeout(185);
+ await move(3);await h.page.waitForTimeout(80);await move(6);await h.page.waitForTimeout(80);
+ await move(32);await move(-18);await move(28);
+ assert.equal(await bow.getAttribute('aria-pressed'),'true');
+ assert.equal(Number(await pressure.inputValue()),1,'Bow speed does not move the separate pressure control');
+ await h.page.waitForTimeout(190);await h.touch('touchEnd');
+ const notes=await h.finish();assert.deepEqual(notes.map(n=>n.pitchMidi),[66]);
+ const curve=notes[0].bowExpressionCurve;
+ assert.ok(Math.max(...curve.map(p=>p.pressure))>1.03,'Fast strokes are louder than the static setting');
+ assert.ok(Math.abs(curve.at(-1).pressure-.64)<.035,'A stopped bow decays back to a quiet hold');
+});
+
+
+test('Violin Chords rolls all four strings in the direction of a real swipe',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='C';});
+ const input=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await input.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=input.getByRole('region',{name:'Playable violin chord strips'});
+ assert.equal(await input.locator('.bowed-grid').count(),0);
+ const strip=deck.getByRole('group',{name:'C violin chord strip',exact:true});
+ const row=n=>strip.locator(`[data-string-row="${n}"]`);
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});
+ await settings.click();
+ for(const name of ['Note start grid','Note duration grid'])await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ await settings.click();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ for(const [from,to,id] of [[0,3,471],[3,0,472]]){
+  const first=await h.point(row(from),id),last=await h.point(row(to),id);
+  await h.touch('touchStart',[first]);await h.page.waitForTimeout(100);
+  await h.touch('touchMove',[last]);await h.page.waitForTimeout(142);await h.touch('touchEnd');
+  await h.page.waitForTimeout(120);
+ }
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>n.stringMidi),[55,62,69,76,76,69,62,55]);
+ assert.deepEqual(notes.map(n=>n.bowDirection),['down','down','down','down','up','up','up','up']);
+ assert.ok(notes.every(n=>n.technique==='arco'&&[0,4,7].includes(n.pitchMidi%12)));
+});
+
+test('Violin Chords supports separate pizzicato fingers and a descending-ascending arpeggio',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:390,height:844},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='C';});
+ const input=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await input.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=input.getByRole('region',{name:'Playable violin chord strips'});
+ await deck.getByRole('button',{name:'Pizzicato',exact:true}).click();
+ const strip=deck.getByRole('group',{name:'C violin chord strip',exact:true});
+ const strings=strip.locator('.violin-strings');
+ assert.ok(await strings.evaluate(el=>el.getBoundingClientRect().width>=75));
+ assert.ok(await deck.evaluate(el=>el.scrollWidth<=el.clientWidth+6),'Controls do not widen the phone viewport');
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});
+ await settings.click();
+ for(const name of ['Note start grid','Note duration grid'])await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ await settings.click();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ await strip.scrollIntoViewIfNeeded();
+ const first=await h.point(strip.locator('[data-string-row="0"]'),473),second=await h.point(strip.locator('[data-string-row="2"]'),474);
+ await h.touch('touchStart',[first,second]);
+ assert.equal(await strip.locator('.is-sounding').count(),2);
+ await h.touch('touchEnd');await h.page.waitForTimeout(210);
+ await deck.getByRole('button',{name:'Fall then rise'}).click();await h.page.waitForTimeout(1080);
+ const notes=await h.finish();
+ assert.ok(notes.every(n=>n.technique==='pizzicato'&&n.bowDirection===undefined));
+ assert.deepEqual(notes.slice(0,2).map(n=>n.stringMidi).sort((a,b)=>a-b),[55,69]);
+ assert.deepEqual(notes.slice(2).map(n=>n.stringMidi),[76,69,62,55,62,69,76]);
 });
