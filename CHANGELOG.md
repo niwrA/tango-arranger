@@ -1,3 +1,7 @@
+## [Feature] Playable voice melody input (2026-11-30)
+
+- **Voice → Record** and **Free Play** offer a dedicated one-note-at-a-time surface with the voice sound. Tap or sweep across pitches, adjust vocal level, and choose Chromatic or the current section’s Scale. Recording keeps the notes you actually play. Microphone and MIDI input are still available.
+
 ## [Feature] Playable bandoneon chord shapes (2026-11-30)
 
 - **Bandoneon → Chords** highlights available chord buttons for the current Pull or Push layout. Play the real buttons one at a time or hold the suggested Bass and Right-hand reeds separately or together.

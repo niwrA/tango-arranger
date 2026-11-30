@@ -1398,3 +1398,39 @@ test('Violin width settings fit more positions and an octave slide on a phone',a
  await h.page.waitForTimeout(160);await h.touch('touchEnd');
  const notes=await h.finish();assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi,n.stringMidi]),[[55,67,55]]);
 });
+
+test('Native Voice Record is monophonic and captures the two touched pitches in order',async t=>{
+ const h=await recordFocus(t,'Voice',{width:390,height:844},undefined,p=>{p.transposeSemitones=2;});
+ const input=h.dialog.getByRole('region',{name:'Playable Voice melody'});
+ const a=input.locator('[data-melodic="63"]'),b=input.locator('[data-melodic="65"]'),other=input.locator('[data-melodic="67"]');
+ assert.equal(await h.dialog.locator('details.smart-play').count(),0);
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const ap={...await h.point(a,321),force:.5},bp={...await h.point(b,321),force:.5},ignored=await h.point(other,322);
+ await h.touch('touchStart',[ap]);
+ await h.touch('touchStart',[ap,ignored]);
+ assert.equal(await other.getAttribute('aria-pressed'),'false');
+ await h.touch('touchEnd',[ignored]);
+ await h.page.waitForTimeout(140);
+ await h.touch('touchMove',[bp]);
+ await b.and(h.page.locator('[aria-pressed=true]')).waitFor();
+ await h.page.waitForTimeout(140);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>n.pitchMidi),[61,63]);
+ assert.ok(notes.every(n=>n.velocity===86));
+});
+test('Voice Free Play uses manual sound and a section scale',async t=>{
+ const inst='Voice';
+ const h=await openFocusedInstrument(t,inst,[{pitch:69,start:0,duration:1}]);
+ await h.button('Free Play').click();
+ const input=h.dialog.getByRole('region',{name:'Playable '+inst+' melody'});
+ await input.getByRole('button',{name:'Scale',exact:true}).click();
+ assert.equal(await input.locator('button[data-melodic]').count(),7);
+ assert.equal(await h.page.evaluate(()=>window.playableAudio.start),0);
+ const note=input.locator('button[data-melodic]').nth(2);
+ await note.focus();await h.page.keyboard.down('Enter');
+ assert.equal(await note.getAttribute('aria-pressed'),'true');
+ await h.page.waitForFunction(()=>window.playableAudio.start>0);
+ await h.page.keyboard.up('Enter');
+ assert.equal(await note.getAttribute('aria-pressed'),'false');
+ assert.deepEqual(h.errors,[]);
+});
