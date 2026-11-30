@@ -64,8 +64,7 @@ import {guitarAttackBeats,guitarViewCue} from './guitarPracticeCues';
 import {practiceMidi} from './learnPitch';
 import {vocalPhrases,suggestVocalAlignment,alignedLyric} from './vocalPhraseAlignment';
 import {detectMonophonicPitch} from './microphonePitch';
-import {microphoneScoreMidi} from './microphoneTuner';
-import {reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS,type PitchPostprocessOptions,type ProcessedPitchNote} from './pitchPostprocess';
+import {reprocessPitchFrames,quantizeMicrophoneNotes,DEFAULT_PITCH_POSTPROCESS,type PitchPostprocessOptions,type ProcessedPitchNote} from './pitchPostprocess';
 import PhrasePlanEditor from './PhrasePlanEditor.vue';
 import PerformanceChordDiagram from './PerformanceChordDiagram.vue';
 import PerformanceRoleCues from './PerformanceRoleCues.vue';
@@ -1741,9 +1740,11 @@ function draftStudioNotes(events:readonly InstrumentCaptureEvent[],s:StudioSessi
   return slot?{...event,startBeat:event.startBeat+(slot.beat-local)*midiCaptureStrength.value/100}:event;
  }):events;
  const microphone=s.source==='microphone';
- return confineStudioDraft(quantizeInstrumentCapture(tuned,{
-  ...s,loop:false,onsetGrid:bar=>microphone?pitchProcessing.value.onsetGridBeats:pattern!=='off'?0:captureGrid(bar),
-  durationGrid:bar=>microphone?pitchProcessing.value.durationGridBeats:captureDurationQuantize.value==='auto'?captureGrid(bar):Number(captureDurationQuantize.value)
+ const projected=microphone?quantizeMicrophoneNotes(tuned,(s.lastBar-s.firstBar+1)*s.beatsPerMeasure,
+  pitchProcessing.value.onsetGridBeats,pitchProcessing.value.durationGridBeats):tuned;
+ return confineStudioDraft(quantizeInstrumentCapture(projected,{
+  ...s,loop:false,onsetGrid:bar=>microphone||pattern!=='off'?0:captureGrid(bar),
+  durationGrid:bar=>microphone?0:captureDurationQuantize.value==='auto'?captureGrid(bar):Number(captureDurationQuantize.value)
  }),s.firstBar,s.beatsPerMeasure,s.window);
 }
 function updateInstrumentCaptureDraft():void{
@@ -2433,29 +2434,46 @@ let microphoneSource:MediaStreamAudioSourceNode|null=null;
 let microphoneAnalyser:AnalyserNode|null=null;
 let microphoneSilentSink:GainNode|null=null;
 let microphoneFrame=0;
-let microphoneActive:{pitch:number;start:number;last:number}|null=null;
-let microphoneCandidate:{pitch:number;frames:number}|null=null;
+let microphoneSignalActive=false;
+function microphoneSoundingRange(inst:string,_shift:number):readonly [number,number]|undefined{
+ return inst.startsWith('Violin')?[55,103]:undefined;
+}
 let microphoneGeneration=0;
-function finishMicrophoneNote(end:number){
- const activeNote=microphoneActive;microphoneActive=null;
- if(!activeNote||!captureRecording.value||activeNote.start<0)return;
- const length=(captureLast.value-captureFirst.value+1)*project.value.beats;
- const start=Math.max(0,activeNote.start);
- const duration=Math.max(0,end-start);
- if(duration<0.12||!length)return;
- prepareInstrumentCapture(start);
- const event:InstrumentCaptureEvent={startBeat:start,durationBeats:duration,pitch:activeNote.pitch};
- recordInstrumentCapture(event);
+// Live and stopped takes are projections of the same sampled timeline.
+function refreshMicrophoneDraft():void{
+ const raw=rawPitchSession.value,s=instrumentCaptureSession.value;
+ if(!raw||raw.mode!=='recording'||!s||s.source!=='microphone'||!instrumentCaptureRangeMatches.value)return;
+ const length=(s.lastBar-s.firstBar+1)*s.beatsPerMeasure;
+ if(length<=0)return;
+ const framesByPass=new Map<number,RawPitchFrame[]>();
+ let pass=0;
+ for(const f of rawPitchFrames.value){
+  if(f.beat===null||f.beat<0||!s.loop&&f.beat>=length)continue;
+  const p=s.loop?Math.floor(f.beat/length):0;
+  const frames=framesByPass.get(p)??[];
+  frames.push({...f,beat:f.beat-p*length});framesByPass.set(p,frames);
+  pass=Math.max(p,pass);
+ }
+ const events:InstrumentCaptureEvent[]=[];
+ const rawOptions={...pitchProcessing.value,onsetGridBeats:0,durationGridBeats:0};
+ for(const [p,frames] of framesByPass){
+  if(p<pass-STUDIO_TAKE_LIMIT+1)continue;
+  const notes=reprocessPitchFrames(frames,rawOptions,raw.soundingTransposeSemitones,length,microphoneSoundingRange(raw.instrument,raw.soundingTransposeSemitones));
+  for(const n of notes)events.push({startBeat:n.startBeat+p*length,durationBeats:n.durationBeats,pitch:n.pitch,...(n.vibrato?{vibrato:true}:{})});
+ }
+ instrumentCaptureEvents.value=events;
+ const passes=partitionStudioEvents(events,length,s.window);
+ studioPass.value=pass;
+ studioPassEvents.value=passes.get(pass)??[];
+ updateInstrumentCaptureDraft();
 }
 function stopMicrophoneCapture(){
  const wasRecording=microphoneListening.value&&!microphoneMonitoring.value&&captureRecording.value;
  microphoneGeneration++;
  if(microphoneFrame)cancelAnimationFrame(microphoneFrame);
  microphoneFrame=0;
- if(microphoneActive&&captureRecording.value){
-  try{finishMicrophoneNote(captureElapsedBeats());}catch{/* Audio transport may already be disposed. */}
- }
- microphoneActive=null;microphoneCandidate=null;microphoneEstimate.value=null;
+ if(wasRecording)refreshMicrophoneDraft();
+ microphoneSignalActive=false;microphoneEstimate.value=null;
  microphoneInputDb.value=null;microphoneMonitoring.value=false;microphoneListening.value=false;
  microphoneStarting.value=false;
  microphoneSessionShift.value=null;
@@ -2548,6 +2566,8 @@ async function recordFromMicrophone(monitorOnly=false){
   rawPitchTruncated.value=false;rawPitchCopyStatus.value='';
   const rawStartedAt=context.currentTime;
   let lastRawBucket=-1;
+  const transport=Tone.getTransport();
+  let previousBeat=-Infinity;
   microphoneStatus.value=monitorOnly?'Microphone test · no notes are recorded. Press Record when ready.':`Play or sing one note at a time. ${captureCountIn.value?'Enter after the count-in.':'Follow the beat guide.'}`;
   const tick=()=>{
    if(activeGeneration!==microphoneGeneration||(!monitorOnly&&!captureRecording.value))return;
@@ -2563,15 +2583,22 @@ async function recordFromMicrophone(monitorOnly=false){
    // Sensitivity controls the minimum usable input level, independently of the display meter.
    // -80 dBFS at maximum sensitivity; -30 dBFS at minimum sensitivity.
    const minimumRms=Math.pow(10,microphoneThresholdDb.value/20);
-   const gain=rms>=minimumRms?Math.min(128,0.08/rms):0;
+   const gain=rms>=minimumRms*(microphoneSignalActive?0.65:1)?Math.min(128,0.08/rms):0;
    const pitchSamples=new Float32Array(samples.length);
    if(gain)for(let i=0;i<samples.length;i++)pitchSamples[i]=samples[i]*gain;
    const rawEstimate=gain?detectMonophonicPitch(pitchSamples,context.sampleRate,32.7,4200):null;
    const estimate=rawEstimate&&sessionSettings.referenceA4Hz!==440
     ?{...rawEstimate,midi:practiceMidi(rawEstimate.frequency,sessionSettings.referenceA4Hz)}:rawEstimate;
-   const pitch=estimate?microphoneScoreMidi(estimate.midi,scoreShift):null;
+   microphoneSignalActive=!!estimate;
    microphoneEstimate.value=estimate;
    const elapsed=monitorOnly?-1:captureElapsedBeats();
+   // Use the active transport and monotonic sample times. A late first
+   // callback (permission, throttling or audio startup) is still a valid take.
+   if(!monitorOnly&&(transport.state!=='started'||!Number.isFinite(elapsed)||
+      elapsed< -sessionSettings.countInBeats-0.1||elapsed<previousBeat-0.05)){
+    microphoneFrame=requestAnimationFrame(tick);return;
+   }
+   previousBeat=elapsed;
    const timeSeconds=Math.max(0,context.currentTime-rawStartedAt);
    const rawBucket=Math.floor((timeSeconds+1e-7)/rawPitchFrameInterval);
    if(rawBucket>lastRawBucket){
@@ -2583,20 +2610,14 @@ async function recordFromMicrophone(monitorOnly=false){
       levelDbfs,sensitivityPercent:microphoneSensitivity.value,
       tempoBpm:project.value.bpm,latencyCorrectionMs:captureLatency.value
      });
-    }else rawPitchTruncated.value=true;
-   }
-   if(elapsed>=0){
-    if(pitch!==null){
-     if(microphoneCandidate?.pitch===pitch)microphoneCandidate.frames++;
-     else microphoneCandidate={pitch,frames:1};
-     if(microphoneActive?.pitch===pitch)microphoneActive.last=elapsed;
-     else if(microphoneCandidate.frames>=3){
-      if(microphoneActive)finishMicrophoneNote(microphoneActive.last);
-      microphoneActive={pitch,start:elapsed,last:elapsed};
-     }
+     if(!monitorOnly&&elapsed>=0&&rawBucket%4===0)refreshMicrophoneDraft();
     }else{
-     microphoneCandidate=null;
-     if(microphoneActive&&elapsed-microphoneActive.last>0.2)finishMicrophoneNote(microphoneActive.last);
+     rawPitchTruncated.value=true;
+     if(!monitorOnly){
+      stopPlayback();
+      captureFeedback.value='Microphone take reached the recording limit. This take is ready to review; start a new take to continue.';
+      return;
+     }
     }
    }
    microphoneFrame=requestAnimationFrame(tick);
@@ -2737,7 +2758,7 @@ function capturePilotSound(attack:RecordSurfaceAttack){
    return sound();
   }
   if(attack.melodicSurface)return playMelodicInput(Tone.getContext().rawContext as AudioContext,inst,attack.pitch,attack.velocity,
-   arrangementRoom(),tuningReferenceFor(project.value,inst),instrumentGainDb(inst));
+   arrangementRoom(),tuningReferenceFor(project.value,inst),instrumentGainDb(inst),attack.bowExpression);
   if(attack.bowExpression!==undefined){
    return playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch:attack.pitch,velocity:attack.velocity,technique:attack.technique,
     expression:attack.bowExpression,gestureControlled:attack.bowGestureControlled,tremolo:attack.bowedTremolo?.rateHz,accent:attack.accent,gainDb:instrumentGainDb(inst),
@@ -3181,7 +3202,7 @@ function reprocessPitchTake():void{
  const s=rawPitchSession.value;
  if(!s||s.mode!=='recording'||!rawPitchFrames.value.length||microphoneListening.value||microphoneStarting.value)return;
  const total=(s.measures.to-s.measures.from+1)*s.beatsPerMeasure;
- pitchPreviewNotes.value=reprocessPitchFrames(rawPitchFrames.value,pitchProcessing.value,s.soundingTransposeSemitones,total);
+ pitchPreviewNotes.value=reprocessPitchFrames(rawPitchFrames.value,pitchProcessing.value,s.soundingTransposeSemitones,total,microphoneSoundingRange(s.instrument,s.soundingTransposeSemitones));
  pitchPreviewFingerprint.value=pitchPreviewKey.value;
  pitchPostprocessStatus.value=pitchPreviewNotes.value.length+
   ' proposed notes from '+rawPitchFrames.value.length+' raw pitch frames. Review before using this version.';
@@ -3379,7 +3400,14 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
    const startBeat=n.startBeat??nextBeat,duration=seconds(startBeat,startBeat+n.duration);
    const sounding=Math.max(0.01,duration*(pianoPedaled||validBellowsPressureCurve(n.bellowsPressureCurve)?1:0.9)),offset=seconds(0,startBeat);
    const sound=(time:number)=>{
-    if(n.bowExpression!==undefined){
+    if(inst.startsWith('Voice')&&(n.bowExpression!==undefined||n.gesture||n.vibrato)){
+     const transpose=project.value.transposeSemitones??0;
+     const gesture=n.gesture?transposeTangoGesture(n.gesture,transpose):undefined;
+     playVoiceGuide(Tone.getContext().rawContext as AudioContext,inst,{pitch,velocity:n.velocity??84,durationSeconds:duration,gesture},time,
+      {destination:arrangementRoom(),gainDb:instrumentGainDb(inst),referenceHz:tuningReferenceFor(p,inst),
+       expression:n.bowExpression,expressionCurve:n.bowExpressionCurve,vibrato:n.vibrato===true,
+       vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve});
+    }else if(n.bowExpression!==undefined){
      const transpose=project.value.transposeSemitones??0;
      playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch,velocity:n.velocity??84,durationSeconds:duration,technique:n.technique,
       expression:n.bowExpression,curve:n.bowExpressionCurve,tremolo:n.bowedTremolo?.rateHz,tremoloRateCurve:n.bowedTremolo?.mode==='measured'?undefined:n.bowedTremolo?.rateCurve,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve,accent:n.accent,
@@ -3441,7 +3469,7 @@ const captureReviewSource=computed(()=>{
  const pitchSession=rawPitchSession.value;
  if(!pitchSession||!pitchPreviewRangeMatches.value||!rawPitchFrames.value.length||microphoneListening.value||microphoneStarting.value)return null;
  const total=(captureLast.value-captureFirst.value+1)*project.value.beats;
- const events=reprocessPitchFrames(rawPitchFrames.value,{...pitchProcessing.value,onsetGridBeats:0,durationGridBeats:0},pitchSession.soundingTransposeSemitones,total);
+ const events=reprocessPitchFrames(rawPitchFrames.value,{...pitchProcessing.value,onsetGridBeats:0,durationGridBeats:0},pitchSession.soundingTransposeSemitones,total,microphoneSoundingRange(pitchSession.instrument,pitchSession.soundingTransposeSemitones));
  return {session:{source:'microphone' as const,firstBar:captureFirst.value,lastBar:captureLast.value,
   beatsPerMeasure:project.value.beats,loop:false,instrument:noteInst.value},events,base:[] as HeldCapture[]};
 });
@@ -3452,10 +3480,12 @@ const captureReviewProposal=computed(()=>{
  const {session,events,base}=source;
  const microphone=session.source==='microphone';
  const midiTarget=session.source==='midi'?midiCapturePattern.value:'off';
- const proposal=captureTimingPreview(events,base,{
-  ...session,onsetGrid:microphone?()=>pitchProcessing.value.onsetGridBeats:captureGrid,
-  durationGrid:microphone?()=>pitchProcessing.value.durationGridBeats:bar=>captureDurationQuantize.value==='auto'?captureGrid(bar):Number(captureDurationQuantize.value),
-  onsetTarget:(bar,beat)=>{
+ const projected=microphone&&mode==='snapped'?quantizeMicrophoneNotes<InstrumentCaptureEvent>(events,(session.lastBar-session.firstBar+1)*session.beatsPerMeasure,
+  pitchProcessing.value.onsetGridBeats,pitchProcessing.value.durationGridBeats):events;
+ const proposal=captureTimingPreview(projected,base,{
+  ...session,onsetGrid:microphone?()=>0:captureGrid,
+  durationGrid:microphone?()=>0:bar=>captureDurationQuantize.value==='auto'?captureGrid(bar):Number(captureDurationQuantize.value),
+  onsetTarget:microphone?undefined:(bar,beat)=>{
    const p=project.value;
    const preset=midiTarget==='style'?orchestraStyleRhythmForMeasure(p,bar):midiTarget!=='off'?midiTarget:effectiveNoteRhythmPreset(bar);
    if(preset==='off')return undefined;
@@ -3511,7 +3541,7 @@ function editDraftNote(bar:number,n:CapturedMelodyNote){
  let pressure:undefined|number;
  if(field){
   const previous=field==='bellows'?(n.bellowsPressureCurve?.at(-1)?.pressure??n.bellowsPressure):(n.bowExpressionCurve?.at(-1)?.pressure??n.bowExpression);
-  const input=window.prompt('End '+field+' pressure (0.25–1.5)',String(previous));
+  const input=window.prompt(field==='bow'&&noteInst.value.startsWith('Voice')?'End voice level (0.25–1.5)':'End '+field+' pressure (0.25–1.5)',String(previous));
   if(input===null)return;
   pressure=Number(input);
   if(!Number.isFinite(pressure)||pressure<.25||pressure>1.5){captureFeedback.value='Invalid pressure.';return;}
@@ -5466,6 +5496,13 @@ function renderBellowsSegment(inst:Instrument,event:ReturnType<typeof measureLoo
 function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measureLoopEvents>[number],duration:number,time:number,focusGain=1,preview?:DraftInstrumentPreview,sampleLookup?:GuitarSampleLookup){
  if(!focusInstrumentAudible(inst))return;
  const velocity=Math.max(1,Math.min(127,Math.round(event.velocity*focusGain)));
+ if(isVoiceGuidePart(inst)&&(n.bowExpression!==undefined||n.bowVibratoStart!==undefined||n.vibrato)){
+  const p=preview?.project??project.value;
+  return playVoiceGuide(Tone.getContext().rawContext as AudioContext,inst,{...event,durationSeconds:duration,velocity},time,
+   {destination:preview?.output??arrangementRoom(),gainDb:instrumentGainDb(inst),referenceHz:tuningReferenceFor(p,inst as Instrument),
+    expression:n.bowExpression,expressionCurve:n.bowExpressionCurve,vibrato:n.vibrato===true,
+    vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve});
+ }
  if(typeof localBowedFamily==='function'&&localBowedFamily(inst)&&(audioEngine.value==='samples'||n.bowExpression!==undefined||n.bowVibratoStart!==undefined||event.bowedApproachFrom!==undefined)){
   const p=preview?.project??project.value,bar=Math.floor(n.start/p.beats),part=inst as Instrument;
   const planned=preview?plannedViolinTechnique(p,part,bar):violinTechnique(part,bar);
@@ -7619,7 +7656,7 @@ function updateSelectedNote(field:'lyric'|'lyric2'|'syllabic'|'syllabic2'|'melis
   if(field==='pitch'&&old.slideTo!==undefined&&typeof value==='number')next.slideTo=old.slideTo+value-old.pitch;
   if(field==='pitch'&&next.pitch!==old.pitch){delete next.stringMidi;delete next.finger;delete next.handPosition;}
   if(field==='approachSlideFrom'&&raw!=='inherit'){next.technique='arco';next.articulation='legato';delete next.gesture;delete next.slideTo;}
-  if(field==='vibrato'&&raw==='true'){next.technique='arco';next.articulation='legato';}
+  if(field==='vibrato'&&raw==='true'){if(!noteInst.value.startsWith('Voice'))next.technique='arco';next.articulation='legato';}
   if(field==='slideTo'&&raw!=='inherit'){delete next.gesture;delete next.stringGlissando;}
   if(field==='approachSlideFrom'&&raw!=='inherit')delete next.stringGlissando;
   if(field==='technique'&&raw==='pizzicato'){delete next.stringGlissando;delete next.bowedTremolo;}
@@ -9764,7 +9801,7 @@ async function homePractise(inst:Instrument){
       <label>Articulation<select :value="selectedEvent.articulation??'inherit'" @change="updateSelectedNote('articulation',($event.target as HTMLSelectElement).value)"><option value="inherit">Unmarked</option><option value="staccato">Staccato · (short playback)</option><option value="marcato_staccato">Marcato &gt; (accented)</option><option value="legato">Legato</option></select></label>
       <label>Sounding length (%) · {{Math.round((selectedEvent.gate??(selectedEvent.articulation?ARTICULATION_GATES[selectedEvent.articulation]:0.90))*100)}}%<input type="range" min="1" max="100" step="1" :value="Math.round((selectedEvent.gate??(selectedEvent.articulation?ARTICULATION_GATES[selectedEvent.articulation]:0.90))*100)" @input="updateSelectedNote('gate',($event.target as HTMLInputElement).value)"/><input type="number" min="1" max="100" step="1" :value="Math.round((selectedEvent.gate??(selectedEvent.articulation?ARTICULATION_GATES[selectedEvent.articulation]:0.90))*100)" @change="updateSelectedNote('gate',($event.target as HTMLInputElement).value)"/></label>
       <label v-if="noteInst.startsWith('Violin')">Approach slide · from pitch<select :value="selectedEvent.approachSlideFrom??'inherit'" @change="updateSelectedNote('approachSlideFrom',($event.target as HTMLSelectElement).value)"><option value="inherit">None</option><option v-for="pitch in Array.from({length:noteCtx.range[1]-noteCtx.range[0]+1},(_,i)=>i+noteCtx.range[0])" :key="pitch" :value="pitch">{{displayPitch(pitch)}} ({{pitch}})</option></select></label>
-       <label v-if="noteInst.startsWith('Violin')"><input type="checkbox" :checked="selectedEvent.vibrato??false" @change="updateSelectedNote('vibrato',String(($event.target as HTMLInputElement).checked))"/> Mark vibrato (notation only)</label>
+       <label v-if="noteInst.startsWith('Violin')||noteInst.startsWith('Voice')"><input type="checkbox" :checked="selectedEvent.vibrato??false" @change="updateSelectedNote('vibrato',String(($event.target as HTMLInputElement).checked))"/> {{noteInst.startsWith('Voice')?'Vibrato':'Mark vibrato (notation only)'}}</label>
        <label v-if="slideSupported">Slide to pitch (MIDI)<select :value="selectedEvent.slideTo??'inherit'" @change="updateSelectedNote('slideTo',($event.target as HTMLSelectElement).value)"><option value="inherit">No slide</option><option v-for="pitch in Array.from({length:noteCtx.range[1]-noteCtx.range[0]+1},(_,i)=>i+noteCtx.range[0])" :key="pitch" :value="pitch">{{displayPitch(pitch)}} ({{pitch}})</option></select></label>
 
       <label v-if="instrumentFamily(noteInst)==='Piano'">Written piano finger<select :value="selectedEvent.pianoFinger??''" @change="updateSelectedPianoFinger(($event.target as HTMLSelectElement).value)">

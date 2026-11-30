@@ -1,6 +1,12 @@
-## [Feature] Playable voice melody input (2026-11-30)
+## [Feature] Expressive voice melody input (2026-12-01)
 
-- **Voice → Record** and **Free Play** offer a dedicated one-note-at-a-time surface with the voice sound. Tap or sweep across pitches, adjust vocal level, and choose Chromatic or the current section’s Scale. Recording keeps the notes you actually play. Microphone and MIDI input are still available.
+- **Voice → Record** and **Free Play** offer a dedicated one-note-at-a-time surface. In **Glide**, drag across the pitch strip to slide without starting a new note. Bring in vibrato mid-note, set its rate and depth, or change **Voice level** while singing a note on screen.
+- Recorded takes replay the pitch glide, vibrato and level changes in take review and the arrangement. Normal stepped playing, Chromatic and Scale, microphone and MIDI are still available.
+
+## Microphone transcription and take timing (2026-12-01)
+
+- Short, repeated notes are separated more reliably, including in 2/4. Recording keeps later notes if the first microphone frame arrives late.
+- **Raw** shows the detected note timing. **Draft** and **Snapped** apply the chosen timing grids without replacing the original take.
 
 ## [Feature] Playable bandoneon chord shapes (2026-11-30)
 

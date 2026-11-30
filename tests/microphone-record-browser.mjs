@@ -14,11 +14,11 @@ before(async()=>{
  });
 });
 after(async()=>{try{await browser?.close();}finally{await server?.close();}});
-async function openRecord(t){
+async function openRecord(t,initialSignal=true){
  const context=await browser.newContext({hasTouch:true,viewport:{width:390,height:844},serviceWorkers:'block'});
  t.after(()=>context.close());
  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
- await context.addInitScript(()=>{
+ await context.addInitScript(({initialSignal})=>{
   window.outputPeaks=[];
   const outputs=new WeakMap();
   const connect=AudioNode.prototype.connect;
@@ -40,13 +40,14 @@ async function openRecord(t){
   };
   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
    const ctx=new AudioContext(),output=ctx.createMediaStreamDestination(),osc=ctx.createOscillator(),gain=ctx.createGain();
-   osc.frequency.value=440;gain.gain.value=.18;
+   osc.frequency.value=440;gain.gain.value=initialSignal?.18:0;
+   window.beginTestPitch=()=>{gain.gain.value=.18;};
    osc.connect(gain);gain.connect(output);osc.start();await ctx.resume();
    const track=output.stream.getAudioTracks()[0],stop=track.stop.bind(track);
    track.stop=()=>{stop();void ctx.close();};
    return output.stream;
   }});
- });
+ },{initialSignal});
  const page=await context.newPage();
  const button=name=>page.getByRole('button',{name,exact:true});
  await page.goto(origin);
@@ -108,4 +109,31 @@ test('Headphone click and backing are independently available and off when headp
   if(mode==='off')assert.equal(peak,0,'disarming headphones returns to silence');
   else assert.ok(peak>.005,`${mode} should reach the actual audio destination`);
  }
+});
+
+test('Note Editor microphone review retains off-grid Raw timing while Draft and Snapped use the grid',async t=>{
+ const {page,button,guide}=await openRecord(t,false);
+ await button('Full-screen recording').click();
+ const dialog=page.getByRole('dialog',{name:'Full-screen recording',exact:true});
+ const settings=dialog.locator('summary[aria-label="Recording settings"]');
+ await settings.click();
+ await dialog.getByRole('combobox',{name:'Note start grid',exact:true}).selectOption('1');
+ await settings.click();
+ await button('Count-in on').click();
+ await button('Record silently').click();
+ await guide.getByText('Recording · Measure 1').waitFor();
+ await page.waitForTimeout(140);
+ await page.evaluate(()=>window.beginTestPitch());
+ await button('Record silently').waitFor();
+ await button('Stop and review recorded notes').click();
+ const roll=page.getByRole('region',{name:'Scrollable recording piano roll'});
+ const timing=()=>roll.locator('.take-roll-note').first().getAttribute('aria-label');
+ const draft=await timing();
+ assert.match(draft,/, beat [123],/);
+ await button('Raw').click();
+ const raw=await timing();
+ assert.match(raw,/, beat 1\.\d+,/);
+ assert.notEqual(raw,draft);
+ await button('Snapped').click();
+ assert.equal(await timing(),draft);
 });

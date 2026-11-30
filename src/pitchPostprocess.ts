@@ -14,7 +14,7 @@ export type ProcessedPitchNote={
  vibrato:boolean;supportFrames:number;
 };
 export const DEFAULT_PITCH_POSTPROCESS:PitchPostprocessOptions={
- pitchMode:'median',pitchBiasCents:20,onsetGridBeats:0.25,durationGridBeats:0.25,
+ pitchMode:'median',pitchBiasCents:0,onsetGridBeats:0.25,durationGridBeats:0.25,
  separation:'balanced',detectVibrato:false
 };
 type Sample={time:number;beat:number;pitch:number;level:number;sourceIndex:number};
@@ -54,16 +54,55 @@ export function hasLikelyVibrato(samples:ReadonlyArray<{time:number;pitch:number
  return strongest>=0.62;
 }
 
+/** Correct short harmonic runs only when a nearby stable fundamental supports
+ * the correction. Never fold a sustained, in-range melodic leap automatically.
+ * Fractional MIDI is logarithmic: integer frequency ratios map to 12*log2(n).
+ * Raw frames remain immutable. Ambiguous/out-of-range runs are left for rejection.
+ */
+export function correctHarmonicFrames(frames:ReadonlyArray<PitchFrame>,range?:readonly [number,number]):PitchFrame[]{
+ const output=frames.map(f=>({...f}));
+ const usable=(f:PitchFrame)=>f.midi!==null&&Number.isFinite(f.midi)&&f.clarity!==null&&f.clarity>=0.65;
+ const inRange=(p:number)=>!range||p>=range[0]-0.5&&p<=range[1]+0.5;
+ const ratios=[2,3,4,5,6,7,8].map(n=>12*Math.log2(n));
+ for(let i=0;i<frames.length;){
+  const first=frames[i];if(!usable(first)){i++;continue;}
+  let end=i+1;
+  while(end<frames.length&&usable(frames[end])&&Math.abs(frames[end].midi!-first.midi!)<=0.65&&frames[end].timeSeconds-frames[end-1].timeSeconds<=0.12)end++;
+  const center=median(frames.slice(i,end).map(f=>f.midi!));
+  const short=end-i<=3&&frames[end-1].timeSeconds-first.timeSeconds<=0.14;
+  if(short||!inRange(center)){
+   const neighbors=(from:number,to:number)=>frames.slice(from,to).filter(f=>usable(f)&&inRange(f.midi!)&&Math.abs(f.timeSeconds-first.timeSeconds)<=0.30);
+   const left=neighbors(Math.max(0,i-5),i),right=neighbors(end,Math.min(frames.length,end+5));
+   const stable=(a:PitchFrame[])=>a.length>=2&&Math.max(...a.map(f=>f.midi!))-Math.min(...a.map(f=>f.midi!))<=0.65?median(a.map(f=>f.midi!)):null;
+   const a=stable(left),b=stable(right);
+   const harmonic=(p:number)=>ratios.some(d=>Math.abs(Math.abs(center-p)-d)<=0.45);
+   const candidates=[a,b].filter((p):p is number=>p!==null&&harmonic(p));
+   // In-range runs need either matching anchors or a single-frame edge glitch.
+   const agreed=a!==null&&b!==null&&Math.abs(a-b)<=0.55;
+   const target=candidates.length&&(agreed||!inRange(center)||end-i===1)?candidates[0]:null;
+   if(target!==null&&!(candidates.length===2&&Math.abs(candidates[0]-candidates[1])>0.55)){
+    const delta=target-center;
+    const shift=ratios.map(d=>Math.sign(delta)*d).sort((x,y)=>Math.abs(x-delta)-Math.abs(y-delta))[0];
+    for(let k=i;k<end;k++)output[k].midi=frames[k].midi!+shift;
+   }
+  }
+  i=end;
+ }
+ return output;
+}
+
 /** The frame beat is relative to recording start: count-in beats (< 0) are excluded. */
 export function reprocessPitchFrames(
  frames:ReadonlyArray<PitchFrame>,options:PitchPostprocessOptions,
- scoreShiftSemitones:number,totalBeats:number
+ scoreShiftSemitones:number,totalBeats:number,
+ soundingRange?:readonly [number,number]
 ):ProcessedPitchNote[]{
  if(!Number.isFinite(totalBeats)||totalBeats<=0||!Number.isFinite(scoreShiftSemitones))return [];
- const all=frames.filter(f=>Number.isFinite(f.timeSeconds)&&f.beat!==null&&Number.isFinite(f.beat)&&
-  f.beat!>=0&&f.beat!<totalBeats).sort((a,b)=>a.timeSeconds-b.timeSeconds);
+ const all=correctHarmonicFrames(frames.filter(f=>Number.isFinite(f.timeSeconds)&&f.beat!==null&&Number.isFinite(f.beat)&&
+  f.beat!>=0&&f.beat!<totalBeats).sort((a,b)=>a.timeSeconds-b.timeSeconds),soundingRange);
  const valid=(f:PitchFrame)=>f.midi!==null&&Number.isFinite(f.midi)&&f.clarity!==null&&f.clarity>=0.65&&
-  f.midi!-scoreShiftSemitones>=0&&f.midi!-scoreShiftSemitones<=127;
+  (!soundingRange||(f.midi!>=soundingRange[0]-0.5&&f.midi!<=soundingRange[1]+0.5))&&
+   f.midi!-scoreShiftSemitones>=0&&f.midi!-scoreShiftSemitones<=127;
  // Reject isolated attack-time subharmonics (often one or more octaves low).
  // Only classify an outlier when stable pitch on BOTH sides agrees; real
  // melodic leaps must remain untouched.
@@ -85,7 +124,8 @@ export function reprocessPitchFrames(
  const dt=median(samples.slice(1).map((s,i)=>s.time-samples[i].time).filter(t=>t>0.015&&t<0.12))||0.05;
  const db=median(samples.slice(1).map((s,i)=>s.beat-samples[i].beat).filter(b=>b>0&&b<0.5))||0.1;
  const interval=clamp(db,0.025,0.25);
- const gapLimit={sensitive:0.11,balanced:0.20,conservative:0.29}[options.separation];
+ const secondsPerBeat=dt/db;
+ const gapLimit=Math.max(dt*2.1,{sensitive:0.10,balanced:0.15,conservative:0.22}[options.separation]*secondsPerBeat);
  const pitchThreshold={sensitive:0.60,balanced:0.77,conservative:0.95}[options.separation];
  const dipThreshold={sensitive:7,balanced:10,conservative:15}[options.separation];
  const groups:Sample[][]=[];let group:Sample[]=[];
@@ -114,7 +154,7 @@ export function reprocessPitchFrames(
    const preLevel=median(recentLevels);
    const valley=Math.min(...recentLevels,...gap.map(f=>f.levelDbfs));
    const recovered=s.level-valley>=6;
-   const gapAttack=gap.length>0&&samePitchReturn&&s.time-group[0].time>=0.24&&
+   const gapAttack=gap.length>0&&samePitchReturn&&s.beat-group[0].beat>=0.125&&
     ((hasTransient&&gap.length>=2)||
      (valley<=preLevel-6&&recovered));
    const previousCenter=median(group.slice(-Math.min(group.length,7)).map(x=>x.pitch));
@@ -128,7 +168,7 @@ export function reprocessPitchFrames(
    const nearbyAfter=samples.slice(i+1,i+4).map(x=>x.level);
    const levelNotch=nearbyBefore.length>=2&&nearbyAfter.length>=2&&
      Math.min(median(nearbyBefore),median(nearbyAfter))-s.level>=dipThreshold+3&&
-     s.time-group[0].time>=0.15;
+     s.beat-group[0].beat>=0.10;
    // The practice recorder samples pitch roughly every 0.167 beats, so a
    // re-attack may appear as just one low-level frame. Compare peaks across
    // three frames on each side rather than relying on tightly spaced samples.
@@ -136,7 +176,7 @@ export function reprocessPitchFrames(
    const right=samples.slice(i+1,i+4);
    const localDip=left.length===3&&right.length===3&&
     left[0].time>=group[0].time&&
-    s.time-group[0].time>=0.28&&
+    s.beat-group[0].beat>=0.18&&
     Math.max(...left.map(x=>x.level))-s.level>=6&&
     Math.max(...right.map(x=>x.level))-s.level>=4&&
     Math.abs(median(left.map(x=>x.pitch))-median(right.map(x=>x.pitch)))<0.5&&
@@ -146,27 +186,44 @@ export function reprocessPitchFrames(
   group.push(s);
  }
  close();
- const result:ProcessedPitchNote[]=[];
- for(let i=0;i<groups.length;i++){
-  const g=groups[i];
+ const detected:ProcessedPitchNote[]=[];
+ for(const g of groups){
   if(g.length<2||g.at(-1)!.time-g[0].time<0.045)continue;
   const rawPitch=options.pitchMode==='onset'?median(g.slice(0,3).map(s=>s.pitch)):median(g.map(s=>s.pitch));
   const pitch=clamp(Math.round(rawPitch+clamp(options.pitchBiasCents,-50,50)/100),0,127);
-  const start=snap(g[0].beat,options.onsetGridBeats);
-  const endRaw=Math.min(totalBeats,g.at(-1)!.beat+interval);
-  const duration=snap(Math.max(0,endRaw-g[0].beat),options.durationGridBeats);
-  const minimum=options.durationGridBeats>0?Math.min(0.125,options.durationGridBeats):0.125;
-  const durationBeats=clamp(Math.max(minimum,duration),0,totalBeats-start);
-  if(durationBeats<=0)continue;
-  result.push({startBeat:Number(start.toFixed(6)),durationBeats:Number(durationBeats.toFixed(6)),pitch,
-   intonationCents:Math.round((rawPitch-pitch)*100),
+  const startBeat=g[0].beat;
+  const durationBeats=Math.min(totalBeats,g.at(-1)!.beat+interval)-startBeat;
+  detected.push({startBeat,durationBeats,pitch,intonationCents:Math.round((rawPitch-pitch)*100),
    vibrato:options.detectVibrato&&hasLikelyVibrato(g),supportFrames:g.length});
  }
- for(let i=0;i<result.length-1;i++){
-  // Never allow quantization to create overlapping same-voice notes.
-  const maxLength=result[i+1].startBeat-result[i].startBeat;
-  if(maxLength<=0){result.splice(i,1);i--;continue;}
-  result[i].durationBeats=Number(Math.min(result[i].durationBeats,maxLength).toFixed(6));
+ return quantizeMicrophoneNotes(detected,totalBeats,options.onsetGridBeats,options.durationGridBeats);
+}
+
+/** Apply a score grid without changing the underlying detected attacks. A
+ * microphone take is monophonic, unlike the general MIDI/instrument recorder. */
+export function quantizeMicrophoneNotes<T extends {startBeat:number;durationBeats?:number;supportFrames?:number}>(
+ notes:readonly T[],totalBeats:number,onsetGrid:number,durationGrid:number
+):Array<T&{durationBeats:number}>{
+ if(!Number.isFinite(totalBeats)||totalBeats<=0)return [];
+ const attacks=new Map<number,T&{durationBeats:number}>();
+ const confidence=(n:T)=>n.supportFrames??n.durationBeats??0;
+ for(const note of notes){
+  const rawDuration=note.durationBeats??0;
+  if(!Number.isFinite(note.startBeat)||note.startBeat<0||note.startBeat>=totalBeats||!Number.isFinite(rawDuration)||rawDuration<=0)continue;
+  const snapped=snap(note.startBeat,onsetGrid);
+  const bounded=snapped<totalBeats?snapped:onsetGrid>0?Math.max(0,(Math.ceil(totalBeats/onsetGrid)-1)*onsetGrid):note.startBeat;
+  const startBeat=Math.min(Number(bounded.toFixed(6)),totalBeats-1e-6);
+  const previous=attacks.get(startBeat);
+  // Compare before quantization so a weak, short candidate cannot replace a sustained note.
+  if(!previous||confidence(note)>confidence(previous))attacks.set(startBeat,{...note,startBeat,durationBeats:rawDuration});
  }
- return result;
+ const result=[...attacks.values()].sort((a,b)=>a.startBeat-b.startBeat);
+ return result.flatMap((note,i)=>{
+  const rawDuration=note.durationBeats;
+  const next=result[i+1]?.startBeat??totalBeats;
+  // Short articulation on an adjacent grid slot need not be written as a rest.
+  const length=Math.max(durationGrid,snap(rawDuration,durationGrid));
+  const durationBeats=Number(Math.min(length,next-note.startBeat).toFixed(6));
+  return durationBeats>0?[{...note,durationBeats}]:[];
+ });
 }

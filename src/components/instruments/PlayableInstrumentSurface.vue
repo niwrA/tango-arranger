@@ -65,7 +65,7 @@ const input=useExpressiveRecordInput({
    if(props.family==='Guitar'&&sampleBaseUrl!==undefined)void prepareGuitarSamplePilot(ctx,sampleBaseUrl,[event,...guitarHints]);
    const destination=roomInput(ctx);
    if(props.family==='Melodic'){
-    const voice=playMelodicInput(ctx,props.instrument,attack.pitch,attack.velocity,destination,props.referenceHz,gain);
+    const voice=playMelodicInput(ctx,props.instrument,attack.pitch,attack.velocity,destination,props.referenceHz,gain,attack.bowExpression);
     if(voice)sounded=true;
     return voice;
    }
