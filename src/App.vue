@@ -5392,7 +5392,7 @@ function renderBellowsSegment(inst:Instrument,event:ReturnType<typeof measureLoo
 function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measureLoopEvents>[number],duration:number,time:number,focusGain=1,preview?:DraftInstrumentPreview,sampleLookup?:GuitarSampleLookup){
  if(!focusInstrumentAudible(inst))return;
  const velocity=Math.max(1,Math.min(127,Math.round(event.velocity*focusGain)));
- if(typeof localBowedFamily==='function'&&localBowedFamily(inst)&&(audioEngine.value==='samples'||n.bowExpression!==undefined||n.bowVibratoStart!==undefined)){
+ if(typeof localBowedFamily==='function'&&localBowedFamily(inst)&&(audioEngine.value==='samples'||n.bowExpression!==undefined||n.bowVibratoStart!==undefined||event.bowedApproachFrom!==undefined)){
   const p=preview?.project??project.value,bar=Math.floor(n.start/p.beats),part=inst as Instrument;
   const planned=preview?plannedViolinTechnique(p,part,bar):violinTechnique(part,bar);
   const technique=resolveStringTechnique(inst,n.technique,planned,Boolean(n.bowExpression!==undefined||n.stringGlissando||n.bowedTremolo||n.gesture||n.slideTo!==undefined||n.approachSlideFrom!==undefined));
@@ -5403,7 +5403,7 @@ function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measur
    technique:usesPizzicatoBank(inst,technique)?'pizzicato':'arco',expression:n.bowExpression,curve:n.bowExpressionCurve,
    tremolo:event.bowedStrokeCount!==undefined?event.bowedStrokeCount/duration:n.bowedTremolo?.rateHz,tremoloRateCurve:event.bowedStrokeCount===undefined?n.bowedTremolo?.rateCurve:undefined,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve,accent:n.accent,endVelocity:event.endVelocity,
    stringMidi:n.stringMidi,referenceHz:tuningReferenceFor(p,part),gesture,
-   approachFrom:event.slideTo===event.pitch&&n.approachSlideFrom!==undefined?n.approachSlideFrom+event.pitch-n.pitch:undefined,gainDb:instrumentGainDb(inst)},
+   approachFrom:event.bowedApproachFrom,gainDb:instrumentGainDb(inst)},
    time,preview?.output??arrangementRoom(),audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined);
   return;
  }

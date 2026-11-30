@@ -1,4 +1,4 @@
-import {bowTremoloRate,validBowTremoloRateCurve,type BowTremoloRateCurve} from './violinCapture';
+import {bowedApproachSeconds,bowTremoloRate,validBowTremoloRateCurve,type BowTremoloRateCurve} from './violinCapture';
 import * as rawManifest from '../public/samples/bowed-2026a/manifest.json';
 import {validBellowsPressure,validBellowsPressureCurve,type BellowsPressureCurve} from './bellowsPressureCurve';
 import type {TangoGesture} from './tangoGestures';
@@ -94,7 +94,9 @@ function hold(param:AudioParam,time:number){
 export function playLocalBowed(ctx:AudioContext,base:string,inst:string,n:LocalBowedNote,when:number,out:AudioNode){
  if(n.gesture?.partner?.length)return; // shared renderer handles both paths atomically
  const curve=validBellowsPressureCurve(n.curve)?n.curve:undefined;
- const path=n.gesture?.points??(n.approachFrom!==undefined?[{at:0,pitch:n.approachFrom},{at:.32,pitch:n.pitch}]:[{at:0,pitch:n.pitch}]);
+ const noteLength=Math.max(.02,n.durationSeconds??0);
+ const path=n.gesture?.points??(n.approachFrom!==undefined?
+  [{at:0,pitch:n.approachFrom},{at:bowedApproachSeconds(noteLength)/noteLength,pitch:n.pitch}]:[{at:0,pitch:n.pitch}]);
  const choices=bowedSampleCandidates(inst,n,path.map(p=>p.pitch));
  let sample:Data|undefined;
  const cache=getCache(ctx);

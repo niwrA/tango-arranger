@@ -64,6 +64,12 @@ export function fingerVibratoBand(markers:readonly FingerboardPitchMarker[],firs
  return {cents:bowVibratoDepth(Math.abs(b-a)*50),centerCents:bowVibratoCenter(((a+b)/2-base)*100)};
 }
 
+/** Legacy takes save the endpoints of an approach. Use the same short,
+ * audible default in both engines, leaving time on the written note. */
+export function bowedApproachSeconds(duration:number){
+ return Math.min(.25,Math.max(0,duration)*.55);
+}
+
 /** Normalized onset of a delayed vibrato in a clipped piece of the note. */
 export function clipBowVibrato(onset:number|undefined,from:number,to:number):number|undefined{
  if(onset===undefined||!Number.isFinite(onset)||onset<0||onset>=1||onset>=to||to<=from)return;

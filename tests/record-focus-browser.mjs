@@ -1249,3 +1249,39 @@ for(const interruption of ['pointercancel','lostpointercapture']){
   assert.ok(notes[0].durationBeats>.4);
  });
 }
+
+
+test('An applied violin recording plays its approach slide in normal arrangement playback',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:1366,height:940},undefined,p=>{p.transposeSemitones=2;},async page=>{
+  await page.addInitScript(()=>{
+   const values=new WeakMap();
+   const set=AudioParam.prototype.setValueAtTime,ramp=AudioParam.prototype.exponentialRampToValueAtTime;
+   AudioParam.prototype.setValueAtTime=function(value,when){
+    values.set(this,{value,when});return set.call(this,value,when);
+   };
+   AudioParam.prototype.exponentialRampToValueAtTime=function(value,when){
+    if(window.arrangementSlideRamps)window.arrangementSlideRamps.push([values.get(this),{value,when}]);
+    return ramp.call(this,value,when);
+   };
+  });
+ });
+ const input=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await input.getByRole('checkbox',{name:'Enable finger gestures'}).check();
+ const position=pitch=>input.locator(`button[data-string-midi="62"][data-pitch="${pitch}"]`);
+ const from=await h.point(position(64),992),to=await h.point(position(67),992);
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ await h.touch('touchStart',[from]);await h.page.waitForTimeout(140);await h.touch('touchMove',[to]);
+ await position(67).and(input.locator('.bowed-sounding')).waitFor();
+ await h.page.waitForTimeout(380);await h.touch('touchEnd');
+ const notes=await h.finish();assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi]),[[62,65]]);
+ await h.page.once('dialog',dialog=>dialog.accept());
+ await h.page.getByRole('button',{name:'Apply to Violin I',exact:true}).click();
+ await h.page.getByRole('tab',{name:'Edit',exact:true}).and(h.page.locator('[aria-selected=true]')).waitFor();
+ await h.page.getByTitle('Playback tools',{exact:true}).click();
+ await h.page.getByLabel('Playback engine',{exact:true}).selectOption('synth');
+ await h.page.keyboard.press('Escape');
+ await h.page.evaluate(()=>{window.arrangementSlideRamps=[];});
+ await h.button('Play arrangement from beginning').click();
+ await h.page.waitForFunction(()=>window.arrangementSlideRamps.some(([from,to])=>
+  from&&Math.abs(from.value-442*2**((64-69)/12))<.1&&Math.abs(to.value-442*2**((67-69)/12))<.1&&to.when-from.when>.15));
+});

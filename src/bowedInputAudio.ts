@@ -1,4 +1,4 @@
-import {bowTremoloRate,validBowTremoloRateCurve,type BowTremoloRateCurve,bowVibratoCenter,bowVibratoDepth,bowVibratoRate,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH,validBowVibratoRateCurve,type BowVibratoRateCurve} from './violinCapture';
+import {bowedApproachSeconds,bowTremoloRate,validBowTremoloRateCurve,type BowTremoloRateCurve,bowVibratoCenter,bowVibratoDepth,bowVibratoRate,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH,validBowVibratoRateCurve,type BowVibratoRateCurve} from './violinCapture';
 import {validBellowsPressure,validBellowsPressureCurve,type BellowsPressureCurve} from './bellowsPressureCurve';
 import type {TangoGesture} from './tangoGestures';
 import {playLocalBowed,setLocalBowedGain,stopLocalBowed} from './localBowedSamples';
@@ -132,7 +132,7 @@ export function playBowedInputAudio(ctx:AudioContext,n:BowedAudioNote,when:numbe
   for(const p of curve?.slice(1)??[])set(p.pressure,start+p.at*duration);
   if(n.endVelocity!==undefined&&!curve&&!pizz)set(limit(n.endVelocity/Math.max(1,n.velocity)),start+duration);
   if(n.gesture)for(const p of n.gesture.points.slice(1))setPitch(p.pitch,start+p.at*duration);
-  else if(n.approachFrom!==undefined)setPitch(n.pitch,start+Math.min(.14,duration*.48));
+  else if(n.approachFrom!==undefined)setPitch(n.pitch,start+bowedApproachSeconds(duration));
   finish(start+duration);
  }
  return {stop,release:()=>finish(ctx.currentTime),tremolo:rate=>{
