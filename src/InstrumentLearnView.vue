@@ -7,6 +7,8 @@ import {computed,ref,shallowRef,watch,onBeforeUnmount} from 'vue';
 import {enableMidi,midiSupported,midiInputId,midiStatus,subscribeMidi} from './midiSession';
 import {assessTimedMidi,normalizeMidiTargets,recordMidiPracticeKey,type PlayedMidiNote,type ExpectedMidiNote} from './timedMidiPractice';
 import {buildPracticePreview,practicePreviewNotes,loadPreviewBank,renderPracticePreview} from './practicePreviewAudio';
+import {scheduleDetectedTake,schedulePracticeTakeClick} from './practiceTakeAudio';
+import {tuningReferenceFor} from './instrumentTuning';
 import {guitarSampleLocation} from './guitarPlayback';
 import {prepareGuitarSamplePilot} from './guitarSamplePilot';
 import {stringPitchAtBeat,type Project} from './music';
@@ -63,6 +65,7 @@ const props=defineProps<{
  instrument:Instrument;songTitle:string;notes:Note[];beatsPerMeasure:number;totalMeasures:number;
  measures:ReadonlyArray<{section:string}>;
  initialMeasure:number;concertTranspose:number;referenceHz:number;bpm:number;display:PracticeDisplay;
+ backingScore?:Partial<Record<Instrument,Note[]>>;
  initialPracticeRange?:[number,number];initialPracticeMeasure?:number;grandStaff:boolean;staffSplit:number;project?:Project;audioEngine?:'samples'|'synth';resolveTechnique?:(note:Note)=>Note['technique'];
 }>();
 const emit=defineEmits<{(event:'exit'):void;(event:'update:display',display:PracticeDisplay):void;(event:'update:context',context:{range:[number,number];measure:number}):void}>();
@@ -333,6 +336,17 @@ const takeLeadInBeats=0.75;
 const takeReleaseBeats=1;
 const upcoming=computed(()=>targets.value.slice(cursor.value+1,cursor.value+4));
 const demoPlaying=ref(false);
+const auditionPlaying=ref(false);
+const takePreparing=ref(false);
+const takeHeadphones=ref(false);
+const takeBacking=ref(true);
+const takeMetronome=ref(true);
+const takeAudioNotice=ref('');
+const hasTakeBacking=computed(()=>{
+ const begin=(from.value-1)*props.beatsPerMeasure,end=to.value*props.beatsPerMeasure;
+ return Object.entries(props.backingScore??{}).some(([inst,notes])=>inst!==props.instrument&&
+  notes?.some(note=>note.start<end&&note.start+note.duration>begin));
+});
 const takeResult=ref<ReturnType<typeof alignLearnTake>|null>(null);
 const feedbackOpen=ref(false);
 const feedbackFilter=ref<'all'|'review'>('all');
@@ -396,6 +410,9 @@ let demoTimer:ReturnType<typeof setTimeout>|undefined;
 let demoFrame=0;
 let demoTailUntil=0;
 let take:{startMs:number;msPerBeat:number;totalBeats:number;frames:PitchFrame[];targetIndex:number}|null=null;
+let takeOutput:AudioContext|null=null;
+let takeOutputTimer:ReturnType<typeof setInterval>|undefined;
+let takeRequest=0;
 
 watch([targets,()=>props.referenceHz,()=>props.concertTranspose,()=>props.bpm],()=>{
  stopDemo();cancelTake();takeResult.value=null;takeExport.value=null;restart();
@@ -433,11 +450,11 @@ function stopDemo(){
  const previous=demoAudio;
  demoAudio=null;
  if(previous){stopBandoneonVoices(previous);stopVoiceGuide(previous);stopBowedInputAudio(previous);demoTailUntil=performance.now()+180;void previous.close().catch(()=>{});}
- demoPlaying.value=false;
+ auditionPlaying.value=false;demoPlaying.value=false;
 }
 async function listenToNotes(){
  if(demoPlaying.value){stopDemo();return;}
- if(!targets.value.length||take||busy.value||midiTimed.value)return;
+ if(!targets.value.length||take||takePreparing.value||busy.value||midiTimed.value)return;
  try{
   const ctx=new AudioContext();
   demoAudio=ctx;demoPlaying.value=true;
@@ -477,18 +494,152 @@ async function listenToNotes(){
   demoTimer=setTimeout(stopDemo,100+(rangeEnd-rangeStart)*secondsPerBeat*1000);
  }catch(error){stopDemo();micStatus.value='Could not play the exercise: '+String(error);}
 }
-function cancelTake(){take=null;takeBeat.value=null;recordingClock.value=null;}
+async function auditionTake(){
+ if(auditionPlaying.value){stopDemo();return;}
+ const recorded=takeExport.value;
+ if(!recorded?.detected.length||demoPlaying.value||take||takePreparing.value||midiTimed.value||busy.value)return;
+ let ctx:AudioContext|undefined;
+ try{
+  ctx=new AudioContext();
+  demoAudio=ctx;demoPlaying.value=true;auditionPlaying.value=true;
+  stableSince=0;accepted.value=false;armed=false;
+  await ctx.resume();
+  if(demoAudio!==ctx)return;
+  const end=scheduleDetectedTake(ctx,recorded.detected,ctx.currentTime+.06,60/recorded.settings.bpm,
+   recorded.settings.concertTranspose,recorded.settings.referenceHz);
+  demoTimer=setTimeout(stopDemo,1000*Math.max(0,end-ctx.currentTime)+45);
+ }catch(error){
+  if(ctx&&demoAudio!==ctx)return;
+  stopDemo();takeAudioNotice.value='Could not audition the detected notes: '+String(error);
+ }
+}
+function stopTakeOutput(){
+ clearInterval(takeOutputTimer);
+ takeOutputTimer=undefined;
+ const previous=takeOutput;
+ takeOutput=null;
+ if(previous){
+  stopBandoneonVoices(previous);stopVoiceGuide(previous);stopBowedInputAudio(previous);
+  void previous.close().catch(()=>{});
+ }
+}
+function cancelTake(){
+ takeRequest++;takePreparing.value=false;
+ take=null;takeBeat.value=null;recordingClock.value=null;
+ stopTakeOutput();
+}
+async function prepareTakeBacking(ctx:AudioContext){
+ const first=(from.value-1)*props.beatsPerMeasure,last=to.value*props.beatsPerMeasure;
+ return (await Promise.all(Object.entries(props.backingScore??{}).flatMap(([name,notes])=>{
+  if(name===props.instrument||!notes?.length)return [];
+  const inst=name as Instrument;
+  const events=buildPracticePreview(notes,first,last,props.bpm,props.beatsPerMeasure,props.concertTranspose,false,inst,props.project);
+  if(!events.length)return [];
+  const reference=props.project?tuningReferenceFor(props.project,inst):props.referenceHz;
+  const useSamples=props.audioEngine!=='synth';
+  const bowedSampleBase=useSamples&&localBowedFamily(inst)?import.meta.env.BASE_URL:undefined;
+  const guitarSampleBase=useSamples&&instrumentFamily(inst)==='Guitar'?import.meta.env.BASE_URL:undefined;
+  return [(async()=>{
+   let banks:Awaited<ReturnType<typeof loadPreviewBank>>[]=[[],[]];
+   try{
+    if(bowedSampleBase!==undefined)await prepareLocalBowed(ctx,bowedSampleBase,inst,events.map(e=>({
+     pitch:e.pitch,stringMidi:e.stringMidi,technique:usesPizzicatoBank(inst,e.technique)?'pizzicato':'arco'
+    })));
+    if(guitarSampleBase!==undefined)await prepareGuitarSamplePilot(ctx,guitarSampleBase,events);
+    if(useSamples&&!usesModeledAudio(inst)&&bowedSampleBase===undefined&&!guitarSampleBase)banks=await Promise.all([
+     loadPreviewBank(ctx,inst),
+     events.some(event=>usesPizzicatoBank(inst,event.technique))?loadPreviewBank(ctx,inst,true):Promise.resolve([])
+    ]);
+   }catch{/* The modeled preview remains available when a sample bank fails. */}
+   return events.map(event=>({onset:event.onsetSeconds,render:(at:number)=>renderPracticePreview(ctx,event,
+    at,inst,reference,banks[0],banks[1],guitarSampleBase,bowedSampleBase)}));
+  })()];
+ }))).flat().sort((a,b)=>a.onset-b.onset);
+}
 async function startTake(){
- if(take){cancelTake();restart();return;}
+ if(take||takePreparing.value){
+  const wasRequesting=takePreparing.value&&busy.value;
+  cancelTake();
+  if(wasRequesting)stopMicrophone();
+  restart();return;
+ }
  if(!targets.value.length||!microphoneSupported.value||busy.value||demoPlaying.value||midiTimed.value)return;
+ const request=++takeRequest;
+ takePreparing.value=true;takeAudioNotice.value='';
+ const click=takeHeadphones.value&&takeMetronome.value;
+ const backing=takeHeadphones.value&&takeBacking.value&&hasTakeBacking.value;
+ let ready:Promise<boolean>|undefined;
+ if(click||backing)try{
+  const ctx=takeOutput=new AudioContext();
+  // Unlock speaker output on the Record gesture, before microphone permission.
+  ready=new Promise(resolve=>{
+   const deadline=setTimeout(()=>resolve(false),1800);
+   void ctx.resume().then(()=>{clearTimeout(deadline);resolve(ctx.state==='running');},()=>{
+    clearTimeout(deadline);resolve(false);
+   });
+  });
+ }catch{takeAudioNotice.value='Headphone audio unavailable. Follow the silent beat guide.';}
  if(!listening.value)await startMicrophone();
- if(!listening.value||!targets.value.length)return;
- const msPerBeat=60000/props.bpm;
+ if(request!==takeRequest)return;
+ if(!listening.value||!targets.value.length){cancelTake();return;}
+ let output=takeOutput;
+ if(output&&!(await ready)){
+  if(request!==takeRequest)return;
+  stopTakeOutput();output=null;
+  takeAudioNotice.value='Headphone audio unavailable. Follow the silent beat guide.';
+ }
+ if(request!==takeRequest)return;
+ let backingEvents:Awaited<ReturnType<typeof prepareTakeBacking>>=[];
+ if(output&&backing)try{backingEvents=await prepareTakeBacking(output);}
+ catch{if(request===takeRequest)takeAudioNotice.value='Backing track unavailable. The beat guide is still active.';}
+ if(request!==takeRequest||!listening.value)return;
+ const msPerBeat=60000/props.bpm,countIn=props.beatsPerMeasure;
+ const totalBeats=(to.value-from.value+1)*countIn;
+ if(output&&output.state!=='running'){
+  stopTakeOutput();output=null;
+  takeAudioNotice.value='Headphone audio unavailable. Follow the silent beat guide.';
+ }
+ const leadSeconds=output ? .08 : 0;
+ const audioStart=(output?.currentTime??0)+leadSeconds+countIn*msPerBeat/1000;
+ const outputClock=output?.getOutputTimestamp?.();
+ // The visual and pitch-analysis clocks use monotonic wall time; align them
+ // to the audio hardware clock when the browser reports a usable timestamp.
+ const startMs=outputClock?.performanceTime&&outputClock.contextTime!==undefined
+  ?outputClock.performanceTime+(audioStart-outputClock.contextTime)*1000
+  :performance.now()+leadSeconds*1000+countIn*msPerBeat;
  restart();
- take={startMs:performance.now()+msPerBeat*props.beatsPerMeasure,msPerBeat,
-  totalBeats:(to.value-from.value+1)*props.beatsPerMeasure,frames:[],targetIndex:0};
- recordingClock.value={startMs:take.startMs,msPerBeat,totalBeats:take.totalBeats};
- takeBeat.value=-props.beatsPerMeasure;
+ take={startMs,msPerBeat,totalBeats,frames:[],targetIndex:0};
+ takePreparing.value=false;
+ recordingClock.value={startMs,msPerBeat,totalBeats};
+ takeBeat.value=-countIn;
+ if(output){
+  const ctx=output,secondsPerBeat=msPerBeat/1000;
+  ctx.addEventListener('statechange',()=>{
+   if(takeOutput===ctx&&take&&ctx.state!=='running'){
+    stopTakeOutput();
+    takeAudioNotice.value='Headphone audio was interrupted. Follow the silent beat guide.';
+   }
+  });
+  let nextEvent=0,nextClick=-countIn;
+  // A bounded lookahead keeps long orchestrations from filling Web Audio's graph at once.
+  const schedule=()=>{
+   const limit=ctx.currentTime+.24;
+   if(click)while(nextClick<totalBeats&&audioStart+nextClick*secondsPerBeat<=limit){
+    const at=audioStart+nextClick*secondsPerBeat;
+    if(at>=ctx.currentTime-.02)schedulePracticeTakeClick(ctx,at,nextClick%countIn===0);
+    nextClick++;
+   }
+   while(nextEvent<backingEvents.length&&audioStart+backingEvents[nextEvent].onset<=limit){
+    const event=backingEvents[nextEvent++],at=audioStart+event.onset;
+    if(at>=ctx.currentTime-.02)try{event.render(at);}
+    catch{takeAudioNotice.value='Part of the backing track could not play.';}
+   }
+   if((!click||nextClick>=totalBeats)&&nextEvent>=backingEvents.length){
+    clearInterval(takeOutputTimer);takeOutputTimer=undefined;
+   }
+  };
+  takeOutputTimer=setInterval(schedule,35);schedule();
+ }
 }
 function finishTake(analysisHalfWindowMs:number){
  if(!take)return;
@@ -531,7 +682,7 @@ function signed(value:number,unit:string,precision=2){
  return `${number>0?'+':''}${number.toFixed(precision)}${unit}`;
 }
 function stopMicrophone(){
- if(take){cancelTake();restart();}
+ if(take||takePreparing.value){cancelTake();restart();}
  generation++;
  if(frame)cancelAnimationFrame(frame);
  frame=0;
@@ -572,7 +723,7 @@ async function startMicrophone(){
   const mute=ctx.createGain();mute.gain.value=0;
   input.connect(meter);meter.connect(mute);mute.connect(ctx.destination);
   stream=acquired;acquired=null;audio=ctx;ctx=null;source=input;analyser=meter;silence=mute;
-  listening.value=true;busy.value=false;micStatus.value='Listening · no accompaniment';
+  listening.value=true;busy.value=false;micStatus.value='Listening';
   const samples=new Float32Array(meter.fftSize);
   const normalized=new Float32Array(Math.floor(samples.length/stride));
   const minHz=lowRegister?24:65;
@@ -1028,12 +1179,33 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
       :aria-pressed="tutorEnabled" :disabled="busy||demoPlaying||takeBeat!==null||midiTimed"
       aria-label="Play on screen" title="Play on screen" @click="toggleTutor"><AppIcon name="fingerboard"/><span>Play on screen</span></button>
     <div class="learn-transport-controls" role="group" aria-label="Exercise playback and recording">
-      <button type="button" class="secondary" :disabled="!targets.length||takeBeat!==null||midiTimed||busy" :aria-pressed="demoPlaying" :aria-label="demoPlaying?'Stop preview':'Listen to notes'" :title="demoPlaying?'Stop preview':'Listen to notes'" @click="listenToNotes"><AppIcon :name="demoPlaying?'square':'play'"/></button>
-      <button v-if="microphoneSupported" type="button" class="secondary learn-record-toggle" :class="{'is-recording':takeBeat!==null}" :disabled="!targets.length||demoPlaying||midiTimed||busy" :aria-pressed="takeBeat!==null" :aria-label="takeBeat===null?'Record for feedback':'Cancel recording'" :title="takeBeat===null?'Record for feedback':'Cancel recording'" @click="startTake"><AppIcon :name="takeBeat===null?'record':'square'"/></button>
+      <button type="button" class="secondary" :disabled="!targets.length||takeBeat!==null||takePreparing||midiTimed||busy||auditionPlaying" :aria-pressed="demoPlaying&&!auditionPlaying" :aria-label="demoPlaying&&!auditionPlaying?'Stop preview':'Listen to notes'" :title="demoPlaying&&!auditionPlaying?'Stop preview':'Listen to notes'" @click="listenToNotes"><AppIcon :name="demoPlaying&&!auditionPlaying?'square':'play'"/></button>
+      <button v-if="takeExport?.detected.length" type="button" class="secondary learn-audition-toggle" :class="{'primary':auditionPlaying}"
+       :disabled="takeBeat!==null||takePreparing||midiTimed||busy||demoPlaying&&!auditionPlaying" :aria-pressed="auditionPlaying"
+       :aria-label="auditionPlaying?'Stop take audition':'Audition detected notes'" :title="auditionPlaying?'Stop take audition':'Audition detected notes (synthesized)'"
+       @click="auditionTake"><AppIcon :name="auditionPlaying?'square':'music'"/></button>
+      <button v-if="microphoneSupported" type="button" class="secondary learn-record-toggle" :class="{'is-recording':takeBeat!==null||takePreparing}" :disabled="!targets.length||demoPlaying||midiTimed||busy&&!takePreparing" :aria-pressed="takeBeat!==null||takePreparing" :aria-label="takeBeat===null&&!takePreparing?'Record for feedback':'Cancel recording'" :title="takeBeat===null&&!takePreparing?'Record for feedback':'Cancel recording'" @click="startTake"><AppIcon :name="takeBeat===null&&!takePreparing?'record':'square'"/></button>
+      <button v-if="microphoneSupported" type="button" class="secondary learn-headphone-toggle" :class="{'primary':takeHeadphones}" :aria-pressed="takeHeadphones"
+       :disabled="takeBeat!==null||takePreparing||busy" aria-label="Headphones" :title="takeHeadphones?'Turn off headphone output':'Enable audio cues with headphones'"
+       @click="takeHeadphones=!takeHeadphones"><AppIcon name="headphones"/><span>Headphones</span></button>
      </div>
      <button type="button" class="secondary learn-settings-toggle" :class="{'primary':settingsOpen}" :aria-expanded="settingsOpen" aria-controls="learn-settings" aria-label="Settings" title="Settings" @click="settingsOpen=!settingsOpen"><AppIcon name="settings"/></button>
    </div>
   </div>
+  </Teleport>
+  <Teleport to="#practice-recording-beat">
+   <div v-if="takeHeadphones" class="learn-take-output" role="group" aria-label="Microphone recording audio">
+    <label :title="hasTakeBacking?undefined:'There are no other parts in this range.'">
+     <input v-model="takeBacking" type="checkbox" :disabled="!hasTakeBacking||takeBeat!==null||takePreparing||busy"/> Backing track
+    </label>
+    <label><input v-model="takeMetronome" type="checkbox" :disabled="takeBeat!==null||takePreparing||busy"/> Audible metronome</label>
+    <small v-if="takeBeat!==null">Stop before unplugging headphones.</small>
+    <small v-else-if="!hasTakeBacking">No backing parts in this range.</small>
+   </div>
+   <div v-else-if="takeBeat!==null" class="learn-take-status">Silent recording · follow the beat guide.</div>
+   <div v-if="takePreparing" class="learn-take-status" role="status">Preparing recording…</div>
+   <div v-if="takeAudioNotice" class="learn-take-status" role="status">{{takeAudioNotice}}</div>
+   <PracticeRecordingBeat v-if="recordingClock" :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from" prominent/>
   </Teleport>
   <div v-if="settingsOpen" id="learn-settings" class="learn-settings" role="region" aria-label="Practice settings">
    <div class="learn-settings-heading"><h3>Practice settings</h3><button type="button" class="secondary" @click="settingsOpen=false" aria-label="Close practice settings">Done</button></div>
@@ -1080,9 +1252,6 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   <p v-else-if="family==='Voice'" class="learn-mic-instructions">{{allowAnyOctave?'Sing the written note in any octave.':'Sing each note in its written octave.'}}</p>
   <p v-else-if="family==='Guitar'" class="learn-mic-instructions">Microphone checks one note at a time, not a chord or string position. For chords and strum timing, use a compatible MIDI controller.</p>
   <p v-else-if="microphoneSupported" class="learn-mic-instructions">Play one note at a time for feedback. Chords and double stops use the {{chordTarget}} note{{grandStaff&&staff!=='all'?' on the '+staff+' staff':''}}. The score shows the full part.</p>
-  <Teleport v-if="recordingClock" to="#practice-recording-beat">
-   <PracticeRecordingBeat :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from"/>
-  </Teleport>
   <Teleport to="#practice-learn-tuner">
   <div v-if="midiSupported&&!tutorEnabled" class="editor" :class="{'learn-piano-midi-controls':family==='Piano'}" aria-label="MIDI practice">
     <button type="button" class="secondary" :aria-pressed="midiPractice" :disabled="busy||takeBeat!==null||demoPlaying" @click="toggleMidiPractice">{{midiRequestPending?'Cancel MIDI start':midiPractice?'Stop MIDI practice':'Practise with MIDI'}}</button>
@@ -1240,6 +1409,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     <label>Show <select v-model="feedbackFilter"><option value="all">All notes</option><option value="review">Notes to review</option></select></label>
     <button type="button" class="secondary" @click="exportTake">Export take JSON</button>
    </div>
+   <p v-if="takeExport?.detected.length" class="hint">Use <strong>Audition detected notes</strong> in the playback controls to hear the detected pitches and timing. Microphone audio is not saved.</p>
    <p v-if="feedbackView==='table'">{{takeSummary.correct}} correct pitches · {{takeSummary.wrong}} wrong · {{takeSummary.missed}} undetected · {{takeSummary.extra}} extra<span v-if="takeSummary['unresolved-repeat']"> · {{takeSummary['unresolved-repeat']}} unresolved repeats</span></p>
    <p v-if="takeClockAdjusted" class="hint">Alignment estimated a start offset of {{signed(takeResult.clock.offsetBeats,' beats')}} and a take tempo of {{(bpm/takeResult.clock.tempoScale).toFixed(1)}} BPM. The timeline uses the adjusted timing.</p>
    <PracticeTakeTimeline v-if="feedbackView==='timeline'" :rows="takeResult.rows" :clock="takeResult.clock"
@@ -1496,6 +1666,13 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 .learn-arrow-next{display:flex;transform:rotate(180deg)}
 .learn-record-toggle .app-icon{color:#f65d62;fill:#f65d62}
 .learn-record-toggle.is-recording{border-color:#f65d62;background:#4d2931}
+.learn-take-output{display:flex;align-items:center;gap:4px 14px;min-width:0;flex-wrap:wrap;font-size:12px;color:#d4e4ed}
+.learn-take-output label{display:inline-flex;align-items:center;gap:5px;min-height:32px;font-weight:650}
+.learn-take-output input{accent-color:#86dcb7}
+.learn-take-status{font-size:12px;color:#e8d2a7;padding:3px 0}
+.learn-headphone-toggle span{display:none}
+@media(min-width:950px){.learn-view-controls .learn-headphone-toggle{width:auto;gap:4px}.learn-headphone-toggle span{display:inline}}
+@media(max-width:520px){.learn-topline .learn-view-controls{flex-wrap:wrap}.learn-topline .learn-transport-controls{flex-wrap:nowrap}}
 .learn-practice-controls{justify-content:center;margin:0;flex:0 0 auto}
 .learn-mic-instructions{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .learn-display{grid-template-areas:"tuner" "guide" "diagram";grid-template-rows:auto}

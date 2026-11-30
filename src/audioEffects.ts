@@ -14,7 +14,7 @@ export function readRoom():RoomSettings{
  try{return normalizeRoom(JSON.parse(localStorage.getItem(key)??'null'));}catch{return {...defaults};}
 }
 let settings=readRoom();
-type Bus={input:GainNode;send:GainNode;wet:GainNode;dry:GainNode;convolver?:ConvolverNode;impulse?:AudioBuffer;preset:RoomPreset;amount:number;resetAt:number};
+type Bus={input:GainNode;output:GainNode;send:GainNode;wet:GainNode;dry:GainNode;convolver?:ConvolverNode;impulse?:AudioBuffer;preset:RoomPreset;amount:number;resetAt:number};
 const buses=new WeakMap<BaseAudioContext,Bus>();
 function impulse(ctx:BaseAudioContext,seconds:number){
  const rate=ctx.sampleRate,buffer=ctx.createBuffer(2,Math.max(1,Math.ceil(rate*seconds)),rate);
@@ -92,10 +92,19 @@ export function roomInput(ctx:BaseAudioContext):AudioNode{
  if(typeof ctx.createConvolver!=='function')return ctx.destination;
  let b=buses.get(ctx);
  if(!b){
-  const input=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain(),send=ctx.createGain();
-  input.connect(dry);input.connect(send);dry.connect(ctx.destination);wet.connect(ctx.destination);
+  const input=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain(),send=ctx.createGain(),output=ctx.createGain();
+  input.connect(dry);input.connect(send);dry.connect(output);wet.connect(output);output.connect(ctx.destination);
   dry.gain.value=1;send.gain.value=1;wet.gain.value=0;
-  b={input,send,dry,wet,preset:'dry',amount:defaults.amount,resetAt:0};buses.set(ctx,b);
+  b={input,output,send,dry,wet,preset:'dry',amount:defaults.amount,resetAt:0};buses.set(ctx,b);
  }
  apply(ctx,b);return b.input;
+}
+
+
+// Muting the full room output also blocks release tails from a previous take;
+// changing room presets cannot reopen this separate monitor gate.
+export function setRoomOutputMuted(ctx:BaseAudioContext,muted:boolean){
+ if(muted)roomInput(ctx);
+ const b=buses.get(ctx);
+ if(b)b.output.gain.setValueAtTime(muted?0:1,ctx.currentTime);
 }
