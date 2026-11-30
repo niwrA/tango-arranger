@@ -113,7 +113,8 @@ import {needsSustainingSynth} from './sampleSustain';
 import {arcoBank,canUseArcoSample,openPianoBank} from './openSampleBanks';
 import PianoRecordInput from './components/instruments/PianoRecordInput.vue';
 import {createPianoRecordMonitor} from './pianoRecordModel';
-import {playBowedInputAudio,stopBowedInputAudio} from './bowedInputAudio';
+import {playBowedInputAudio,setBowedInputGain,stopBowedInputAudio} from './bowedInputAudio';
+import {localBowedFamily,prepareLocalBowed} from './localBowedSamples';
 import {prepareArcoSustain,playArcoSustain,stopArcoSustain,setArcoSustainGain,playSampleGesture} from './arcoSustain';
 import {clampWrittenDuration,dragWrittenDuration,dragWrittenNotePosition,dragWrittenNoteLeftEdge,dragAbsoluteNotePosition,dragAbsoluteNoteLeftEdge} from './noteEditing';
 import {RHYTHM_PRESETS,rhythmSlots,applyRhythmPreset,applyRhythmPattern,orchestraStyleRhythmForMeasure,validateRhythmPattern,quantizeRhythmPreset,addRhythmAttack,updateRhythmAttack,splitRhythmAttack,retimeMeasure,type RhythmSlot,type RhythmPreset,type RhythmMode} from './rhythmEditor';
@@ -713,6 +714,7 @@ const freePlayFamily=computed(()=>{
  if(!inst)return;
  const family=instrumentFamily(inst);
  if(family==='Guitar')return 'Guitar' as const;
+ if(family==='Violin'||family==='Contrabass')return 'BowedStrings' as const;
  if(family==='Bandoneon'&&authoritativeBandoneonLayoutForPart(project.value,inst))return 'Bandoneon' as const;
  return 'Pads' as const;
 });
@@ -2044,7 +2046,7 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
     // Warm the selected guitar even when this is the project's first take.
     if(assistedPart)needed.push(assistedPart);
     if(smart)needed.push(smart.part);
-    if(recording&&editor==='notes'&&captureInputSource.value==='instrument'&&isGuitarPart(noteInst.value))
+    if(recording&&editor==='notes'&&captureInputSource.value==='instrument'&&(isGuitarPart(noteInst.value)||typeof localBowedFamily==='function'&&localBowedFamily(noteInst.value)))
       needed.push(noteInst.value);
     if(recording&&editor==='notes'&&captureCountIn.value&&chordAt(project.value.bars[first]?.chord??'',project.value.beats,0).trim())
       needed.push('Piano');
@@ -2586,7 +2588,9 @@ function capturePilotSound(attack:RecordSurfaceAttack){
   }
   if(attack.bowExpression!==undefined){
    return playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch:attack.pitch,velocity:attack.velocity,technique:attack.technique,
-    expression:attack.bowExpression,tremolo:attack.bowedTremolo?.rateHz,accent:attack.accent,gainDb:instrumentGainDb(inst)},now);
+    expression:attack.bowExpression,tremolo:attack.bowedTremolo?.rateHz,accent:attack.accent,gainDb:instrumentGainDb(inst),
+    instrument:inst,stringMidi:attack.stringMidi,referenceHz:tuningReferenceFor(project.value,inst)},now,arrangementRoom(),
+    audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined);
   }
   const short=attack.bellowsAttack==='short';
   const voice=renderModeledPart(inst,{pitch:attack.pitch,durationSeconds:short?.065:1,velocity:attack.velocity,
@@ -3219,7 +3223,9 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
     playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch,velocity:n.velocity??84,durationSeconds:duration,technique:n.technique,
      expression:n.bowExpression,curve:n.bowExpressionCurve,tremolo:n.bowedTremolo?.rateHz,vibrato:n.vibrato,accent:n.accent,
      gesture:n.gesture?{...n.gesture,points:n.gesture.points.map(point=>({...point,pitch:point.pitch+transpose}))}:undefined,
-     approachFrom:n.approachSlideFrom===undefined?undefined:n.approachSlideFrom+transpose,gainDb:instrumentGainDb(inst)},time,arrangementRoom());
+     approachFrom:n.approachSlideFrom===undefined?undefined:n.approachSlideFrom+transpose,gainDb:instrumentGainDb(inst),
+     instrument:inst,stringMidi:n.stringMidi,referenceHz:tuningReferenceFor(p,inst)},time,arrangementRoom(),
+     audioEngine.value==='samples'?BOWED_SAMPLE_BASE:undefined);
    }else if(isGuitarPart(inst)||inst.startsWith('Bandoneon'))renderModeledPart(inst,{
     pitch,durationSeconds:sounding,velocity:n.velocity??89,guitarAttack:n.guitarAttack,
     guitarStringMidi:n.stringMidi,guitarFret:n.guitarFret,guitarTechnique:n.guitarTechnique,
@@ -5118,6 +5124,7 @@ function updateInstrumentGain(inst:string,event:Event){
  try{localStorage.setItem(mixStorageKey,JSON.stringify(instrumentMix.value));}catch{/* Private browsing may deny storage. */}
  const sampler=samplePlayers.get(inst);if(sampler)sampler.volume.value=-5+instrumentGainDb(inst);
  setArcoSustainGain(inst,-5+instrumentGainDb(inst));
+ setBowedInputGain(inst,instrumentGainDb(inst));
  if(Tone&&inst.startsWith('Bandoneon'))setBandoneonGain(Tone.getContext().rawContext as AudioContext,inst,instrumentGainDb(inst));
  if(Tone&&isGuitarPart(inst))setGuitarGain(Tone.getContext().rawContext as AudioContext,inst,instrumentGainDb(inst));
  if(Tone&&isVoiceGuidePart(inst))setVoiceGuideGain(Tone.getContext().rawContext as AudioContext,inst,instrumentGainDb(inst));
@@ -5127,6 +5134,7 @@ function updateInstrumentGain(inst:string,event:Event){
 function resetInstrumentMix(){
  instrumentMix.value={};
  if(Tone)for(const inst of projectInstruments(project.value)){
+  setBowedInputGain(inst,instrumentGainDb(inst));
   if(inst.startsWith('Bandoneon'))setBandoneonGain(Tone.getContext().rawContext as AudioContext,inst,instrumentGainDb(inst));
   if(isGuitarPart(inst))setGuitarGain(Tone.getContext().rawContext as AudioContext,inst,instrumentGainDb(inst));
   if(isVoiceGuidePart(inst))setVoiceGuideGain(Tone.getContext().rawContext as AudioContext,inst,instrumentGainDb(inst));
@@ -5147,6 +5155,7 @@ function setFocusMonitorMode(mode:'solo'|'mute'){
  stopArcoSustain(inst=>!focusInstrumentAudible(inst));
  if(Tone){
   const context=Tone.getContext().rawContext as AudioContext;
+  stopBowedInputAudio(context,inst=>!focusInstrumentAudible(inst));
   stopBandoneonVoices(context,inst=>!focusInstrumentAudible(inst));
   stopVoiceGuide(context,inst=>!focusInstrumentAudible(inst));
   stopGuitarVoices(context,inst=>!focusInstrumentAudible(inst));
@@ -5156,6 +5165,7 @@ function setFocusMonitorMode(mode:'solo'|'mute'){
  for(const [inst,voice] of samplePlayers)if(!focusInstrumentAudible(inst))voice.releaseAll();
  for(const players of [pizzicatoPlayers,pizzicatoAlternates,pizzicatoSoftPlayers])for(const [inst,voice] of players)if(!focusInstrumentAudible(inst))voice.releaseAll();
 }
+const BOWED_SAMPLE_BASE=import.meta.env.BASE_URL;
 const audioEngine=ref<'samples'|'synth'>('samples');
 const roomSettings=ref(readRoom());
 watch(roomSettings,value=>setRoom(value,Tone?Tone.getContext().rawContext as AudioContext:undefined),{deep:true});
@@ -5201,10 +5211,21 @@ async function prepareSamples(instruments:string[],guitarFromBeat=-Infinity){
     ...guitarAudioExpression(n,n.duration,shift),pitch:n.pitch+shift,velocity:noteSoundingVelocity(n),slideTo:n.slideTo,gesture:n.gesture
    }))))
   :undefined;
- instruments=instruments.filter(inst=>!usesModeledAudio(inst)&&!midiPianoAvailable(inst));
+ const bowed=instruments.filter(inst=>localBowedFamily(inst));
+ const bowedParts=bowed.filter((inst,index)=>bowed.findIndex(n=>localBowedFamily(n)===localBowedFamily(inst))===index);
+ const bowedPilot=bowedParts.length?Promise.all(bowedParts.map(inst=>{
+  const requests=bowed.filter(other=>localBowedFamily(other)===localBowedFamily(inst)).flatMap(part=>
+   (score.value[part]??[]).filter(n=>n.start+n.duration>guitarFromBeat).slice(0,32).map(n=>{
+    const technique=resolveStringTechnique(part,n.technique,violinTechnique(part as Instrument,Math.floor(n.start/project.value.beats)),
+     Boolean(n.bowExpression!==undefined||n.stringGlissando||n.gesture||n.bowedTremolo));
+    return {pitch:n.pitch+shift,stringMidi:n.stringMidi,technique:usesPizzicatoBank(part,technique)?'pizzicato' as const:'arco' as const};
+   }));
+  return prepareLocalBowed(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL,inst,requests);
+ })):undefined;
+ instruments=instruments.filter(inst=>!usesModeledAudio(inst)&&!midiPianoAvailable(inst)&&!localBowedFamily(inst));
  if(!instruments.length){
-  const installed=guitarPilot?await guitarPilot:0;
-  sampleStatus.value=installed?'Nylon guitar samples + modeled coverage ready':guitarPilot?'Nylon guitar model ready':'Instrument playback ready';
+  const [installed,strings]=await Promise.all([guitarPilot??0,bowedPilot??[]]);
+  sampleStatus.value=strings.some(Boolean)?'Local violin and bass samples ready':installed?'Nylon guitar samples + modeled coverage ready':guitarPilot?'Nylon guitar model ready':'Instrument playback ready';
   return;
  }
  sampleStatus.value='Loading samples…';
@@ -5216,7 +5237,7 @@ async function prepareSamples(instruments:string[],guitarFromBeat=-Infinity){
  for(const inst of instruments)if(arcoBank(inst))void prepareArcoSustain(Tone.getContext().rawContext as AudioContext,inst);
  // Optional variations load after the primary banks; failure does not block playback.
  for(const inst of instruments)if(pizzicatoBank(inst)){void loadSamples(inst,true,false,'alternate');void loadSamples(inst,true,false,'soft');}
- await guitarPilot;
+ await Promise.all([guitarPilot,bowedPilot]);
  sampleStatus.value=results.every(Boolean)?'Sampled instruments ready':results.some(Boolean)?'Some samples unavailable; using synth fallback':'Samples unavailable; using synth fallback';
 }
 function selectPizzicatoPlayer(inst:string,velocity:number){
@@ -5239,6 +5260,13 @@ function midiTransportDelay(time:number){return Math.max(0,time-Tone.immediate()
 function triggerInstrument(inst:string,pitch:number,duration:number,time:number,velocity:number,technique?:Note['technique'],reviewOutput?:AudioNode){
  if(!focusInstrumentAudible(inst))return;
  if(midiPianoAvailable(inst)&&sendMidiNote(pitch,velocity*127,duration,midiTransportDelay(time)))return;
+ if(typeof localBowedFamily==='function'&&localBowedFamily(inst)&&audioEngine.value==='samples'){
+  const ctx=Tone.getContext().rawContext as AudioContext;
+  playBowedInputAudio(ctx,{instrument:inst,pitch,durationSeconds:duration,velocity:velocity*127,
+   technique:usesPizzicatoBank(inst,technique)?'pizzicato':'arco',referenceHz:tuningReferenceFor(project.value,inst as Instrument),gainDb:instrumentGainDb(inst)},
+   time,reviewOutput??arrangementRoom(),BOWED_SAMPLE_BASE);
+  return;
+ }
  if(usesModeledAudio(inst)){
   const location=isGuitarPart(inst)?guitarSampleLocation(pitch):{};
   renderModeledPart(inst,{...location,pitch,durationSeconds:duration,velocity:velocity*127},time,undefined,reviewOutput);
@@ -5260,10 +5288,19 @@ function renderBellowsSegment(inst:Instrument,event:ReturnType<typeof measureLoo
 function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measureLoopEvents>[number],duration:number,time:number,focusGain=1,preview?:DraftInstrumentPreview,sampleLookup?:GuitarSampleLookup){
  if(!focusInstrumentAudible(inst))return;
  const velocity=Math.max(1,Math.min(127,Math.round(event.velocity*focusGain)));
- if(n.bowExpression!==undefined&&['Violin','Contrabass'].includes(instrumentFamily(inst))){
-  playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch:event.pitch,velocity,durationSeconds:duration,technique:n.technique,
-   expression:n.bowExpression,curve:n.bowExpressionCurve,tremolo:n.bowedTremolo?.rateHz,vibrato:n.vibrato,accent:n.accent,
-   gesture:event.gesture,approachFrom:event.slideTo===event.pitch&&n.approachSlideFrom!==undefined?n.approachSlideFrom+event.pitch-n.pitch:undefined,gainDb:instrumentGainDb(inst)},time,preview?.output??arrangementRoom());
+ if(typeof localBowedFamily==='function'&&localBowedFamily(inst)&&(audioEngine.value==='samples'||n.bowExpression!==undefined)){
+  const p=preview?.project??project.value,bar=Math.floor(n.start/p.beats),part=inst as Instrument;
+  const planned=preview?plannedViolinTechnique(p,part,bar):violinTechnique(part,bar);
+  const technique=resolveStringTechnique(inst,n.technique,planned,Boolean(n.bowExpression!==undefined||n.stringGlissando||n.bowedTremolo||n.gesture||n.slideTo!==undefined||n.approachSlideFrom!==undefined));
+  const gesture=event.gesture??(event.slideTo!==undefined&&event.slideTo!==event.pitch?{
+   kind:'portamento' as const,contour:event.slideTo>event.pitch?'up' as const:'down' as const,points:[{at:0,pitch:event.pitch},{at:1,pitch:event.slideTo}]
+  }:undefined);
+  playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{instrument:inst,pitch:event.pitch,velocity,durationSeconds:duration,
+   technique:usesPizzicatoBank(inst,technique)?'pizzicato':'arco',expression:n.bowExpression,curve:n.bowExpressionCurve,
+   tremolo:event.bowedStrokeCount!==undefined?event.bowedStrokeCount/duration:n.bowedTremolo?.rateHz,vibrato:n.vibrato,accent:n.accent,endVelocity:event.endVelocity,
+   stringMidi:n.stringMidi,referenceHz:tuningReferenceFor(p,part),gesture,
+   approachFrom:event.slideTo===event.pitch&&n.approachSlideFrom!==undefined?n.approachSlideFrom+event.pitch-n.pitch:undefined,gainDb:instrumentGainDb(inst)},
+   time,preview?.output??arrangementRoom(),audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined);
   return;
  }
  if(usesModeledAudio(inst)){
@@ -8135,7 +8172,7 @@ async function homePractise(inst:Instrument){
            context="free" v-model:open="smartFreeOpen" v-model:settings="smartFreeSettings" v-model:direction="smartFreeDirection"
            @play="(pad,level)=>playSmartPad(part.inst,pad,level,'free')"/>
           <PlayableInstrumentSurface v-if="freePlayFamily!=='Pads'" :key="part.inst" mode="free" :family="freePlayFamily" :instrument="part.inst"
-           :layout="authoritativeBandoneonLayoutForPart(project,part.inst)??undefined" :transpose="project.transposeSemitones??0"
+           :layout="authoritativeBandoneonLayoutForPart(project,part.inst)??undefined" :range="instrumentRange(part.inst,project)" :transpose="project.transposeSemitones??0"
            :reference-hz="tuningReferenceFor(project,part.inst)" :gain-db="instrumentGainDb(part.inst)-4" :audio-engine="audioEngine"
            :harmony="performanceFreePlayHarmony"/>
          </section>

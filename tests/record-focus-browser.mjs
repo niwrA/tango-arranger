@@ -522,3 +522,29 @@ test('Smart Play follows mid-measure chord changes, plays without writing, and r
  const project=JSON.parse(await readFile(await download.path(),'utf8'));
  assert.deepEqual(project.generatedScore.Contrabass,[]);
 });
+
+test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard without sounding in passive focus',async t=>{
+ const {page,button,dialog,errors}=await openFocusedInstrument(t,'Violin I',[
+  {pitch:62,start:0,duration:1,stringMidi:62,technique:'arco'},
+  {pitch:64,start:1,duration:1,stringMidi:62,technique:'arco'},
+ ]);
+ assert.equal(await page.evaluate(()=>window.playableAudio.start),0);
+ await button('Free Play').click();
+ const free=dialog.getByRole('region',{name:'Instrument Free Play'});
+ const play=free.locator('.bowed-input button[data-string-midi="62"][data-pitch="62"]');
+ await play.waitFor();
+ assert.equal(await page.evaluate(()=>window.playableAudio.start),0);
+ await play.focus();await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>window.playableAudio.start>0);
+ await button('✓ Free Play').click();
+ await button("Learn this instrument's notes").click();
+ await button('Play on screen').click();
+ await button('Expressive keys').click();
+ const target=dialog.locator('.bowed-input button.bowed-target[data-string-midi="62"][data-pitch="62"]');
+ await target.waitFor();
+ await target.focus();await page.keyboard.press('Enter');
+ await dialog.getByText('Correct · D4',{exact:true}).waitFor();
+ await button('✓ Expressive keys').click();
+ assert.equal(await dialog.locator('.bowed-input').count(),0);
+ assert.deepEqual(errors,[]);
+});

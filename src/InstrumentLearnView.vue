@@ -23,6 +23,9 @@ import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
 import PlayableInstrumentSurface from './components/instruments/PlayableInstrumentSurface.vue';
 import {interactiveTutorLocation,type InstrumentPracticeCue} from './interactiveInstrument';
 import type {RecordSurfaceAttack} from './recordInstrumentEvents';
+import {playBowedInputAudio,stopBowedInputAudio} from './bowedInputAudio';
+import {localBowedFamily,prepareLocalBowed} from './localBowedSamples';
+import {roomInput as learnRoomInput} from './audioEffects';
 import SmartPlayPanel from './SmartPlayPanel.vue';
 import type {SmartPad} from './smartPlay';
 import TutorPlayableSurface from './TutorPlayableSurface.vue';
@@ -40,7 +43,7 @@ import {VOICE_DEFAULT_TOLERANCE,VOICE_VIBRATO_MIN_MS,VOICE_RELEASE_GAP_MS,VOICE_
 import type {BandoneonButton,BellowsDirection} from './bandoneonLayout';
 import {matchTutorPress,tutorBandoneonPress,type TutorLocation,type TutorTarget} from './onscreenTutor';
 import {stopVoiceGuide,usesModeledAudio} from './voiceGuideAudio';
-import {instrumentFamily,partStaffForNote,noteSoundingDuration,type Instrument,type Note} from './music';
+import {instrumentFamily,instrumentRange,partStaffForNote,noteSoundingDuration,type Instrument,type Note} from './music';
 import {detectMonophonicPitch} from './microphonePitch';
 import {deviationCents,expectedFrequency,matchesPracticePitch,practiceMidi,sensitivityThresholdDb} from './learnPitch';
 import {DEFAULT_PITCH_POSTPROCESS,reprocessPitchFrames,hasLikelyVibrato,type PitchFrame} from './pitchPostprocess';
@@ -429,7 +432,7 @@ function stopDemo(){
  demoBellowsSetup.value=undefined;
  const previous=demoAudio;
  demoAudio=null;
- if(previous){stopBandoneonVoices(previous);stopVoiceGuide(previous);demoTailUntil=performance.now()+180;void previous.close().catch(()=>{});}
+ if(previous){stopBandoneonVoices(previous);stopVoiceGuide(previous);stopBowedInputAudio(previous);demoTailUntil=performance.now()+180;void previous.close().catch(()=>{});}
  demoPlaying.value=false;
 }
 async function listenToNotes(){
@@ -451,7 +454,11 @@ async function listenToNotes(){
    demoBellowsSetup.value={notes,plan:bandoneonPlaybackPlan({...props.project,bpm:props.bpm,transposeSemitones:props.concertTranspose},props.instrument,notes,'fixed')};
   }
   const events=buildPracticePreview(selected,rangeStart,rangeEnd,props.bpm,props.beatsPerMeasure,props.concertTranspose,written,props.instrument,props.project);
-  const sampleMode=props.audioEngine!=='synth'&&!usesModeledAudio(props.instrument);
+  const bowedSampleBase=props.audioEngine!=='synth'&&localBowedFamily(props.instrument)?import.meta.env.BASE_URL:undefined;
+  const sampleMode=props.audioEngine!=='synth'&&!usesModeledAudio(props.instrument)&&!bowedSampleBase;
+  if(bowedSampleBase!==undefined)await prepareLocalBowed(ctx,bowedSampleBase,props.instrument,events.map(e=>({
+   pitch:e.pitch,stringMidi:e.stringMidi,technique:usesPizzicatoBank(props.instrument,e.technique)?'pizzicato':'arco'
+  })));
   const [ordinary,pizzicato]=sampleMode?await Promise.all([
    loadPreviewBank(ctx,props.instrument),
    events.some(e=>usesPizzicatoBank(props.instrument,e.technique))?loadPreviewBank(ctx,props.instrument,true):Promise.resolve([])
@@ -460,7 +467,7 @@ async function listenToNotes(){
   if(guitarSampleBase!==undefined)await prepareGuitarSamplePilot(ctx,guitarSampleBase,events);
   if(demoAudio!==ctx)return;
   const start=ctx.currentTime+0.06;
-  for(const event of events)renderPracticePreview(ctx,event,start+event.onsetSeconds,props.instrument,referenceHz.value,ordinary,pizzicato,guitarSampleBase);
+  for(const event of events)renderPracticePreview(ctx,event,start+event.onsetSeconds,props.instrument,referenceHz.value,ordinary,pizzicato,guitarSampleBase,bowedSampleBase);
   const followDemo=()=>{
    if(demoAudio!==ctx)return;
    demoBeat.value=(ctx.currentTime-start)/secondsPerBeat;
@@ -855,6 +862,7 @@ const tutorExpected=computed<TutorTarget|undefined>(()=>{
 const expressiveTutor=ref(false);
 const expressiveTutorFamily=computed(()=>{
  if(family.value==='Guitar')return 'Guitar' as const;
+ if(family.value==='Violin'||family.value==='Contrabass')return 'BowedStrings' as const;
  if(family.value==='Bandoneon'&&physicalLayout.value&&!provisionalLayout.value)return 'Bandoneon' as const;
 });
 const expressiveTutorCue=computed<InstrumentPracticeCue|undefined>(()=>{
@@ -895,7 +903,7 @@ function resetTutorHeld(){
 function disableTutor(){
  tutorEnabled.value=false;resetTutorHeld();tutorFeedback.value='';tutorFeedbackCorrect.value=false;
  const previous=tutorAudio;tutorAudio=undefined;
- if(previous){stopBandoneonVoices(previous);stopVoiceGuide(previous);void previous.close().catch(()=>{});}
+ if(previous){stopBandoneonVoices(previous);stopVoiceGuide(previous);stopBowedInputAudio(previous);void previous.close().catch(()=>{});}
 }
 function toggleTutor(){
  if(tutorEnabled.value){disableTutor();return;}
@@ -942,6 +950,14 @@ function soundTutorKey(key:HeldTutorKey,pointer?:number){
     guitarTechnique:key.location?.harmonic?'natural-harmonic' as const:undefined};
    if(family.value==='Bandoneon'){
     const voice=playBandoneonNote(ctx,instrument,event,now,{hand:key.location?.hand,direction:key.location?.direction,referenceHz:referenceHz.value,held,gainDb:-4});
+    if(held){key.release=voice?.release;key.audioStart=now;}
+   }else if(localBowedFamily(instrument)){
+    const base=props.audioEngine!=='synth'?import.meta.env.BASE_URL:undefined;
+    const technique=props.resolveTechnique&&current.value?props.resolveTechnique(current.value):current.value?.technique;
+    const style=usesPizzicatoBank(instrument,technique)?'pizzicato':'arco';
+    if(base)void prepareLocalBowed(ctx,base,instrument,[{pitch:key.pitch,stringMidi:key.location?.stringMidi,technique:style}]);
+    const voice=playBowedInputAudio(ctx,{instrument,pitch:key.pitch,velocity:84,technique:style,
+     referenceHz:referenceHz.value,stringMidi:key.location?.stringMidi,durationSeconds:held?undefined:.25},now,learnRoomInput(ctx),base);
     if(held){key.release=voice?.release;key.audioStart=now;}
    }else renderPracticePreview(ctx,event,now,instrument,referenceHz.value,[],[],guitarSampleBase);
   };
@@ -1177,7 +1193,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      <button v-if="expressiveTutorFamily" type="button" class="secondary learn-expressive-toggle" :aria-pressed="expressiveTutor"
       :disabled="tutorInputBlocked" @click="toggleExpressiveTutor">{{expressiveTutor?'✓ Expressive keys':'Expressive keys'}}</button>
      <PlayableInstrumentSurface v-if="expressiveTutor&&expressiveTutorFamily" ref="expressiveTutorInput" mode="tutor"
-      :family="expressiveTutorFamily" :instrument="instrument" :layout="physicalLayout??undefined" :transpose="concertTranspose"
+      :family="expressiveTutorFamily" :instrument="instrument" :range="instrumentRange(instrument,project)" :layout="physicalLayout??undefined" :transpose="concertTranspose"
       :cue="expressiveTutorCue" :initial-direction="tutorExpected?.direction??tutorDirections" :audio-engine="audioEngine"
       :reference-hz="referenceHz" :disabled="tutorInputBlocked" @played="playExpressiveTutorNote">
       <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>

@@ -7,13 +7,15 @@ import {roomInput,clearRoomTail} from '../../audioEffects';
 import {playGuitarNote} from '../../guitarAudio';
 import {prepareGuitarSamplePilot} from '../../guitarSamplePilot';
 import {playBandoneonNote} from '../../bandoneonAudio';
+import {playBowedInputAudio} from '../../bowedInputAudio';
+import {prepareLocalBowed} from '../../localBowedSamples';
 import type {RecordSurfaceAttack} from '../../recordInstrumentEvents';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {BellowsDirection,PhysicalBandoneonLayout} from '../../bandoneonLayout';
 import type {GuitarInputHarmony} from '../../smartGuitarInput';
 
 const props=defineProps<{
- family:'Guitar'|'Bandoneon';instrument:string;layout?:PhysicalBandoneonLayout;transpose:number;
+ family:'Guitar'|'Bandoneon'|'BowedStrings';instrument:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;
  mode:'tutor'|'free';initialDirection?:BellowsDirection;cue?:InstrumentPracticeCue;harmony?:GuitarInputHarmony;
  disabled?:boolean;referenceHz?:number;gainDb?:number;audioEngine?:'samples'|'synth';
 }>();
@@ -36,6 +38,13 @@ const input=useExpressiveRecordInput({
    const sampleBaseUrl=props.audioEngine!=='synth'?import.meta.env.BASE_URL:undefined;
    if(props.family==='Guitar'&&sampleBaseUrl!==undefined)void prepareGuitarSamplePilot(ctx,sampleBaseUrl,[event]);
    const destination=roomInput(ctx);
+   if(props.family==='BowedStrings'){
+    if(sampleBaseUrl!==undefined)void prepareLocalBowed(ctx,sampleBaseUrl,props.instrument,[attack]);
+    const voice=playBowedInputAudio(ctx,{...attack,instrument:props.instrument,referenceHz:props.referenceHz,
+     expression:attack.bowExpression,tremolo:attack.bowedTremolo?.rateHz,gainDb:gain},at,destination,sampleBaseUrl);
+    if(voice)sounded=true;
+    return voice;
+   }
    const voice=props.family==='Guitar'?playGuitarNote(ctx,props.instrument,event,at,{held:true,referenceHz:props.referenceHz,gainDb:gain,sampleBaseUrl,destination}):
     playBandoneonNote(ctx,props.instrument,event,at,{held:true,referenceHz:props.referenceHz,gainDb:gain,destination,
      hand:attack.staffOverride===1?'right':attack.staffOverride===2?'left':undefined,direction:attack.bellowsDirection,pressure:attack.bellowsPressure});
@@ -71,9 +80,9 @@ defineExpose({cancelGestures});
 </script>
 
 <template>
- <DigitalInstrumentSurface ref="surface" :family="family" :layout="layout" :transpose="transpose" :disabled="disabled"
+ <DigitalInstrumentSurface ref="surface" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
   compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony"
-  @attack="attack" @release="input.release" @expression="input.expression">
+  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch">
   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
  </DigitalInstrumentSurface>
  <p v-if="audioError" role="status">{{audioError}}</p>

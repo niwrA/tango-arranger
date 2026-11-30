@@ -1,3 +1,8 @@
+## [Feature] Recorded violin and bass attacks and shared fingerboards (2026-11-30)
+
+- Sample playback now uses a compact local bank with recorded arco and pizzicato attacks. Long bow strokes loop a crossfaded portion of the recording; bow expression and pitch gestures stay editable. Missing samples fall back to the bowed model.
+- Violin and bass use the same expressive fingerboard in Record, Free Play and the optional expressive Tutor view. The original Tutor keys remain available.
+
 ## [Feature] Harmony-aware Smart Play (2026-11-30)
 
 - **Smart Play** in Record, Free Play and Tutor follows the chord at the current beat. Use playable chord or pitch pads, including bass inversions, violin double stops, and physical bandoneon buttons. The original keyboard remains chromatic unless you turn on a restriction.

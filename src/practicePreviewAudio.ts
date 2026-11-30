@@ -1,3 +1,5 @@
+import {playBowedInputAudio} from './bowedInputAudio';
+import {localBowedFamily} from './localBowedSamples';
 import {isVoiceGuidePart,usesModeledAudio,playVoiceGuide} from './voiceGuideAudio';
 import {isGuitarPart} from './guitarPlayback';
 import {playGuitarNote} from './guitarAudio';
@@ -10,7 +12,7 @@ import {noteSoundingDuration,type Note,type Instrument,type Project} from './mus
 import {pizzicatoBank,usesPizzicatoBank} from './pizzicatoSamples';
 import {expectedFrequency} from './learnPitch';
 
-export type PreviewEvent=MeasureLoopEvent&{technique?:Note['technique'];vibrato?:boolean};
+export type PreviewEvent=MeasureLoopEvent&{technique?:Note['technique'];vibrato?:boolean;stringMidi?:number;bowExpression?:number;bowExpressionCurve?:Note['bowExpressionCurve'];accent?:boolean};
 export function practicePreviewNotes(notes:readonly Note[],start:number,end:number,transpose:number,written:boolean,instrument?:Instrument,beatsPerMeasure?:number):Note[]{
  const prepared=notes.map(n=>({...n,...(written?{gate:1}:{}),...(n.approachSlideFrom!==undefined&&!n.gesture&&(!instrument||!isGuitarPart(instrument))?{gesture:{kind:'portamento' as const,contour:n.approachSlideFrom<n.pitch?'up' as const:'down' as const,points:[{at:0,pitch:n.approachSlideFrom},{at:.8,pitch:n.pitch},{at:1,pitch:n.pitch}]}}:{})}));
  return playbackNotesInRange(prepared,start,end,transpose,false,instrument,beatsPerMeasure);
@@ -22,7 +24,7 @@ export function buildPracticePreview(notes:readonly Note[],start:number,end:numb
   const duration=Math.min(noteSoundingDuration(n),end-n.start)*60/bpm;
   if(duration<=0)return [];
   const pressureCurve=sliceBellowsPressureCurve(event.bellowsPressureCurve,0,duration/event.durationSeconds);
-  return [{...event,onsetSeconds:(n.start-start)*60/bpm,durationSeconds:duration,technique:n.technique,vibrato:n.vibrato,
+  return [{...event,onsetSeconds:(n.start-start)*60/bpm,durationSeconds:duration,technique:n.technique,vibrato:n.vibrato,stringMidi:n.stringMidi,bowExpression:n.bowExpression,bowExpressionCurve:n.bowExpressionCurve,accent:n.accent,
    ...(pressureCurve?{bellowsPressureCurve:pressureCurve}:{})}];
  });
 }
@@ -45,11 +47,20 @@ export async function loadPreviewBank(ctx:AudioContext,inst:string,pizzicato=fal
  const result=await Promise.all(Object.entries(urls).map(async ([p,file])=>{try{const bytes=await fetchSample(base+file);return bytes?{pitch:midi(p),buffer:await ctx.decodeAudioData(bytes.slice(0))}:null;}catch{return null;}}));
  return result.filter((a):a is Anchor=>a!==null);
 }
-export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:number,inst:string,referenceHz:number,ordinary:Anchor[],pizzicato:Anchor[],guitarSampleBaseUrl?:string){
+export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:number,inst:string,referenceHz:number,ordinary:Anchor[],pizzicato:Anchor[],guitarSampleBaseUrl?:string,bowedSampleBaseUrl?:string){
  if(isGuitarPart(inst)){playGuitarNote(ctx,inst,event,at,{referenceHz,sampleBaseUrl:guitarSampleBaseUrl,destination:roomInput(ctx)});return;}
  if(isVoiceGuidePart(inst)){playVoiceGuide(ctx,inst,event,at,{referenceHz,vibrato:event.vibrato===true,destination:roomInput(ctx)});return;}
  if(inst.startsWith('Bandoneon')){
   playBandoneonNote(ctx,inst,event,at,{referenceHz,destination:roomInput(ctx),direction:event.bandoneonDirection,pressure:event.bandoneonPressure,hand:event.bandoneonStaff===2?'left':event.bandoneonStaff===1?'right':undefined});
+  return;
+ }
+ if(localBowedFamily(inst)){
+  const gesture=event.gesture??(event.slideTo!==undefined&&event.slideTo!==event.pitch?{kind:'portamento' as const,
+   contour:event.slideTo>event.pitch?'up' as const:'down' as const,points:[{at:0,pitch:event.pitch},{at:1,pitch:event.slideTo}]}:undefined);
+  playBowedInputAudio(ctx,{instrument:inst,pitch:event.pitch,velocity:event.velocity,endVelocity:event.endVelocity,durationSeconds:event.durationSeconds,
+   technique:usesPizzicatoBank(inst,event.technique)?'pizzicato':'arco',expression:event.bowExpression,curve:event.bowExpressionCurve,
+   accent:event.accent,tremolo:event.bowedStrokeCount!==undefined?event.bowedStrokeCount/event.durationSeconds:event.bowedTremolo?.rateHz,
+   vibrato:event.vibrato,referenceHz,stringMidi:event.stringMidi,gesture},at,roomInput(ctx),bowedSampleBaseUrl);
   return;
  }
  const end=at+event.durationSeconds;

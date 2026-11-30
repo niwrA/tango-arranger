@@ -3,9 +3,10 @@ import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import {fingerboardMidi,fingerboardStrings,visibleFingerboardFrets} from '../../stringFingerboard';
 import {midiName} from '../../music';
 import {classifyViolinCapture,type ViolinCaptureMode,type ViolinCaptureSample} from '../../violinCapture';
+import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
-const props=defineProps<{instrument:string;range:[number,number];compact?:boolean;disabled?:boolean}>();
+const props=defineProps<{instrument:string;range:[number,number];compact?:boolean;disabled?:boolean;practice?:InstrumentPracticeCue}>();
 const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number]}>();
 type Direction='up'|'down';
 type Style='arco'|'pizzicato'|'marcato'|'tremolo';
@@ -129,6 +130,14 @@ watch([mode,style,()=>props.instrument,()=>props.disabled],()=>{cancelGestures()
 onMounted(()=>window.addEventListener('blur',cancelGestures));
 onBeforeUnmount(()=>{window.removeEventListener('blur',cancelGestures);cancelGestures();});
 defineExpose({cancelGestures,finishGestures});
+function practicePosition(pitch:number|null,stringMidi:number){
+ return !!props.practice&&pitch===props.practice.pitch&&(props.practice.stringMidi===undefined||props.practice.stringMidi===stringMidi);
+}
+watch(()=>props.practice,cue=>{
+ if(!cue||sounding.value.length)return;
+ const possible=strings.value.map(s=>({string:s.midi,fret:cue.pitch-s.midi})).filter(s=>s.fret>=0&&s.fret<=24&&(cue.stringMidi===undefined||s.string===cue.stringMidi));
+ if(possible.length&&possible.every(s=>!frets.value.includes(s.fret)))first.value=Math.min(26-width.value,Math.max(0,possible.at(-1)!.fret-2));
+},{immediate:true});
 function pitchAt(string:number,fret:number){return fingerboardMidi(string,fret,props.range);}
 function isSelected(pitch:number|null,stringMidi:number){return selected.value.some(p=>p.stringMidi===stringMidi&&p.pitch===pitch);}
 function isSounding(pitch:number|null,stringMidi:number){return sounding.value.some(p=>p.stringMidi===stringMidi&&p.pitch===pitch);}
@@ -136,6 +145,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 
 <template>
  <section class="bowed-input" :aria-label="bass?'Playable contrabass input':'Playable violin input'">
+  <slot name="practice-cue"/>
   <div class="bowed-tools">
    <div role="group" aria-label="Playing mode">
     <button type="button" class="secondary" :aria-pressed="mode==='tap'" @click="mode='tap'">Tap to play</button>
@@ -160,7 +170,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     <strong>{{row.name}}</strong>
     <button v-for="fret in frets" :key="fret" type="button" class="secondary bowed-position"
      :disabled="disabled||pitchAt(row.midi,fret)===null" :data-string-midi="row.midi" :data-pitch="pitchAt(row.midi,fret)"
-     :class="{'bowed-sounding':isSounding(pitchAt(row.midi,fret),row.midi)}"
+     :class="{'bowed-sounding':isSounding(pitchAt(row.midi,fret),row.midi),'bowed-target':practicePosition(pitchAt(row.midi,fret),row.midi)}"
      :aria-pressed="isSounding(pitchAt(row.midi,fret),row.midi)||isSelected(pitchAt(row.midi,fret),row.midi)"
      :aria-label="row.name+' string, '+(fret?'position '+fret:'open')+', '+midiName(row.midi+fret)"
      @pointerdown.prevent="fingerDown($event,row.midi,row.midi+fret)" @pointermove="fingerMove($event,row.midi)"
@@ -180,6 +190,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 </template>
 
 <style scoped>
+.bowed-target{outline:2px solid #a75224;outline-offset:-2px;}
 .bowed-input{display:grid;gap:.35rem;width:100%;min-width:0;margin:.35rem auto;color:inherit}
 .bowed-tools,.bowed-tools>div,.bowed-range{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
 .bowed-tools label{display:inline-flex;align-items:center;gap:.3rem}

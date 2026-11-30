@@ -51,3 +51,53 @@ for(const [instrument,width,height,openA,openB] of [['Violin I',834,1194,69,62],
   assert.deepEqual(issues,[]);
  });
 }
+
+test('Production Record warms local recorded arco and starts a real loop without remote audio fetches',async t=>{
+ const context=await browser.newContext({hasTouch:true,viewport:{width:834,height:1194},serviceWorkers:'block'});
+ t.after(()=>context.close());
+ const page=await context.newPage();page.setDefaultTimeout(9000);
+ const loaded=new Set(),external=new Set(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await context.route('**/*',async route=>{
+  const url=route.request().url();
+  if(!url.startsWith(origin+'/')){external.add(url);return route.abort();}
+  if(url.endsWith('.wav')&&url.includes('/samples/bowed-2026a/'))loaded.add(url);
+  return route.continue();
+ });
+ await page.addInitScript(()=>{
+  window.recordedBowedStarts=[];
+  const start=AudioBufferSourceNode.prototype.start,stop=AudioBufferSourceNode.prototype.stop;
+  AudioBufferSourceNode.prototype.start=function(...args){
+   if(this.loop&&this.buffer&&this.buffer.numberOfChannels===1&&this.loopStart>.2)
+    window.recordedBowedStarts.push({source:this,when:args[0],end:this.loopEnd,stopped:false});
+   return start.apply(this,args);
+  };
+  AudioBufferSourceNode.prototype.stop=function(...args){
+   const state=window.recordedBowedStarts.find(v=>v.source===this);if(state)state.stopped=true;
+   return stop.apply(this,args);
+  };
+ });
+ const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true});
+ const project={version:1,title:'Local arco browser fixture',beats:4,bpm:96,profile:'traditional',instruments:['Violin I'],
+  bars:[{section:'A',chord:'',melody:[]},{section:'A',chord:'',melody:[]}],roles:{A:{'Violin I':'melody'}},
+  protectedBars:{},generatedScore:{'Violin I':[]}};
+ await page.goto(origin);await button('Open project file').click();
+ await page.locator('#import-workflow-modal input[type=file]').setInputFiles({name:'local-arco.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+ await button('Note editor',page.getByRole('navigation',{name:'Main work areas'})).click();
+ await page.getByRole('tab',{name:'Record',exact:true}).click();
+ await button('Full-screen recording').click();
+ const dialog=page.getByRole('dialog',{name:'Full-screen recording'}),surface=dialog.locator('.bowed-input');
+ await button('Count-in on',dialog).click();
+ await button('Record and play',dialog).click();
+ await button('Stop recording',dialog).waitFor();
+ const g=surface.locator('button[data-string-midi="55"][data-pitch="55"]');
+ await g.scrollIntoViewIfNeeded();
+ await g.focus();await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>window.recordedBowedStarts.some(n=>n.end>.6));
+ assert.ok([...loaded].some(x=>x.includes('violin-arco-55')));
+ assert.ok(loaded.size<=8);
+ assert.ok(![...external].some(x=>/githubusercontent\.com.*(?:violin|bass)/i.test(x)));
+ await button('Stop recording',dialog).click();
+ await page.waitForFunction(()=>window.recordedBowedStarts.every(n=>n.stopped));
+ assert.deepEqual(errors,[]);
+});

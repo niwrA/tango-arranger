@@ -26,8 +26,10 @@ defineExpose({cancelGestures,finishGestures});
   <GuitarInput v-if="family==='Guitar'" ref="input" :disabled="disabled" :compact="compact" :advanced-capture="advancedCapture" :setup-locked="setupLocked" :harmony="harmony" :tutor="tutor" :practice="practice" @attack="guitarAttack" @release="emit('release',$event)" @altered-setup="emit('altered-setup',$event)" @pitch="(id,pitch)=>emit('pitch',id,pitch)">
    <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
   </GuitarInput>
-  <BowedStringInput v-else-if="family==='BowedStrings'&&instrument&&range" ref="input" :instrument="instrument" :range="range" :compact="compact" :disabled="disabled"
-   @attack="emit('attack',$event)" @release="emit('release',$event)" @expression="(value,at)=>emit('expression',value,at)" @pitch="(id,pitch)=>emit('pitch',id,pitch)"/>
+  <BowedStringInput v-else-if="family==='BowedStrings'&&instrument&&range" ref="input" :instrument="instrument" :range="range" :compact="compact" :disabled="disabled" :practice="practice"
+   @attack="emit('attack',$event)" @release="emit('release',$event)" @expression="(value,at)=>emit('expression',value,at)" @pitch="(id,pitch)=>emit('pitch',id,pitch)">
+   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
+  </BowedStringInput>
   <BandoneonInput v-else-if="layout" ref="input" :layout="layout" :transpose="transpose" :disabled="disabled" :practice="practice" :initial-direction="initialDirection"
    @attack="emit('attack',$event)" @release="emit('release',$event)" @expression="(pressure,at)=>emit('expression',pressure,at)">
    <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
