@@ -1,18 +1,22 @@
+import {validBowTremoloRateCurve,validBowVibratoRateCurve} from './violinCapture';
 import {validGuitarSetup} from './guitarFretboard';
 import type {TangoGesture} from './tangoGestures';
 import type {Note} from './music';
 import {validBellowsPressure,validBellowsPressureCurve} from './bellowsPressureCurve';
 
-export type RecordedPerformanceFields=Pick<Note,'technique'|'bowDirection'|'accent'|'bowedTremolo'|'bowExpression'|'bowExpressionCurve'|'guitarAttack'|'guitarTechnique'|'guitarCaptureSetup'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
+export type RecordedPerformanceFields=Pick<Note,'technique'|'bowDirection'|'accent'|'bowedTremolo'|'bowExpression'|'bowExpressionCurve'|'bowVibratoStart'|'bowVibratoRateCurve'|'guitarAttack'|'guitarTechnique'|'guitarCaptureSetup'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
 
 export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedPerformanceFields {
+ const {rateCurve,...tremolo}=n.bowedTremolo??{strokes:3 as const};
  return {
+  ...(validBowVibratoRateCurve(n.bowVibratoRateCurve)?{bowVibratoRateCurve:n.bowVibratoRateCurve.map(p=>({...p}))}:{}),
+  ...(n.bowVibratoStart!==undefined&&Number.isFinite(n.bowVibratoStart)&&n.bowVibratoStart>=0&&n.bowVibratoStart<1?{bowVibratoStart:n.bowVibratoStart}:{}),
   ...(validBellowsPressure(n.bowExpression)?{bowExpression:n.bowExpression}:{}),
   ...(validBellowsPressureCurve(n.bowExpressionCurve)?{bowExpressionCurve:n.bowExpressionCurve.map(p=>({...p}))}:{}),
   ...(n.technique!==undefined?{technique:n.technique}:{}),
   ...(n.bowDirection!==undefined?{bowDirection:n.bowDirection}:{}),
   ...(n.accent!==undefined?{accent:n.accent}:{}),
-  ...(n.bowedTremolo!==undefined?{bowedTremolo:{...n.bowedTremolo}}:{}),
+  ...(n.bowedTremolo?{bowedTremolo:{...tremolo,...(validBowTremoloRateCurve(rateCurve)?{rateCurve:rateCurve.map(p=>({...p}))}:{})}}:{}),
   ...(n.guitarAttack!==undefined?{guitarAttack:n.guitarAttack}:{}),
   ...(n.guitarTechnique!==undefined?{guitarTechnique:n.guitarTechnique}:{}),
   ...(n.guitarStroke!==undefined?{guitarStroke:n.guitarStroke}:{}),
@@ -30,6 +34,6 @@ export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedP
 }
 
 export type RecordSurfaceAttack={
- id:string; at:number; pitch:number; velocity:number; physicalKey:string; pianoSurface?:true;pianoMonitorDelay?:number;liveMotion?:true; stringMidi?:number; staffOverride?:1|2;
+ id:string; at:number; pitch:number; velocity:number; physicalKey:string; pianoSurface?:true;pianoMonitorDelay?:number;bowGestureControlled?:true;liveMotion?:true; stringMidi?:number; staffOverride?:1|2;
 } & RecordedPerformanceFields;
 export type RecordSurfaceRelease={id:string;at:number;cancelled?:boolean;damped?:boolean;guitarGesture?:TangoGesture;stringGesture?:import('./violinCapture').ViolinCaptureDecision};

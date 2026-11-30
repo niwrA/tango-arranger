@@ -4,6 +4,18 @@
 - Shapes keep the selected slash bass, physical button identity and bellows direction in recording. A chord that doesn’t fit offers guidance, not fabricated notes.
 - Chord shortcuts retain defining extensions, such as the flattened ninth, and label reduced voicings.
 
+## [Feature] Silent beat guide and headphone monitoring for microphone takes (2026-11-30)
+
+- **Note Editor → Record → Microphone** and **Tutor → Record** start silently by default, including the count-in. A large numbered guide marks the downbeat and shows progress through each beat.
+- Turn on **Headphones** before recording to enable the backing track, the audible metronome, or both. **Audition take** sits beside normal playback so you can hear the recorded notes separately.
+
+## [Feature] Play violin chords and fingerboard harmony (2026-11-30)
+
+- **Violin → Fingerboard → Chord tones** highlights playable notes on the fingerboard. Set a reachable pair of adjacent strings and hold the bow to sound a double stop. In **Chords**, swipe across the four physical strings for rolled bows, pluck strings together in **Pizz**, or play ascending, descending, and turning arpeggios. Partial voicings are marked instead of adding impossible notes.
+- **Contrabass → Harmony** gives physical single-string bass, third, fifth, and approach positions, including the selected slash bass. No patterns start on their own.
+
+- The same fingerboard plays on touch and works with the bow pad, without switching modes. Choose Standard, +5, +10, or +15 visible positions on violin to fit longer slides on screen. Bow strokes follow vertical drags. Faster movement sounds louder even at low or high bow pressure; the pressure control still works independently with a second finger. Finger Gestures switches arco monitoring to a straight modeled tone. Press and drag **Vibrato** or **Depth** while sounding a note to set each separately. You can also rock the note finger left and right: faster motion speeds up the vibrato and wider motion deepens it. Rock above, below, or across the note to set the actual pitch range. Drag the same finger along the string for a continuous, fretless slide, then rock it there for vibrato. Lift and press again to start a new note. Recorded approach slides sound in arrangement playback as well as take review. Holding two positions on one string plays the higher pitch, then returns to the lower finger when the upper one lifts; adjacent strings can ring together. Recording preserves the changing speed and depth. In **Bow tremolo**, the same speed pad adjusts the tremolo rate on a held note, and the take keeps those changes. With Finger Gestures off, Samples mode uses the recorded bow sound as before. The violin and bass **Keys** layout uses the same piano keybed, with the selected instrument’s sound and range.
+
 ## [Feature] Playable piano chord strips (2026-11-30)
 
 - In Piano Record, switch between **Keys** and **Chords**. Hold an upper voicing and a lower bass key independently or together. The same sustain pedal works in both views. Record opens around middle C and uses piano recordings in Samples mode. Keys can double notes an octave up or down with independent settings for split hands. Hold the onscreen sustain pedal to sustain released keys, or use Latch for one-finger playing.

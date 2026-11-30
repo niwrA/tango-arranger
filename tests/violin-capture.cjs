@@ -6,6 +6,15 @@ const root=path.resolve(__dirname,'..'),app=fs.readFileSync(path.join(root,'src/
 const xml=fs.readFileSync(path.join(root,'src/io.ts'),'utf8'),notes=fs.readFileSync(path.join(root,'src/music.ts'),'utf8');
 const sample=(pitches,xs)=>pitches.map((pitch,i)=>({pitch,x:xs[i],t:i*90}));
 let count=0;function check(label,fn){fn();console.log('PASS '+label);count++;}
+check('fretless note markers interpolate pitch across and between positions',()=>{
+ const {fingerboardPitchAt}=createDomainLoader()('src/violinCapture.ts');
+ const markers=[{x:20,pitch:62},{x:60,pitch:63},{x:120,pitch:64}];
+ assert.equal(fingerboardPitchAt(markers,40),62.5);
+ assert.equal(fingerboardPitchAt(markers,61.5),63.025);
+ assert.equal(fingerboardPitchAt(markers,90),63.5);
+ assert.equal(fingerboardPitchAt(markers,0),62);
+ assert.equal(fingerboardPitchAt(markers,200),64);
+});
 check('short held note remains ordinary without expression',()=>assert.equal(decide(sample([69,69],[50,51])).kind,'note'));
 check('same-string slide records starting and ending pitches',()=>{
  const d=decide(sample([69,71,72,74],[40,55,70,86]));
@@ -55,11 +64,19 @@ check('recorded violin expression persists, transposes and exports with final wr
  assert.equal(stored.vibrato,true);
  const moved=music.transposeScore({'Violin I':[note]},2)['Violin I'][0];
  assert.equal(moved.pitch,74);assert.equal(moved.approachSlideFrom,71);assert.equal(moved.vibrato,true);
- assert.throws(()=>music.replaceInstrumentMeasure(project,score,'Violin I',0,[{...note,technique:'pizzicato'}]),/Violin approach slide/);
+ assert.throws(()=>music.replaceInstrumentMeasure(project,score,'Violin I',0,[{...note,technique:'pizzicato'}]),/Approach slide requires a valid bowed starting pitch/);
  const xml=io.exportMusicXml(next,next.generatedScore);
  assert.ok(xml.includes('port. from A4 to C5'),'MusicXML must identify both the source and final pitch');
  assert.ok(xml.includes('<words>vibrato</words>'),'Vibrato must survive MusicXML export');
  assert.ok(xml.includes('<step>C</step>'),'Final written pitch is C, not the approach note');
+});
+check('bowed contrabass can also apply a recorded finger slide and vibrato',()=>{
+ const music=createDomainLoader()('src/music.ts');
+ const project=music.blankProject({sections:1,measuresPerSection:2,beats:4});
+ project.instruments=['Contrabass'];
+ const note={pitch:43,start:0,duration:1,technique:'arco',approachSlideFrom:41,vibrato:true};
+ const next=music.replaceInstrumentMeasure(project,{'Contrabass':[]},'Contrabass',0,[note]);
+ assert.deepEqual(next.generatedScore.Contrabass[0],{...note,source:'manual'});
 });
 check('string identity survives capture, draft, and note application',()=>{
  for(const token of ['held.stringMidi=stringMidi','stringMidi?:number','stringMidi:t.stringMidi','stringMidi:held.stringMidi','note.stringMidi=t.stringMidi'])

@@ -7,32 +7,56 @@ const {blankProject}=load('src/music.ts');
 const {exportMusicXml,exportProjectZip,loadProject}=load('src/io.ts');
 const {parseMusicXmlDetailed}=load('src/musicXmlImport.ts');
 const {tiedPlaybackNotes}=load('src/arrangementPlayback.ts');
+const {trackBowFingerRock,fingerVibratoBand,bowVibratoRateFromText}=load('src/violinCapture.ts');
 assert.deepEqual(fingerboardStrings('Contrabass').map(s=>s.midi),[43,38,33,28]);
 const heard=[],recorded=[];
 const input=useExpressiveRecordInput({
  beat:at=>at/1000,writePitch:p=>p-2,prepare:()=>{},record:e=>recorded.push(e),
- sound:e=>({release:damped=>heard.push(['release',e.id,damped]),stop:()=>heard.push(['stop',e.id]),expression:v=>heard.push(['expression',e.id,v]),pitch:p=>heard.push(['pitch',e.id,p])})
+ sound:e=>({release:damped=>heard.push(['release',e.id,damped]),stop:()=>heard.push(['stop',e.id]),expression:v=>heard.push(['expression',e.id,v]),pitch:p=>heard.push(['pitch',e.id,p]),vibrato:(rate,depth)=>heard.push(['vibrato',e.id,rate,depth]),tremolo:rate=>heard.push(['tremolo',e.id,rate])})
 });
-const start=(id,stringMidi,at)=>input.attack({id,physicalKey:'bowed:'+stringMidi,stringMidi,pitch:69,at,velocity:84,bowDirection:'down',technique:'arco',bowExpression:.5});
+const start=(id,stringMidi,at)=>input.attack({id,physicalKey:'bowed:'+stringMidi,stringMidi,pitch:69,at,velocity:84,bowDirection:'down',technique:'arco',bowExpression:.5,...(id==='a'?{bowedTremolo:{strokes:3,mode:'unmeasured',rateHz:14}}:{})});
 start('a',55,3500);start('b',62,3500);
-input.expression(1.1,4000);input.pitch('b',70);
+input.expression(1.1,4000);input.tremolo('a',4000,19);input.vibrato('a',4125,5.8,14);input.vibrato('a',4300,8,36);input.vibrato('a',4420,8,0);input.pitch('b',70);
 input.release({id:'a',at:4500});input.release({id:'b',at:4600,stringGesture:{kind:'slide',startPitch:69,endPitch:70}});
 start('cancelled',55,4700);input.release({id:'cancelled',at:4800,cancelled:true});
 assert.equal(recorded.length,2);assert.deepEqual(recorded.map(e=>[e.pitch,e.stringMidi,e.approachSlideFrom,e.bowDirection]),[[67,55,undefined,'down'],[68,62,67,'down']]);
 assert.ok(heard.some(e=>e[0]==='stop'&&e[1]==='cancelled'));
 assert.equal(heard.filter(e=>e[0]==='expression').length,2);
+assert.ok(heard.some(e=>e[0]==='vibrato'&&e[1]==='a'));
+assert.equal(recorded[0].bowVibratoStart,.625);
+assert.deepEqual(heard.filter(e=>e[0]==='vibrato').map(e=>e.slice(2)),[[5.8,14],[8,36],[8,0]]);
+assert.deepEqual(recorded[0].bowVibratoRateCurve.map(p=>p.cents),[14,14,36,0,0]);
+assert.deepEqual([recorded[0].bowVibratoRateCurve[0].hz,recorded[0].bowVibratoRateCurve.at(-1).hz],[5.8,8]);
+assert.deepEqual(heard.filter(e=>e[0]==='tremolo'),[['tremolo','a',19]]);
+assert.deepEqual(recorded[0].bowedTremolo.rateCurve,[{at:0,hz:14},{at:.5,hz:19},{at:1,hz:19}]);
 assert.equal(recorded[0].bowExpressionCurve[0].pressure,.5);
 assert.equal(recorded[0].bowExpressionCurve.at(-1).pressure,1.1);
 const timed=quantizeInstrumentCapture(recorded,{beatsPerMeasure:4,firstBar:0,lastBar:1,loop:false,onsetGrid:()=>0,durationGrid:()=>0});
 assert.equal(timed.length,4);assert.ok(timed.filter(n=>n.bar===1).every(n=>n.xmlTieContinuation));assert.equal(timed.find(n=>n.bar===1&&n.stringMidi===55).bowExpression,1.1);
+assert.equal(timed.find(n=>n.bar===0&&n.stringMidi===55).bowVibratoStart,undefined);
+assert.equal(timed.find(n=>n.bar===1&&n.stringMidi===55).bowVibratoStart,.25);
 assert.equal(timed.find(n=>n.bar===1&&n.stringMidi===62).approachSlideFrom,undefined);
 const p=blankProject({measures:2,beats:4});p.instruments=['Violin I'];
-const score={'Violin I':[{pitch:67,start:3.5,duration:1,gate:1,technique:'arco',stringMidi:62,bowDirection:'down',bowExpression:.5,bowExpressionCurve:[{at:0,pressure:.5},{at:.5,pressure:1.1},{at:1,pressure:1.1}]}]};
+const score={'Violin I':[{pitch:67,start:3.5,duration:1,gate:1,technique:'arco',stringMidi:62,bowDirection:'down',bowExpression:.5,bowVibratoStart:.625,bowedTremolo:recorded[0].bowedTremolo,bowVibratoRateCurve:[{at:0,hz:5.8,cents:14,centerCents:-14},{at:.875,hz:8,cents:36,centerCents:36},{at:1,hz:8,cents:0,centerCents:0}],vibrato:true,bowExpressionCurve:[{at:0,pressure:.5},{at:.5,pressure:1.1},{at:1,pressure:1.1}]}]};
 const xml=exportMusicXml(p,score);
-assert.match(xml,/<down-bow\/>/);assert.match(xml,/tango-bow-expression-curve:/);
+assert.match(xml,/tango-bow-tremolo-rate:/);assert.match(xml,/<down-bow\/>/);assert.match(xml,/tango-bow-vibrato-start:0.25/);assert.match(xml,/tango-bow-expression-curve:/);
 const part=parseMusicXmlDetailed(xml).parts[0];const notes=part.notes??part.events;
 assert.ok(notes?.some(n=>n.bowExpressionCurve?.[0].pressure===.5&&n.stringMidi===62));
-assert.ok(tiedPlaybackNotes(notes,'Violin I').some(n=>n.bowExpressionCurve?.at(-1)?.pressure===1.1));
+assert.ok(tiedPlaybackNotes(notes,'Violin I').some(n=>n.bowExpressionCurve?.at(-1)?.pressure===1.1&&n.bowVibratoStart===.625&&n.bowVibratoRateCurve?.at(-1)?.hz===8&&n.bowVibratoRateCurve?.some(p=>p.cents===36&&p.centerCents===36)&&n.bowVibratoRateCurve?.at(-1)?.cents===0&&n.bowedTremolo?.rateCurve?.at(-1)?.hz===19));
+assert.deepEqual(bowVibratoRateFromText('0,5.8;1,8'),[{at:0,hz:5.8},{at:1,hz:8}]);
+assert.equal(bowVibratoRateFromText('0,5.8,61;1,8,0'),undefined);
+const guide=[{x:0,pitch:65},{x:80,pitch:66},{x:160,pitch:67}];
+assert.deepEqual(fingerVibratoBand(guide,80,112,66),{cents:20,centerCents:20});
+assert.deepEqual(fingerVibratoBand(guide,80,48,66),{cents:20,centerCents:-20});
+assert.deepEqual(fingerVibratoBand(guide,48,112,66),{cents:40,centerCents:0});
+assert.deepEqual(bowVibratoRateFromText('0,5.8,14,-14;1,8,36,36'),[{at:0,hz:5.8,cents:14,centerCents:-14},{at:1,hz:8,cents:36,centerCents:36}]);
+const rock={direction:0,extreme:{x:0,at:0}};
+assert.equal(trackBowFingerRock(rock,18,70),undefined,'A plain drag does not trigger vibrato');
+assert.equal(trackBowFingerRock(rock,-18,145),undefined);
+assert.deepEqual(trackBowFingerRock(rock,18,220),{hz:6.7,cents:45});
+assert.deepEqual(trackBowFingerRock(rock,-10,370),{hz:6.7,cents:45});
+assert.deepEqual(trackBowFingerRock(rock,10,520),{hz:3.3,cents:35});
+assert.equal(trackBowFingerRock(rock,20,1100),undefined,'A pause resets the trace');
 const looped=quantizeInstrumentCapture([{...recorded[0],startBeat:7.5,durationBeats:1}],{beatsPerMeasure:4,firstBar:0,lastBar:1,loop:true,onsetGrid:()=>0,durationGrid:()=>0});
 assert.deepEqual(looped.map(n=>[n.bar,n.duration,n.xmlTieContinuation]),[[0,.5,undefined],[1,.5,undefined]],'loop wrap is not a linear tie');
 const stopped=[],outside=useExpressiveRecordInput({beat:()=>-1,writePitch:p=>p,prepare:()=>assert.fail('count-in is not recording'),record:()=>assert.fail('count-in note must not enter the take'),sound:()=>({release:()=>{},stop:()=>stopped.push(1)})});
@@ -45,3 +69,16 @@ outside.attack({id:'count-in',physicalKey:'bowed:62',stringMidi:62,pitch:62,velo
  assert.deepEqual(zip.generatedScore['Violin I'][0],score['Violin I'][0]);
  console.log('PASS bowed input physical identity, cancellation, expression timing, loop, score pitch and score exports');
 })().catch(e=>{console.error(e);process.exitCode=1});
+const connected=[],changes=[];
+let attacks=0;
+const legatoInput=useExpressiveRecordInput({
+ beat:t=>t/1000,writePitch:p=>p,prepare(){},record:e=>connected.push(e),
+ sound:()=>{attacks++;return {pitch:p=>changes.push(p),release(){},stop(){}};}
+});
+legatoInput.attack({id:'s',physicalKey:'bowed:62',stringMidi:62,pitch:64,at:100,velocity:85,technique:'arco',bowExpression:.75});
+legatoInput.legato('s',300,67);legatoInput.legato('s',500,64);
+legatoInput.release({id:'s',at:700});
+assert.equal(attacks,1,'A second finger changes the stopped pitch without a new bow attack');
+assert.deepEqual(changes,[67,64]);
+assert.deepEqual(connected.map(e=>[e.pitch,e.startBeat,e.stringMidi]),[[64,.1,62],[67,.3,62],[64,.5,62]]);
+assert.ok(connected.every(e=>Math.abs(e.durationBeats-.2)<1e-8));

@@ -3,9 +3,9 @@ import type {BellowsPlaybackSegment} from './arrangementPlayback';
 import {bandoneonProfileForPart} from './bandoneon';
 import {sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import {transposeTangoGesture,type TangoGesture} from './tangoGestures';
-import {partStaffForNote,noteSoundingDuration,stringGlissandoPlayback,noteSoundingVelocity,type Note,type ExpressionRange,type Instrument,type Project,measureDynamicVelocity,melodyDuckingFactor,DYNAMIC_VELOCITIES} from './music';
+import {partStaffForNote,instrumentFamily,noteSoundingDuration,stringGlissandoPlayback,noteSoundingVelocity,type Note,type ExpressionRange,type Instrument,type Project,measureDynamicVelocity,melodyDuckingFactor,DYNAMIC_VELOCITIES} from './music';
 
-export type MeasureLoopEvent=GuitarAudioEvent&{pitch:number;onsetSeconds:number;durationSeconds:number;velocity:number;slideTo?:number;endVelocity?:number;gesture?:TangoGesture;bowedTremolo?:Note['bowedTremolo'];bowedStrokeCount?:number;bandoneonStaff?:1|2;bellowsShake?:number;bellowsPressureCurve?:Note['bellowsPressureCurve'];bellowsAttack?:Note['bellowsAttack'];bellowsSegments?:readonly BellowsPlaybackSegment[];bellowsSecondsAtBeat?:(beat:number)=>number;bandoneonPressure?:number;bandoneonDirection?:import('./bandoneonLayout').BellowsDirection};
+export type MeasureLoopEvent=GuitarAudioEvent&{pitch:number;onsetSeconds:number;durationSeconds:number;velocity:number;slideTo?:number;bowedApproachFrom?:number;endVelocity?:number;gesture?:TangoGesture;bowedTremolo?:Note['bowedTremolo'];bowedStrokeCount?:number;bandoneonStaff?:1|2;bellowsShake?:number;bellowsPressureCurve?:Note['bellowsPressureCurve'];bellowsAttack?:Note['bellowsAttack'];bellowsSegments?:readonly BellowsPlaybackSegment[];bellowsSecondsAtBeat?:(beat:number)=>number;bandoneonPressure?:number;bandoneonDirection?:import('./bandoneonLayout').BellowsDirection};
 /** Build one instrument-measure's loop events, preserving absolute-score note positions.
  * Times are relative to the selected measure. The sounding gate, not the written
  * note duration, controls audio. Long tails are clipped at the loop boundary. */
@@ -41,6 +41,8 @@ export function measureLoopEvents(notes:readonly Note[],measureIndex:number,beat
         durationSeconds:Math.max(0.025,soundingBeats*secondsPerBeat),
         velocity:startVelocity,
         ...(n.slideTo!==undefined?{slideTo:Math.max(0,Math.min(127,n.slideTo+transpose))}:{}),
+        ...(instrument&&['Violin','Contrabass'].includes(instrumentFamily(instrument))&&n.approachSlideFrom!==undefined
+         ?{bowedApproachFrom:Math.max(0,Math.min(127,n.approachSlideFrom+transpose))}:{}),
         ...(n.gesture?{gesture:transposeTangoGesture(n.gesture,transpose)}:{}),
         ...(n.bowedTremolo?{bowedTremolo:n.bowedTremolo,...(n.bowedTremolo.mode==='measured'?{bowedStrokeCount:soundingBeats*2**n.bowedTremolo.strokes}:{})}:{}),
         ...(n.swellTo!==undefined||matching.length?{endVelocity}:{}),
