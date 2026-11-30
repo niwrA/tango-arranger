@@ -1285,3 +1285,31 @@ test('An applied violin recording plays its approach slide in normal arrangement
  await h.page.waitForFunction(()=>window.arrangementSlideRamps.some(([from,to])=>
   from&&Math.abs(from.value-442*2**((64-69)/12))<.1&&Math.abs(to.value-442*2**((67-69)/12))<.1&&to.when-from.when>.15));
 });
+
+test('Violin width settings fit more positions and an octave slide on a phone',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:390,height:844},undefined,p=>{p.transposeSemitones=0;});
+ const input=h.dialog.getByRole('region',{name:'Playable violin input'});
+ const config=input.getByRole('combobox',{name:'Violin fingerboard width'});
+ const g=input.locator('button[data-string-midi="55"]');
+ const standard=await g.count();
+ assert.equal(await config.inputValue(),'0');
+ for(const [extra,label] of [[5,'+5 notes'],[10,'+10 notes'],[15,'+15 notes']]){
+  await config.selectOption({label});
+  assert.equal(await g.count(),Math.min(25,standard+extra));
+  assert.ok(await input.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Wider positions fit without scrolling the fingerboard');
+ }
+ await config.selectOption({label:'+10 notes'});
+ await input.getByRole('button',{name:'Higher string positions'}).click();
+ const upper=await input.locator('button[data-string-midi="55"]:not(:disabled)').evaluateAll(els=>els.map(e=>Number(e.dataset.pitch)).slice(1));
+ assert.ok(upper.at(-1)-upper[0]>=12,'Paging retains at least an octave in the consecutive positions');
+ await input.getByRole('button',{name:'Lower string positions'}).click();
+ await input.getByRole('checkbox',{name:'Enable finger gestures'}).check();
+ const from=g.and(input.locator('button[data-pitch="55"]')),to=g.and(input.locator('button[data-pitch="67"]'));
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const a=await h.point(from,443),b=await h.point(to,443);
+ await h.touch('touchStart',[a]);await h.page.waitForTimeout(100);
+ assert.equal(await config.isDisabled(),true,'Changing span is locked while a finger slides');
+ await h.touch('touchMove',[b]);await to.and(input.locator('.bowed-sounding')).waitFor();
+ await h.page.waitForTimeout(160);await h.touch('touchEnd');
+ const notes=await h.finish();assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi,n.stringMidi]),[[55,67,55]]);
+});

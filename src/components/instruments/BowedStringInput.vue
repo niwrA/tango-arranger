@@ -22,9 +22,38 @@ type InputVoice=Position&{id:string;style:Style;gesture:ViolinCaptureMode;sample
 const strings=computed(()=>fingerboardStrings(props.instrument));
 const bass=computed(()=>props.instrument.startsWith('Contrabass'));
 const panel=ref<HTMLElement|null>(null),panelWidth=ref(850);
-const width=computed(()=>Math.max(4,Math.min(props.compact?7:10,Math.floor((panelWidth.value-35)/45))));
+const stringSpanChoices=[0,5,10,15] as const;
+const spanPreference='tango:violin-fingerboard-extra-positions';
+function initialSpan(){
+ try{const saved=Number(localStorage.getItem(spanPreference));return stringSpanChoices.find(n=>n===saved)??0;}
+ catch{return 0;}
+}
+const extraPositions=ref<number>(initialSpan());
+const standardWidth=computed(()=>Math.max(4,Math.min(props.compact?7:10,Math.floor((panelWidth.value-35)/45))));
+const expanded=computed(()=>!bass.value&&extraPositions.value>0);
+const width=computed(()=>Math.min(25,standardWidth.value+(expanded.value?extraPositions.value:0)));
 let panelObserver:ResizeObserver|undefined;
-const first=ref(0),frets=computed(()=>first.value?[0,...visibleFingerboardFrets(first.value,width.value-1)]:visibleFingerboardFrets(0,width.value));
+const first=ref(0);
+const lastFirst=computed(()=>Math.max(0,(expanded.value?25:26)-width.value));
+const rangeFirst=computed(()=>Math.min(first.value,lastFirst.value));
+const frets=computed(()=>rangeFirst.value?
+ [0,...visibleFingerboardFrets(rangeFirst.value,width.value-(expanded.value?0:1))]:visibleFingerboardFrets(0,width.value));
+const compactPositionLabels=computed(()=>expanded.value&&(panelWidth.value-32)/frets.value.length<23);
+const rangeBusy=computed(()=>!!props.disabled||bowHeld.value||fingerNotes.value.length>0||sounding.value.length>0);
+function setStringSpan(event:Event){
+ if(rangeBusy.value)return;
+ const extra=Number((event.target as HTMLSelectElement).value);
+ if(!stringSpanChoices.some(n=>n===extra))return;
+ first.value=rangeFirst.value;extraPositions.value=extra;first.value=rangeFirst.value;
+ try{localStorage.setItem(spanPreference,String(extra));}catch{/* The setting still works for this view. */}
+}
+function pagePositions(direction:number){
+ first.value=Math.max(0,Math.min(lastFirst.value,rangeFirst.value+direction*(width.value-1)));
+}
+function positionLabel(pitch:number){
+ const name=midiName(pitch);
+ return compactPositionLabels.value?name.replace(/-?\d+$/,'').replace('#','♯'):name;
+}
 const style=ref<Style>('arco'),gesture=ref<ViolinCaptureMode>('notes');
 const direction=ref<Direction>('down'),rearticulate=ref(true),force=ref(1);
 const gesturesEnabled=ref(false),vibratoSpeed=ref(BOW_VIBRATO_DEFAULT),vibratoDepth=ref(BOW_VIBRATO_DEFAULT_DEPTH),tremoloSpeed=ref(BOW_TREMOLO_DEFAULT);
@@ -449,7 +478,7 @@ function practicePosition(pitch:number|null,stringMidi:number){
 watch([()=>props.practice,width],([cue])=>{
  if(!cue||sounding.value.length)return;
  const possible=strings.value.map(s=>({string:s.midi,fret:cue.pitch-s.midi})).filter(s=>s.fret>=0&&s.fret<=24&&(cue.stringMidi===undefined||s.string===cue.stringMidi));
- if(possible.length&&possible.every(s=>!frets.value.includes(s.fret)))first.value=Math.min(26-width.value,Math.max(0,possible.at(-1)!.fret-2));
+ if(possible.length&&possible.every(s=>!frets.value.includes(s.fret)))first.value=Math.min(lastFirst.value,Math.max(0,possible.at(-1)!.fret-2));
 },{immediate:true});
 function pitchAt(string:number,fret:number){return fingerboardMidi(string,fret,props.range);}
 function isSelected(pitch:number|null,stringMidi:number){return selected.value.some(p=>p.stringMidi===stringMidi&&p.pitch===pitch);}
@@ -471,9 +500,13 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     </template>
    </div>
    <div v-if="!useChordStrips" class="bowed-range" role="group" aria-label="Fingerboard register">
-    <button type="button" class="secondary" :disabled="first===0||sounding.length>0" aria-label="Lower string positions" @click="first=Math.max(0,first-width+1)">‹</button>
-    <span>{{first===0?'Open':first}}–{{frets.at(-1)}}</span>
-    <button type="button" class="secondary" :disabled="frets.at(-1)===24||sounding.length>0" aria-label="Higher string positions" @click="first=Math.min(26-width,first+width-1)">›</button>
+    <button type="button" class="secondary" :disabled="rangeFirst===0||rangeBusy" aria-label="Lower string positions" @click="pagePositions(-1)">‹</button>
+    <span>{{rangeFirst===0?'Open':rangeFirst}}–{{frets.at(-1)}}</span>
+    <button type="button" class="secondary" :disabled="frets.at(-1)===24||rangeBusy" aria-label="Higher string positions" @click="pagePositions(1)">›</button>
+    <select v-if="!bass" class="bowed-span" aria-label="Violin fingerboard width" title="Show more playable positions per string"
+     :value="extraPositions" :disabled="rangeBusy" @change="setStringSpan">
+     <option v-for="extra in stringSpanChoices" :key="extra" :value="extra">{{extra?'+'+extra+' notes':'Standard'}}</option>
+    </select>
    </div>
   </div>
   <ViolinChordInput v-if="useChordStrips&&chords" ref="chordInput" :chords="chords" :current-chord="currentChord" :range="range" :disabled="disabled"
@@ -536,7 +569,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     <option disabled value="notes">Choose gesture</option><option v-for="choice in gestureChoices.filter(x=>x.id==='sirena'||x.id==='latigo')" :key="choice.id" :value="choice.id">{{choice.label}}</option>
    </select></label>
   </div>
-  <div class="bowed-grid" :style="{'--positions':frets.length}">
+  <div class="bowed-grid" :class="{'is-expanded':expanded}" :style="{'--positions':frets.length}">
    <div v-for="row in strings" :key="row.midi" class="bowed-row">
     <strong>{{row.name}}</strong>
     <button v-for="fret in frets" :key="fret" type="button" class="secondary bowed-position"
@@ -546,7 +579,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
      :aria-label="row.name+' string, '+(fret?'position '+fret:'open')+', '+midiName(row.midi+fret)"
      @pointerdown.prevent="fingerDown($event,row.midi,row.midi+fret)" @pointermove="fingerMove($event,row.midi)"
      @pointerup="fingerUp($event,row.midi)" @pointercancel="fingerUp($event,row.midi)" @lostpointercapture="fingerUp($event,row.midi)"
-     @click="fingerKey($event,row.midi,row.midi+fret)">{{midiName(row.midi+fret)}}</button>
+     @click="fingerKey($event,row.midi,row.midi+fret)">{{positionLabel(row.midi+fret)}}</button>
    </div>
   </div>
   <div v-if="style!=='pizzicato'&&!practice" class="bowed-deck">
@@ -581,6 +614,8 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 .bowed-row{display:grid;grid-template-columns:minmax(2rem,.65fr) repeat(var(--positions),minmax(0,1fr));gap:2px;align-items:center}
 .bowed-row strong{text-align:center;font-size:.8rem}
 .bowed-position,.bow-pad{touch-action:none;user-select:none;-webkit-user-select:none;min-height:44px}
+.bowed-span{margin:0;max-width:9ch;min-height:44px;font-size:.81rem;padding:.25rem .22rem}
+.bowed-grid.is-expanded .bowed-position{font-size:clamp(.52rem,1.75vw,.8rem);letter-spacing:-.03em;overflow:hidden}
 .bowed-position{min-width:0;padding:3px 0;font-size:clamp(.62rem,2vw,.9rem)}
 button[aria-pressed=true]{outline:2px solid #8cd5f1;outline-offset:-2px}
 .bowed-position.bowed-held-finger{box-shadow:inset 0 0 0 2px #76cbb4}
