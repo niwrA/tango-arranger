@@ -30,7 +30,7 @@ for(const [width,height] of [[390,844],[834,1194],[1366,900]])test('split keys a
  const key=(side,n)=>side.locator('button[data-pitch="'+n+'"]');
  await focus.getByLabel('Sustain mode').selectOption('toggle');
  await b('Count-in on',focus).click();await b('Record and play',focus).click();await b('Stop recording',focus).waitFor();
- await b('Sustain off',focus).click();await b('Sustain on',focus).waitFor();
+ const pedal=b('Sustain pedal',focus);await pedal.click();assert.equal(await pedal.getAttribute('aria-pressed'),'true');
  const cdp=await context.newCDPSession(page);
  const touch=(type,touchPoints=[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
  async function point(loc,id,height=.82){await loc.scrollIntoViewIfNeeded();const x=await loc.boundingBox();return {x:x.x+x.width/2,y:x.y+x.height*height,id};}
@@ -39,7 +39,7 @@ for(const [width,height] of [[390,844],[834,1194],[1366,900]])test('split keys a
  await touch('touchStart',[p1,p2]);assert.equal(await l.getAttribute('aria-pressed'),'true');assert.equal(await r.getAttribute('aria-pressed'),'true');
  await page.waitForTimeout(120);await touch('touchEnd');assert.equal(await r.getAttribute('aria-pressed'),'false');
  await page.waitForTimeout(180);
- await b('Sustain on',focus).click();await b('Sustain off',focus).waitFor();
+ await pedal.click();assert.equal(await pedal.getAttribute('aria-pressed'),'false');
  const cancelled=key(right,66);await touch('touchStart',[await point(cancelled,3)]);await touch('touchCancel');
  const keyboard=key(right,65);await keyboard.focus();await page.keyboard.down('Enter');assert.equal(await keyboard.getAttribute('aria-pressed'),'true');
  await page.waitForTimeout(110);await page.keyboard.up('Enter');assert.equal(await keyboard.getAttribute('aria-pressed'),'false');

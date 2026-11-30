@@ -13,6 +13,9 @@ assert.ok(pair.every(n=>n.pitch-n.stringMidi<=7&&h.pitchClasses.includes(n.pitch
 assert.deepEqual(bowedChordPair('Contrabass',[28,67],h),[]);
 const bass=bowedBassTargets('Contrabass',[28,67],h);
 assert.equal(bass[0].label,'Slash bass');assert.equal(bass[0].pitch%12,7);
-assert.equal(bass.find(p=>p.label==='Approach').pitch%12,6);
+assert.equal(bass.find(p=>p.label==='Approach').pitch,bass[0].pitch-1);
+const low=bowedBassTargets('Contrabass',[28,55],{symbol:'Ab',pitchClasses:[8,0,3],through:4});
+assert.equal(low[0].pitch,32);
+assert.equal(low.find(p=>p.label==='Approach').pitch,31);
 assert.ok(bass.every(n=>n.pitch>=n.stringMidi&&n.pitch-n.stringMidi<=7));
 console.log('PASS transposed harmony, reachable adjacent violin positions and single-string bass targets');

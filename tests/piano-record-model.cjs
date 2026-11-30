@@ -28,4 +28,11 @@ const input=useExpressiveRecordInput({beat:at=>jittered[at].shift(),writePitch:p
 for(const pitch of [60,64,67])input.attack({id:String(pitch),physicalKey:String(pitch),at:1000,velocity:84,pitch});
 for(const pitch of [60,64,67])input.release({id:String(pitch),at:1003});
 assert.deepEqual(take.map(n=>[n.pitch,n.startBeat]),[[60,1.01],[64,1.01],[67,1.01]]);
+const {pianoOctaveNotes}=load('src/pianoRecordModel.ts');
+assert.deepEqual(pianoOctaveNotes(60,'up',[21,108]),[60,72]);
+assert.deepEqual(pianoOctaveNotes(45,'down',[21,108]),[45,33]);
+assert.deepEqual(pianoOctaveNotes(21,'down',[21,108]),[21]);
+assert.deepEqual(pianoOctaveNotes(108,'up',[21,108]),[108]);
+assert.deepEqual(pianoOctaveNotes(20,'up',[21,108]),[]);
+assert.deepEqual(pianoOctaveNotes(60,'off',[21,108]),[60]);
 console.log('PASS manual chords, velocity proxy, independent hands, pedal latch/cancel, loop and retrigger');

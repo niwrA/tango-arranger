@@ -20,7 +20,12 @@ check('live capture stays in Live input panel',()=>assert.ok(idx('id="note-panel
 check('figure controls only in Figures panel',()=>assert.ok(idx('id="note-panel-figures"')<idx('aria-label="Note figure generator"')&&idx('aria-label="Note figure generator"')<idx('id="note-panel-expression"')));
 check('expression controls in Expression panel',()=>assert.ok(idx('id="note-panel-expression"')<idx('aria-label="Expression ranges"')&&idx('aria-label="Expression ranges"')<idx('id="note-panel-notes"')));
 check('note entry settings and selected note essentials retain separate controls',()=>{assert.match(editor,/aria-label="Note entry"/);assert.match(editor,/<details class="control-fold selected-note-fold" open><summary>Essentials/);});
-check('tab switching preserves data and closes floating properties',()=>{assert.match(vue,/function setNoteEditorTab\(tab:[^)]*\)\{noteEditorTab\.value=tab;noteDetailsPopup\.value=false;/);assert.doesNotMatch(vue.match(/function setNoteEditorTab\([^\n]+/)[0],/project\.value=/);});
+check('tab switching preserves data and closes floating properties',()=>{
+ const body=vue.match(/function setNoteEditorTab\([^\n]*\)\{([\s\S]*?)\n\}/)?.[1];
+ assert.ok(body,'Find the tab switch handler');
+ assert.match(body,/noteEditorTab\.value=tab;\s*noteDetailsPopup\.value=false;/);
+ assert.doesNotMatch(body,/project\.value\s*=/);
+});
 check('keyboard arrows switch tabs and suppress note shortcuts',()=>{assert.match(vue,/function handleNoteTabKey\(event:KeyboardEvent\)/);assert.match(vue,/event\.stopPropagation\(\)/);assert.match(vue,/noteEditorTab\.value!=='notes'/);});
 check('song settings and import are independent dialogs',()=>{for(const t of ['id="song-settings-modal"','id="import-workflow-modal"'])assert.ok(vue.includes(t));});
 check('orchestration groups collapse and map measure settings open in a dialog',()=>{for(const t of ['Roles &amp; playing styles','Piano accompaniment figure','Dynamics and phrase expression'])assert.ok(vue.includes(`<summary>${t}</summary>`));assert.match(vue,/class="note-properties note-properties-popup measure-settings-popup" role="dialog"/);});

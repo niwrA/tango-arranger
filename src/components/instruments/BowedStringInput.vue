@@ -28,6 +28,7 @@ function loadDoubleStop(){
  if(doubleStop.value.length!==2||sounding.value.length)return;
  mode.value='bow';if(style.value==='pizzicato')style.value='arco';
  selected.value=doubleStop.value.map(p=>({...p}));
+ presetStrings=new Set(selected.value.map(p=>p.stringMidi));
 }
 function highlighted(pitch:number|null){
  if(pitch===null||!harmonyView.value||!harmony.value)return false;
@@ -35,6 +36,13 @@ function highlighted(pitch:number|null){
  return harmony.value.pitchClasses.includes(pc)||harmony.value.bass===pc;
 }
 const selected=ref<Position[]>([]),sounding=ref<Position[]>([]);
+let presetStrings=new Set<number>();
+function clearPreset(){
+ if(!presetStrings.size)return;
+ selected.value=selected.value.filter(p=>!presetStrings.has(p.stringMidi));
+ presetStrings.clear();
+}
+watch(()=>harmony.value?.symbol,clearPreset,{flush:'sync'});
 const pointerVoices=new Map<number,InputVoice>(),bowVoices=new Map<number,InputVoice>(),fingerOwners=new Map<number,number>();
 let sequence=0,bowPointer:number|undefined,lastMotion:{x:number;at:number;anchor:number}|undefined;
 function at(event:Event){return event.timeStamp>0?event.timeStamp:performance.now();}
@@ -59,6 +67,7 @@ function select(position:Position,now:number,x:number){
  const rest=selected.value.filter(p=>p.stringMidi!==position.stringMidi);
  if(previous?.pitch!==position.pitch&&rest.some(p=>Math.abs(strings.value.findIndex(s=>s.midi===p.stringMidi)-strings.value.findIndex(s=>s.midi===position.stringMidi))!==1))return;
  if(previous?.pitch!==position.pitch&&rest.length>=2)return;
+ presetStrings.delete(position.stringMidi);
  selected.value=[...rest,...(previous?.pitch===position.pitch?[]:[position])];
  if(bowPointer===undefined)return;
  const voice=bowVoices.get(position.stringMidi);
@@ -142,7 +151,7 @@ function finishGestures(cancelled=false){
  pointerVoices.clear();fingerOwners.clear();releaseBow(now,cancelled);
 }
 function cancelGestures(){finishGestures(true);}
-watch([mode,style,()=>props.instrument,()=>props.disabled],()=>{cancelGestures();selected.value=[];},{flush:'sync'});
+watch([mode,style,()=>props.instrument,()=>props.disabled],()=>{cancelGestures();selected.value=[];presetStrings.clear();},{flush:'sync'});
 onMounted(()=>window.addEventListener('blur',cancelGestures));
 onBeforeUnmount(()=>{window.removeEventListener('blur',cancelGestures);cancelGestures();});
 defineExpose({cancelGestures,finishGestures});

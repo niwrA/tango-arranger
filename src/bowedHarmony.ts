@@ -37,9 +37,12 @@ export function bowedChordPair(inst:string,range:[number,number],chord:SmartHarm
 export function bowedBassTargets(inst:string,range:[number,number],chord:SmartHarmony){
  if(!inst.startsWith('Contrabass'))return [];
  const low=chord.bass??chord.pitchClasses[0];
- return ([[chord.bass===undefined?'Root':'Slash bass',low],['Third / sus',chord.pitchClasses[1]],['Fifth',chord.pitchClasses[2]],['Approach',pitchClass(low-1)]] as const)
-  .flatMap(([label,pc])=>{
-   const pos=options(inst,range,pc,7).sort((a,b)=>Math.abs(a.pitch-37)-Math.abs(b.pitch-37)+(.13*(a.pitch-a.stringMidi-b.pitch+b.stringMidi)))[0];
-   return pos?[{label,...pos}]:[];
-  });
+ const nearest=(pc:number)=>options(inst,range,pc,7).sort((a,b)=>Math.abs(a.pitch-37)-Math.abs(b.pitch-37)+(.13*(a.pitch-a.stringMidi-b.pitch+b.stringMidi)))[0];
+ const root=nearest(low);
+ const approach=root?options(inst,range,pitchClass(low-1),7)
+  .filter(pos=>pos.pitch===root.pitch-1)
+  .sort((a,b)=>Number(a.stringMidi!==root.stringMidi)-Number(b.stringMidi!==root.stringMidi)+(a.pitch-a.stringMidi-b.pitch+b.stringMidi)*.08)[0]:undefined;
+ return ([[chord.bass===undefined?'Root':'Slash bass',root],['Third / sus',nearest(chord.pitchClasses[1])],
+  ['Fifth',nearest(chord.pitchClasses[2])],['Approach',approach]] as const)
+  .flatMap(([label,pos])=>pos?[{label,...pos}]:[]);
 }
