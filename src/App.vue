@@ -4519,6 +4519,8 @@ const reviewOpen=ref(false);
 const reviewAudioResults=ref<Record<string,{rms:number;peak:number;frames:number}>>({});
 let reviewMeterCleanup:(()=>void)|undefined;
 const reviewCloseButton=ref<HTMLButtonElement>();
+const arrangementReviewButton=ref<HTMLButtonElement>();
+let reviewFromToolbar=false;
 function stopReviewMeter(){const cleanup=reviewMeterCleanup;reviewMeterCleanup=undefined;cleanup?.();}
 function startReviewMeter(context:AudioContext,parts:Instrument[],output:GainNode){
  stopReviewMeter();
@@ -4556,13 +4558,19 @@ function scanArrangementReview(){
  reviewFindings.value=diagnoseArrangement(project.value,sourceScore.value,{includeStyle:reviewStyle.value,includeStructural:reviewStructural.value,showDismissed:reviewShowDismissed.value,...(reviewScope.value==='part'?{instrument:noteInst.value}:reviewScope.value==='range'?{from:noteLoopFrom.value-1,to:noteLoopTo.value-1}:{})});
  reviewSelected.value=[];reviewFeedback.value='';
 }
+function openArrangementReviewFromToolbar(){
+ if(arrangementDraft.value)return;
+ reviewFromToolbar=true;
+ openArrangementReview();
+}
 function openArrangementReview(){
  closeSongSettings();reviewProtected.value=false;reviewAudioResults.value={};reviewOpen.value=true;scanArrangementReview();
  void nextTick(()=>reviewCloseButton.value?.focus());
 }
 function closeArrangementReview(restoreFocus=true){
  stopQuickAudition();stopReviewMeter();reviewOpen.value=false;reviewSelected.value=[];reviewProtected.value=false;
- if(restoreFocus)void nextTick(()=>document.querySelector<HTMLElement>('.header-settings')?.focus());
+ const fromToolbar=reviewFromToolbar;reviewFromToolbar=false;
+ if(restoreFocus)void nextTick(()=>{if(fromToolbar&&arrangementReviewButton.value)arrangementReviewButton.value.focus();else document.querySelector<HTMLElement>('.header-settings')?.focus();});
 }
 const reviewFeedback=ref('');
 const reviewVisible=computed(()=>reviewFindings.value.filter(issue=>reviewCategory.value==='all'||issue.category===reviewCategory.value));
@@ -8241,6 +8249,7 @@ async function homePractise(inst:Instrument){
 <button class="secondary lead-add-measure" @click="addBar">+ Add measure to last section</button></section>
 <section v-else-if="active==='arrange'" class="overview-section">
 <div class="arrangement-commandbar" role="group" aria-label="Arrangement views and operations">
+ <button ref="arrangementReviewButton" type="button" class="secondary arrangement-review-action" :disabled="!!arrangementDraft" title="Check and refine arrangement: pitch, harmony, dynamics, balance, playability and style" @click="openArrangementReviewFromToolbar">Review arrangement</button>
  <div class="arrangement-views" role="group" aria-label="Arrangement representation"><button v-for="view in (['map','score','dynamics','rhythm'] as const)" :key="view" type="button" class="secondary" :aria-pressed="arrangementView===view" @click="arrangementView=view">{{view==='map'?'Map':view==='score'?'Score':view==='dynamics'?'Dynamics':'Rhythm'}}</button></div>
  <label class="arrangement-operation">Action <select v-model="arrangementOperation" :disabled="!!arrangementDraft"><option value="select">Select</option><option value="role">Roles</option><option value="dynamics">Dynamics</option><option value="rhythm">Rhythm</option><option value="articulation">Articulation</option><option value="pitch">Pitch</option><option value="create">Generate</option><option value="tempo">Tempo &amp; holds</option></select></label>
  <div v-if="arrangementDraft" class="arrangement-context-actions"><button type="button" class="primary" @click="commitArrangementDraft">Apply</button><button type="button" class="secondary" @click="cancelArrangementDraft">Cancel</button><small role="status">{{arrangementDraft.description}}<span v-if="arrangementView==='map'"> · Switch to Score, Dynamics or Rhythm to see proposed notes</span><span v-if="arrangementDraft.warnings.length"> · {{arrangementDraft.warnings.join('; ')}}</span></small></div>

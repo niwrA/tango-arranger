@@ -52,3 +52,11 @@ const relocate={...issue,patch:{pitch:67}};
 assert.throws(()=>d.refineArrangement(p,conflictScore,[relocate]),/duplicate attack/);
 assert.throws(()=>d.refineArrangement(p,conflictScore,[relocate,{...relocate,patch:{pitch:69}}]),/conflict/);
 console.log('PASS sounding range with transpose and adaptation, assigned bandoneon hand, protected sustained notes and batch conflicts');
+
+const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/App.vue'),'utf8');
+const toolbar=app.slice(app.indexOf('<div class="arrangement-commandbar"'),app.indexOf('<details v-if="arrangementOperation===\'tempo\'"'));
+assert.match(toolbar,/<button[^>]*ref="arrangementReviewButton"[^>]*:disabled="!!arrangementDraft"[^>]*@click="openArrangementReviewFromToolbar">Review arrangement<\/button>/);
+assert.ok(app.includes('@click="openArrangementReview">Review arrangement</button>'),'Song settings retains review entry');
+assert.ok(app.includes('if(arrangementDraft.value)return;\n reviewFromToolbar=true;'));
+assert.ok(app.includes('arrangementReviewButton.value.focus()'));
+console.log('PASS direct arrangement review toolbar action, draft guard and focus restoration');
