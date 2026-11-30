@@ -107,6 +107,8 @@ import {BANDONEON_MODELS,bandoneonModelForPart,bandoneonProfileForPart,physicalB
 import {pizzicatoBank,usesPizzicatoBank,resolveStringTechnique,pizzicatoVariantBank,pizzicatoVariant} from './pizzicatoSamples';
 import {needsSustainingSynth} from './sampleSustain';
 import {arcoBank,canUseArcoSample,openPianoBank} from './openSampleBanks';
+import PianoRecordInput from './components/instruments/PianoRecordInput.vue';
+import {createPianoRecordMonitor} from './pianoRecordModel';
 import {playBowedInputAudio,stopBowedInputAudio} from './bowedInputAudio';
 import {prepareArcoSustain,playArcoSustain,stopArcoSustain,setArcoSustainGain,playSampleGesture} from './arcoSustain';
 import {clampWrittenDuration,dragWrittenDuration,dragWrittenNotePosition,dragWrittenNoteLeftEdge,dragAbsoluteNotePosition,dragAbsoluteNoteLeftEdge} from './noteEditing';
@@ -126,7 +128,7 @@ import type {TangoGesture} from './tangoGestures';
 import {fingerboardStrings,visibleFingerboardFrets,fingerboardMidi,fingerboardMaxFret} from './stringFingerboard';
 import {resolveEditorShortcut,type EditorKind} from './editorShortcuts';
 import {practiceBellowsFrame,referenceBellowsDirection} from './bandoneonPracticeGuide';
-import {bandoneonPlaybackPlan,bellowsGuideMarks,arrangementPlaybackWindow,arrangementCountInEnd,arrangementEventTime,playbackNotesInRange,tiedPlaybackNotes,pianoPedalWindows,type PlaybackOrigin,type BellowsPlaybackSegment} from './arrangementPlayback';
+import {bandoneonPlaybackPlan,bellowsGuideMarks,arrangementPlaybackWindow,arrangementCountInEnd,arrangementEventTime,playbackNotesInRange,tiedPlaybackNotes,pianoPlaybackNotes,pianoPedalWindows,type PlaybackOrigin,type BellowsPlaybackSegment} from './arrangementPlayback';
 import {splitAtMeasureBoundaries,soundingNotesAtBeat,soundingPitchesAtBeat} from './performanceCues';
 import {REHEARSAL_SPEEDS,normalizeRehearsalSpeed,effectiveTempo,beatOffsetTicks,playbackDuration,type RehearsalSpeed} from './playbackSpeed';
 import {suggestViolinPosition} from './violinPositions';
@@ -213,6 +215,8 @@ function stopPlayback(){
   if(captureRecording.value&&typeof expressiveRecordSurface!=='undefined')safeRelease(()=>expressiveRecordSurface.value?.finishGestures?.());
   if(typeof expressiveRecordInput!=='undefined')safeRelease(()=>expressiveRecordInput.clear(performance.now(),captureRecording.value));
   if(typeof expressiveRecordSurface!=='undefined')safeRelease(()=>expressiveRecordSurface.value?.cancelGestures());
+  if(typeof pianoRecordSurface!=='undefined')safeRelease(()=>pianoRecordSurface.value?.cancelGestures());
+  if(typeof pianoRecordMonitor!=='undefined')safeRelease(()=>pianoRecordMonitor.clear());
   if(Tone&&typeof clearRoomTail==='function'&&(wasPlayingArrangement||wasPlayingQuickDraft||noteLoopPlaying.value||rhythmLoopPlaying.value||capturePlaying.value))
     safeRelease(()=>clearRoomTail(Tone.getContext().rawContext as AudioContext));
   // Keep the final held notes when Stop is pressed before the selected range ends.
@@ -2015,6 +2019,23 @@ function midiEditorVisible(){return !homeOpen.value&&!performanceMode.value&&act
 const midiCaptureHeld=new Map<string,{pitch:number;startBeat:number;velocity:number}>();
 const midiPedals=new Map<number,number>();
 const midiPedalEvents=ref<MidiPedalTransition[]>([]);
+const pianoRecordMonitor=createPianoRecordMonitor();
+const SCREEN_PEDAL_CHANNEL=16;
+const pianoRecordPedalDown=ref(false);
+const pianoRecordSplit=ref(false);
+const useExpressivePiano=ref(true);
+const pianoRecordSurface=ref<{cancelGestures:()=>void}|null>(null);
+const showExpressivePiano=computed(()=>captureInputSource.value==='instrument'&&capturePianoPart.value&&captureShowsKeys.value&&useExpressivePiano.value);
+function recordScreenPianoPedal(down:boolean,at:number){
+ pianoRecordPedalDown.value=down;pianoRecordMonitor.pedal(down);
+ if(captureRecording.value&&showExpressivePiano.value)recordMidiPedal(captureElapsedBeats(at),SCREEN_PEDAL_CHANNEL,down);
+}
+function screenPianoAttack(attack:RecordSurfaceAttack){
+ const at=attack.at<=performance.now()?attack.at:undefined;
+ const beat=captureRecording.value?captureElapsedBeats(at):-1;
+ if(beat>=0&&pianoRecordPedalDown.value)recordMidiPedal(beat,SCREEN_PEDAL_CHANNEL,true);
+ expressiveRecordAttack({...attack,pitch:attack.pitch+(project.value.transposeSemitones??0)});
+}
 const midiRhythmName=ref('');
 function saveMidiRhythm(){
  if(capturePlaying.value||!instrumentCaptureRangeMatches.value)return;
@@ -2360,6 +2381,18 @@ function capturePilotSound(attack:RecordSurfaceAttack){
  const inst=noteInst.value;
  const play=()=>{
   const now=Tone.now();
+  if(attack.pianoSurface){
+   const synth=new Tone.Synth({oscillator:{type:'triangle'},envelope:{attack:.008,decay:.19,sustain:.58,release:.23}}).connect(arrangementRoom());
+   synth.volume.value=-9+instrumentGainDb(inst);
+   synth.triggerAttack(Tone.Frequency(attack.pitch,'midi').toFrequency(),now,attack.velocity/127);
+   let closed=false;
+   const dispose=(damped=false)=>{
+    if(closed)return;closed=true;
+    synth.triggerRelease(damped?Tone.now():Math.max(Tone.now(),now+CAPTURE_MONITOR_TAP_SECONDS));
+    setTimeout(()=>synth.dispose(),damped?265:420);
+   };
+   return pianoRecordMonitor.attach(attack.id,{release:()=>dispose(),stop:()=>dispose(true)});
+  }
   if(attack.bowExpression!==undefined){
    return playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch:attack.pitch,velocity:attack.velocity,technique:attack.technique,
     expression:attack.bowExpression,tremolo:attack.bowedTremolo?.rateHz,accent:attack.accent,gainDb:instrumentGainDb(inst)},now);
@@ -2379,7 +2412,7 @@ function capturePilotSound(attack:RecordSurfaceAttack){
  };
  if(Tone?.getContext().state==='running')return play();
  return startAudioFromGesture().then(tone=>{
-  if(inst!==noteInst.value||!expressiveRecordFamily.value)return undefined;
+  if(inst!==noteInst.value||!(attack.pianoSurface?showExpressivePiano.value:expressiveRecordFamily.value))return undefined;
   Tone=tone;return play();
  });
 }
@@ -2388,6 +2421,7 @@ function setCaptureFullscreen(open:boolean,restoreFocus=true,commitHeld=false){
  if(!open){
   if(commitHeld&&captureRecording.value)expressiveRecordSurface.value?.finishGestures?.();
   expressiveRecordInput.clear(performance.now(),commitHeld&&captureRecording.value);expressiveRecordSurface.value?.cancelGestures();
+  pianoRecordSurface.value?.cancelGestures();pianoRecordMonitor.clear();
   if(compactCaptureLayout!==undefined)setCaptureSurface(compactCaptureLayout);
   compactCaptureLayout=undefined;
  }else if(captureInputSource.value==='instrument'&&captureIsGuitar.value){
@@ -2415,6 +2449,7 @@ function toggleCapturePlay(){
 async function toggleCaptureRecord(){
   if(captureRecording.value||midiCaptureStarting.value){stopPlayback();return;}
   if(active.value==='notes'&&captureInputSource.value==='microphone'){void recordFromMicrophone();return;}
+  if(active.value==='notes'&&captureInputSource.value==='instrument'&&capturePianoPart.value)midiPedalEvents.value=[];
   if(active.value==='notes'&&captureInputSource.value==='midi'){
     if(!midiEditorVisible()||noteEditorTab.value!=='capture')return;
     // Initiate audio unlock in the same user gesture as browser MIDI permission.
@@ -2706,10 +2741,12 @@ const captureTakeExport=computed(()=>JSON.stringify({
   input:captureInputSource.value,
   sensitivityPercent:captureInputSource.value==='microphone'?microphoneSensitivity.value:null,
   recordingTransposeSemitones:captureInputSource.value==='microphone'?captureTranspose.value:0,
+  ...(capturePianoPart.value&&instrumentCaptureRangeMatches.value&&midiPedalEvents.value.length?{pedal:midiPedalEvents.value.map(({beat,down})=>({beat,down}))}:{}),
   notes:vocalCapturedNotes.value.map(n=>({
     measure:n.bar+1,beat:Number((n.beat+1).toFixed(3)),
     pitchMidi:n.pitch,pitchName:midiName(n.pitch),durationBeats:n.duration??null,
-    ...(n.stringMidi!==undefined?{stringMidi:n.stringMidi}:{}),...recordedPerformanceFields(n)
+    ...(n.velocity!==undefined?{velocity:n.velocity}:{}),
+    ...(n.stringMidi!==undefined?{stringMidi:n.stringMidi}:{}),...(n.staffOverride?{staffOverride:n.staffOverride}:{}),...recordedPerformanceFields(n)
   }))
 },null,2));
 type RawPitchFrame={timeSeconds:number;beat:number|null;frequencyHz:number|null;midi:number|null;clarity:number|null;levelDbfs:number;sensitivityPercent:number;tempoBpm:number;latencyCorrectionMs:number;};
@@ -2942,7 +2979,12 @@ async function copyCaptureTake(){
   }
 }
 
-async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>){
+function takePedalSpans(){
+ const s=instrumentCaptureSession.value;
+ if(!s||!instrumentCaptureRangeMatches.value||instrumentFamily(s.instrument)!=='Piano'||s.source==='microphone')return [];
+ return capturedPedalSpans(midiPedalEvents.value,(s.lastBar-s.firstBar+1)*s.beatsPerMeasure,s.loop,captureTakeMode.value==='replace',captureRecordedPass);
+}
+async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>,takeOffset?:number){
  if(capturePlaying.value||!notes.length)return;
  const p=project.value,inst=noteInst.value,session=noteLoopSession,editor=active.value;
  try{
@@ -2953,12 +2995,25 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
   const origin=Tone.now()+0.05,secondsPerBeat=60/(project.value.bpm*captureSpeed.value);
   let nextBeat=0;
   const bowed=notes.every(n=>n.bowExpression!==undefined)&&notes.some(n=>n.xmlTieContinuation)&&notes.every(n=>n.startBeat!==undefined);
-  const auditionNotes=bowed?tiedPlaybackNotes(notes.map(n=>({...n,start:n.startBeat!,gate:1})),inst)
+  let pianoPedaled=false;
+  let auditionNotes=bowed?tiedPlaybackNotes(notes.map(n=>({...n,start:n.startBeat!,gate:1})),inst)
    .map(n=>({...n,beat:n.start,startBeat:n.start,held:true})):notes;
+  if(takeOffset!==undefined&&capturePianoPart.value&&notes.every(n=>n.startBeat!==undefined)){
+   const spans=takePedalSpans().filter(s=>s.end>takeOffset).map(s=>({start:Math.max(0,s.start-takeOffset),end:s.end-takeOffset}));
+   if(spans.length){
+    pianoPedaled=true;
+    const authored=notes.map(n=>({...n,start:n.startBeat!,gate:1}));
+    const pedal=assignCapturedPedal(authored,spans);
+    const piano=pianoPlaybackNotes(authored.map((n,i)=>{
+     const p=pedal.get(i);return p?{...n,pianoPedalOffset:p.offset,pianoPedalBeats:p.beats}:n;
+    }));
+    auditionNotes=piano.map(n=>({...n,startBeat:n.start,beat:n.start,duration:noteSoundingDuration(n),held:true}));
+   }
+  }
   for(const n of auditionNotes){
    const pitch=Math.max(0,Math.min(127,n.pitch+(project.value.transposeSemitones??0)));
    const startBeat=n.startBeat??nextBeat,duration=n.duration*secondsPerBeat;
-   const sounding=Math.max(0.01,duration*(validBellowsPressureCurve(n.bellowsPressureCurve)?1:0.9)),time=origin+startBeat*secondsPerBeat;
+   const sounding=Math.max(0.01,duration*(pianoPedaled||validBellowsPressureCurve(n.bellowsPressureCurve)?1:0.9)),time=origin+startBeat*secondsPerBeat;
    if(n.bowExpression!==undefined){
     const transpose=project.value.transposeSemitones??0;
     playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch,velocity:n.velocity??84,durationSeconds:duration,technique:n.technique,
@@ -2970,14 +3025,18 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
     guitarStringMidi:n.stringMidi,guitarFret:n.guitarFret,guitarTechnique:n.guitarTechnique,
     guitarStroke:n.guitarStroke,guitarRightFinger:n.guitarRightFinger,bellowsAttack:n.bellowsAttack,bellowsShake:n.bellowsShake,bellowsPressureCurve:n.bellowsPressureCurve},
     time,n.staffOverride,undefined,false,n.bellowsDirection,n.bellowsPressure);
-   else triggerInstrument(inst,pitch,sounding,time,.7);
+   else triggerInstrument(inst,pitch,sounding,time,(n.velocity??89)/127);
    nextBeat=startBeat+n.duration;
   }
  }
  catch(e){captureFeedback.value='Playback unavailable: '+String(e);}
 }
-function playDraftMeasure(bar:number){void auditionDraft(capturedMelodyForBar(bar).map(n=>({...n,startBeat:n.beat})));}
-function playDraftAll(){void auditionDraft(captureBarNumbers.value.flatMap(b=>capturedMelodyForBar(b).map(n=>({...n,startBeat:(b-captureFirst.value)*project.value.beats+n.beat}))));}
+function playDraftMeasure(bar:number){void auditionDraft(capturedMelodyForBar(bar).map(n=>({...n,startBeat:n.beat})),(bar-captureFirst.value)*project.value.beats);}
+function playDraftAll(){
+ const notes=captureBarNumbers.value.flatMap(bar=>capturedMelodyForBar(bar)
+  .map(n=>({...n,startBeat:(bar-captureFirst.value)*project.value.beats+n.beat})));
+ void auditionDraft(notes,0);
+}
 const captureReviewDetails=ref<HTMLDetailsElement|null>(null);
 const captureReviewOpen=ref(false);
 const captureReviewTiming=ref<CaptureTakeTiming>('draft');
@@ -3042,7 +3101,7 @@ function playCaptureReview(bar?:number):void{
  if(capturePreviewTiming.value==='draft'){if(bar===undefined)playDraftAll();else playDraftMeasure(bar);return;}
  const first=bar??captureFirst.value;
  void auditionDraft(captureDisplayedNotes.value.filter(n=>bar===undefined||n.bar===bar)
-  .map(n=>({...n,startBeat:(n.bar-first)*project.value.beats+n.beat})));
+  .map(n=>({...n,startBeat:(n.bar-first)*project.value.beats+n.beat})),(first-captureFirst.value)*project.value.beats);
 }
 function useCaptureReviewTiming():void{
  if(capturePlaying.value||capturePreviewTiming.value==='draft'||capturePreviewOverlaps.value||!captureReviewProposal.value.length)return;
@@ -3052,7 +3111,7 @@ function useCaptureReviewTiming():void{
 }
 function editDraftNote(bar:number,n:CapturedMelodyNote){
  if(capturePlaying.value)return;
- const index=captureTaps.value.findIndex(t=>t.bar===bar&&t.pitch===n.pitch&&t.stringMidi===n.stringMidi&&t.bandoneonButtonId===n.bandoneonButtonId&&Math.abs(t.beat-n.beat)<0.001);
+ const index=captureTaps.value.findIndex(t=>t.bar===bar&&t.pitch===n.pitch&&t.stringMidi===n.stringMidi&&t.bandoneonButtonId===n.bandoneonButtonId&&t.staffOverride===n.staffOverride&&Math.abs(t.beat-n.beat)<0.001);
  if(index<0){captureFeedback.value='Could not locate the original tap for this note.';return;}
  const p=window.prompt('MIDI pitch (0–127)',String(n.pitch));if(p===null)return;
  const pitch=Number(p);if(!Number.isInteger(pitch)||pitch<0||pitch>127){captureFeedback.value='Invalid pitch.';return;}
@@ -3101,10 +3160,7 @@ function applyCapturedMelody(){
     :{project:project.value,suggestions:[]};
   const chordSummary=chordSuggestionSummary(harmony.suggestions);
   const emptyBars=bars.filter(b=>!takeByBar.get(b)?.length);
-  const session=instrumentCaptureSession.value;
-  const pedalAssignments=session?.source==='midi'&&instrumentCaptureRangeMatches.value&&instrumentFamily(noteInst.value)==='Piano'
-    ?assignCapturedPedal(recorded,capturedPedalSpans(midiPedalEvents.value,bars.length*project.value.beats,session.loop,captureTakeMode.value==='replace',captureRecordedPass))
-    :new Map<number,{offset:number;beats:number}>();
+  const pedalAssignments=assignCapturedPedal(recorded,takePedalSpans());
   let noteIndex=0;
   if(!window.confirm(`Replace ALL existing ${noteInst.value} notes in measures ${bars[0]+1}–${bars.at(-1)!+1} with this take? ${emptyBars.length} unrecorded measure(s) will be cleared. ${protectedBars.length} measure(s) contain protected edits. ${chordSummary?'Add guessed chords only to blank measures ('+chordSummary+'). Existing chords and other instruments are unchanged.':'The lead sheet and other instruments are unchanged.'}`))return;
   try{
@@ -5713,6 +5769,9 @@ watch(captureInputLayout,layout=>{
  fitCaptureStrings();
  if(layout==='keyboard')void nextTick(fitCaptureKeyboardToWidth);
 });
+watch(showExpressivePiano,value=>{
+ if(!value){pianoRecordSurface.value?.cancelGestures();pianoRecordMonitor.clear();pianoRecordPedalDown.value=false;}
+},{flush:'sync'});
 watch(expressiveRecordFamily,(_family,previous)=>{
  if(previous){expressiveRecordInput.clear(performance.now());expressiveRecordSurface.value?.cancelGestures();}
 },{flush:'sync'});
@@ -8785,6 +8844,7 @@ async function homePractise(inst:Instrument){
             <label>{{captureIsGuitar?'First fret':'First semitone'}}<select v-model.number="captureFretStart"><option v-for="start in Math.max(1,captureMaxFret+2-captureFretCount)" :key="start-1" :value="start-1">{{start===1?'Open strings':start-1}}</option></select></label>
             <label>{{captureIsGuitar?'Visible fret positions':'Visible semitones'}}<select :value="captureFretCount" @change="updateCaptureFretCount"><option v-for="count in captureFretCounts" :key="count" :value="count">{{count===captureMaxFret+1?(captureIsGuitar?'All frets':'Full 2 octaves'):count}}</option></select></label>
           </div>
+          <label v-if="capturePianoPart&&captureInputSource==='instrument'" class="capture-setting-check"><input v-model="useExpressivePiano" type="checkbox" :disabled="capturePlaying"/> Expressive piano input</label>
           <div v-show="captureShowsKeys" class="capture-keyboard-settings">
             <label class="capture-setting-check"><input type="checkbox" :checked="captureAutoFit" @change="setCaptureAutoFit(($event.target as HTMLInputElement).checked)"/> Fit available width</label>
             <button type="button" class="secondary" @click="showAllPianoKeys">{{noteInst==='Piano'?'Show all 88 keys (scroll)':'Show full instrument range (scroll)'}}</button>
@@ -8895,7 +8955,14 @@ async function homePractise(inst:Instrument){
       </div>
      </div>
     </template>
-  <div v-if="(capturePianoPart||captureBandoneonLayout)&&captureShowsKeys" ref="capturePianoElement" class="capture-piano-surface">
+  <div v-if="showExpressivePiano" ref="capturePianoElement" class="capture-piano-surface">
+   <label class="capture-setting-check"><input v-model="pianoRecordSplit" type="checkbox" :disabled="capturePlaying"/> Split into left and right hands</label>
+   <PianoRecordInput :config="capturePianoConfig" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch"
+    :split="pianoRecordSplit" ref="pianoRecordSurface"
+    @attack="screenPianoAttack" @release="expressiveRecordInput.release" @pedal="recordScreenPianoPedal"
+    @shift="shiftCapturePianoRange" @toggle="toggleCapturePianoRange"/>
+  </div>
+  <div v-else-if="(capturePianoPart||captureBandoneonLayout)&&captureShowsKeys" ref="capturePianoElement" class="capture-piano-surface">
     <TutorPlayableSurface instrument="Piano" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch" show-target
       :piano-capture="capturePianoConfig" :held-pitches="captureHeldDisplay"
       @down="(event,pitch)=>capturePianoKey(event,pitch)" @move="capturePianoKeyMove"

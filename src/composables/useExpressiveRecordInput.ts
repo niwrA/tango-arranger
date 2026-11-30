@@ -19,6 +19,11 @@ const validPitch=(n:number)=>Number.isInteger(n)&&n>=0&&n<=127;
 export function useExpressiveRecordInput(sink:Sink){
  const held=new Map<string,Held>(),physical=new Map<string,string>();
  let epoch=0;
+ let lastTime=NaN,lastBeat=-1;
+ function beatAt(time:number){
+  if(time===lastTime)return lastBeat;
+  lastTime=time;lastBeat=sink.beat(time);return lastBeat;
+ }
  function release(event:RecordSurfaceRelease){
   const key=held.get(event.id);
   if(!key)return;
@@ -28,8 +33,11 @@ export function useExpressiveRecordInput(sink:Sink){
   if(event.cancelled)key.voice?.stop();
   else key.voice?.release(event.damped);
   const at=key.attack.bellowsAttack==='short'?Math.min(event.at,key.attack.at+65):event.at;
-  const beat=event.cancelled?-1:sink.beat(at);
-  if(key.start<0||beat<key.start)return;
+  const sampledBeat=event.cancelled?-1:beatAt(at);
+  if(key.start<0||sampledBeat<0||at<key.attack.at||sampledBeat<key.start-.04)return;
+  // Native quick taps can straddle audio clock blocks. The shared timestamp
+  // is authoritative for event order; do not drop other members of a chord.
+  const beat=Math.max(key.start,sampledBeat);
   const durationBeats=beat-key.start;
   const g=event.stringGesture;
   const from=g?sink.writePitch(g.startPitch):key.pitch;
@@ -52,7 +60,7 @@ export function useExpressiveRecordInput(sink:Sink){
   if(!validPitch(pitch))return;
   const old=physical.get(event.physicalKey);
   if(old!==undefined)release({id:old,at:event.at,damped:true});
-  const start=sink.beat(event.at);
+  const start=beatAt(event.at);
   if(start>=0)sink.prepare(start);
   const key:Held={attack:event,start,pitch},current=epoch;
   const initialPressure=event.bowExpression??event.bellowsPressure;
@@ -79,7 +87,7 @@ export function useExpressiveRecordInput(sink:Sink){
  function clear(at:number,commit=false){
   // Invalidate pending voices first. Stop/exit must not start fresh audio
   // after a permission or lazy audio load resolves.
-  epoch++;
+  epoch++;lastTime=NaN;lastBeat=-1;
   for(const id of [...held.keys()]){
    const key=held.get(id)!;key.voice?.stop();key.voice=undefined;
    release({id,at,cancelled:!commit});

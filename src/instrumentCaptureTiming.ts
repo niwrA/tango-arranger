@@ -97,7 +97,7 @@ export function quantizeInstrumentCapture(
      ...(event.gesture.partner?{partner:event.gesture.partner.map(point=>({...point}))}:{})}}:{})
    };
    // Different physical strings can deliberately sound the same pitch.
-   result.set(`${bar}:${beat}:${event.pitch}:${event.stringMidi??event.bandoneonButtonId??''}`,note);
+   result.set(`${bar}:${beat}:${event.pitch}:${event.stringMidi??event.bandoneonButtonId??event.staffOverride??''}`,note);
    cursor=round(cursor+segment);remaining=round(remaining-segment);firstSegment=false;
   }
  }
