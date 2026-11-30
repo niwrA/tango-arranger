@@ -19,7 +19,7 @@ after(async()=>{
  finally{await server?.close();}
 });
 
-async function recordFocus(t,inst,viewport,verifyCompact,customize){
+async function recordFocus(t,inst,viewport,verifyCompact,customize,initialize){
  const context=await browser.newContext({hasTouch:true,viewport,serviceWorkers:'block'});
  t.after(()=>context.close());
  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
@@ -35,6 +35,7 @@ async function recordFocus(t,inst,viewport,verifyCompact,customize){
   roles:{A:{[inst]:'melody'}},protectedBars:{},transposeSemitones:1,generatedScore:{[inst]:[]}
  };
  customize?.(project);
+ await initialize?.(page);
  await page.goto(origin);
  await button('Open project file').click();
  await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
@@ -569,4 +570,307 @@ test('Bandoneon Chords plays separate physical bass and treble reeds with no fal
  assert.deepEqual(new Set(notes.filter(n=>n.staffOverride===1).map(n=>n.pitchMidi%12)),new Set([2,5,9]));
  assert.equal(new Set(notes.map(n=>n.bandoneonButtonId)).size,4);
  assert.ok(notes.every(n=>n.bellowsDirection==='pull'));
+});
+
+test('Piano chord strips play a bass inversion and a treble voicing independently and capture the two staffs',async t=>{
+ const h=await recordFocus(t,'Piano',{width:834,height:1194},undefined,p=>{p.transposeSemitones=2;p.bars[0].chord='Dm/F';});
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=surface.getByRole('region',{name:'Playable piano chord strips'});
+ const strip=deck.getByRole('group',{name:'Em/G piano strip',exact:true});
+ assert.equal(await strip.locator('button small').count(),0,'Keep pitches accessible without printing tiny text');
+ assert.match(await strip.getByRole('button',{name:/^Em\/G Bass,/}).getAttribute('aria-label'),/G[1-3]/);
+ const bass=strip.getByRole('button',{name:/^Em\/G Bass,/}),upper=strip.getByRole('button',{name:/^Em\/G Chord,/});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ await bass.scrollIntoViewIfNeeded();
+ const lowerTouch=await h.point(bass,201),upperTouch=await h.point(upper,202);
+ await h.touch('touchStart',[lowerTouch]);
+ assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ assert.equal(await upper.getAttribute('aria-pressed'),'false');
+ await h.touch('touchStart',[lowerTouch,upperTouch]);
+ assert.equal(await upper.getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(155);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.ok(notes.some(n=>n.staffOverride===2&&n.pitchMidi%12===5),'score bass remains written F');
+ assert.deepEqual(new Set(notes.filter(n=>n.staffOverride===1).map(n=>n.pitchMidi%12)),new Set([2,5,9]));
+});
+
+test('Guitar Chords view plucks on contact and records real two-way swipes without autoplay',async t=>{
+ const h=await recordFocus(t,'Guitar I',{width:834,height:1194},undefined,p=>{
+  p.transposeSemitones=0;p.bars[0].chord='Em,G';
+ });
+ const guitar=h.dialog.getByRole('region',{name:'Playable guitar'});
+ await guitar.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=guitar.getByRole('region',{name:'Playable guitar chord strips'});
+ const em=deck.getByRole('group',{name:'Em chord strip',exact:true});
+ const g=deck.getByRole('group',{name:'G chord strip',exact:true});
+ await g.waitFor();
+ assert.equal(await em.locator('[data-string-number]').count(),6);
+ assert.equal(await em.locator('.strip-string:not(.is-muted)').count(),6);
+ assert.equal(await g.locator('.strip-string:not(.is-muted)').count(),6);
+ assert.equal(await h.dialog.getByText('Smart Play',{exact:true}).count(),0);
+ await h.button('Count-in on').click();
+ await h.button('Record and play').click();
+ await h.button('Stop recording').waitFor();
+ const strings=em.locator('.strip-string:not(.is-muted)');
+ assert.ok(await strings.count()>=3);
+ const low=await h.point(strings.first(),191), high=await h.point(strings.last(),191);
+ await h.touch('touchStart',[low]);
+ await strings.first().evaluate(e=>{if(!e.classList.contains('is-sounding'))throw Error('Pointerdown did not immediately pluck');});
+ await h.page.waitForTimeout(120);
+ await h.touch('touchMove',[high]);
+ await h.page.waitForTimeout(120);
+ await h.touch('touchEnd');
+ await h.page.waitForTimeout(420);
+ await h.touch('touchStart',[high]);
+ await h.page.waitForTimeout(120);
+ await h.touch('touchMove',[low]);
+ await h.page.waitForTimeout(120);
+ await h.touch('touchEnd');
+ await h.page.waitForTimeout(560);
+ const notes=await h.finish();
+ assert.ok(notes.filter(n=>n.guitarStroke==='down').length>=2);
+ assert.ok(notes.filter(n=>n.guitarStroke==='up').length>=2);
+ assert.ok(notes.every(n=>Number.isInteger(n.stringMidi)&&Number.isInteger(n.guitarFret)));
+ assert.ok(notes.every(n=>[4,7,11].includes(n.pitchMidi%12)));
+ const review=h.page.locator('#note-panel-capture .capture-draft-review[open]');
+ assert.ok(await review.getByRole('button',{name:'Apply to Guitar I',exact:true}).isVisible());
+});
+
+
+test('Capo and Muted chord strips play a loaded nylon recording with a short muted tail',async t=>{
+ const h=await recordFocus(t,'Guitar I',{width:834,height:1194},async({page})=>{
+  await page.evaluate(()=>{
+   const decoded=new WeakSet();
+   const proto=AudioContext.prototype,decode=proto.decodeAudioData;
+   proto.decodeAudioData=function(...args){return decode.apply(this,args).then(buffer=>{decoded.add(buffer);return buffer;});};
+   window.guitarChordVoices=[];
+   const src=AudioBufferSourceNode.prototype,start=src.start,stop=src.stop;
+   src.start=function(...args){if(decoded.has(this.buffer))window.guitarChordVoices.push({node:this,start:args[0]});return start.apply(this,args);};
+   src.stop=function(...args){const voice=window.guitarChordVoices.find(v=>v.node===this);if(voice)voice.end=args[0];return stop.apply(this,args);};
+  });
+ },p=>{p.transposeSemitones=0;p.bars[0].chord='F#m';});
+ const guitar=h.dialog.getByRole('region',{name:'Playable guitar'});
+ await guitar.getByLabel('Capo').selectOption('2');
+ await guitar.getByLabel('Guitar articulation').selectOption('damp');
+ await guitar.getByRole('button',{name:'Chords',exact:true}).click();
+ const strip=guitar.getByRole('group',{name:'F#m chord strip',exact:true});
+ const first=strip.locator('.strip-string:not(.is-muted)').first();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const point=await h.point(first,192);
+ await h.touch('touchStart',[point]);
+ await h.page.waitForFunction(()=>window.guitarChordVoices.some(x=>x.end>x.start&&x.end-x.start<.14));
+ await h.page.waitForTimeout(140);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.equal(notes[0].guitarCaptureSetup.capo,2);
+ assert.equal(notes[0].pitchMidi,42);
+ assert.equal(notes[0].guitarTechnique,'damp');
+});
+
+test('Opening Chords in cold Free Play warms nylon without sounding a note',async t=>{
+ const h=await openFocusedInstrument(t,'Guitar I',[{pitch:52,start:0,duration:1}]);
+ await h.page.evaluate(()=>{
+  const decoded=new WeakSet();
+  window.guitarWarmEvents={ready:0,sounded:0};
+  const audio=AudioContext.prototype,decode=audio.decodeAudioData;
+  audio.decodeAudioData=function(...args){return decode.apply(this,args).then(buffer=>{decoded.add(buffer);window.guitarWarmEvents.ready++;return buffer;});};
+  const src=AudioBufferSourceNode.prototype,start=src.start;
+  src.start=function(...args){if(decoded.has(this.buffer))window.guitarWarmEvents.sounded++;return start.apply(this,args);};
+ });
+ await h.button('Free Play').click();
+ const pane=h.dialog.getByRole('region',{name:'Instrument Free Play'});
+ await pane.getByRole('button',{name:'Chords',exact:true}).click();
+ await h.page.waitForFunction(()=>window.guitarWarmEvents.ready>=6);
+ await h.page.waitForLoadState('networkidle');
+ assert.equal(await h.page.evaluate(()=>window.guitarWarmEvents.sounded),0);
+ const string=pane.getByRole('group',{name:'Em chord strip',exact:true}).locator('button[data-string-number="6"]');
+ await string.focus();await h.page.keyboard.press('Enter');
+ await h.page.waitForFunction(()=>window.guitarWarmEvents.sounded>0);
+ assert.deepEqual(h.errors,[]);
+});
+
+test('Piano Record opens around middle C even with a low score note and sounds the bundled piano',async t=>{
+ const h=await recordFocus(t,'Piano',{width:834,height:1194},async({page})=>{
+  const panel=page.locator('#note-panel-capture');
+  const keys=panel.locator('.tutor-piano-key');
+  const middle=panel.locator('.tutor-piano-key[data-pitch="60"]');
+  await middle.waitFor();
+  assert.ok(Number(await keys.first().getAttribute('data-pitch'))>=40);
+  await page.waitForFunction(()=>window.pianoMonitor.decoded>=8);
+  assert.equal(await page.evaluate(()=>window.pianoMonitor.sounded),0,'Opening Record does not play a note');
+  await middle.tap();
+  await page.waitForFunction(()=>window.pianoMonitor.sounded===1);
+ },p=>{p.transposeSemitones=0;p.generatedScore.Piano=[{pitch:21,start:0,duration:1}];},async page=>{
+  await page.addInitScript(()=>{
+   const decoded=new WeakSet();
+   window.pianoMonitor={decoded:0,sounded:0};
+   const audio=AudioContext.prototype,decode=audio.decodeAudioData;
+   audio.decodeAudioData=function(...args){
+    return decode.apply(this,args).then(buffer=>{
+     decoded.add(buffer);window.pianoMonitor.decoded++;return buffer;
+    });
+   };
+   const src=AudioBufferSourceNode.prototype,start=src.start;
+   src.start=function(...args){
+    if(decoded.has(this.buffer))window.pianoMonitor.sounded++;
+    return start.apply(this,args);
+   };
+  });
+ });
+ assert.equal(await h.dialog.getByRole('region',{name:'Expressive piano recording'}).count(),1);
+});
+
+test('Compact piano toolbar clearly selects a view, defaults to five voicings, and pages offscreen chords',async t=>{
+ const h=await recordFocus(t,'Piano',{width:390,height:844},undefined,p=>{p.bars[0].chord='G7';p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ const keys=surface.getByRole('button',{name:'Keys',exact:true}),chords=surface.getByRole('button',{name:'Chords',exact:true});
+ const split=surface.getByRole('checkbox',{name:'Split into left and right hands'});
+ assert.equal(await keys.getAttribute('aria-pressed'),'true');
+ assert.equal(await split.count(),1);
+ await chords.click();
+ assert.equal(await chords.getAttribute('aria-pressed'),'true');
+ assert.equal(await keys.getAttribute('aria-pressed'),'false');
+ assert.notEqual(await chords.evaluate(e=>getComputedStyle(e).backgroundColor),await keys.evaluate(e=>getComputedStyle(e).backgroundColor));
+ assert.equal(await split.count(),0);
+ assert.equal(await surface.getByLabel('Position-sensitive velocity').isVisible(),false);
+ await surface.getByText('Touch',{exact:true}).click();
+ assert.ok(await surface.getByLabel('Position-sensitive velocity').isVisible());
+ await surface.getByText('Touch',{exact:true}).click();
+ const deck=surface.getByRole('region',{name:'Playable piano chord strips'});
+ const strip=deck.getByRole('group',{name:'G7 piano strip',exact:true});
+ const inversions=surface.getByRole('combobox',{name:'Inversions'});
+ const voicings=strip.locator('button[data-register]');
+ assert.equal(await inversions.inputValue(),'5');
+ assert.deepEqual(await voicings.evaluateAll(elements=>elements.map(el=>el.dataset.register)),['higher','higher','default','lower','lower']);
+ assert.equal(await strip.locator('.is-bass').count(),3);
+ assert.ok((await strip.locator('.is-bass').allTextContents()).every(label=>/^\d(?:–\d)?$/.test(label.trim())));
+ assert.ok(await strip.locator('.is-bass').evaluateAll(buttons=>buttons.every(button=>{
+  const r=button.getBoundingClientRect(),diagram=button.querySelector('svg').getBoundingClientRect(),oct=button.querySelector('.bass-octave').getBoundingClientRect();
+  return diagram.left>=r.left&&diagram.right<=oct.left&&oct.right<=r.right;
+ })),'Bass diagrams and octave markers fit even in the phone layout');
+ assert.equal(await voicings.first().locator('svg .is-key-active').count(),4);
+ assert.equal(await voicings.first().innerText(),'','No tiny visible pitch or inversion text');
+ await inversions.selectOption('7');assert.equal(await voicings.count(),7);
+ await keys.click();await chords.click();
+ assert.equal(await inversions.inputValue(),'7','The preference survives switching views');
+ await inversions.selectOption('3');assert.equal(await voicings.count(),3);
+ const later=surface.getByRole('button',{name:'Later piano chords'});
+ const earlier=surface.getByRole('button',{name:'Earlier piano chords'});
+ await later.click();
+ await earlier.and(h.page.locator(':enabled')).waitFor();
+ await earlier.click();
+ await earlier.and(h.page.locator(':disabled')).waitFor();
+ await h.page.setViewportSize({width:1280,height:950});
+ await later.waitFor({state:'hidden'});
+});
+
+test('Split piano records independent melody and bass octaves while the momentary pedal is held',async t=>{
+ const h=await recordFocus(t,'Piano',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ await h.dialog.getByRole('checkbox',{name:'Split into left and right hands'}).check();
+ await h.dialog.getByRole('combobox',{name:'Bass octaves'}).selectOption('down');
+ await h.dialog.getByRole('combobox',{name:'Melody octaves'}).selectOption('up');
+ const left=h.dialog.getByRole('group',{name:'Left hand keyboard'});
+ const right=h.dialog.getByRole('group',{name:'Right hand keyboard'});
+ const bass=left.locator('[data-pitch="45"]'),melody=right.locator('[data-pitch="64"]');
+ const pedal=h.dialog.getByRole('button',{name:'Sustain pedal',exact:true});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const sustain=await h.point(pedal,304),low=await h.point(bass,305),high=await h.point(melody,306);
+ await h.touch('touchStart',[sustain]);assert.equal(await pedal.getAttribute('aria-pressed'),'true');
+ await h.touch('touchStart',[sustain,low,high]);
+ assert.equal(await right.locator('[data-pitch="76"]').getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(135);
+ await h.touch('touchEnd',[low,high]);
+ assert.equal(await melody.getAttribute('aria-pressed'),'false');
+ assert.equal(await pedal.getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(135);await h.touch('touchEnd');
+ assert.equal(await pedal.getAttribute('aria-pressed'),'false');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>[n.pitchMidi,n.staffOverride]).sort((a,b)=>a[0]-b[0]),[[33,2],[45,2],[64,1],[76,1]]);
+});
+
+test('Overlapping piano chord buttons release independently and never show an unpressed button as held',async t=>{
+ const h=await recordFocus(t,'Piano',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const strip=surface.getByRole('group',{name:'Em piano strip',exact:true});
+ const bass=strip.getByRole('button',{name:/^Em Bass,/}),octave=strip.getByRole('button',{name:/^Em Bass octave,/});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const first=await h.point(octave,307),second=await h.point(bass,308);
+ await h.touch('touchStart',[first]);assert.equal(await octave.getAttribute('aria-pressed'),'true');
+ assert.equal(await bass.getAttribute('aria-pressed'),'false','Sharing a pitch does not press a different button');
+ await h.touch('touchStart',[first,second]);assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ await h.touch('touchEnd',[first]);
+ assert.equal(await octave.getAttribute('aria-pressed'),'false');
+ assert.equal(await bass.getAttribute('aria-pressed'),'true','The other finger still owns the shared note');
+ await h.page.waitForTimeout(130);await h.touch('touchEnd');
+ assert.equal(await bass.getAttribute('aria-pressed'),'false');
+ const notes=await h.finish();
+ assert.equal(notes.length,2,'The shared bass note should not retrigger or record twice');
+});
+
+test('A piano swipe plays every crossed chord in both directions without letting go of held bass',async t=>{
+ const h=await recordFocus(t,'Piano',{width:1180,height:900},undefined,p=>{
+  p.transposeSemitones=0;p.bars[0].chord='C';p.bars[1].chord='D';p.bars[2].chord='F';
+ });
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const settings=h.dialog.locator('summary[aria-label="Recording settings"]');
+ await settings.click();
+ for(const name of ['Note start grid','Note duration grid']){
+  await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ }
+ await settings.click();
+ const group=name=>surface.getByRole('group',{name:name+' piano strip',exact:true});
+ const chord=name=>group(name).locator('button[data-register="default"]');
+ const bass=group('C').getByRole('button',{name:/^C Bass,/});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const from=await h.point(chord('C'),309),to=await h.point(chord('F'),309),low=await h.point(bass,310);
+ await h.touch('touchStart',[low]);await h.touch('touchStart',[low,from]);
+ assert.equal(await chord('C').getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(170);
+ await h.touch('touchMove',[low,to]);
+ await chord('F').and(h.page.locator('[aria-pressed=true]')).waitFor();
+ assert.equal(await chord('C').getAttribute('aria-pressed'),'false');
+ assert.equal(await chord('F').getAttribute('aria-pressed'),'true');
+ assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(170);
+ await h.touch('touchMove',[low,from]);
+ await chord('C').and(h.page.locator('[aria-pressed=true]')).waitFor();
+ assert.equal(await chord('F').getAttribute('aria-pressed'),'false');
+ assert.equal(await chord('C').getAttribute('aria-pressed'),'true');
+ await h.touch('touchEnd',[from]);
+ assert.equal(await chord('C').getAttribute('aria-pressed'),'false');
+ assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ await h.touch('touchEnd');
+ const notes=await h.finish();
+ const sequence=notes.filter(n=>n.staffOverride===1&&[4,5,6].includes(n.pitchMidi%12)).map(n=>n.pitchMidi%12);
+ assert.deepEqual(sequence,[4,6,5,6,4]);
+ assert.equal(notes.filter(n=>n.staffOverride===2).length,1);
+});
+
+test('Native text selection interrupts a held piano chord without leaving its next touch stuck',async t=>{
+ const h=await recordFocus(t,'Piano',{width:390,height:844},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const strip=surface.getByRole('group',{name:'Em piano strip',exact:true});
+ const chord=strip.locator('button[data-register="default"]');
+ assert.equal(await chord.evaluate(button=>getComputedStyle(button).userSelect),'none');
+ assert.equal(await strip.locator('strong').evaluate(el=>getComputedStyle(el).userSelect),'none');
+ const pos=await h.point(chord,311);
+ await h.touch('touchStart',[pos]);
+ assert.equal(await chord.getAttribute('aria-pressed'),'true');
+ await h.page.evaluate(()=>{
+  const text=document.createElement('span');
+  text.id='test-native-selection';text.textContent='Unrelated text selected by a system callout';
+  document.body.append(text);
+  const range=document.createRange();range.selectNodeContents(text);
+  const selection=document.getSelection();selection.removeAllRanges();selection.addRange(range);
+ });
+ await chord.and(h.page.locator('[aria-pressed=false]')).waitFor();
+ await h.touch('touchEnd');
+ await h.page.evaluate(()=>{document.getSelection().removeAllRanges();document.getElementById('test-native-selection')?.remove();});
+ await h.touch('touchStart',[pos]);
+ assert.equal(await chord.getAttribute('aria-pressed'),'true');
+ await h.touch('touchCancel');
+ assert.equal(await chord.getAttribute('aria-pressed'),'false');
 });

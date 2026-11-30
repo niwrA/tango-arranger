@@ -147,12 +147,12 @@ export function playGuitarNote(ctx:BaseAudioContext,part:string,event:GuitarEven
   const rate=(p:number)=>hz(clamp(p,0,127),ref)/hz(anchor);
   source.playbackRate.setValueAtTime(rate(pitch),at);
   const tail=event.guitarCut?.014:muted?.024:harmonic?.095:.063;
-  const gateEnd=options.held?at+source.buffer.duration/rate(pitch):muted?Math.min(end,at+.086):count>1?Math.min(end,at+spacing*1.32):end;
+  const gateEnd=muted?Math.min(end,at+.086):options.held?at+source.buffer.duration/rate(pitch):count>1?Math.min(end,at+spacing*1.32):end;
   for(const point of paths)if(point.at>t0&&start+point.at*duration<=gateEnd)source.playbackRate.exponentialRampToValueAtTime(rate(point.pitch),start+point.at*duration);
   if(paths.some(point=>start+point.at*duration>gateEnd)&&gateEnd>at)
    source.playbackRate.exponentialRampToValueAtTime(rate(pitchAt((gateEnd-start)/duration)),gateEnd);
   filter.type='lowpass';filter.Q.value=.36;
-  filter.frequency.value=Math.min(ctx.sampleRate*.43,recorded?(event.guitarAttack==='pick'?5000+velocity*8500:3200+velocity*9500):muted?900+velocity*850:connected?1900+velocity*1300:harmonic?4500:2300+velocity*5000);
+  filter.frequency.value=Math.min(ctx.sampleRate*.43,muted?900+velocity*850:recorded?(event.guitarAttack==='pick'?5000+velocity*8500:3200+velocity*9500):connected?1900+velocity*1300:harmonic?4500:2300+velocity*5000);
   const variation=count>1?[1,.81,.90,.84][i%4]:1;
   const strength=.29*velocity**1.36*variation*(recorded?.gain??1)*(muted?.52:connected?.53:harmonic?.61:finger==='p'?1.07:1);
   const attack=Math.min((gateEnd-at)*.25,connected?.013:.002);

@@ -4,7 +4,11 @@
 
 **Bandoneon Chords:** In Bandoneon Record or Free Play, switch from Buttons to Chords. The selected chord lights the real buttons in the current Pull or Push direction. Hold Bass and Right-hand reeds separately or together when a shape fits.
 
+**Guitar Chords:** Switch from Notes to Chords in Guitar Record Focus or Free Play. Tap a string, sweep up or down a strip, or tap the chord name for a complete strum. Shapes follow the configured tuning and capo. The deck has no autoplay; old strum and notes tools remain in Notes.
+
 **Smart Play:** Open the optional panel in Note Editor Record (also in Record Focus). Manual pads use the current chord or scale without changing the main keyboard; restriction is opt-in. Choose Pattern and Play or Record to take to run a meter-appropriate accompaniment on the same loop transport. In Free Play and Tutor, Smart Play offers manual pads only, with Tutor using single pitches for practice.
+
+**Piano Chords:** In expressive Piano Record, switch from Keys to Chords. Play upper chord positions and lower bass notes or octaves separately or together. Tap, hold, or swipe across the chord buttons to play them. Mini keyboards show which keys each voicing plays. Higher and lower inversions sit above and below the central chord. Five voicings and three bass buttons are shown by default. Choose how many voicings to see; the bass buttons show octave numbers. In Keys, use Octaves to double the notes you play, with separate bass and melody options when the keyboard is split. Hold the onscreen sustain pedal in either view, or use Latch when you need a spare finger.
 
 **Recording Studio:** In Note Editor → Record, choose New take, Overdub or Replace armed region. Loop passes stay separate under Review take. Use Punch in/out to write only between two beats within the selected measures, even while monitoring the whole range. Compare, rename, audition or save alternatives in the portable project. Apply is a separate undoable edit and skips protected measures.
 

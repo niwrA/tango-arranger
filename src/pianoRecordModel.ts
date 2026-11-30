@@ -1,3 +1,10 @@
+export type PianoOctaves='off'|'up'|'down';
+/** The contact owns only playable notes; an octave outside the instrument is omitted. */
+export function pianoOctaveNotes(pitch:number,doubling:PianoOctaves,[low,high]:readonly [number,number]):number[]{
+ if(!Number.isInteger(pitch)||pitch<low||pitch>high)return [];
+ const octave=pitch+(doubling==='up'?12:doubling==='down'?-12:0);
+ return octave!==pitch&&octave>=low&&octave<=high?[pitch,octave]:[pitch];
+}
 export type PianoChordQuality='major'|'minor'|'dominant7'|'diminished';
 const shape:Record<PianoChordQuality,readonly number[]>={major:[0,4,7],minor:[0,3,7],dominant7:[0,4,7,10],diminished:[0,3,6]};
 export function pianoManualChord(root:number,quality:PianoChordQuality,range:readonly [number,number]):number[]{

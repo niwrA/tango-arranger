@@ -1,4 +1,4 @@
-import {GUITAR_STANDARD_TUNING} from './guitarFretboard';
+import {GUITAR_STANDARD_TUNING,guitarPitchAtFret} from './guitarFretboard';
 import type {GuitarAudioEvent} from './guitarPlayback';
 
 type Layer='finger'|'pick-light'|'pick-firm';
@@ -8,6 +8,7 @@ type Bank={
  samples:Map<string,GuitarSample>;
  assets?:Map<string,ManifestAsset>;pending?:Promise<number>;manifestRetryAt:number;
  assetRetryAt:Map<string,number>;
+ pendingKeys?:Set<string>;queued?:Map<string,GuitarSampleRequest>;queuedWork?:Promise<number>;
 };
 export type GuitarSampleRequest=GuitarAudioEvent&{pitch:number;velocity:number;slideTo?:number;gesture?:unknown};
 export type GuitarSampleLookup=(event:GuitarSampleRequest)=>GuitarSample|undefined;
@@ -39,15 +40,19 @@ export function guitarPilotLayer(event:Pick<GuitarSampleRequest,'guitarAttack'|'
 }
 function sampleKeys(event:GuitarSampleRequest):string[]{
  // Unsupported gestures stay modeled, and never start a sample request.
- if((event.guitarTechnique!==undefined&&event.guitarTechnique!=='pluck'&&event.guitarTechnique!=='let-ring')||
+ if((event.guitarTechnique!==undefined&&event.guitarTechnique!=='pluck'&&event.guitarTechnique!=='let-ring'&&event.guitarTechnique!=='damp')||
     event.slideTo!==undefined||event.guitarApproachFrom!==undefined||event.gesture)return [];
- const string=event.guitarStringMidi,fret=event.guitarFret;
- if(string===undefined||fret===undefined||!Number.isInteger(fret)||fret<0||fret>24||event.pitch!==string+fret||
-    !(GUITAR_STANDARD_TUNING as readonly number[]).includes(string))return [];
+ const string=event.guitarStringMidi,fret=event.guitarFret,setup=event.guitarCaptureSetup;
+ if(string===undefined||fret===undefined||!Number.isInteger(fret)||fret<0||fret>24||
+    !(GUITAR_STANDARD_TUNING as readonly number[]).includes(string)||
+    (setup?guitarPitchAtFret(string,fret,setup)!==event.pitch:event.pitch!==string+fret))return [];
+ // The recordings use standard tuning and a fret measured from the nut.
+ // The event still carries the player's relative fret and physical string.
+ const anchorFret=event.pitch-string;
  const layer=guitarPilotLayer(event);
  const alternate=layer==='pick-firm'?'pick-light':layer==='pick-light'?'pick-firm':undefined;
- return [0,-1,1,-2,2].flatMap(offset=>{
-  const candidate=fret+offset;
+ return (setup?[0,-1,1,-2,2,-3,3,-4,4]:[0,-1,1,-2,2]).flatMap(offset=>{
+  const candidate=anchorFret+offset;
   return candidate<0||candidate>24?[]:[assetKey(string,candidate,layer),...(alternate?[assetKey(string,candidate,alternate)]:[])];
  });
 }
@@ -75,12 +80,30 @@ function wantedAssets(assets:Map<string,ManifestAsset>,requests:readonly GuitarS
 export function prepareGuitarSamplePilot(ctx:BaseAudioContext,baseUrl:string,requests:readonly GuitarSampleRequest[]=[]):Promise<number>{
  let bank=banks.get(baseUrl);
  if(!bank){bank={samples:new Map(),manifestRetryAt:0,assetRetryAt:new Map()};banks.set(baseUrl,bank);}
- if(bank.pending)return bank.pending;
  const target=bank;
+ if(target.pending){
+  if(!requests.length)return target.pending;
+  let added=false;
+  for(const req of requests.slice(0,48)){
+   const key=sampleKeys(req)[0];
+   if(!key||target.pendingKeys?.has(key)||target.samples.has(key)||target.queued?.has(key))continue;
+   target.queued??=new Map();
+   if(target.queued.size>=24)target.queued.delete(target.queued.keys().next().value!);
+   target.queued.set(key,req);added=true;
+  }
+  if(!added)return target.queuedWork??target.pending;
+  target.queuedWork??=target.pending.then(()=>{
+   const next=[...target.queued?.values()??[]];
+   target.queued=undefined;target.queuedWork=undefined;
+   return prepareGuitarSamplePilot(ctx,baseUrl,next);
+  });
+  return target.queuedWork;
+ }
  if(!target.assets&&Date.now()<target.manifestRetryAt)return Promise.resolve(target.samples.size);
  const take=(assets:Map<string,ManifestAsset>)=>wantedAssets(assets,requests,ctx.sampleRate).filter(id=>
   !target.samples.has(id)&&Date.now()>=(target.assetRetryAt.get(id)??0));
  if(target.assets&&!take(target.assets).length)return Promise.resolve(target.samples.size);
+ target.pendingKeys=new Set(requests.slice(0,2048).flatMap(r=>sampleKeys(r).slice(0,1)));
  target.pending=Promise.resolve().then(async()=>{
   const controller=new AbortController(),active={signal:controller.signal},url=baseUrl+basePath;
   let finishDeadline:()=>void=()=>{};
@@ -123,6 +146,9 @@ export function prepareGuitarSamplePilot(ctx:BaseAudioContext,baseUrl:string,req
        }
        if(copy.size<maxResidentSlots&&bytes+decodedBytes<=GUITAR_SAMPLE_MAX_DECODED_BYTES){
         copy.set(id,{buffer,pitch:row.pitch,gain,decodedBytes});bytes+=decodedBytes;
+        // Live hands can use a ready anchor while the rest of the bank is
+        // loading. Publish a new map so scheduled playback stays frozen.
+        target.samples=new Map(copy);
        }
       }catch{/* Corrupt or temporarily missing asset, retain model fallback. */}
      }
@@ -139,7 +165,7 @@ export function prepareGuitarSamplePilot(ctx:BaseAudioContext,baseUrl:string,req
    target.samples=copy;
    return copy.size;
   }finally{
-   clearTimeout(timeout);target.pending=undefined;
+   clearTimeout(timeout);target.pending=undefined;target.pendingKeys=undefined;
   }
  });
  return target.pending;

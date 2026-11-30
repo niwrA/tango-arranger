@@ -57,16 +57,22 @@ const ctx={
  assert.equal(guitarPilotSample(base,sample(40,{...pos,guitarTechnique:'let-ring'}))?.pitch,40);
  for(const event of [
   sample(40),sample(40,{guitarStringMidi:45,guitarFret:0}),
-  sample(40,{...pos,guitarTechnique:'natural-harmonic'}),sample(40,{...pos,guitarTechnique:'damp'}),
+  sample(40,{...pos,guitarTechnique:'natural-harmonic'}),
+  sample(40,{...pos,guitarCaptureSetup:{capo:2}}),
   sample(40,{...pos,slideTo:45})
  ])assert.equal(guitarPilotSample(base,event),undefined);
  playGuitarNote(ctx,'Guitar',sample(40,pos),.8,{sampleBaseUrl:base});
  playGuitarNote(ctx,'Guitar',sample(40,pos),.8); // synth-only, even with a ready cache
- playGuitarNote(ctx,'Guitar II',sample(40,{...pos,guitarTechnique:'damp'}),.8,{sampleBaseUrl:base});
+ playGuitarNote(ctx,'Guitar II',sample(42,{...pos,guitarCaptureSetup:{capo:2},guitarTechnique:'damp'}),.8,{sampleBaseUrl:base,held:true});
  const [recording,model,damp]=ctx.sources;
  assert.equal(recording.buffer.sample.layer,'finger');
  assert.equal(model.buffer.sample,undefined);
- assert.equal(damp.buffer.sample,undefined);
+ assert.equal(damp.buffer.sample.layer,'finger');
+ assert.ok(damp.stops.at(-1)-.8<.14,'a held muted pluck has a short recorded envelope');
+ assert.equal(guitarPilotSample(base,sample(42,{...pos,guitarCaptureSetup:{capo:2}}))?.pitch,40);
+ assert.equal(guitarPilotSample(base,sample(38,{...pos,guitarCaptureSetup:{tuning:[38,45,50,55,59,64]}}))?.pitch,40);
+ assert.deepEqual(guitarAudioExpression({pitch:42,stringMidi:40,guitarFret:0,guitarCaptureSetup:{capo:2}},1,0).guitarCaptureSetup,{capo:2});
+
  ctx.currentTime=.1;stopGuitarVoices(ctx,p=>p==='Guitar');
  assert.equal(recording.stops.at(-1),.1);assert.equal(model.stops.at(-1),.1);
  assert.ok(damp.stops.at(-1)>.8);
@@ -124,3 +130,27 @@ async function verifyDemandAndRecovery(){
  assert.equal(await hung,0,'even a decoder that never settles cannot hold playback');
  console.log('PASS full catalog preloads only needed/default positions, respects memory, recovers individual misses, and freezes active sessions');
 }
+
+async function verifyUpdatedHintsDuringWarmup(){
+ const byFile=new Map(manifest.assets.map(row=>[row.file,row]));
+ let releaseManifest;
+ const delayed=new Promise(resolve=>{releaseManifest=resolve;});
+ const fetched=[];
+ const l=createDomainLoader({globals:{fetch:async url=>{
+  if(url.endsWith('/manifest.json')){await delayed;return {ok:true,json:async()=>manifest};}
+  const name=url.split('/').at(-1);fetched.push(name);
+  const row=byFile.get(name);if(!row)return {ok:false};
+  const bytes=new ArrayBuffer(row.bytes);bytes.sample=row;return {ok:true,arrayBuffer:async()=>bytes};
+ }}});
+ const bank=l('src/guitarSamplePilot.ts'),c={...ctx,decodeCalls:[],sources:[]};
+ const early=bank.prepareGuitarSamplePilot(c,'/queue/',[sample(40,pos)]);
+ const wanted=sample(52,{guitarStringMidi:40,guitarFret:5,guitarCaptureSetup:{capo:7}});
+ const later=bank.prepareGuitarSamplePilot(c,'/queue/',[wanted]);
+ assert.notEqual(early,later);
+ releaseManifest();
+ await Promise.all([early,later]);
+ assert.ok(fetched.includes('40-12-finger.mp3'));
+ assert.equal(bank.guitarPilotSample('/queue/',wanted)?.pitch,52);
+ console.log('PASS a capo change queued during warmup retains the newer same-string sample request');
+}
+verifyUpdatedHintsDuringWarmup().catch(e=>{console.error(e);process.exitCode=1;});
