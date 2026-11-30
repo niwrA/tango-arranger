@@ -548,3 +548,24 @@ test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard
  assert.equal(await dialog.locator('.bowed-input').count(),0);
  assert.deepEqual(errors,[]);
 });
+
+test('Piano chord strips play a bass inversion and a treble voicing independently and capture the two staffs',async t=>{
+ const h=await recordFocus(t,'Piano',{width:834,height:1194},undefined,p=>{p.transposeSemitones=2;p.bars[0].chord='Dm/F';});
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=surface.getByRole('region',{name:'Playable piano chord strips'});
+ const strip=deck.getByRole('group',{name:'Em/G piano strip',exact:true});
+ const bass=strip.getByRole('button',{name:/^Em\/G Bass,/}),upper=strip.getByRole('button',{name:/^Em\/G Chord,/});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ await bass.scrollIntoViewIfNeeded();
+ const lowerTouch=await h.point(bass,201),upperTouch=await h.point(upper,202);
+ await h.touch('touchStart',[lowerTouch]);
+ assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ assert.equal(await upper.getAttribute('aria-pressed'),'false');
+ await h.touch('touchStart',[lowerTouch,upperTouch]);
+ assert.equal(await upper.getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(155);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.ok(notes.some(n=>n.staffOverride===2&&n.pitchMidi%12===5),'score bass remains written F');
+ assert.deepEqual(new Set(notes.filter(n=>n.staffOverride===1).map(n=>n.pitchMidi%12)),new Set([2,5,9]));
+});

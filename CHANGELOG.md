@@ -1,3 +1,8 @@
+## [Feature] Playable piano chord strips (2026-11-30)
+
+- In Piano Record, switch between **Keys** and **Chords**. Hold an upper voicing and a lower bass key independently or together. The same sustain pedal works in both views.
+- Chord strips draw from nearby lead-sheet harmony and handle slash bass and register choices. The played notes are captured on the appropriate staff; no automatic pattern is started.
+
 ## [Feature] Recorded violin and bass attacks and shared fingerboards (2026-11-30)
 
 - Sample playback now uses a compact local bank with recorded arco and pizzicato attacks. Long bow strokes loop a crossfaded portion of the recording; bow expression and pitch gestures stay editable. Missing samples fall back to the bowed model.

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue';
+import PianoChordStrips from './PianoChordStrips.vue';
+import {pianoPlayableStrip,type PianoChordZone} from '../../pianoChordStrips';
+import type {SmartHarmony} from '../../smartHarmony';
 import TutorPlayableSurface from '../../TutorPlayableSurface.vue';
 import {midiName} from '../../music';
 import {pianoManualChord,pianoSurfaceVelocity,type PianoChordQuality} from '../../pianoRecordModel';
@@ -8,7 +11,7 @@ import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrum
 type Hand=0|1|2;
 type Key={id:string;pitch:number;hand:Hand};
 type Config={bounds:readonly [number,number];range:readonly [number,number]};
-const props=defineProps<{config:Config;registerPitches:readonly number[];targetPitch:number;split:boolean}>();
+const props=defineProps<{config:Config;registerPitches:readonly number[];targetPitch:number;split:boolean;chords?:readonly SmartHarmony[];currentChord?:string;transpose?:number;splitPitch?:number}>();
 const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];
  pedal:[down:boolean,at:number];shift:[delta:number];toggle:[]}>();
 const adjustment=ref(84),positionVelocity=ref(false),pedalMode=ref<'hold'|'toggle'>('hold'),pedal=ref(false);
@@ -16,6 +19,13 @@ const chordRoot=ref(60),chordQuality=ref<PianoChordQuality>('major');
 const chord=computed(()=>pianoManualChord(chordRoot.value,chordQuality.value,props.config.range));
 const chordRoots=computed(()=>Array.from({length:28},(_,i)=>48+i));
 const down=ref<Key[]>([]);
+const pianoView=ref<'keys'|'chords'>('keys');
+const strips=computed(()=>(props.chords??[]).map(h=>pianoPlayableStrip(h,props.config.range,props.transpose??0,props.splitPitch??60)));
+const heldZones=computed(()=>new Set(down.value.map(k=>k.hand+':'+k.pitch)));
+function setView(view:'keys'|'chords'){
+ if(view===pianoView.value)return;
+ cancelGestures();pianoView.value=view;
+}
 const contacts=new Map<number,Key[]>(),keyboardContacts=new Map<string,Key>();let id=0,pedalOwner:number|undefined;
 const left=ref(43),right=ref(60),full=ref<Record<number,boolean>>({1:false,2:false});
 const hands=computed<Hand[]>(()=>props.split?[2,1]:[0]);
@@ -84,6 +94,15 @@ function chordDown(e:PointerEvent){
  try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* ended touch */}
 }
 function chordClick(e:MouseEvent){if(e.detail===0)for(const pitch of chord.value)keyboardTap(e,props.split?1:0,pitch);}
+function stripDown(e:PointerEvent,zone:PianoChordZone){
+ if(e.button!==0||contacts.has(e.pointerId))return;
+ const at=stamp(e),v=velocity(e);
+ const keys=zone.pitches.flatMap(p=>begin(zone.hand,p,at,v)??[]);
+ if(!keys.length)return;
+ contacts.set(e.pointerId,keys);
+ try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* ended touch */}
+}
+function stripTap(e:MouseEvent,zone:PianoChordZone){if(e.detail===0)for(const pitch of zone.pitches)keyboardTap(e,zone.hand,pitch);}
 function setPedal(value:boolean,at:number){
  if(pedal.value===value)return;pedal.value=value;emit('pedal',value,at);
 }
@@ -114,6 +133,10 @@ defineExpose({cancelGestures});
 </script>
 <template>
  <section class="piano-record" aria-label="Expressive piano recording">
+  <div v-if="chords?.length" class="piano-record-controls" role="group" aria-label="Piano view">
+   <button type="button" class="secondary" :aria-pressed="pianoView==='keys'" @click="setView('keys')">Keys</button>
+   <button type="button" class="secondary" :aria-pressed="pianoView==='chords'" @click="setView('chords')">Chords</button>
+  </div>
   <div class="piano-record-controls">
    <label>Velocity <input v-model.number="adjustment" type="range" min="1" max="127"/><output>{{adjustment}}</output></label>
    <label><input v-model="positionVelocity" type="checkbox"/> Position-sensitive velocity</label>
@@ -122,6 +145,9 @@ defineExpose({cancelGestures});
     @pointerdown.prevent="pedalDown" @pointerup="pedalUp" @pointercancel="pedalUp" @lostpointercapture="pedalUp"
     @click="$event.detail===0&&pedalMode==='toggle'&&setPedal(!pedal,stamp($event))" @keydown="pedalKey($event,true)" @keyup="pedalKey($event,false)" @blur="pedalOwner===-1&&resetPedal()">{{pedal?'Sustain on':'Sustain off'}}</button>
   </div>
+  <PianoChordStrips v-if="pianoView==='chords'&&strips.length" :strips="strips" :current="currentChord" :held="heldZones" :transpose="transpose??0"
+   @down="stripDown" @up="contactEnd" @tap="stripTap"/>
+  <template v-else>
   <div v-for="hand in hands" :key="hand" :data-piano-hand="hand" role="group" :aria-label="hand===2?'Left hand keyboard':hand===1?'Right hand keyboard':'Piano keyboard'">
    <strong v-if="hand">{{hand===2?'Left hand':'Right hand'}}</strong>
    <TutorPlayableSurface instrument="Piano" :register-pitches="registerPitches" :target-pitch="targetPitch" show-target
@@ -135,6 +161,7 @@ defineExpose({cancelGestures});
    <button type="button" class="secondary pedal" :disabled="!chord.length"
     @pointerdown.prevent="chordDown" @pointerup="contactEnd" @pointercancel="contactEnd" @lostpointercapture="contactEnd" @click="chordClick">Play chord</button>
   </div>
+  </template>
  </section>
 </template>
 <style scoped>

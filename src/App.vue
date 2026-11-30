@@ -111,6 +111,8 @@ import {BANDONEON_MODELS,bandoneonModelForPart,bandoneonProfileForPart,physicalB
 import {pizzicatoBank,usesPizzicatoBank,resolveStringTechnique,pizzicatoVariantBank,pizzicatoVariant} from './pizzicatoSamples';
 import {needsSustainingSynth} from './sampleSustain';
 import {arcoBank,canUseArcoSample,openPianoBank} from './openSampleBanks';
+import {pianoChordPalette} from './pianoChordStrips';
+import {smartHarmonyAt} from './smartHarmony';
 import PianoRecordInput from './components/instruments/PianoRecordInput.vue';
 import {createPianoRecordMonitor} from './pianoRecordModel';
 import {playBowedInputAudio,setBowedInputGain,stopBowedInputAudio} from './bowedInputAudio';
@@ -1601,7 +1603,7 @@ const smartRecordOpen=ref(false),smartRecordSettings=ref(defaultSmartPlay()),sma
 const smartRecordBar=computed(()=>capturePlaying.value?Math.max(captureFirst.value,capturePlayBar.value):selectedBar.value);
 const smartRecordBeat=computed(()=>capturePlaying.value?Math.max(0,capturePlayBeat.value):0);
 function smartAllowsSounding(pitch:number){
- if(typeof smartRecordOpen==='undefined'||!smartRecordOpen.value||captureInputSource.value!=='instrument')return true;
+ if(typeof smartRecordOpen==='undefined'||!smartRecordOpen.value||captureInputSource.value!=='instrument'||typeof showExpressivePiano!=='undefined'&&showExpressivePiano.value)return true;
  const allowed=smartPitchAllowed(project.value,smartRecordBar.value,smartRecordBeat.value,smartRecordSettings.value.highlight,pitch);
  if(!allowed)captureFeedback.value='Pitch outside the chosen Smart Play guide. Select Free chromatic to unlock it.';
  return allowed;
@@ -2031,7 +2033,7 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
   const session=captureSession;
   const first=captureFirst.value,last=captureLast.value;
   const editor=active.value;
-  const smart=typeof smartRecordOpen!=='undefined'&&editor==='notes'&&captureInputSource.value==='instrument'&&smartRecordOpen.value&&
+  const smart=typeof smartRecordOpen!=='undefined'&&editor==='notes'&&captureInputSource.value==='instrument'&&smartRecordOpen.value&&!(typeof showExpressivePiano!=='undefined'&&showExpressivePiano.value)&&
   smartRecordSettings.value.mode==='pattern'&&(!isGuitarPart(noteInst.value)||!recordGuitarSetupAltered.value)&&
   smartPatterns(project.value.beats).some(x=>x.value===smartRecordSettings.value.pattern)?{...smartRecordSettings.value,part:noteInst.value,dir:smartRecordDirection.value}:undefined;
  const assistedPart=!smart&&editor==='notes'&&expressiveRecordFamily.value==='Guitar'&&recordGuitarCompas.value!=='off'?noteInst.value:undefined;
@@ -2218,6 +2220,8 @@ const pianoRecordSplit=ref(false);
 const useExpressivePiano=ref(true);
 const pianoRecordSurface=ref<{cancelGestures:()=>void}|null>(null);
 const showExpressivePiano=computed(()=>captureInputSource.value==='instrument'&&capturePianoPart.value&&captureShowsKeys.value&&useExpressivePiano.value);
+const recordingPianoChords=computed(()=>showExpressivePiano.value?pianoChordPalette(project.value,capturePlaying.value?captureFirst.value:selectedBar.value):[]);
+const recordingPianoChord=computed(()=>showExpressivePiano.value?smartHarmonyAt(project.value,smartRecordBar.value,smartRecordBeat.value)?.symbol:undefined);
 function recordScreenPianoPedal(down:boolean,at:number){
  pianoRecordPedalDown.value=down;pianoRecordMonitor.pedal(down);
  if(captureRecording.value&&showExpressivePiano.value)recordMidiPedal(captureElapsedBeats(at),SCREEN_PEDAL_CHANNEL,down);
@@ -9206,7 +9210,7 @@ async function homePractise(inst:Instrument){
         <label class="capture-setting-check"><input type="checkbox" v-model="vocalAlignmentEnabled"/> Align lyrics on Apply</label>
       </div>
     <template v-if="captureInputSource!=='microphone'">
-      <SmartPlayPanel v-if="captureInputSource==='instrument'" :project="project" :instrument="noteInst" :bar="smartRecordBar" :beat="smartRecordBeat"
+      <SmartPlayPanel v-if="captureInputSource==='instrument'&&!showExpressivePiano" :project="project" :instrument="noteInst" :bar="smartRecordBar" :beat="smartRecordBeat"
         context="record" v-model:open="smartRecordOpen" v-model:settings="smartRecordSettings" v-model:direction="smartRecordDirection"
         :running="capturePlaying" :altered-guitar="recordGuitarSetupAltered" @transport="toggleSmartRecordTransport"
         @play="(pad,level)=>playSmartPad(noteInst,pad,level,'record')"/>
@@ -9245,7 +9249,7 @@ async function homePractise(inst:Instrument){
     </template>
   <div v-if="showExpressivePiano" ref="capturePianoElement" class="capture-piano-surface">
    <label class="capture-setting-check"><input v-model="pianoRecordSplit" type="checkbox" :disabled="capturePlaying"/> Split into left and right hands</label>
-   <PianoRecordInput :config="capturePianoConfig" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch"
+   <PianoRecordInput :chords="recordingPianoChords" :current-chord="recordingPianoChord" :transpose="project.transposeSemitones??0" :split-pitch="pianoSplit" :config="capturePianoConfig" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch"
     :split="pianoRecordSplit" ref="pianoRecordSurface"
     @attack="screenPianoAttack" @release="expressiveRecordInput.release" @pedal="recordScreenPianoPedal"
     @shift="shiftCapturePianoRange" @toggle="toggleCapturePianoRange"/>
