@@ -620,3 +620,25 @@ test('Capo and Muted chord strips play a loaded nylon recording with a short mut
  assert.equal(notes[0].pitchMidi,42);
  assert.equal(notes[0].guitarTechnique,'damp');
 });
+
+test('Opening Chords in cold Free Play warms nylon without sounding a note',async t=>{
+ const h=await openFocusedInstrument(t,'Guitar I',[{pitch:52,start:0,duration:1}]);
+ await h.page.evaluate(()=>{
+  const decoded=new WeakSet();
+  window.guitarWarmEvents={ready:0,sounded:0};
+  const audio=AudioContext.prototype,decode=audio.decodeAudioData;
+  audio.decodeAudioData=function(...args){return decode.apply(this,args).then(buffer=>{decoded.add(buffer);window.guitarWarmEvents.ready++;return buffer;});};
+  const src=AudioBufferSourceNode.prototype,start=src.start;
+  src.start=function(...args){if(decoded.has(this.buffer))window.guitarWarmEvents.sounded++;return start.apply(this,args);};
+ });
+ await h.button('Free Play').click();
+ const pane=h.dialog.getByRole('region',{name:'Instrument Free Play'});
+ await pane.getByRole('button',{name:'Chords',exact:true}).click();
+ await h.page.waitForFunction(()=>window.guitarWarmEvents.ready>=6);
+ await h.page.waitForLoadState('networkidle');
+ assert.equal(await h.page.evaluate(()=>window.guitarWarmEvents.sounded),0);
+ const string=pane.getByRole('group',{name:'Em chord strip',exact:true}).locator('button[data-string-number="6"]');
+ await string.focus();await h.page.keyboard.press('Enter');
+ await h.page.waitForFunction(()=>window.guitarWarmEvents.sounded>0);
+ assert.deepEqual(h.errors,[]);
+});

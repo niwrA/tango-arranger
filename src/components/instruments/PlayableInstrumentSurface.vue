@@ -5,7 +5,7 @@ import {useExpressiveRecordInput} from '../../composables/useExpressiveRecordInp
 import {startAudioFromGesture} from '../../toneSession';
 import {roomInput,clearRoomTail} from '../../audioEffects';
 import {playGuitarNote} from '../../guitarAudio';
-import {prepareGuitarSamplePilot} from '../../guitarSamplePilot';
+import {prepareGuitarSamplePilot,type GuitarSampleRequest} from '../../guitarSamplePilot';
 import {playBandoneonNote} from '../../bandoneonAudio';
 import {playBowedInputAudio} from '../../bowedInputAudio';
 import {prepareLocalBowed} from '../../localBowedSamples';
@@ -23,6 +23,20 @@ const emit=defineEmits<{played:[attack:RecordSurfaceAttack]}>();
 const surface=ref<{cancelGestures:()=>void}|null>(null);
 const audioError=ref('');
 let context:AudioContext|undefined,generation=0,sounded=false;
+let guitarHints:readonly GuitarSampleRequest[]=[];
+let warmingGuitar=false;
+function warmGuitarChordSamples(requests:GuitarSampleRequest[]){
+ guitarHints=requests;
+ if(!requests.length||props.family!=='Guitar'||props.disabled||props.audioEngine==='synth')return;
+ if(context?.state==='running'){void prepareGuitarSamplePilot(context,import.meta.env.BASE_URL,requests);return;}
+ if(warmingGuitar||props.mode!=='free')return;
+ warmingGuitar=true;const epoch=generation;
+ void startAudioFromGesture().then(tone=>{
+  if(epoch!==generation||props.disabled||props.audioEngine==='synth')return;
+  context=tone.getContext().rawContext as AudioContext;
+  return prepareGuitarSamplePilot(context,import.meta.env.BASE_URL,guitarHints);
+ }).catch(()=>{/* An actual touch will retry audio unlock. */}).finally(()=>{warmingGuitar=false;});
+}
 const input=useExpressiveRecordInput({
  beat:()=>-1,writePitch:pitch=>pitch,prepare(){},record(){},
  sound:attack=>{
@@ -36,7 +50,7 @@ const input=useExpressiveRecordInput({
     bellowsAttack:attack.bellowsAttack,bellowsShake:attack.bellowsShake};
    const gain=props.gainDb??-4;
    const sampleBaseUrl=props.audioEngine!=='synth'?import.meta.env.BASE_URL:undefined;
-   if(props.family==='Guitar'&&sampleBaseUrl!==undefined)void prepareGuitarSamplePilot(ctx,sampleBaseUrl,[event]);
+   if(props.family==='Guitar'&&sampleBaseUrl!==undefined)void prepareGuitarSamplePilot(ctx,sampleBaseUrl,[event,...guitarHints]);
    const destination=roomInput(ctx);
    if(props.family==='BowedStrings'){
     if(sampleBaseUrl!==undefined)void prepareLocalBowed(ctx,sampleBaseUrl,props.instrument,[attack]);
@@ -70,7 +84,7 @@ function attack(event:RecordSurfaceAttack){
  if(props.mode==='tutor')emit('played',event);
 }
 function cancelGestures(){
- generation++;input.clear(performance.now());surface.value?.cancelGestures();
+ generation++;guitarHints=[];input.clear(performance.now());surface.value?.cancelGestures();
  if(sounded&&context)clearRoomTail(context);
  sounded=false;
 }
@@ -82,7 +96,7 @@ defineExpose({cancelGestures});
 <template>
  <DigitalInstrumentSurface ref="surface" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
   compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony" :chords="chords"
-  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch">
+  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @sample-hints="warmGuitarChordSamples">
   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
  </DigitalInstrumentSurface>
  <p v-if="audioError" role="status">{{audioError}}</p>

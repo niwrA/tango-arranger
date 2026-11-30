@@ -130,3 +130,27 @@ async function verifyDemandAndRecovery(){
  assert.equal(await hung,0,'even a decoder that never settles cannot hold playback');
  console.log('PASS full catalog preloads only needed/default positions, respects memory, recovers individual misses, and freezes active sessions');
 }
+
+async function verifyUpdatedHintsDuringWarmup(){
+ const byFile=new Map(manifest.assets.map(row=>[row.file,row]));
+ let releaseManifest;
+ const delayed=new Promise(resolve=>{releaseManifest=resolve;});
+ const fetched=[];
+ const l=createDomainLoader({globals:{fetch:async url=>{
+  if(url.endsWith('/manifest.json')){await delayed;return {ok:true,json:async()=>manifest};}
+  const name=url.split('/').at(-1);fetched.push(name);
+  const row=byFile.get(name);if(!row)return {ok:false};
+  const bytes=new ArrayBuffer(row.bytes);bytes.sample=row;return {ok:true,arrayBuffer:async()=>bytes};
+ }}});
+ const bank=l('src/guitarSamplePilot.ts'),c={...ctx,decodeCalls:[],sources:[]};
+ const early=bank.prepareGuitarSamplePilot(c,'/queue/',[sample(40,pos)]);
+ const wanted=sample(52,{guitarStringMidi:40,guitarFret:5,guitarCaptureSetup:{capo:7}});
+ const later=bank.prepareGuitarSamplePilot(c,'/queue/',[wanted]);
+ assert.notEqual(early,later);
+ releaseManifest();
+ await Promise.all([early,later]);
+ assert.ok(fetched.includes('40-12-finger.mp3'));
+ assert.equal(bank.guitarPilotSample('/queue/',wanted)?.pitch,52);
+ console.log('PASS a capo change queued during warmup retains the newer same-string sample request');
+}
+verifyUpdatedHintsDuringWarmup().catch(e=>{console.error(e);process.exitCode=1;});
