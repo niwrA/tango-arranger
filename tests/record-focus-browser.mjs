@@ -582,24 +582,37 @@ test('Bandoneon overlapping physical and chord contacts sustain until the last r
  const reed=input.locator('.is-chord-button').and(input.getByRole('button',{name:/^Right /})).first();
  const bassKey=input.locator('.is-chord-button').and(input.getByRole('button',{name:/^Left /})).first();
  const push=input.getByRole('button',{name:'→ Push · Close ←'});
- const pointer=(target,type,pointerId)=>target.dispatchEvent(type,{pointerId,button:0,pointerType:'touch'});
+ const settings=h.dialog.locator('summary[aria-label="Recording settings"]');
+ await settings.click();
+ for(const name of ['Note start grid','Note duration grid']){
+  await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ }
+ await settings.click();
  await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
  const orders=[
-  {key:reed,first:reed,second:treble,id:51,release:'pointerup',groupStillHeld:true},
-  {key:reed,first:treble,second:reed,id:53,release:'pointerup',groupStillHeld:false},
-  {key:bassKey,first:bassKey,second:bass,id:55,release:'pointercancel',groupStillHeld:true},
+  {key:reed,first:reed,second:treble,id:51,groupStillHeld:true},
+  {key:reed,first:treble,second:reed,id:53,groupStillHeld:false},
+  {key:bassKey,first:bassKey,second:bass,id:55,groupStillHeld:true},
  ];
- for(const {key,first,second,id,release,groupStillHeld} of orders){
-  await pointer(first,'pointerdown',id);
-  await pointer(second,'pointerdown',id+1);
+ for(const {key,first,second,id,groupStillHeld} of orders){
+  const one=await h.point(first,id),two=await h.point(second,id+1);
+  await h.touch('touchStart',[one]);
+  await h.touch('touchStart',[one,two]);
   assert.ok(await push.isDisabled(),'Any held chord shortcut locks the bellows direction');
-  await pointer(first,release,id);
+  await h.page.waitForTimeout(80);
+  await h.touch('touchEnd',[one]);
   assert.match(await key.getAttribute('class'),/\bis-held\b/);
   assert.equal(await push.isDisabled(),groupStillHeld,'The reversal lock follows the shortcut contact');
   await h.page.waitForTimeout(125);
-  await pointer(second,'pointerup',id+1);
+  await h.touch('touchEnd');
   assert.equal(await input.locator('.capture-bandoneon-key.is-held').count(),0);
  }
+ const pointer=(target,type,pointerId)=>target.dispatchEvent(type,{pointerId,button:0,pointerType:'touch'});
+ await pointer(bassKey,'pointerdown',61);await pointer(bass,'pointerdown',62);
+ await pointer(bassKey,'pointercancel',61);
+ assert.match(await bassKey.getAttribute('class'),/\bis-held\b/);
+ await pointer(bass,'pointercancel',62);
+ assert.equal(await input.locator('.capture-bandoneon-key.is-held').count(),0);
  const notes=await h.finish();
  assert.equal(notes.length,7,'An overlapping note is attacked and recorded once per gesture');
  assert.ok(notes.every(n=>n.bellowsDirection==='pull'));
