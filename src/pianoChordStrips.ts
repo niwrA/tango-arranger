@@ -1,7 +1,7 @@
 import {midiName,parsePitch,sectionKey,type Project} from './music';
 import {pitchClass,resolveSmartHarmony,type SmartHarmony} from './smartHarmony';
 
-export type PianoChordZone={id:string;label:string;hand:1|2;pitches:number[]};
+export type PianoChordZone={id:string;label:string;hand:1|2;pitches:number[];register?:'higher'|'default'|'lower'};
 export type PianoChordStrip={id:string;symbol:string;upper:PianoChordZone[];lower:PianoChordZone[]};
 
 export function pianoChordPalette(project:Project,bar:number):SmartHarmony[]{
@@ -37,16 +37,20 @@ export function pianoPlayableStrip(h:SmartHarmony,range:readonly [number,number]
  const root=pitchClass(h.pitchClasses[0]-transpose),bass=pitchClass((h.bass??h.pitchClasses[0])-transpose);
  const classes=h.pitchClasses.slice(0,4).map(pc=>pitchClass(pc-transpose)).sort((a,b)=>pitchClass(a-root)-pitchClass(b-root));
  const upper:PianoChordZone[]=[],lower:PianoChordZone[]=[];
- const floor=Math.max(lo,split);
- // Rotate the chord tones and keep each upper voicing within one hand's octave.
+ const floor=Math.max(lo,split-7);
+ const rootSpan=Math.max(...classes.map(pc=>pitchClass(pc-root)));
+ const centralRoot=nearest(root,split+5,Math.max(lo,split-2),hi-rootSpan)??nearest(root,split+5,floor,hi-rootSpan);
+ // Nearest playable register on either side of the central root-position chord.
  for(let inversion=0;inversion<classes.length;inversion++){
   const rotated=[...classes.slice(inversion),...classes.slice(0,inversion)];
   const intervals=rotated.map(pc=>pitchClass(pc-rotated[0]));
-  const target=nearest(rotated[0],split+3+inversion*4,floor,hi-Math.max(...intervals));
+  const target=inversion===0&&centralRoot!==undefined?centralRoot:nearest(rotated[0],centralRoot??split+5,floor,hi-Math.max(...intervals));
   if(target===undefined)continue;
-  const pitches=intervals.map(interval=>target+interval);
-  upper.push({id:'upper-'+inversion,label:['Chord','1st inversion','2nd inversion','3rd inversion'][inversion],hand:1,pitches});
+  upper.push({id:'upper-'+inversion,label:['Chord','1st inversion','2nd inversion','3rd inversion'][inversion],hand:1,pitches:intervals.map(i=>target+i)});
  }
+ const center=(upper.find(z=>z.id==='upper-0')??upper[0])?.pitches[0];
+ if(center!==undefined)for(const zone of upper)zone.register=zone.pitches[0]>center?'higher':zone.pitches[0]<center?'lower':'default';
+ upper.sort((a,b)=>b.pitches[0]-a.pitches[0]);
  const b=nearest(bass,split-13,lo,Math.min(hi,split-1));
  if(b!==undefined){
   lower.push({id:'bass',label:'Bass',hand:2,pitches:[b]});

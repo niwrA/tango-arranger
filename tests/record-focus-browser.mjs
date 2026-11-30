@@ -705,18 +705,21 @@ test('Piano exposes more inversions on demand without putting pitches on the but
  const deck=surface.getByRole('region',{name:'Playable piano chord strips'});
  const strip=deck.getByRole('group',{name:'G7 piano strip',exact:true});
  const inversions=deck.getByRole('combobox',{name:'Inversions'});
- const third=strip.getByRole('button',{name:/^G7 3rd inversion,/});
- assert.equal(await third.count(),0,'Auto hides extra inversions in a compact room');
+ const extra=strip.getByRole('button',{name:/^G7 2nd inversion,/});
+ assert.equal(await extra.count(),0,'Auto hides extra inversions in a compact room');
  await inversions.selectOption('more');
- assert.ok(await third.isVisible());
- assert.equal(await third.innerText(),'3rd inversion');
+ assert.ok(await extra.isVisible());
+ const voicings=strip.locator('button[data-register]');
+ assert.deepEqual(await voicings.evaluateAll(elements=>elements.map(el=>el.dataset.register)),['higher','default','lower','lower']);
+ assert.equal(await strip.getByRole('button',{name:/^G7 3rd inversion,/}).locator('svg .is-key-active').count(),4);
+ assert.equal(await extra.innerText(),'','No tiny visible pitch or inversion text');
  await surface.getByRole('button',{name:'Keys',exact:true}).click();
  await surface.getByRole('button',{name:'Chords',exact:true}).click();
  assert.equal(await inversions.inputValue(),'more','The preference survives switching views');
- await inversions.selectOption('simple');assert.equal(await third.count(),0);
+ await inversions.selectOption('simple');assert.equal(await extra.count(),0);
  await h.page.setViewportSize({width:1280,height:900});
  await inversions.selectOption('auto');
- await third.waitFor({state:'visible'});
+ await extra.waitFor({state:'visible'});
 });
 
 test('Split piano records independent melody and bass octaves while the momentary pedal is held',async t=>{

@@ -1,7 +1,7 @@
 ## [Feature] Playable piano chord strips (2026-11-30)
 
 - In Piano Record, switch between **Keys** and **Chords**. Hold an upper voicing and a lower bass key independently or together. The same sustain pedal works in both views. Record opens around middle C and uses piano recordings in Samples mode. Keys can double notes an octave up or down with independent settings for split hands. Hold the onscreen sustain pedal to sustain released keys, or use Latch for one-finger playing.
-- Chord strips draw from nearby lead-sheet harmony and handle slash bass and register choices. Extra inversions appear when there is room; use Basic or All to choose explicitly. Holding overlapping chord buttons keeps their shared notes sounding until the last contact releases. The played notes are captured on the appropriate staff; no automatic pattern is started.
+- Chord strips draw from nearby lead-sheet harmony and handle slash bass and register choices. Mini keyboards show the played voicing, sorted above or below the central chord by pitch. Extra inversions appear when there is room; use Basic or All to choose explicitly. Holding overlapping chord buttons keeps their shared notes sounding until the last contact releases. The played notes are captured on the appropriate staff; no automatic pattern is started.
 
 ## [Feature] Playable guitar chord strips (2026-11-30)
 
