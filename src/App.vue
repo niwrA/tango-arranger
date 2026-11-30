@@ -2064,8 +2064,7 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
     // Warm the selected guitar even when this is the project's first take.
     if(assistedPart)needed.push(assistedPart);
     if(smart)needed.push(smart.part);
-    if(recording&&editor==='notes'&&captureInputSource.value==='instrument'&&
-       (instrumentFamily(noteInst.value)==='Piano'||isGuitarPart(noteInst.value)||typeof localBowedFamily==='function'&&localBowedFamily(noteInst.value)))
+    if(recording&&editor==='notes'&&captureInputSource.value==='instrument'&&(isGuitarPart(noteInst.value)||typeof localBowedFamily==='function'&&localBowedFamily(noteInst.value)))
       needed.push(noteInst.value);
     if(recording&&editor==='notes'&&captureCountIn.value&&chordAt(project.value.bars[first]?.chord??'',project.value.beats,0).trim())
       needed.push('Piano');
