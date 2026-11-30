@@ -16,7 +16,7 @@ const functions=['stopPlayback','startCaptureTransport','beginMelodyPassOnNote',
  'captureGrid','captureElapsedBeats','capturedMelodyForBar','ensureCaptureKeySynth',
  'heldCaptureKeysHasPitch','updateCaptureHeldDisplay','releaseCaptureSynthPitch','monitorCapturePitch','releaseCaptureMonitorPitch',
  'captureKeyEventBeat','startCaptureKeyAudio','capturePianoKey','captureBandoneonWrittenPitch','captureBandoneonDown','releaseCapturePianoKey','capturePianoKeyClick','captureTap',
- 'captureViolinFingerDown','captureViolinFingerMove','captureStringScorePitch','captureStringHeld','auditionDraft','playDraftMeasure','playDraftAll',
+ 'captureViolinFingerDown','captureViolinFingerMove','captureStringScorePitch','captureStringHeld','takePedalSpans','auditionDraft','playDraftMeasure','playDraftAll',
  'editorAuditionCurrent','stopGuitarNoteAudition','auditionEvent'];
 const states=['capturePlaying','captureRecording','captureLoopEnabled','rhythmCaptureTaps','melodyCaptureTaps','captureTaps',
  'captureFrom','captureTo','captureLatency','captureMetronome','captureCountIn','captureCountingIn',
@@ -25,7 +25,7 @@ const states=['capturePlaying','captureRecording','captureLoopEnabled','rhythmCa
  'heldCaptureKeys','captureMonitorPitches','captureMonitorStarts','CAPTURE_MONITOR_TAP_SECONDS','captureModeledVoices','captureHeldDisplay','captureHeldButtons','captureBellowsDirection','captureViolinMode','captureViolinTraces','captureLastExpression',
  'capturePlayBar','capturePlayBeat','captureFeedback','capturePitch','captureSelectedString','captureEditedRhythms',
  'captureSession','compasCaptureQueue','captureKeySynth','captureClickSynth','rhythmAuditionPlaying','captureKind','captureFirst','captureLast',
- 'captureBarNumbers','captureIsGuitar','recordGuitarCompas','captureInputSource','captureMuteBacking','midiCapturePattern','midiCaptureStrength',
+ 'captureBarNumbers','capturePianoPart','midiPedalEvents','captureIsGuitar','recordGuitarCompas','captureInputSource','captureMuteBacking','midiCapturePattern','midiCaptureStrength',
  'auditionEnabled','noteSelectionAudition','guitarNoteAudition'];
 const extracted=[],found=new Set();
 for(const statement of ast.statements){
@@ -46,6 +46,7 @@ const code=ts.transpileModule(extracted.join('\n')+`\nmodule.exports={${function
 const load=createDomainLoader();
 const {quantizeInstrumentCapture}=load('src/instrumentCaptureTiming.ts');
 const {isPlayableKeyActivation}=load('src/playableKeyActivation.ts');
+const {capturedPedalSpans,assignCapturedPedal}=load('src/midiCapture.ts');
 const {planRecordedGuitarCompas}=load('src/guitarCompasCapture.ts');
 const {recordedPerformanceFields}=load('src/recordInstrumentEvents.ts');
 const {validBellowsPressureCurve}=load('src/bellowsPressureCurve.ts');
@@ -53,7 +54,7 @@ const {classifyViolinCapture}=load('src/violinCapture.ts');
 const {isGuitarInstrument}=load('src/guitarFretboard.ts');
 const {capturePosition,addCapturedTap,melodyFromTaps}=load('src/tapCapture.ts');
 const {demoProject,measureArticulation,chordAt,chordTones,midiName,projectInstruments,instrumentFamily}=load('src/music.ts');
-const {playbackNotesInRange,pianoPedalWindows}=load('src/arrangementPlayback.ts');
+const {playbackNotesInRange,pianoPedalWindows,pianoPlaybackNotes}=load('src/arrangementPlayback.ts');
 const {measureLoopEvents}=load('src/measureLoop.ts');
 const ref=value=>({value});
 const computed=definition=>({get value(){return typeof definition==='function'?definition():definition.get();},
@@ -95,7 +96,7 @@ function harness(){
    backing.push(voice);
    return voice;
   },
-  performance:{now:()=>10_000},focusInstrumentAudible:()=>true,projectInstruments,instrumentFamily,setTimeout:(job,ms)=>{timers.push({job,ms});},playbackNotesInRange,pianoPedalWindows,
+  performance:{now:()=>10_000},focusInstrumentAudible:()=>true,projectInstruments,instrumentFamily,setTimeout:(job,ms)=>{timers.push({job,ms});},playbackNotesInRange,pianoPedalWindows,pianoPlaybackNotes,capturedPedalSpans,assignCapturedPedal,
   midiEnabled:false,midiPianoAvailable:inst=>ctx.midiEnabled&&inst.startsWith('Piano'),
   midiTransportDelay:time=>time-100,
   sendMidiPedal:(duration,delay)=>pedals.push({duration,delay}),

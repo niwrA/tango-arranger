@@ -1,10 +1,16 @@
 import type {Note} from './music';
-import {validBellowsPressureCurve} from './bellowsPressureCurve';
+import {validBellowsPressure,validBellowsPressureCurve} from './bellowsPressureCurve';
 
-export type RecordedPerformanceFields=Pick<Note,'guitarAttack'|'guitarTechnique'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
+export type RecordedPerformanceFields=Pick<Note,'technique'|'bowDirection'|'accent'|'bowedTremolo'|'bowExpression'|'bowExpressionCurve'|'guitarAttack'|'guitarTechnique'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
 
 export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedPerformanceFields {
  return {
+  ...(validBellowsPressure(n.bowExpression)?{bowExpression:n.bowExpression}:{}),
+  ...(validBellowsPressureCurve(n.bowExpressionCurve)?{bowExpressionCurve:n.bowExpressionCurve.map(p=>({...p}))}:{}),
+  ...(n.technique!==undefined?{technique:n.technique}:{}),
+  ...(n.bowDirection!==undefined?{bowDirection:n.bowDirection}:{}),
+  ...(n.accent!==undefined?{accent:n.accent}:{}),
+  ...(n.bowedTremolo!==undefined?{bowedTremolo:{...n.bowedTremolo}}:{}),
   ...(n.guitarAttack!==undefined?{guitarAttack:n.guitarAttack}:{}),
   ...(n.guitarTechnique!==undefined?{guitarTechnique:n.guitarTechnique}:{}),
   ...(n.guitarStroke!==undefined?{guitarStroke:n.guitarStroke}:{}),
@@ -20,6 +26,6 @@ export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedP
 }
 
 export type RecordSurfaceAttack={
- id:string; at:number; pitch:number; velocity:number; physicalKey:string; stringMidi?:number; staffOverride?:1|2;
+ id:string; at:number; pitch:number; velocity:number; physicalKey:string; pianoSurface?:true; stringMidi?:number; staffOverride?:1|2;
 } & RecordedPerformanceFields;
-export type RecordSurfaceRelease={id:string;at:number;cancelled?:boolean;damped?:boolean};
+export type RecordSurfaceRelease={id:string;at:number;cancelled?:boolean;damped?:boolean;stringGesture?:import('./violinCapture').ViolinCaptureDecision};
