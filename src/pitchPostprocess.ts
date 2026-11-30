@@ -54,6 +54,43 @@ export function hasLikelyVibrato(samples:ReadonlyArray<{time:number;pitch:number
  return strongest>=0.62;
 }
 
+/** Correct short harmonic runs only when a nearby stable fundamental supports
+ * the correction. Never fold a sustained, in-range melodic leap automatically.
+ * Fractional MIDI is logarithmic: integer frequency ratios map to 12*log2(n).
+ * Raw frames remain immutable. Ambiguous/out-of-range runs are left for rejection.
+ */
+export function correctHarmonicFrames(frames:ReadonlyArray<PitchFrame>,range?:readonly [number,number]):PitchFrame[]{
+ const output=frames.map(f=>({...f}));
+ const usable=(f:PitchFrame)=>f.midi!==null&&Number.isFinite(f.midi)&&f.clarity!==null&&f.clarity>=0.65;
+ const inRange=(p:number)=>!range||p>=range[0]-0.5&&p<=range[1]+0.5;
+ const ratios=[2,3,4,5,6,7,8].map(n=>12*Math.log2(n));
+ for(let i=0;i<frames.length;){
+  const first=frames[i];if(!usable(first)){i++;continue;}
+  let end=i+1;
+  while(end<frames.length&&usable(frames[end])&&Math.abs(frames[end].midi!-first.midi!)<=0.65&&frames[end].timeSeconds-frames[end-1].timeSeconds<=0.12)end++;
+  const center=median(frames.slice(i,end).map(f=>f.midi!));
+  const short=end-i<=3&&frames[end-1].timeSeconds-first.timeSeconds<=0.14;
+  if(short||!inRange(center)){
+   const neighbors=(from:number,to:number)=>frames.slice(from,to).filter(f=>usable(f)&&inRange(f.midi!)&&Math.abs(f.timeSeconds-first.timeSeconds)<=0.30);
+   const left=neighbors(Math.max(0,i-5),i),right=neighbors(end,Math.min(frames.length,end+5));
+   const stable=(a:PitchFrame[])=>a.length>=2&&Math.max(...a.map(f=>f.midi!))-Math.min(...a.map(f=>f.midi!))<=0.65?median(a.map(f=>f.midi!)):null;
+   const a=stable(left),b=stable(right);
+   const harmonic=(p:number)=>ratios.some(d=>Math.abs(Math.abs(center-p)-d)<=0.45);
+   const candidates=[a,b].filter((p):p is number=>p!==null&&harmonic(p));
+   // In-range runs need either matching anchors or a single-frame edge glitch.
+   const agreed=a!==null&&b!==null&&Math.abs(a-b)<=0.55;
+   const target=candidates.length&&(agreed||!inRange(center)||end-i===1)?candidates[0]:null;
+   if(target!==null&&!(candidates.length===2&&Math.abs(candidates[0]-candidates[1])>0.55)){
+    const delta=target-center;
+    const shift=ratios.map(d=>Math.sign(delta)*d).sort((x,y)=>Math.abs(x-delta)-Math.abs(y-delta))[0];
+    for(let k=i;k<end;k++)output[k].midi=frames[k].midi!+shift;
+   }
+  }
+  i=end;
+ }
+ return output;
+}
+
 /** The frame beat is relative to recording start: count-in beats (< 0) are excluded. */
 export function reprocessPitchFrames(
  frames:ReadonlyArray<PitchFrame>,options:PitchPostprocessOptions,
@@ -61,8 +98,8 @@ export function reprocessPitchFrames(
  soundingRange?:readonly [number,number]
 ):ProcessedPitchNote[]{
  if(!Number.isFinite(totalBeats)||totalBeats<=0||!Number.isFinite(scoreShiftSemitones))return [];
- const all=frames.filter(f=>Number.isFinite(f.timeSeconds)&&f.beat!==null&&Number.isFinite(f.beat)&&
-  f.beat!>=0&&f.beat!<totalBeats).sort((a,b)=>a.timeSeconds-b.timeSeconds);
+ const all=correctHarmonicFrames(frames.filter(f=>Number.isFinite(f.timeSeconds)&&f.beat!==null&&Number.isFinite(f.beat)&&
+  f.beat!>=0&&f.beat!<totalBeats).sort((a,b)=>a.timeSeconds-b.timeSeconds),soundingRange);
  const valid=(f:PitchFrame)=>f.midi!==null&&Number.isFinite(f.midi)&&f.clarity!==null&&f.clarity>=0.65&&
   (!soundingRange||(f.midi!>=soundingRange[0]-0.5&&f.midi!<=soundingRange[1]+0.5))&&
    f.midi!-scoreShiftSemitones>=0&&f.midi!-scoreShiftSemitones<=127;
