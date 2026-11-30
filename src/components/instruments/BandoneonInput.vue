@@ -2,9 +2,9 @@
 import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import AppIcon from '../../AppIcon.vue';
 import BandoneonCaptureKeyboard from '../../BandoneonCaptureKeyboard.vue';
-import {bandoneonChordShape,bandoneonChordShapes} from '../../bandoneonChordShapes';
+import {bandoneonChordShapes} from '../../bandoneonChordShapes';
 import {midiName} from '../../music';
-import type {SmartHarmony} from '../../smartHarmony';
+import {resolveSmartHarmony,type SmartHarmony} from '../../smartHarmony';
 import {isPlayableKeyActivation} from '../../playableKeyActivation';
 import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from '../../bandoneonLayout';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
@@ -19,9 +19,10 @@ const attackOptions=[
 const attackStyle=ref<typeof attackOptions[number][0]>('normal');
 const direction=ref<BellowsDirection>(props.initialDirection??'pull'),pressure=ref(1);
 const rearticulate=ref(false);
-const mode=ref<'buttons'|'chords'|'notes'>(props.practice?'buttons':'chords'),selection=ref('');
+const mode=ref<'buttons'|'chords'|'notes'>(props.practice?'buttons':'chords');
 const voicingCount=ref(5),arp=ref<'off'|'up'|'down'>('off'),spread=ref(45),velocity=ref(92),octave=ref(4);
-const autoDirection=ref(false);
+const autoDirection=ref(false),doubleOctave=ref(false);
+const manualSymbol=ref('');
 const pending=new Map<number,ReturnType<typeof setTimeout>[]>();
 const valid=(b:BandoneonButton,dir=direction.value)=>b[dir]-props.transpose>=0&&b[dir]-props.transpose<=127;
 const noteBanks=computed(()=>(['left','right'] as const).map(hand=>{
@@ -41,9 +42,7 @@ const strips=computed(()=>palette.value.map(chord=>{
 }));
 const heldGroups=ref(0);
 const canReverse=computed(()=>rearticulate.value&&!props.practice&&!heldGroups.value);
-const palette=computed(()=>props.chords??[]);
-const harmony=computed(()=>palette.value.find(c=>c.symbol===selection.value)??palette.value.find(c=>c.symbol===props.currentChord)??palette.value[0]);
-const shape=computed(()=>mode.value==='chords'&&harmony.value?bandoneonChordShape(props.layout,direction.value,harmony.value):undefined);
+const palette=computed(()=>{const base=[...(props.chords??[])];const custom=manualSymbol.value.trim()?resolveSmartHarmony(manualSymbol.value.trim(),4,0,'C',0):undefined;return custom&&!base.some(c=>c.symbol===custom.symbol)?[custom,...base]:base;});
 
 // A physical reed has one sounding attack, even when both its key and a
 // chord shortcut hold it. Each contact releases only its own share.
@@ -73,12 +72,12 @@ function setDirection(next:BellowsDirection){
  }
 }
 function action(id:string,at:number,button:BandoneonButton):RecordSurfaceAttack{
- return {id,at,physicalKey:button.id,pitch:button[direction.value],velocity:velocity.value,
+ return {id,at,physicalKey:button.id,pitch:button[direction.value],velocity:mode.value==='buttons'?(attackStyle.value==='short'?98:92):velocity.value,
   ...(attackStyle.value==='shake'?{bellowsShake:7}:attackStyle.value!=='normal'?{bellowsAttack:attackStyle.value}:{}),
   staffOverride:button.hand==='right'?1:2,bandoneonButtonId:button.id,bellowsDirection:direction.value,bellowsPressure:pressure.value};
 }
 function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolean){
- if(props.disabled||event.button!==0||!buttons.length||pointers.has(event.pointerId))return;
+ if(props.disabled||event.button!==0||!buttons.length||buttons.some(b=>!valid(b))||pointers.has(event.pointerId))return;
  const at=stamp(event);
  pointers.set(event.pointerId,{buttons:[],group});
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already released. */}
@@ -96,7 +95,8 @@ function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolea
  ordered.forEach((button,i)=>{if(group&&arp.value!=='off'&&i)timers.push(setTimeout(()=>start(button,performance.now()),i*spread.value));else start(button,at);});
  pending.set(event.pointerId,timers);update();
 }
-function down(event:PointerEvent,button:BandoneonButton){hold(event,[button],false);}
+function noteGroup(button:BandoneonButton){const other=mode.value!=='buttons'&&doubleOctave.value?props.layout.buttons.find(b=>b.hand===button.hand&&valid(b)&&b[direction.value]===button[direction.value]+12):undefined;return other?[button,other]:[button];}
+function down(event:PointerEvent,button:BandoneonButton){hold(event,noteGroup(button),false);}
 function up(event:PointerEvent){
  for(const timer of pending.get(event.pointerId)??[])clearTimeout(timer);pending.delete(event.pointerId);
  const contact=pointers.get(event.pointerId);
@@ -138,8 +138,8 @@ watch(()=>props.practice,cue=>{if(cue){cancelGestures();mode.value='buttons';}})
 watch(()=>props.disabled,blocked=>{if(blocked)cancelGestures();});
 watch(()=>props.layout,()=>cancelGestures());
 const pageHidden=()=>{if(document.hidden)cancelGestures();};
-onMounted(()=>{window.addEventListener('blur',cancelGestures);window.addEventListener('orientationchange',cancelGestures);document.addEventListener('visibilitychange',pageHidden);});
-onBeforeUnmount(()=>{window.removeEventListener('blur',cancelGestures);window.removeEventListener('orientationchange',cancelGestures);document.removeEventListener('visibilitychange',pageHidden);cancelGestures();});
+onMounted(()=>{window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);window.addEventListener('pagehide',cancelGestures);window.addEventListener('blur',cancelGestures);window.addEventListener('orientationchange',cancelGestures);document.addEventListener('visibilitychange',pageHidden);});
+onBeforeUnmount(()=>{window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('pagehide',cancelGestures);window.removeEventListener('blur',cancelGestures);window.removeEventListener('orientationchange',cancelGestures);document.removeEventListener('visibilitychange',pageHidden);cancelGestures();});
 defineExpose({cancelGestures});
 </script>
 <template>
@@ -160,6 +160,7 @@ defineExpose({cancelGestures});
     <label v-if="arp!=='off'">Spacing <input type="range" min="15" max="160" v-model.number="spread" :disabled="held.length>0"/> {{spread}} ms</label>
    </div>
    <template v-if="mode==='chords'">
+    <label>Custom chord <input v-model="manualSymbol" placeholder="e.g. Dm7/F" :disabled="held.length>0"/></label>
     <label>Voicings <select v-model.number="voicingCount" :disabled="held.length>0"><option v-for="n in [1,3,5,7]" :key="n">{{n}}</option></select></label>
     <div class="bandoneon-strips" aria-label="Playable bandoneon chord strips">
      <section v-for="strip in strips" :key="strip.chord.symbol" class="bandoneon-strip" :class="{'current':strip.chord.symbol===currentChord}">
@@ -170,14 +171,15 @@ defineExpose({cancelGestures});
      </section>
     </div>
    </template>
+   <label><input type="checkbox" v-model="doubleOctave" :disabled="held.length>0"/> Octave doubling (where playable)</label>
    <label>Treble octave <select v-model.number="octave" :disabled="held.length>0"><option v-for="n in [2,3,4,5,6,7]" :key="n">{{n}}</option></select></label>
    <div v-for="bank in noteBanks" :key="bank.hand" class="bandoneon-note-bank">
     <strong>{{bank.hand==='left'?'Left hand':'Right hand'}}</strong>
-    <button v-for="b in bank.notes" :key="b.id" type="button" class="secondary" :aria-pressed="held.includes(b.id)" :disabled="disabled" @pointerdown.prevent="down($event,b)" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="isPlayableKeyActivation($event)&&tap($event,b)">{{midiName(b[direction])}}</button>
+    <button v-for="b in bank.notes" :key="b.id" type="button" class="secondary" :aria-pressed="held.includes(b.id)" :disabled="disabled" @pointerdown.prevent="down($event,b)" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="isPlayableKeyActivation($event)&&groupTap($event,noteGroup(b))">{{midiName(b[direction])}}</button>
     <small v-if="!bank.notes.length">No notes in this register</small>
    </div>
   </div>
-  <BandoneonCaptureKeyboard v-if="mode==='buttons'" :chord-buttons="shape?.highlight" :layout="layout" :transpose="transpose" :direction="direction" :disabled="disabled" :held="held" :practice="practice" :allow-held-direction="canReverse"
+  <BandoneonCaptureKeyboard v-if="mode==='buttons'" :layout="layout" :transpose="transpose" :direction="direction" :disabled="disabled" :held="held" :practice="practice" :allow-held-direction="canReverse"
    @direction="setDirection" @down="down" @up="up" @tap="tap">
    <template #practice-cue>
     <slot name="practice-cue"/>
