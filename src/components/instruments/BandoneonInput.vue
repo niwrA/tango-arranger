@@ -23,6 +23,35 @@ const mode=ref<'buttons'|'chords'|'notes'>(props.practice?'buttons':'chords');
 const voicingCount=ref(5),arp=ref<'off'|'up'|'down'>('off'),spread=ref(45),velocity=ref(92),octave=ref(4);
 const autoDirection=ref(false),doubleOctave=ref(false);
 const manualSymbol=ref('');
+const smooth=ref(true),previous=ref<number[]>([]);
+const sweepEnabled=ref(true);
+const sweepContacts=new Map<number,{key:string;hand:string}>();
+const expressionPreset=ref<'steady'|'crescendo'|'diminuendo'|'swell'>('steady');
+const extension=ref(.5),capacityExceeded=ref(false);
+let airAt=0,expressionAt=0,expressionStart=1;
+function advanceAir(at:number){
+ if(airAt&&sounding.size){
+  const raw=extension.value+(direction.value==='pull'?1:-1)*Math.max(0,at-airAt)/1000*sounding.size*pressure.value/20;
+  capacityExceeded.value=raw>1||raw<0;extension.value=Math.max(0,Math.min(1,raw));
+ }
+ airAt=at;
+}
+let clock:ReturnType<typeof setInterval>|undefined;
+function tick(){
+ const at=performance.now();advanceAir(at);
+ if(mode.value==='buttons'||!sounding.size||expressionPreset.value==='steady')return;
+ const t=Math.min(1,(at-expressionAt)/900);
+ const delta=expressionPreset.value==='crescendo'?.5*t:expressionPreset.value==='diminuendo'?-.5*t:.5*Math.sin(Math.PI*t);
+ const p=Math.max(.35,Math.min(1.5,expressionStart+delta));
+ if(Math.abs(p-pressure.value)>.008){pressure.value=p;emit('expression',p,at);}
+}
+function voiceDistance(notes:readonly BandoneonButton[],dir:BellowsDirection){
+ if(!previous.value.length)return 0;
+ const pitches=notes.map(b=>b[dir]);
+ return pitches.reduce((sum,p)=>sum+Math.min(...previous.value.map(q=>Math.abs(p-q))),0)/Math.max(1,pitches.length)
+ +previous.value.reduce((sum,p)=>sum+Math.min(...pitches.map(q=>Math.abs(p-q))),0)/previous.value.length;
+}
+
 const pending=new Map<number,ReturnType<typeof setTimeout>[]>();
 const valid=(b:BandoneonButton,dir=direction.value)=>b[dir]-props.transpose>=0&&b[dir]-props.transpose<=127;
 const noteBanks=computed(()=>(['left','right'] as const).map(hand=>{
@@ -38,7 +67,7 @@ const strips=computed(()=>palette.value.map(chord=>{
  const unique=new Map<string,BandoneonButton[]>();
  for(const s of shapes){const key=s.reeds.map(b=>b[dir]).sort((a,b)=>a-b).join(',');if(!unique.has(key)&&s.reeds.every(b=>valid(b,dir)))unique.set(key,s.reeds);}
  const basses=props.layout.buttons.filter(b=>b.hand==='left'&&valid(b,dir)&&b[dir]%12===(chord.bass??chord.pitchClasses[0])).sort((a,b)=>a[dir]-b[dir]);
- return {chord,dir,voices:[...unique.values()].slice(0,voicingCount.value),basses:basses.filter((b,i)=>!i||b[dir]!==basses[i-1][dir])};
+ return {chord,dir,voices:[...unique.values()].map((notes,i)=>({notes,cost:i*.12+(smooth.value?voiceDistance(notes,dir):0)})).sort((a,b)=>a.cost-b.cost).slice(0,voicingCount.value).map(v=>v.notes),basses:basses.filter((b,i)=>!i||b[dir]!==basses[i-1][dir])};
 }));
 const heldGroups=ref(0);
 const canReverse=computed(()=>rearticulate.value&&!props.practice&&!heldGroups.value);
@@ -61,7 +90,7 @@ function stamp(event:Event){
 }
 function setDirection(next:BellowsDirection){
  if(props.disabled||next===direction.value||pointers.size&&!canReverse.value)return;
- const at=performance.now();
+ const at=performance.now();advanceAir(at);
  // Every old sounding reed ends before any new reed starts, all on a
  // shared timestamp. Captured pointer ownership follows the new attack ID.
  for(const key of sounding.values())emit('release',{id:key.id,at});
@@ -78,7 +107,8 @@ function action(id:string,at:number,button:BandoneonButton):RecordSurfaceAttack{
 }
 function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolean){
  if(props.disabled||event.button!==0||!buttons.length||buttons.some(b=>!valid(b))||pointers.has(event.pointerId))return;
- const at=stamp(event);
+ const at=stamp(event);advanceAir(at);
+ if(!sounding.size){expressionAt=at;expressionStart=pressure.value;}
  pointers.set(event.pointerId,{buttons:[],group});
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already released. */}
  const ordered=group&&arp.value!=='off'?[...buttons].sort((a,b)=>(a[direction.value]-b[direction.value])*(arp.value==='up'?1:-1)):buttons;
@@ -86,6 +116,7 @@ function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolea
  function start(button:BandoneonButton,time:number){
   const contact=pointers.get(event.pointerId);if(!contact)return;
   contact.buttons=[...contact.buttons,button];
+  advanceAir(time);
   const key=sounding.get(button.id);
   if(key){key.contacts++;return;}
   const id='bellows:'+ ++sequence;
@@ -97,17 +128,17 @@ function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolea
 }
 function noteGroup(button:BandoneonButton){const other=mode.value!=='buttons'&&doubleOctave.value?props.layout.buttons.find(b=>b.hand===button.hand&&valid(b)&&b[direction.value]===button[direction.value]+12):undefined;return other?[button,other]:[button];}
 function down(event:PointerEvent,button:BandoneonButton){hold(event,noteGroup(button),false);}
-function up(event:PointerEvent){
- for(const timer of pending.get(event.pointerId)??[])clearTimeout(timer);pending.delete(event.pointerId);
- const contact=pointers.get(event.pointerId);
+function up(event:PointerEvent){sweepContacts.delete(event.pointerId);releasePointer(event.pointerId,stamp(event),event.type!=='pointerup');}
+function releasePointer(pointer:number,at:number,cancelled=false){
+ for(const timer of pending.get(pointer)??[])clearTimeout(timer);pending.delete(pointer);
+ const contact=pointers.get(pointer);
  if(!contact)return;
- const at=stamp(event);
- pointers.delete(event.pointerId);
+ advanceAir(at);pointers.delete(pointer);
  for(const button of contact.buttons){
   const key=sounding.get(button.id);
   if(!key||--key.contacts>0)continue;
   sounding.delete(button.id);
-  emit('release',{id:key.id,at,cancelled:event.type!=='pointerup'});
+  emit('release',{id:key.id,at,cancelled});
  }
  update();
 }
@@ -118,28 +149,38 @@ function tap(event:MouseEvent,button:BandoneonButton){
  emit('release',{id,at});
 }
 
-function groupDown(event:PointerEvent,buttons:readonly BandoneonButton[],dir=direction.value){if(dir!==direction.value){if(pointers.size)return;setDirection(dir);}hold(event,buttons,true);}
+function groupDown(event:PointerEvent,buttons:readonly BandoneonButton[],dir=direction.value){if(dir!==direction.value){if(pointers.size)return;setDirection(dir);}hold(event,buttons,true);if(pointers.has(event.pointerId)){if(buttons.every(b=>b.hand==='right'))previous.value=buttons.map(b=>b[dir]);const target=event.currentTarget as HTMLElement;if(target.dataset.sweep)sweepContacts.set(event.pointerId,{key:target.dataset.sweep,hand:buttons[0].hand});}}
 function groupTap(event:MouseEvent,buttons:readonly BandoneonButton[],dir=direction.value){
  if(props.disabled||!isPlayableKeyActivation(event))return;
  if(dir!==direction.value){if(pointers.size)return;setDirection(dir);}
  for(const button of buttons)if(!held.value.includes(button.id))tap(event,button);
 }
+function sweep(event:PointerEvent){
+ const active=sweepContacts.get(event.pointerId);if(!active||!sweepEnabled.value)return;
+ const target=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLButtonElement>('[data-sweep]');
+ const key=target?.dataset.sweep;if(!key||key===active.key||target?.disabled)return;
+ const [symbol,kind,index]=key.split('|'),strip=strips.value.find(s=>s.chord.symbol===symbol);
+ if(!strip||strip.dir!==direction.value)return;
+ const notes=kind==='v'?strip.voices[Number(index)]:[strip.basses[Number(index)]];
+ if(!notes?.length||notes.some(b=>!b||b.hand!==active.hand))return;
+ releasePointer(event.pointerId,stamp(event));hold(event,notes,true);active.key=key;
+}
 function setPressure(event:Event){
  const p=Number((event.target as HTMLInputElement).value);
- if(Number.isFinite(p)&&p>=.35&&p<=1.5){pressure.value=p;emit('expression',p,stamp(event));}
+ if(Number.isFinite(p)&&p>=.35&&p<=1.5){advanceAir(stamp(event));pressure.value=p;expressionStart=p;expressionAt=stamp(event);emit('expression',p,stamp(event));}
 }
 function cancelGestures(){
  const at=performance.now();
  for(const {id} of sounding.values())emit('release',{id,at,cancelled:true});
  for(const timers of pending.values())for(const timer of timers)clearTimeout(timer);pending.clear();
- pointers.clear();sounding.clear();update();
+ advanceAir(at);pointers.clear();sounding.clear();sweepContacts.clear();update();
 }
 watch(()=>props.practice,cue=>{if(cue){cancelGestures();mode.value='buttons';}});
 watch(()=>props.disabled,blocked=>{if(blocked)cancelGestures();});
 watch(()=>props.layout,()=>cancelGestures());
 const pageHidden=()=>{if(document.hidden)cancelGestures();};
-onMounted(()=>{window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);window.addEventListener('pagehide',cancelGestures);window.addEventListener('blur',cancelGestures);window.addEventListener('orientationchange',cancelGestures);document.addEventListener('visibilitychange',pageHidden);});
-onBeforeUnmount(()=>{window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('pagehide',cancelGestures);window.removeEventListener('blur',cancelGestures);window.removeEventListener('orientationchange',cancelGestures);document.removeEventListener('visibilitychange',pageHidden);cancelGestures();});
+onMounted(()=>{clock=setInterval(tick,40);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);window.addEventListener('pagehide',cancelGestures);window.addEventListener('blur',cancelGestures);window.addEventListener('orientationchange',cancelGestures);document.addEventListener('visibilitychange',pageHidden);});
+onBeforeUnmount(()=>{if(clock!==undefined)clearInterval(clock);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('pagehide',cancelGestures);window.removeEventListener('blur',cancelGestures);window.removeEventListener('orientationchange',cancelGestures);document.removeEventListener('visibilitychange',pageHidden);cancelGestures();});
 defineExpose({cancelGestures});
 </script>
 <template>
@@ -154,20 +195,24 @@ defineExpose({cancelGestures});
     <button v-for="dir in (['pull','push'] as const)" :key="dir" type="button" class="secondary" :aria-pressed="direction===dir&&!autoDirection" :disabled="disabled||held.length>0" @click="autoDirection=false;setDirection(dir)">{{dir}}</button>
     <button type="button" class="secondary" :aria-pressed="autoDirection" :disabled="disabled||held.length>0" @click="autoDirection=!autoDirection">Auto (chords)</button>
     <label>Pressure <input type="range" min=".35" max="1.5" step=".01" :value="pressure" :disabled="disabled" @input="setPressure"/> {{inputPressure}}%</label>
+    <label>Expression <select v-model="expressionPreset"><option value="steady">Manual</option><option value="crescendo">Crescendo</option><option value="diminuendo">Diminuendo</option><option value="swell">Swell</option></select></label>
     <label>Velocity <input type="range" min="1" max="127" v-model.number="velocity"/></label>
     <label>Articulation <select v-model="attackStyle" :disabled="disabled||held.length>0"><option v-for="[id,_,label] in attackOptions" :key="id" :value="id">{{label}}</option></select></label>
     <label>Arpeggio <select v-model="arp" :disabled="held.length>0"><option value="off">Block</option><option value="up">Ascending</option><option value="down">Descending</option></select></label>
     <label v-if="arp!=='off'">Spacing <input type="range" min="15" max="160" v-model.number="spread" :disabled="held.length>0"/> {{spread}} ms</label>
    </div>
+   <div class="bandoneon-view-switch"><label title="Experimental estimate: 20 single-button seconds at reference pressure">Estimated bellows opening <meter min="0" max="1" :value="extension"/> {{Math.round(extension*100)}}%</label><button type="button" class="secondary" :disabled="disabled||held.length>0" @click="extension=.5;capacityExceeded=false">Air valve / reset</button><small v-if="capacityExceeded">Estimated limit reached; reverse direction or reset while silent.</small></div>
    <template v-if="mode==='chords'">
+    <label><input type="checkbox" v-model="smooth"/> Smooth voice leading</label>
+    <label><input type="checkbox" v-model="sweepEnabled"/> Sweep chords</label>
     <label>Custom chord <input v-model="manualSymbol" placeholder="e.g. Dm7/F" :disabled="held.length>0"/></label>
     <label>Voicings <select v-model.number="voicingCount" :disabled="held.length>0"><option v-for="n in [1,3,5,7]" :key="n">{{n}}</option></select></label>
-    <div class="bandoneon-strips" aria-label="Playable bandoneon chord strips">
+    <div class="bandoneon-strips" @pointermove.prevent="sweep" aria-label="Playable bandoneon chord strips">
      <section v-for="strip in strips" :key="strip.chord.symbol" class="bandoneon-strip" :class="{'current':strip.chord.symbol===currentChord}">
       <strong>{{strip.chord.symbol}} <small>{{strip.dir}}</small></strong>
-      <button v-for="(notes,i) in strip.voices" :key="'v'+i" type="button" class="secondary" :aria-pressed="notes.every(b=>held.includes(b.id))&&direction===strip.dir" :disabled="disabled||held.length>0&&direction!==strip.dir" @pointerdown.prevent="groupDown($event,notes,strip.dir)" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="groupTap($event,notes,strip.dir)">{{notes.map(b=>midiName(b[strip.dir])).join(' ')}}</button>
+      <button v-for="(notes,i) in strip.voices" :key="'v'+i" :data-sweep="strip.chord.symbol+'|v|'+i" type="button" class="secondary" :aria-pressed="notes.every(b=>held.includes(b.id))&&direction===strip.dir" :disabled="disabled||held.length>0&&direction!==strip.dir" @pointerdown.prevent="groupDown($event,notes,strip.dir)" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="groupTap($event,notes,strip.dir)">{{notes.map(b=>midiName(b[strip.dir])).join(' ')}}</button>
       <small v-if="!strip.voices.length">No playable voicing</small>
-      <button v-for="bass in strip.basses" :key="bass.id" type="button" class="secondary bass" :aria-pressed="held.includes(bass.id)&&direction===strip.dir" :disabled="disabled||held.length>0&&direction!==strip.dir" @pointerdown.prevent="groupDown($event,[bass],strip.dir)" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="groupTap($event,[bass],strip.dir)">Bass {{midiName(bass[strip.dir])}}</button>
+      <button v-for="(bass,i) in strip.basses" :key="bass.id" :data-sweep="strip.chord.symbol+'|b|'+i" type="button" class="secondary bass" :aria-pressed="held.includes(bass.id)&&direction===strip.dir" :disabled="disabled||held.length>0&&direction!==strip.dir" @pointerdown.prevent="groupDown($event,[bass],strip.dir)" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="groupTap($event,[bass],strip.dir)">Bass {{midiName(bass[strip.dir])}}</button>
      </section>
     </div>
    </template>
