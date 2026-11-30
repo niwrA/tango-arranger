@@ -12,6 +12,7 @@ const props=defineProps<{
  /** Only Learn can temporarily expose an authored natural-harmonic touch. */
  harmonicTouch?:TutorHarmonicTouch;
  /** Record uses its explicit written-pitch bounds, not the score-following tutor window. */
+ holdPianoWithKeyboard?:boolean;
  pianoCapture?:{bounds:readonly [number,number];range?:readonly [number,number];pitchUnavailable?:(pitch:number)=>boolean};
 }>();
 const emit=defineEmits<{
@@ -21,6 +22,7 @@ const emit=defineEmits<{
  'piano-range-shift':[semitones:number];
  'piano-range-toggle':[];
  tap:[event:MouseEvent,pitch:number,location?:TutorInputLocation];
+ 'piano-keyboard-hold':[event:KeyboardEvent|FocusEvent,pitch:number,pressed:boolean];
 }>();
 const family=computed(()=>instrumentFamily(props.instrument));
 const strings=computed(()=>fingerboardStrings(props.instrument));
@@ -138,6 +140,12 @@ function tap(event:MouseEvent,pitch:number|null,location?:TutorInputLocation){
  // Pointer activation went through down/up. Native keyboard/AT click uses detail 0.
  if(!props.disabled&&isPlayableKeyActivation(event)&&pitch!==null)emit('tap',event,pitch,location);
 }
+function pianoKeyboardHold(event:KeyboardEvent,pitch:number,pressed:boolean){
+ if(!props.holdPianoWithKeyboard||!['Enter',' '].includes(event.key)||pianoKeyDisabled(pitch))return;
+ event.preventDefault();
+ if(!event.repeat)emit('piano-keyboard-hold',event,pitch,pressed);
+}
+function pianoKeyboardBlur(event:FocusEvent,pitch:number){if(props.holdPianoWithKeyboard)emit('piano-keyboard-hold',event,pitch,false);}
 function label(pitch:number){return midiName(pitch).replace('#','♯');}
 </script>
 
@@ -178,6 +186,7 @@ function label(pitch:number){return midiName(pitch).replace('#','♯');}
       :data-pitch="key.pitch" :style="{left:key.left+'%',width:key.width+'%'}"
       :aria-label="label(key.pitch)+' piano key'" :aria-pressed="held.has(key.pitch)" :disabled="pianoKeyDisabled(key.pitch)"
       @pointerdown.prevent="down($event,key.pitch)" @pointermove.prevent="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
+      @keydown="pianoKeyboardHold($event,key.pitch,true)" @keyup="pianoKeyboardHold($event,key.pitch,false)" @blur="pianoKeyboardBlur($event,key.pitch)"
       @click="tap($event,key.pitch)"><span><b v-if="pianoPracticeFeedback?.has(key.pitch)" aria-hidden="true">{{pianoPracticeFeedback.get(key.pitch)?'✓ ':'× '}}</b>{{label(key.pitch)}}</span></button>
    </div>
   </div>

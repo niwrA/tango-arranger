@@ -1,3 +1,4 @@
+import {normalizeRecordingStudio} from './recordingStudio';
 import {bellowsPressureText,sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import {bandoneonPlaybackPlan,bellowsGuideMarks,playbackNotesInRange,type BellowsGuideMark} from './arrangementPlayback';
 import {GUITAR_NOTATION_MAX_FRET,GUITAR_TECHNIQUE_LABELS,GUITAR_WRITTEN_OCTAVE,STANDARD_GUITAR_TUNING,guitarVoices,guitarWrittenFinger,guitarWrittenPosition,isGuitarTechnique,type GuitarVoice,type NotatedGuitarNote} from './guitarNotation';
@@ -212,7 +213,7 @@ function writeVoice(notes:Note[],bar:number,beats:number,key='C',voice?:number,s
       ?[original,{...n,noteheadColor,pitch:n.gesture.partner[0].pitch,pianoFinger:undefined,...(guitarMode?{stringMidi:undefined,finger:undefined,guitarRightFinger:undefined,guitarFret:undefined,guitarBarre:undefined,guitarTechnique:undefined,guitarStroke:undefined}:{}),bandoneonButtonId:undefined,gesture:undefined,slideTo:undefined,lyric:undefined,lyric2:undefined,melisma:undefined,melisma2:undefined}]
       :[original];
   });
-  const events=notationNotes.map(n=>({stringMidi:n.stringMidi,guitarFret:n.guitarFret,guitarTechnique:n.guitarTechnique,guitarRightFinger:n.guitarRightFinger,guitarStroke:n.guitarStroke,guitarBarre:n.guitarBarre,noteheadColor:n.noteheadColor,gesture:n.gesture,bowedTremolo:n.bowedTremolo,finger:n.finger,pianoFinger:authoredPianoFinger(n),bowDirection:n.bowDirection,bellowsDirection:n.bellowsDirection,bellowsPressure:n.bellowsPressure,bellowsPressureCurve:n.bellowsPressureCurve,bellowsShake:n.bellowsShake,bellowsAttack:n.bellowsAttack,bandoneonButtonId:n.bandoneonButtonId,pitch:n.pitch,accent:n.accent,start:Math.round((n.start-offset)*DIV),end:Math.round((n.start-offset+n.duration)*DIV),originStart:Math.round((n.start-offset)*DIV),originEnd:Math.round((n.start-offset+n.duration)*DIV),technique:n.technique,articulation:n.articulation,xmlTieContinuation:n.xmlTieContinuation,xmlVoice:n.xmlVoice,xmlStaff:n.xmlStaff,slideTo:n.slideTo,approachSlideFrom:n.approachSlideFrom,vibrato:n.vibrato,swellTo:n.swellTo,subito:n.subito,velocity:n.velocity,lyric:n.lyric,syllabic:n.syllabic,lyric2:n.lyric2,syllabic2:n.syllabic2,melisma:n.melisma,melisma2:n.melisma2}))
+  const events=notationNotes.map(n=>({stringMidi:n.stringMidi,guitarFret:n.guitarFret,guitarTechnique:n.guitarTechnique,guitarRightFinger:n.guitarRightFinger,guitarStroke:n.guitarStroke,guitarBarre:n.guitarBarre,noteheadColor:n.noteheadColor,gesture:n.gesture,bowedTremolo:n.bowedTremolo,bowExpression:n.bowExpression,bowExpressionCurve:n.bowExpressionCurve,finger:n.finger,pianoFinger:authoredPianoFinger(n),bowDirection:n.bowDirection,bellowsDirection:n.bellowsDirection,bellowsPressure:n.bellowsPressure,bellowsPressureCurve:n.bellowsPressureCurve,bellowsShake:n.bellowsShake,bellowsAttack:n.bellowsAttack,bandoneonButtonId:n.bandoneonButtonId,pitch:n.pitch,accent:n.accent,start:Math.round((n.start-offset)*DIV),end:Math.round((n.start-offset+n.duration)*DIV),originStart:Math.round((n.start-offset)*DIV),originEnd:Math.round((n.start-offset+n.duration)*DIV),technique:n.technique,articulation:n.articulation,xmlTieContinuation:n.xmlTieContinuation,xmlVoice:n.xmlVoice,xmlStaff:n.xmlStaff,slideTo:n.slideTo,approachSlideFrom:n.approachSlideFrom,vibrato:n.vibrato,swellTo:n.swellTo,subito:n.subito,velocity:n.velocity,lyric:n.lyric,syllabic:n.syllabic,lyric2:n.lyric2,syllabic2:n.syllabic2,melisma:n.melisma,melisma2:n.melisma2}))
     .filter(n=>n.end>0&&n.start<barTicks).map(n=>({...n,start:Math.max(0,n.start),end:Math.min(barTicks,n.end)}))
     .filter(n=>n.end>n.start);
   // A fixed 1/16-beat grid avoids unsupported note lengths and makes
@@ -336,7 +337,13 @@ function writeVoice(notes:Note[],bar:number,beats:number,key='C',voice?:number,s
         const pressureClip=pressureSpan>0?bellowsPressureText(sliceBellowsPressureCurve(latest.bellowsPressureCurve,
          (begin-latest.originStart)/pressureSpan,(endSegment-latest.originStart)/pressureSpan)):'';
         const pressureXml=pressureClip?'<other-technical print-object="no">tango-bellows-pressure-curve:'+pressureClip+'</other-technical>':'';
-        const technicalXml=technicalMarks||bellowsTechnical||pressureXml?'<technical>'+technicalMarks+bellowsTechnical+pressureXml+'</technical>':'';
+        const bowClip=pressureSpan>0?bellowsPressureText(sliceBellowsPressureCurve(latest.bowExpressionCurve,
+         (begin-latest.originStart)/pressureSpan,(endSegment-latest.originStart)/pressureSpan)):'';
+        const bowXml=bowClip?'<other-technical print-object="no">tango-bow-expression-curve:'+bowClip+'</other-technical>':
+         (Number.isFinite(latest.bowExpression)?'<other-technical print-object="no">tango-bow-expression:'+latest.bowExpression+'</other-technical>':'');
+        const bowStringXml=Number.isFinite(latest.bowExpression)&&Number.isInteger(latest.stringMidi)?
+         '<other-technical print-object="no">tango-bow-string:'+latest.stringMidi+'</other-technical>':'';
+        const technicalXml=technicalMarks||bellowsTechnical||pressureXml||bowXml||bowStringXml?'<technical>'+technicalMarks+bellowsTechnical+pressureXml+bowXml+bowStringXml+'</technical>':'';
         const notations=(tieStop||tieStart||articulationMarks||fermataXml||glissXml||tremoloXml||technicalXml||(j===0&&tupletMarks))?`<notations>${tieStop?'<tied type="stop"/>':''}${tieStart?'<tied type="start"/>':''}${fermataXml}${j===0?tupletMarks:''}${articulationMarks}${glissXml}${tremoloXml}${technicalXml}</notations>`:'';
         // A collapsed unison with the same onset can represent several source
         // events. Leave that head unmarked so the editor never guesses.
@@ -1078,6 +1085,7 @@ export async function loadProject(file:File):Promise<Project>{
   const p=JSON.parse(raw) as Project;
   if(p.version!==1||!Array.isArray(p.bars))throw Error('Unsupported project format');
   validateProjectBandoneonLayouts(p);
+  if(p.recordingStudio!==undefined)p.recordingStudio=normalizeRecordingStudio(p.recordingStudio,p.bars.length,p.beats);
   p.sectionKeys??=inferSectionKeys(p);
   return p;
 }

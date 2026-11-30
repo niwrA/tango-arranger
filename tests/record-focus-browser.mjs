@@ -1,5 +1,6 @@
 // Browser acceptance for the production build. Run npm run build first.
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {after,before,test} from 'node:test';
 import {chromium} from 'playwright';
 import {preview} from 'vite';
@@ -18,7 +19,7 @@ after(async()=>{
  finally{await server?.close();}
 });
 
-async function recordFocus(t,inst,viewport,verifyCompact){
+async function recordFocus(t,inst,viewport,verifyCompact,customize){
  const context=await browser.newContext({hasTouch:true,viewport,serviceWorkers:'block'});
  t.after(()=>context.close());
  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
@@ -33,6 +34,7 @@ async function recordFocus(t,inst,viewport,verifyCompact){
   bars:Array.from({length:4},()=>({section:'A',melody:[],chord:'Em'})),
   roles:{A:{[inst]:'melody'}},protectedBars:{},transposeSemitones:1,generatedScore:{[inst]:[]}
  };
+ customize?.(project);
  await page.goto(origin);
  await button('Open project file').click();
  await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
@@ -349,4 +351,200 @@ test('Bandoneon Record uses the available width in compact and full-screen layou
  const inner=await board.boundingBox(),outer=await compact.boundingBox();
  assert.ok(inner.width>=outer.width-18,`Compact keyboard must follow panel width: ${inner.width}/${outer.width}`);
  assert.equal(await compact.getByRole('button',{name:'Bandoneon',exact:true}).getAttribute('aria-pressed'),'true');
+});
+
+test('Record Focus two-hand guitar freezes the grip for a strum and keeps Drop D slide metadata',async t=>{
+ const {page,button,dialog,touch,point,finish}=await recordFocus(t,'Guitar I',{width:834,height:1194});
+ const guitar=dialog.locator('.guitar-input');
+ const key=(string,fret)=>guitar.locator('button[data-string-midi="'+string+'"][data-fret="'+fret+'"]');
+ const bass=key(40,2),higher=key(40,4);
+ await guitar.getByLabel('Guitar tuning').selectOption('dropD');
+ await guitar.getByLabel('Capo').selectOption('2');
+ assert.match(await key(40,0).innerText(),/E2/);
+ await guitar.getByLabel('Capo').selectOption('0');
+ assert.match(await key(40,0).innerText(),/D2/);
+ await button('Fret + strum').click();
+ await button('Hybrid').click();
+ await button('Count-in on').click();await button('Record and play').click();await button('Stop recording').waitFor();
+ const pad=guitar.getByRole('group',{name:'Guitar strum strings, low strings first'});
+ const lowStrum=pad.getByRole('button',{name:/Strum string 6/});
+ const highStrum=pad.getByRole('button',{name:/Strum string 1/});
+ await bass.scrollIntoViewIfNeeded();const finger=await point(bass,1);
+ await touch('touchStart',[finger]);
+ assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ assert.equal(await guitar.locator('.guitar-input-key.is-sounding').count(),0);
+ const pluck=await point(lowStrum,2);
+ await touch('touchStart',[finger,pluck]);
+ await touch('touchMove',[finger,await point(highStrum,2)]);
+ await page.waitForTimeout(140);await touch('touchEnd');
+ await page.waitForTimeout(180);
+ await highStrum.focus();await page.keyboard.press('Enter');
+ await page.waitForTimeout(230);
+ await button('Play notes').click();
+ await guitar.getByLabel('Finger motion').selectOption('slide');
+ const slideStart=await point(bass,3),slideEnd=await point(higher,3);
+ await touch('touchStart',[slideStart]);await page.waitForTimeout(75);
+ await touch('touchMove',[slideEnd]);await page.waitForTimeout(90);await touch('touchEnd');
+ await page.waitForTimeout(150);
+ await touch('touchStart',[slideStart]);await touch('touchMove',[slideEnd]);await touch('touchCancel');
+ const notes=await finish();
+ assert.ok(notes.some(n=>n.stringMidi===40&&n.pitchMidi===39&&n.guitarFret===2&&n.guitarAttack==='pick'));
+ assert.ok(notes.some(n=>n.stringMidi===64&&n.guitarAttack==='finger'));
+ const slides=notes.filter(n=>n.gesture?.kind==='portamento');
+ assert.equal(slides.length,1);assert.equal(slides[0].gesture.points[0].pitch,39);assert.equal(slides[0].gesture.points.at(-1).pitch,41);
+ assert.equal(slides[0].guitarCaptureSetup.tuning[0],38);
+});
+
+test('Record Focus can reattack two held bisonoric buttons at the same reversal',async t=>{
+ const {page,button,dialog,touch,point,finish}=await recordFocus(t,'Bandoneon I',{width:834,height:1194});
+ const input=dialog.getByRole('region',{name:'Expressive bandoneon recording'});
+ const reverse=input.getByRole('checkbox',{name:'Reattack held buttons on reversal'});
+ await reverse.check();
+ await input.getByRole('slider',{name:'Bellows pressure'}).fill('1.15');
+ const keys=input.locator('.capture-bandoneon-key').filter({visible:true});
+ const picks=await keys.evaluateAll(all=>all.map((el,i)=>({i,t:el.title})).filter(e=>{
+  const m=e.t.match(/pull (\S+) \/ push (\S+)/);return m&&m[1]!==m[2];
+ }).slice(0,2).map(e=>e.i));
+ assert.equal(picks.length,2);
+ const [one,two]=picks.map(i=>keys.nth(i));
+ await button('Count-in on').click();await button('Record and play').click();await button('Stop recording').waitFor();
+ await one.scrollIntoViewIfNeeded();await two.scrollIntoViewIfNeeded();
+ await touch('touchStart',[await point(one,11),await point(two,12)]);
+ await page.waitForTimeout(160);
+ const push=button('→ Push · Close ←');assert.equal(await push.isEnabled(),true);
+ await push.evaluate(el=>el.click());
+ assert.match(await one.getAttribute('class'),/\bis-held\b/);assert.match(await two.getAttribute('class'),/\bis-held\b/);
+ await page.waitForTimeout(140);await touch('touchEnd');
+ const notes=await finish();
+ for(const id of new Set(notes.map(n=>n.bandoneonButtonId))){
+  const pair=notes.filter(n=>n.bandoneonButtonId===id);assert.equal(pair.length,2);
+  assert.deepEqual(pair.map(n=>n.bellowsDirection),['pull','push']);
+  assert.notEqual(pair[0].pitchMidi,pair[1].pitchMidi);
+  assert.ok(pair.every(n=>n.bellowsPressure===1.15));
+ }
+ assert.equal(new Set(notes.map(n=>n.bandoneonButtonId)).size,2);
+});
+
+test('Recording Studio keeps independent loop takes and clips a held punch note without changing the score before Apply',async t=>{
+ const h=await recordFocus(t,'Piano',{width:834,height:1194});
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});
+ await settings.click();
+ const mode=h.dialog.getByLabel('Recording mode',{exact:true});
+ assert.equal(await mode.inputValue(),'new');
+ await h.dialog.getByLabel('Punch in/out',{exact:true}).check();
+ await h.dialog.getByLabel('Punch in (beats from range start)',{exact:true}).fill('0.5');
+ await h.dialog.getByLabel('Punch out (beats from range start)',{exact:true}).fill('2');
+ await h.dialog.getByLabel('Mute backing while recording',{exact:true}).check();
+ await settings.click();
+ await h.dialog.getByRole('button',{name:'Count-in on',exact:true}).click();
+ await h.dialog.getByRole('button',{name:'Loop off',exact:true}).click();
+ await h.dialog.getByRole('button',{name:'Record and play',exact:true}).click();
+ await h.dialog.getByText(/Rec · m1 beat 1/).waitFor();
+ const white=h.dialog.locator('.tutor-piano-key:not(.tutor-black-key)');
+ const pianoPoint=async (key,id)=>{const box=await key.boundingBox();assert.ok(box);return {x:box.x+box.width*.5,y:box.y+box.height*.8,id};};
+ const c=await pianoPoint(white.nth(2),71);
+ await h.touch('touchStart',[c]);
+ await h.dialog.getByText(/Rec · m1 beat 3/).waitFor();
+ await h.touch('touchEnd');
+ await h.dialog.getByText(/Rec · m1 beat 2.+pass 2/).waitFor({timeout:17000});
+ const d=await pianoPoint(white.nth(4),72);
+ await h.touch('touchStart',[d]);await h.page.waitForTimeout(150);await h.touch('touchEnd');
+ await h.finish();
+ const studio=h.page.getByRole('region',{name:'Recording takes',exact:true});
+ const picker=studio.getByLabel('Compare takes',{exact:true});
+ const passes=await picker.locator('option').allTextContents();
+ assert.equal(passes.filter(x=>x.includes('pass')).length,2);
+ const first=await picker.locator('option').filter({hasText:'pass 1'}).getAttribute('value');
+ await picker.selectOption(first);
+ const take=JSON.parse(await h.page.getByRole('textbox',{name:'Recorded note data in JSON'}).inputValue());
+ assert.equal(take.notes.length,1);
+ assert.equal(take.notes[0].beat,1.5);
+ assert.ok(take.notes[0].beat-1+take.notes[0].durationBeats<=2);
+ await studio.getByLabel('Take name',{exact:true}).fill('Piano punch A');
+ await studio.getByRole('button',{name:'Save as alternative',exact:true}).click();
+ await picker.locator('option:checked').filter({hasText:'Piano punch A'}).waitFor({state:'attached'});
+ async function exportProject(){
+  await h.page.locator('summary[aria-label="File operations"]').click();
+  const [download]=await Promise.all([h.page.waitForEvent('download'),h.button('Save as JSON (.tango.json)').click()]);
+  return JSON.parse(await readFile(await download.path(),'utf8'));
+ }
+ let written=await exportProject();
+ assert.equal(written.generatedScore.Piano.length,0);
+ assert.equal(written.recordingStudio.takes[0].name,'Piano punch A');
+ const apply=h.page.getByRole('button',{name:'Apply to Piano',exact:true});
+ h.page.once('dialog',dialog=>dialog.dismiss());
+ await apply.click();
+ written=await exportProject();
+ assert.equal(written.generatedScore.Piano.length,0);
+ h.page.once('dialog',dialog=>dialog.accept());
+ await apply.click();
+ written=await exportProject();
+ assert.equal(written.generatedScore.Piano.length,1);
+ const undo=h.page.getByRole('button',{name:'Undo',exact:true}).first();
+ assert.ok(await undo.isEnabled());
+ await undo.click();
+ written=await exportProject();
+ assert.equal(written.generatedScore.Piano.length,0);
+ assert.equal(written.recordingStudio.takes[0].name,'Piano punch A');
+});
+
+test('Smart Play follows mid-measure chord changes, plays without writing, and records only the sounded pattern',async t=>{
+ const h=await recordFocus(t,'Contrabass',{width:834,height:1194},undefined,p=>{
+  p.bars[0].chord='Dm/F,A7/C#';
+  p.bars[1].chord='';p.bars[2].chord='';p.bars[3].chord='';
+ });
+ const panel=h.dialog.locator('details.smart-play');
+ await panel.locator('summary').click();
+ await panel.getByRole('group',{name:'Smart Play pads'}).getByRole('button',{name:/Slash bass/}).waitFor();
+ await panel.getByLabel('Smart Play mode').selectOption('pattern');
+ await panel.getByLabel('Smart Play pattern').selectOption('walking');
+ await panel.getByRole('button',{name:'Play pattern',exact:true}).click();
+ await panel.getByRole('button',{name:'Stop pattern',exact:true}).waitFor();
+ await h.dialog.getByText(/Play · m1 beat 3/).waitFor();
+ assert.match(await panel.locator('summary').innerText(),/Bb7\/D/);
+ await panel.getByRole('button',{name:'Stop pattern',exact:true}).click();
+ assert.equal(await h.button('Stop and review recorded notes').isDisabled(),true);
+ await panel.getByLabel('Smart Play destination').selectOption('record');
+ await panel.getByRole('button',{name:'Record pattern',exact:true}).click();
+ await h.dialog.getByText(/Count-in · /).first().waitFor();
+ await panel.getByRole('button',{name:'Stop pattern',exact:true}).click();
+ assert.equal(await h.button('Stop and review recorded notes').isDisabled(),true,'stop cancels a future pattern before audio is due');
+ await h.dialog.getByRole('button',{name:'Count-in on',exact:true}).click();
+ await panel.getByRole('button',{name:'Record pattern',exact:true}).click();
+ await h.dialog.getByText(/Rec · m1 beat 4/).waitFor();
+ const written=await h.finish();
+ assert.ok(written.length>=3);
+ assert.deepEqual([...new Set(written.map(n=>n.measure))],[1]);
+ assert.equal(written[0].pitchMidi%12,5,'written slash bass F, independent of +1 concert transpose');
+ assert.ok(written.every(n=>Number.isInteger(n.stringMidi)));
+ await h.page.locator('summary[aria-label="File operations"]').click();
+ const [download]=await Promise.all([h.page.waitForEvent('download'),h.button('Save as JSON (.tango.json)').click()]);
+ const project=JSON.parse(await readFile(await download.path(),'utf8'));
+ assert.deepEqual(project.generatedScore.Contrabass,[]);
+});
+
+test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard without sounding in passive focus',async t=>{
+ const {page,button,dialog,errors}=await openFocusedInstrument(t,'Violin I',[
+  {pitch:62,start:0,duration:1,stringMidi:62,technique:'arco'},
+  {pitch:64,start:1,duration:1,stringMidi:62,technique:'arco'},
+ ]);
+ assert.equal(await page.evaluate(()=>window.playableAudio.start),0);
+ await button('Free Play').click();
+ const free=dialog.getByRole('region',{name:'Instrument Free Play'});
+ const play=free.locator('.bowed-input button[data-string-midi="62"][data-pitch="62"]');
+ await play.waitFor();
+ assert.equal(await page.evaluate(()=>window.playableAudio.start),0);
+ await play.focus();await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>window.playableAudio.start>0);
+ await button('✓ Free Play').click();
+ await button("Learn this instrument's notes").click();
+ await button('Play on screen').click();
+ await button('Expressive keys').click();
+ const target=dialog.locator('.bowed-input button.bowed-target[data-string-midi="62"][data-pitch="62"]');
+ await target.waitFor();
+ await target.focus();await page.keyboard.press('Enter');
+ await dialog.getByText('Correct · D4',{exact:true}).waitFor();
+ await button('✓ Expressive keys').click();
+ assert.equal(await dialog.locator('.bowed-input').count(),0);
+ assert.deepEqual(errors,[]);
 });

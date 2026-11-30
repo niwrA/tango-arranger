@@ -1,3 +1,33 @@
+## [Feature] Recorded violin and bass attacks and shared fingerboards (2026-11-30)
+
+- Sample playback now uses a compact local bank with recorded arco and pizzicato attacks. Long bow strokes loop a crossfaded portion of the recording; bow expression and pitch gestures stay editable. Missing samples fall back to the bowed model.
+- Violin and bass use the same expressive fingerboard in Record, Free Play and the optional expressive Tutor view. The original Tutor keys remain available.
+
+## [Feature] Harmony-aware Smart Play (2026-11-30)
+
+- **Smart Play** in Record, Free Play and Tutor follows the chord at the current beat. Use playable chord or pitch pads, including bass inversions, violin double stops, and physical bandoneon buttons. The original keyboard remains chromatic unless you turn on a restriction.
+- In Record, choose Manual or a meter-appropriate Pattern, then Play or Record to take. Patterns share the recording transport and do not change the score until you Apply the take.
+
+## [Feature] Recording Studio: takes, overdub and punch (2026-11-30)
+
+- **Note Editor → Record** keeps loop passes as separate takes. Compare, audition, name or save an alternative, without changing the score.
+- Punch into part of the selected measures while monitoring the rest. Apply a take as an overdub or replace only its armed region; protected measures stay intact.
+
+## [Feature] Two-hand guitar and held-button bandoneon gestures (2026-11-30)
+
+- **Guitar → Record** adds **Fret + strum**, Drop D and DADGAD tuning, capo, Hybrid attack, and separate slide and bend modes. Existing tap-to-play and chord grips stay available.
+- **Bandoneon → Record** can reattack held buttons when you reverse bellows direction, using each button’s correct Pull or Push pitch. The existing direction lock remains the default.
+
+## [Feature] Expressive piano recording (2026-11-30)
+
+- **Note Editor → Record** now lets you split the piano into separately navigable left- and right-hand keyboards, drag across white or black keys, and adjust touch velocity.
+- Play a manual chord as individual notes or use the momentary/toggle sustain pedal. The take preserves the key releases separately from the pedal. Connected MIDI and the existing record timing controls still work.
+
+## [Feature] Expressive violin and contrabass recording (2026-11-30)
+
+- **Note Editor → Record → Strings** adds a shared playable fingerboard for violin and bass. Tap to play or select two adjacent strings and use the separate bow control. The legacy input remains available.
+- Record pizzicato, marcato, bow strokes and expression curves. Review timing before applying and keep a portable Tango project if you need to edit the recorded expression later.
+
 ## Bandoneon and Piano recording layouts (2026-11-29)
 
 - **Note Editor → Record** opens on the physical keyboard for Bandoneon parts. Choose **Piano** to enter notes on the modern piano keys without changing the part. Compact and full-screen Record keep the same selection.

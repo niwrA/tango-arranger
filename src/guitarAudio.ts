@@ -2,8 +2,8 @@ import {guitarPilotSample,type GuitarSampleLookup} from './guitarSamplePilot';
 import type {ExpressiveEvent} from './expressiveAudio';
 import type {GuitarAudioEvent} from './guitarPlayback';
 
-export type GuitarVoice={release:(when?:number)=>void;stop:()=>void;setGainDb:(db:number)=>void};
-type GuitarEvent=ExpressiveEvent&GuitarAudioEvent;
+export type GuitarVoice={release:(when?:number)=>void;stop:()=>void;setGainDb:(db:number)=>void;setPitch?:(pitch:number)=>void};
+type GuitarEvent=ExpressiveEvent&GuitarAudioEvent&{liveMotion?:true};
 type Options={referenceHz?:number;destination?:AudioNode;held?:boolean;gainDb?:number;sampleBaseUrl?:string;sampleLookup?:GuitarSampleLookup};
 type Active={part:string;voice:GuitarVoice};
 type Bank={tones:Map<string,AudioBuffer>;active:Set<Active>;attackCounter:number};
@@ -88,7 +88,7 @@ export function playGuitarNote(ctx:BaseAudioContext,part:string,event:GuitarEven
  const muted=technique==='damp',harmonic=technique==='natural-harmonic';
  const connected=(technique==='hammer-on'||technique==='pull-off')&&event.guitarConnected===true;
  const count=technique==='tremolo'?Math.min(96,Math.max(1,Math.floor(event.guitarPlucks??duration*8)),Math.max(1,Math.floor(duration/.033))):1;
- const recorded=options.sampleLookup?options.sampleLookup(event):options.sampleBaseUrl!==undefined?guitarPilotSample(options.sampleBaseUrl,event):undefined;
+ const recorded=event.liveMotion?undefined:options.sampleLookup?options.sampleLookup(event):options.sampleBaseUrl!==undefined?guitarPilotSample(options.sampleBaseUrl,event):undefined;
  const velocity=clamp(Number.isFinite(event.velocity)?event.velocity:85,1,127)/127;
  const finger=event.guitarRightFinger;
  const brighter=!harmonic&&!connected&&(event.guitarAttack!==undefined?event.guitarAttack==='pick':
@@ -96,11 +96,16 @@ export function playGuitarNote(ctx:BaseAudioContext,part:string,event:GuitarEven
  const bank=bankFor(ctx),mix=ctx.createGain(),stopGate=ctx.createGain();
  mix.gain.value=gainDb(options.gainDb??0);
  mix.connect(stopGate);stopGate.connect(options.destination??ctx.destination);
- const nodes:{source:AudioBufferSourceNode;gain:GainNode;filter:BiquadFilterNode;at:number;end:number}[]=[];
+ const nodes:{source:AudioBufferSourceNode;gain:GainNode;filter:BiquadFilterNode;at:number;end:number;rate:(pitch:number)=>number}[]=[];
  let stoppedAt=Infinity,pending=0;
  const voice:GuitarVoice={
   release:when=>finish(Math.max(ctx.currentTime,Number.isFinite(when)?when!:ctx.currentTime),muted?.016:.044,false),
   stop:()=>finish(ctx.currentTime,.009,true),
+  setPitch:pitch=>{
+   if(!event.liveMotion||!Number.isFinite(pitch)||pitch<0||pitch>127)return;
+   for(const n of nodes)if(ctx.currentTime<n.end){const at=Math.max(ctx.currentTime,n.at);
+    n.source.playbackRate.cancelScheduledValues(at);n.source.playbackRate.setTargetAtTime(n.rate(pitch),at,.021);}
+  },
   setGainDb:db=>{if(Number.isFinite(db)&&pending)mix.gain.setTargetAtTime(gainDb(db),ctx.currentTime,.014);},
  };
  const active={part,voice};
@@ -156,7 +161,7 @@ export function playGuitarNote(ctx:BaseAudioContext,part:string,event:GuitarEven
   else gain.gain.setValueAtTime(strength,gateEnd);
   gain.gain.linearRampToValueAtTime(0,gateEnd+tail);
   source.connect(filter);filter.connect(gain);gain.connect(mix);
-  const node={source,gain,filter,at,end:gateEnd+tail+.005};
+  const node={source,gain,filter,at,rate,end:gateEnd+tail+.005};
   nodes.push(node);pending++;
   source.onended=()=>{
    source.disconnect();gain.disconnect();filter.disconnect();

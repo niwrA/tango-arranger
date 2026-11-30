@@ -14,25 +14,40 @@ const attackOptions=[
 ] as const;
 const attackStyle=ref<typeof attackOptions[number][0]>('normal');
 const direction=ref<BellowsDirection>(props.initialDirection??'pull'),pressure=ref(1);
-const pointers=new Map<number,{id:string;button:string}>();
+const rearticulate=ref(false);
+const canReverse=computed(()=>rearticulate.value&&!props.practice);
+const pointers=new Map<number,{id:string;button:BandoneonButton}>();
 const held=ref<string[]>([]);
 const inputPressure=computed(()=>Math.round(100*pressure.value));
 let sequence=0;
-function update(){held.value=[...pointers.values()].map(p=>p.button);}
+function update(){held.value=[...pointers.values()].map(p=>p.button.id);}
 function stamp(event:Event){
  const now=performance.now(),time=event.timeStamp;
  return Number.isFinite(time)&&time>0&&time<=now?time:now;
 }
-function setDirection(next:BellowsDirection){if(!pointers.size&&!props.disabled)direction.value=next;}
+function setDirection(next:BellowsDirection){
+ if(props.disabled||next===direction.value||pointers.size&&!canReverse.value)return;
+ const at=performance.now();
+ // Every old sounding reed ends before any new reed starts, all on a
+ // shared timestamp. Captured pointer ownership follows the new attack ID.
+ const held=[...pointers.entries()];
+ for(const [,key] of held)emit('release',{id:key.id,at});
+ direction.value=next;
+ for(const [pointer,key] of held){
+  const id='bellows:'+ ++sequence;
+  pointers.set(pointer,{id,button:key.button});emit('attack',action(id,at,key.button));
+ }
+ update();
+}
 function action(id:string,at:number,button:BandoneonButton):RecordSurfaceAttack{
  return {id,at,physicalKey:button.id,pitch:button[direction.value],velocity:attackStyle.value==='short'?98:92,
   ...(attackStyle.value==='shake'?{bellowsShake:7}:attackStyle.value!=='normal'?{bellowsAttack:attackStyle.value}:{}),
   staffOverride:button.hand==='right'?1:2,bandoneonButtonId:button.id,bellowsDirection:direction.value,bellowsPressure:pressure.value};
 }
 function down(event:PointerEvent,button:BandoneonButton){
- if(props.disabled||event.button!==0||pointers.has(event.pointerId))return;
+ if(props.disabled||event.button!==0||pointers.has(event.pointerId)||[...pointers.values()].some(p=>p.button.id===button.id))return;
  const at=stamp(event),id='bellows:'+ ++sequence;
- pointers.set(event.pointerId,{id,button:button.id});update();
+ pointers.set(event.pointerId,{id,button});update();
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Keyboard and rapid pointer release are handled separately. */}
  emit('attack',action(id,at,button));
 }
@@ -65,7 +80,7 @@ defineExpose({cancelGestures});
 </script>
 <template>
  <section class="focus-bandoneon" aria-label="Expressive bandoneon recording">
-  <BandoneonCaptureKeyboard :layout="layout" :transpose="transpose" :direction="direction" :disabled="disabled" :held="held" :practice="practice"
+  <BandoneonCaptureKeyboard :layout="layout" :transpose="transpose" :direction="direction" :disabled="disabled" :held="held" :practice="practice" :allow-held-direction="canReverse"
    @direction="setDirection" @down="down" @up="up" @tap="tap">
    <template #practice-cue>
     <slot name="practice-cue"/>
@@ -91,6 +106,7 @@ defineExpose({cancelGestures});
     </div>
    </template>
   </BandoneonCaptureKeyboard>
+  <label v-if="!practice" class="bellows-reversal-option"><input type="checkbox" v-model="rearticulate" :disabled="disabled||held.length>0"/> Reattack held buttons on reversal</label>
   <small v-if="attackStyle==='arrastre'" class="bellows-attack-hint">Press just before the beat. The sound leans into the accent without changing pitch.</small>
  </section>
 </template>
@@ -101,6 +117,7 @@ defineExpose({cancelGestures});
 .bellows-expression output{font-variant-numeric:tabular-nums}
 .bellows-expression input{width:100%;min-height:26px;touch-action:pan-y}
 .bellows-attack{order:2;min-width:0;flex:0 1 auto}
+.bellows-reversal-option{display:flex;gap:6px;align-items:center;font-size:.76rem;margin:.35rem 0}.bellows-reversal-option input{width:auto;margin:0}
 .bellows-attack-hint{display:block;margin:.35rem 0}
 .bellows-attack-compact{display:flex;align-items:center;gap:.55rem;min-width:0}
 .bellows-attack-compact select{max-width:min(48vw,14rem);min-width:0;width:auto}
