@@ -572,6 +572,39 @@ test('Bandoneon Chords plays separate physical bass and treble reeds with no fal
  assert.ok(notes.every(n=>n.bellowsDirection==='pull'));
 });
 
+test('Bandoneon overlapping physical and chord contacts sustain until the last release',async t=>{
+ const h=await recordFocus(t,'Bandoneon I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm/F';});
+ const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
+ await input.getByRole('checkbox',{name:'Reattack held buttons on reversal'}).check();
+ await input.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=input.getByRole('region',{name:'Bandoneon chord shapes'});
+ const bass=deck.getByRole('button',{name:/^Bass /}),treble=deck.getByRole('button',{name:/^Right-hand reeds /});
+ const reed=input.locator('.is-chord-button').and(input.getByRole('button',{name:/^Right /})).first();
+ const bassKey=input.locator('.is-chord-button').and(input.getByRole('button',{name:/^Left /})).first();
+ const push=input.getByRole('button',{name:'→ Push · Close ←'});
+ const pointer=(target,type,pointerId)=>target.dispatchEvent(type,{pointerId,button:0,pointerType:'touch'});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const orders=[
+  {key:reed,first:reed,second:treble,id:51,release:'pointerup',groupStillHeld:true},
+  {key:reed,first:treble,second:reed,id:53,release:'pointerup',groupStillHeld:false},
+  {key:bassKey,first:bassKey,second:bass,id:55,release:'pointercancel',groupStillHeld:true},
+ ];
+ for(const {key,first,second,id,release,groupStillHeld} of orders){
+  await pointer(first,'pointerdown',id);
+  await pointer(second,'pointerdown',id+1);
+  assert.ok(await push.isDisabled(),'Any held chord shortcut locks the bellows direction');
+  await pointer(first,release,id);
+  assert.match(await key.getAttribute('class'),/\bis-held\b/);
+  assert.equal(await push.isDisabled(),groupStillHeld,'The reversal lock follows the shortcut contact');
+  await h.page.waitForTimeout(125);
+  await pointer(second,'pointerup',id+1);
+  assert.equal(await input.locator('.capture-bandoneon-key.is-held').count(),0);
+ }
+ const notes=await h.finish();
+ assert.equal(notes.length,7,'An overlapping note is attacked and recorded once per gesture');
+ assert.ok(notes.every(n=>n.bellowsDirection==='pull'));
+});
+
 test('Piano chord strips play a bass inversion and a treble voicing independently and capture the two staffs',async t=>{
  const h=await recordFocus(t,'Piano',{width:834,height:1194},undefined,p=>{p.transposeSemitones=2;p.bars[0].chord='Dm/F';});
  const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});

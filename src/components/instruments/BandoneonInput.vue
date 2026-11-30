@@ -28,12 +28,17 @@ const shape=computed(()=>mode.value==='chords'&&harmony.value?bandoneonChordShap
 const bassButtons=computed(()=>shape.value?.bass?[shape.value.bass]:[]);
 const trebleButtons=computed(()=>shape.value?.reeds??[]);
 const buttonPitches=(buttons:readonly BandoneonButton[])=>buttons.map(b=>midiName(b[direction.value])).join(' ');
-const pointers=new Map<number|string,{id:string;button:BandoneonButton}>();
-const groupPointers=new Map<number,string[]>();
+// A physical reed has one sounding attack, even when both its key and a
+// chord shortcut hold it. Each contact releases only its own share.
+const pointers=new Map<number,{buttons:readonly BandoneonButton[];group:boolean}>();
+const sounding=new Map<string,{id:string;button:BandoneonButton;contacts:number}>();
 const held=ref<string[]>([]);
 const inputPressure=computed(()=>Math.round(100*pressure.value));
 let sequence=0;
-function update(){held.value=[...pointers.values()].map(p=>p.button.id);}
+function update(){
+ held.value=[...sounding.keys()];
+ heldGroups.value=[...pointers.values()].filter(contact=>contact.group).length;
+}
 function stamp(event:Event){
  const now=performance.now(),time=event.timeStamp;
  return Number.isFinite(time)&&time>0&&time<=now?time:now;
@@ -43,32 +48,45 @@ function setDirection(next:BellowsDirection){
  const at=performance.now();
  // Every old sounding reed ends before any new reed starts, all on a
  // shared timestamp. Captured pointer ownership follows the new attack ID.
- const held=[...pointers.entries()];
- for(const [,key] of held)emit('release',{id:key.id,at});
+ for(const key of sounding.values())emit('release',{id:key.id,at});
  direction.value=next;
- for(const [pointer,key] of held){
-  const id='bellows:'+ ++sequence;
-  pointers.set(pointer,{id,button:key.button});emit('attack',action(id,at,key.button));
+ for(const key of sounding.values()){
+  key.id='bellows:'+ ++sequence;
+  emit('attack',action(key.id,at,key.button));
  }
- update();
 }
 function action(id:string,at:number,button:BandoneonButton):RecordSurfaceAttack{
  return {id,at,physicalKey:button.id,pitch:button[direction.value],velocity:attackStyle.value==='short'?98:92,
   ...(attackStyle.value==='shake'?{bellowsShake:7}:attackStyle.value!=='normal'?{bellowsAttack:attackStyle.value}:{}),
   staffOverride:button.hand==='right'?1:2,bandoneonButtonId:button.id,bellowsDirection:direction.value,bellowsPressure:pressure.value};
 }
-function down(event:PointerEvent,button:BandoneonButton){
- if(props.disabled||event.button!==0||pointers.has(event.pointerId)||[...pointers.values()].some(p=>p.button.id===button.id))return;
- const at=stamp(event),id='bellows:'+ ++sequence;
- pointers.set(event.pointerId,{id,button});update();
- try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Keyboard and rapid pointer release are handled separately. */}
- emit('attack',action(id,at,button));
+function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolean){
+ if(props.disabled||event.button!==0||!buttons.length||pointers.has(event.pointerId))return;
+ const at=stamp(event);
+ pointers.set(event.pointerId,{buttons,group});
+ try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already released. */}
+ for(const button of buttons){
+  const key=sounding.get(button.id);
+  if(key){key.contacts++;continue;}
+  const id='bellows:'+ ++sequence;
+  sounding.set(button.id,{id,button,contacts:1});
+  emit('attack',action(id,at,button));
+ }
+ update();
 }
+function down(event:PointerEvent,button:BandoneonButton){hold(event,[button],false);}
 function up(event:PointerEvent){
- const key=pointers.get(event.pointerId);
- if(!key)return;
- pointers.delete(event.pointerId);update();
- emit('release',{id:key.id,at:stamp(event),cancelled:event.type!=='pointerup'});
+ const contact=pointers.get(event.pointerId);
+ if(!contact)return;
+ const at=stamp(event);
+ pointers.delete(event.pointerId);
+ for(const button of contact.buttons){
+  const key=sounding.get(button.id);
+  if(!key||--key.contacts>0)continue;
+  sounding.delete(button.id);
+  emit('release',{id:key.id,at,cancelled:event.type!=='pointerup'});
+ }
+ update();
 }
 function tap(event:MouseEvent,button:BandoneonButton){
  if(props.disabled)return;
@@ -80,29 +98,7 @@ function chooseChord(symbol:string){
  if(heldGroups.value||props.disabled)return;
  selection.value=symbol;
 }
-function groupDown(event:PointerEvent,buttons:readonly BandoneonButton[]){
- if(props.disabled||event.button!==0||!buttons.length||groupPointers.has(event.pointerId))return;
- const at=stamp(event),virtual:string[]=[];
- for(const button of buttons){
-  if([...pointers.values()].some(p=>p.button.id===button.id))continue;
-  const id='bellows:'+ ++sequence,key='chord:'+event.pointerId+':'+button.id;
-  virtual.push(key);pointers.set(key,{id,button});emit('attack',action(id,at,button));
- }
- if(!virtual.length)return;
- groupPointers.set(event.pointerId,virtual);heldGroups.value=groupPointers.size;
- try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already released. */}
- update();
-}
-function groupUp(event:PointerEvent){
- const keys=groupPointers.get(event.pointerId);if(!keys)return;
- const at=stamp(event);
- groupPointers.delete(event.pointerId);heldGroups.value=groupPointers.size;
- for(const key of keys){
-  const hit=pointers.get(key);if(!hit)continue;
-  pointers.delete(key);emit('release',{id:hit.id,at,cancelled:event.type!=='pointerup'});
- }
- update();
-}
+function groupDown(event:PointerEvent,buttons:readonly BandoneonButton[]){hold(event,buttons,true);}
 function groupTap(event:MouseEvent,buttons:readonly BandoneonButton[]){
  if(props.disabled||!isPlayableKeyActivation(event))return;
  for(const button of buttons)if(!held.value.includes(button.id))tap(event,button);
@@ -112,8 +108,9 @@ function setPressure(event:Event){
  if(Number.isFinite(p)&&p>=.35&&p<=1.5){pressure.value=p;emit('expression',p,stamp(event));}
 }
 function cancelGestures(){
- for(const {id} of pointers.values())emit('release',{id,at:performance.now(),cancelled:true});
- pointers.clear();groupPointers.clear();heldGroups.value=0;update();
+ const at=performance.now();
+ for(const {id} of sounding.values())emit('release',{id,at,cancelled:true});
+ pointers.clear();sounding.clear();update();
 }
 watch(()=>props.disabled,blocked=>{if(blocked)cancelGestures();});
 watch(()=>props.layout,()=>cancelGestures());
@@ -137,7 +134,7 @@ defineExpose({cancelGestures});
     <button v-for="group in [{name:'Bass',buttons:bassButtons},{name:'Right-hand reeds',buttons:trebleButtons}]" :key="group.name" type="button" class="secondary"
      :disabled="disabled||!group.buttons.length" :aria-label="group.name+' '+buttonPitches(group.buttons)"
      :aria-pressed="group.buttons.length>0&&group.buttons.every(b=>held.includes(b.id))"
-     @pointerdown.prevent="groupDown($event,group.buttons)" @pointerup="groupUp" @pointercancel="groupUp" @lostpointercapture="groupUp"
+     @pointerdown.prevent="groupDown($event,group.buttons)" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
      @click="groupTap($event,group.buttons)">{{group.name}} <small>{{buttonPitches(group.buttons)}}</small></button>
     <small v-if="shape?.complete && shape.reduced">Reduced voicing · some chord tones are omitted.</small>
     <small v-else-if="shape?.complete">Play the highlighted buttons or hold either side here.</small>
