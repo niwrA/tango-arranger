@@ -403,6 +403,20 @@ function harness(){
   near(h.ctx.backing[0].duration,.5); // the MIDI pedal, not an inflated key duration, sustains the note
   assert.deepEqual(h.ctx.pedals,[{duration:1.25,delay:.5}]);
  });
+ await check('record transport schedules stepped tempo on the same ticks every pass and stretches backing',async()=>{
+  const h=harness();
+  const p=h.ctx.project.value;
+  p.tempoExpressions={ritardandos:[{startMeasure:0,endMeasure:1,toPercent:50}],fermatas:[],aTempoMeasures:[]};
+  h.ctx.noteLoopTo.value=2;h.state().captureCountIn.value=false;h.state().captureLoopEnabled.value=true;
+  h.ctx.score.value.Piano=[{pitch:60,start:3,duration:1}];
+  await h.api.startCaptureTransport(true);
+  const marks=h.transport.repeats.filter(j=>j.interval==='1536i');
+  assert.equal(marks[0].at,'0i');assert.ok(marks.length>3);
+  marks.at(-1).callback(103);
+  assert.ok(h.transport.bpm.value<p.bpm);
+  h.transport.repeats.find(j=>j.interval==='1m').callback(100);
+  assert.ok(h.ctx.backing[0].duration>.5);
+ });
  await check('muted microphone capture without a harmony count-in does not fetch accompaniment samples',async()=>{
   const h=harness();h.state().captureInputSource.value='microphone';h.state().captureCountIn.value=false;
   h.state().captureMuteBacking.value=true;h.ctx.score.value.Piano=[{pitch:60,start:0,duration:1}];
