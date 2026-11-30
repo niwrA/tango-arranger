@@ -43,3 +43,9 @@ export function classifyViolinCapture(samples:readonly ViolinCaptureSample[],mod
   return {kind:'vibrato',startPitch:start,endPitch:start};
  return fallback;
 }
+
+/** Normalized onset of a delayed vibrato in a clipped piece of the note. */
+export function clipBowVibrato(onset:number|undefined,from:number,to:number):number|undefined{
+ if(onset===undefined||!Number.isFinite(onset)||onset<0||onset>=1||onset>=to||to<=from)return;
+ return Math.max(0,(onset-from)/(to-from));
+}

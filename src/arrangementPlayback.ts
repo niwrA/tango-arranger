@@ -1,3 +1,4 @@
+import {clipBowVibrato} from './violinCapture';
 import {guitarPlaybackNotes,isGuitarPart} from './guitarPlayback';
 import {joinBellowsPressureCurves,sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import {bellowsOpeningAt} from './bandoneonPracticeGuide';
@@ -56,6 +57,12 @@ export function tiedPlaybackNotes(notes:readonly Note[],instrument?:Instrument):
    if(previous.bowExpression!==undefined||note.bowExpression!==undefined){
     const bowCurve=joinBellowsPressureCurves(previous.bowExpressionCurve,note.bowExpressionCurve,previous.duration/combinedDuration,previous.bowExpression??1,note.bowExpression??1);
     if(bowCurve)previous.bowExpressionCurve=bowCurve;
+   }
+   if(previous.bowVibratoStart!==undefined){
+    previous.bowVibratoStart*=previous.duration/combinedDuration;
+   }else if(note.bowVibratoStart!==undefined&&!previous.vibrato){
+    previous.bowVibratoStart=(previous.duration+note.bowVibratoStart*note.duration)/combinedDuration;
+    previous.vibrato=true;
    }
    previous.duration=combinedDuration;
    previous.gate=audible/previous.duration;
@@ -124,7 +131,8 @@ export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infi
   if(duration<=1e-7)return [];
   const pressureCurve=sliceBellowsPressureCurve(n.bellowsPressureCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
   const bowExpressionCurve=sliceBellowsPressureCurve(n.bowExpressionCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
-  return [{...n,start:onset,duration,...(bowExpressionCurve?{bowExpressionCurve,bowExpression:bowExpressionCurve[0].pressure}:{}),gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
+  const vibratoStart=clipBowVibrato(n.bowVibratoStart,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
+  return [{...n,start:onset,duration,...(n.bowVibratoStart!==undefined?{bowVibratoStart:vibratoStart,vibrato:vibratoStart!==undefined}:{}),...(bowExpressionCurve?{bowExpressionCurve,bowExpression:bowExpressionCurve[0].pressure}:{}),gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
    ...(pressureCurve?{bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve[0].pressure}:{})}].filter(n=>n.gate>0);
  });
 }

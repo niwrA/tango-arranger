@@ -35,12 +35,16 @@ for(const [instrument,width,height,openA,openB] of [['Violin I',834,1194,69,62],
   await button('Count-in on').click();await button('Record and play').click();await button('Stop recording').waitFor();
   const hold=surface.getByRole('button',{name:/Hold bow/});await hold.scrollIntoViewIfNeeded();
   const box=await hold.boundingBox(),cdp=await context.newCDPSession(page);
+  const pressureBox=await surface.getByRole('slider',{name:'Bow pressure'}).boundingBox();
+  assert.ok(box.width>=116&&box.height>=80,'bow has room for a vertical stroke');
+  assert.ok(pressureBox.width>=72&&pressureBox.x>=box.x+box.width,'pressure sits beside the bow without overlap');
+  assert.ok(await surface.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'fingerboard fits the recording viewport');
   const point={x:box.x+box.width/2,y:box.y+box.height/2,id:3};
   const touch=(type,touchPoints=[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
   await touch('touchStart',[point]);assert.equal(await hold.getAttribute('aria-pressed'),'true');
   await touch('touchCancel');assert.equal(await hold.getAttribute('aria-pressed'),'false');
   await touch('touchStart',[point]);await page.waitForTimeout(100);
-  await surface.getByRole('slider',{name:'Bow expression'}).evaluate(el=>{el.value='1.4';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await surface.getByRole('slider',{name:'Bow pressure'}).evaluate(el=>{el.value='1.4';el.dispatchEvent(new Event('input',{bubbles:true}));});
   await page.waitForTimeout(100);await touch('touchEnd');
   await button('Stop and review recorded notes').click();await dialog.waitFor({state:'hidden'});
   const review=page.locator('#note-panel-capture .capture-draft-review[open]');

@@ -874,3 +874,36 @@ test('Native text selection interrupts a held piano chord without leaving its ne
  await h.touch('touchCancel');
  assert.equal(await chord.getAttribute('aria-pressed'),'false');
 });
+
+test('Violin finger vibrato starts on a second touch and vertical bow direction is independent from pressure',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:1000,height:940},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await surface.getByRole('button',{name:'Fingerboard + bow',exact:true}).click();
+ await surface.getByRole('checkbox',{name:'Enable finger gestures'}).check();
+ await surface.locator('button[data-string-midi="62"][data-pitch="62"]').tap();
+ const bow=surface.getByRole('button',{name:/^Hold bow/});
+ const vibrato=surface.getByRole('button',{name:'Vibrato',exact:true});
+ const pressure=surface.getByRole('slider',{name:'Bow pressure'});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const down=await h.point(bow,350),vp=await h.point(vibrato,351),pp=await h.point(pressure,352);
+ const box=await pressure.boundingBox();pp.x=box.x+box.width*.93;
+ await h.touch('touchStart',[down]);
+ await h.page.waitForTimeout(250);
+ await h.touch('touchStart',[down,vp]);await h.touch('touchEnd',[vp]);
+ await h.touch('touchStart',[down,pp]);await h.touch('touchEnd',[pp]);
+ await h.page.waitForTimeout(190);
+ assert.ok(Number(await pressure.inputValue())>1.25);
+ assert.match(await bow.innerText(),/Down bow/);
+ const up={...down,y:down.y-25};
+ await h.touch('touchMove',[up]);
+ await surface.getByRole('button',{name:/Up bow/}).waitFor();
+ await h.page.waitForTimeout(220);
+ await h.touch('touchMove',[down]);
+ await surface.getByRole('button',{name:/Down bow/}).waitFor();
+ await h.page.waitForTimeout(130);
+ await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>n.bowDirection),['down','up','down']);
+ assert.ok(notes[0].bowVibratoStart>.1&&notes[0].bowVibratoStart<.9,'Vibrato starts within the held note');
+ assert.ok(notes[0].bowExpressionCurve.at(-1).pressure>1.25);
+});

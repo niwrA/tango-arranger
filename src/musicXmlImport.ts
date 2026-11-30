@@ -259,6 +259,9 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
         const curve=bellowsPressureFromText(text.slice('tango-bow-expression-curve:'.length));if(curve){note.bowExpressionCurve=curve;note.bowExpression=curve[0].pressure;}
        }else if(isBowed&&text.startsWith('tango-bow-expression:')){
         const expression=Number(text.slice('tango-bow-expression:'.length));if(validBellowsPressure(expression))note.bowExpression=expression;
+       }else if(isBowed&&text.startsWith('tango-bow-vibrato-start:')){
+        const value=text.slice('tango-bow-vibrato-start:'.length).trim(),onset=Number(value);
+        if(value&&Number.isFinite(onset)&&onset>=0&&onset<1){note.bowVibratoStart=onset;note.vibrato=true;}
        }else if(isBowed&&text.startsWith('tango-bow-string:')){
         const string=Number(text.slice('tango-bow-string:'.length));if([28,33,38,43,55,62,69,76].includes(string))note.stringMidi=string;
        }else if(text.startsWith('tango-bellows-shake:')){

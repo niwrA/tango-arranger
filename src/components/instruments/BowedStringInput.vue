@@ -9,17 +9,35 @@ import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
 const props=defineProps<{instrument:string;range:[number,number];compact?:boolean;disabled?:boolean;practice?:InstrumentPracticeCue;chords?:readonly SmartHarmony[];currentChord?:string}>();
-const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number]}>();
+const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number];vibrato:[id:string,at:number]}>();
 type Direction='up'|'down';
 type Style='arco'|'pizzicato'|'marcato'|'tremolo';
 type Position={stringMidi:number;pitch:number};
-type InputVoice=Position&{id:string;style:Style;samples:ViolinCaptureSample[]};
+type InputVoice=Position&{id:string;style:Style;gesture:ViolinCaptureMode;samples:ViolinCaptureSample[]};
 const strings=computed(()=>fingerboardStrings(props.instrument));
 const bass=computed(()=>props.instrument.startsWith('Contrabass'));
 const width=computed(()=>props.compact?7:10);
 const first=ref(0),frets=computed(()=>first.value?[0,...visibleFingerboardFrets(first.value,width.value-1)]:visibleFingerboardFrets(0,width.value));
 const mode=ref<'tap'|'bow'>('tap'),style=ref<Style>('arco'),gesture=ref<ViolinCaptureMode>('notes');
-const direction=ref<Direction>('down'),rearticulate=ref(false),force=ref(1);
+const direction=ref<Direction>('down'),rearticulate=ref(true),force=ref(1);
+const gesturesEnabled=ref(false);
+const gestureChoices=computed(()=>[
+ {id:'slide',label:'Portamento'},{id:'vibrato',label:'Vibrato'},
+ ...(!bass.value?[{id:'sirena',label:'Sirena'},{id:'latigo',label:'Látigo'}]:[]),
+] as {id:ViolinCaptureMode;label:string}[]);
+function changeGesture(next:ViolinCaptureMode){
+ gesture.value=next;
+ const now=performance.now();
+ for(const v of [...pointerVoices.values(),...bowVoices.values()]){
+  if(v.style==='pizzicato')continue;
+  v.gesture=next;
+  if(next==='vibrato')emit('vibrato',v.id,now);
+  else{
+   emit('pitch',v.id,v.pitch);
+   v.samples=[{pitch:v.pitch,x:v.samples.at(-1)?.x??0,t:now}];
+  }
+ }
+}
 const harmonyView=ref(false),selectedChord=ref('');
 const harmony=computed(()=>props.chords?.find(h=>h.symbol===selectedChord.value)??props.chords?.find(h=>h.symbol===props.currentChord)??props.chords?.[0]);
 const doubleStop=computed(()=>harmonyView.value&&harmony.value?bowedChordPair(props.instrument,props.range,harmony.value):[]);
@@ -44,22 +62,28 @@ function clearPreset(){
 }
 watch(()=>harmony.value?.symbol,clearPreset,{flush:'sync'});
 const pointerVoices=new Map<number,InputVoice>(),bowVoices=new Map<number,InputVoice>(),fingerOwners=new Map<number,number>();
-let sequence=0,bowPointer:number|undefined,lastMotion:{x:number;at:number;anchor:number}|undefined;
+let pressurePointer:number|undefined;
+let sequence=0,bowPointer:number|undefined,lastMotion:{y:number;anchor:number}|undefined;
 function at(event:Event){return event.timeStamp>0?event.timeStamp:performance.now();}
-function sync(){sounding.value=[...pointerVoices.values(),...bowVoices.values()].map(({stringMidi,pitch})=>({stringMidi,pitch}));}
+function sync(){
+ sounding.value=[...pointerVoices.values(),...bowVoices.values()].map(({stringMidi,pitch})=>({stringMidi,pitch}));
+ if(!sounding.value.length&&gesture.value==='vibrato')gesture.value='notes';
+}
 function start(position:Position,now:number,x:number):InputVoice{
- const id='bowed-'+(++sequence),v={...position,id,style:style.value,samples:[{pitch:position.pitch,x,t:now}]};
+ const id='bowed-'+(++sequence),v={...position,id,style:style.value,gesture:gesturesEnabled.value?gesture.value:'notes' as ViolinCaptureMode,samples:[{pitch:position.pitch,x,t:now}]};
  emit('attack',{id,at:now,pitch:v.pitch,stringMidi:v.stringMidi,physicalKey:'bowed:'+v.stringMidi,
   velocity:v.style==='marcato'?106:84,technique:v.style==='pizzicato'?'pizzicato':'arco',
   bowExpression:v.style==='pizzicato'?1:force.value,
+  ...(gesturesEnabled.value&&v.style!=='pizzicato'?{bowGestureControlled:true as const}:{}),
   ...(v.style!=='pizzicato'?{bowDirection:direction.value}:{}),
   ...(v.style==='marcato'?{accent:true}:{}),
   ...(v.style==='tremolo'?{bowedTremolo:{strokes:3,mode:'unmeasured',rateHz:14}}:{})});
+ if(v.gesture==='vibrato'&&v.style!=='pizzicato')emit('vibrato',id,now);
  return v;
 }
 function end(v:InputVoice,now:number,cancelled=false){
  emit('release',{id:v.id,at:now,cancelled,damped:v.style==='pizzicato',
-  ...(!cancelled&&v.style!=='pizzicato'?{stringGesture:classifyViolinCapture(v.samples,gesture.value)}:{})});
+  ...(!cancelled&&v.style!=='pizzicato'?{stringGesture:classifyViolinCapture(v.samples,v.gesture==='vibrato'?'notes':v.gesture)}:{})});
 }
 function takePointer(e:PointerEvent){try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* Pointer already ended. */}}
 function select(position:Position,now:number,x:number){
@@ -78,7 +102,14 @@ function select(position:Position,now:number,x:number){
 function fingerDown(e:PointerEvent,stringMidi:number,pitch:number){
  if(props.disabled||e.button!==0||pointerVoices.has(e.pointerId))return;
  const p={stringMidi,pitch};
- if(mode.value==='bow'&&style.value!=='pizzicato'){if([...fingerOwners.values()].includes(stringMidi))return;fingerOwners.set(e.pointerId,stringMidi);select(p,at(e),e.clientX);takePointer(e);return;}
+ if(mode.value==='bow'&&style.value!=='pizzicato'){
+  if([...fingerOwners.values()].includes(stringMidi))return;
+  fingerOwners.set(e.pointerId,stringMidi);
+  const held=bowVoices.get(stringMidi);
+  // A finger can find its current note and slide it without toggling it off.
+  if(!held||held.pitch!==pitch||!gesturesEnabled.value||gesture.value==='notes')select(p,at(e),e.clientX);
+  takePointer(e);return;
+ }
  if(pointerVoices.size>=2||[...pointerVoices.values()].some(p=>Math.abs(strings.value.findIndex(s=>s.midi===p.stringMidi)-strings.value.findIndex(s=>s.midi===stringMidi))!==1))return;
  pointerVoices.set(e.pointerId,start(p,at(e),e.clientX));takePointer(e);sync();
 }
@@ -90,8 +121,7 @@ function trace(v:InputVoice,pitch:number,e:PointerEvent){
  const sample={pitch,x:e.clientX,t:at(e)},last=v.samples.at(-1)!;
  if(sample.pitch===last.pitch&&Math.abs(sample.x-last.x)<2&&sample.t-last.t<24)return;
  v.samples.push(sample);
- if(gesture.value==='slide'||gesture.value==='sirena'||gesture.value==='latigo')emit('pitch',v.id,pitch);
- if(gesture.value==='vibrato')emit('pitch',v.id,v.pitch+Math.sin((sample.x-v.samples[0].x)/18)*.26);
+ if(v.gesture==='slide'||v.gesture==='sirena'||v.gesture==='latigo')emit('pitch',v.id,pitch);
  if(v.samples.length>160)v.samples.splice(1,1);
 }
 function fingerMove(e:PointerEvent,stringMidi:number){
@@ -123,23 +153,36 @@ function releaseBow(now:number,cancelled=false){
 }
 function bowDown(e:PointerEvent){
  if(props.disabled||e.button!==0||bowPointer!==undefined||!selected.value.length)return;
- bowPointer=e.pointerId;lastMotion={x:e.clientX,at:at(e),anchor:e.clientX};
+ bowPointer=e.pointerId;lastMotion={y:e.clientY,anchor:e.clientY};
  takePointer(e);startBow(at(e),e.clientX);
 }
 function bowMove(e:PointerEvent){
  const previous=lastMotion;if(bowPointer!==e.pointerId||!previous)return;
- const now=at(e),dx=e.clientX-previous.x,dt=now-previous.at;
- if(Math.abs(dx)<2||dt<=0)return;
- const next:Direction=dx<0?'up':'down';
- if(next!==direction.value&&Math.abs(e.clientX-previous.anchor)>=12){
-  direction.value=next;previous.anchor=e.clientX;
+ const now=at(e),delta=e.clientY-previous.y;
+ if(Math.abs(delta)<1)return;
+ const next:Direction=delta<0?'up':'down';
+ if(next!==direction.value&&Math.abs(e.clientY-previous.anchor)>=10){
+  direction.value=next;previous.anchor=e.clientY;
   if(rearticulate.value){for(const v of bowVoices.values())end(v,now);bowVoices.clear();startBow(now,e.clientX);}
- }else if(next===direction.value)previous.anchor=e.clientX;
- const speed=Math.min(1.35,Math.max(.65,.75+Math.abs(dx)/dt*.45));
- emit('expression',Math.min(1.5,Math.max(.35,force.value*speed)),now);
- previous.x=e.clientX;previous.at=now;
+ }else if(next===direction.value)previous.anchor=e.clientY;
+ previous.y=e.clientY;
 }
 function bowUp(e:PointerEvent){if(bowPointer===e.pointerId)releaseBow(at(e),e.type!=='pointerup');}
+function updatePressure(value:number,now:number){
+ force.value=Math.min(1.5,Math.max(.35,value));emit('expression',force.value,now);
+}
+function pressureMove(e:PointerEvent){
+ if(pressurePointer!==e.pointerId)return;
+ const box=(e.currentTarget as HTMLElement).getBoundingClientRect();
+ if(!box.width)return;
+ const value=.35+1.15*(e.clientX-box.left)/box.width;
+ updatePressure(Math.round(value*20)/20,at(e));
+}
+function pressureDown(e:PointerEvent){
+ if(props.disabled||e.button!==0||pressurePointer!==undefined)return;
+ pressurePointer=e.pointerId;takePointer(e);pressureMove(e);
+}
+function pressureUp(e:PointerEvent){if(pressurePointer===e.pointerId)pressurePointer=undefined;}
 function bowKey(e:KeyboardEvent,down:boolean){
  if(![' ','Enter'].includes(e.key))return;e.preventDefault();
  if(down){if(e.repeat||bowPointer!==undefined||!selected.value.length||props.disabled)return;bowPointer=-1;startBow(at(e),0);}
@@ -148,7 +191,7 @@ function bowKey(e:KeyboardEvent,down:boolean){
 function finishGestures(cancelled=false){
  const now=performance.now();
  for(const v of pointerVoices.values())end(v,now,cancelled);
- pointerVoices.clear();fingerOwners.clear();releaseBow(now,cancelled);
+ pressurePointer=undefined;pointerVoices.clear();fingerOwners.clear();releaseBow(now,cancelled);
 }
 function cancelGestures(){finishGestures(true);}
 watch([mode,style,()=>props.instrument,()=>props.disabled],()=>{cancelGestures();selected.value=[];presetStrings.clear();},{flush:'sync'});
@@ -191,8 +234,8 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     <small>{{bass?'Play individual positions on the fingerboard, or take a bass degree directly.':'Play the highlighted notes, or set two adjacent strings and hold the bow.'}}</small>
    </div>
   </div>
-  <div class="bowed-tools">
-   <div role="group" aria-label="Playing mode">
+  <div class="bowed-tools bowed-toolbar">
+   <div class="bowed-mode" role="group" aria-label="Playing mode">
     <button type="button" class="secondary" :aria-pressed="mode==='tap'" @click="mode='tap'">Tap to play</button>
     <button type="button" class="secondary" :aria-pressed="mode==='bow'" @click="mode='bow';if(style==='pizzicato')style='arco'">Fingerboard + bow</button>
    </div>
@@ -200,15 +243,21 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     <option value="arco">Arco</option><option v-if="mode==='tap'" value="pizzicato">Pizzicato</option>
     <option value="marcato">Marcato</option><option v-if="!bass" value="tremolo">Bow tremolo</option>
    </select></label>
-   <label v-if="style!=='pizzicato'">Finger gesture <select v-model="gesture">
-    <option value="notes">Notes only</option><option value="slide">Portamento</option><option value="vibrato">Vibrato</option>
-    <option v-if="!bass" value="sirena">Sirena</option><option v-if="!bass" value="latigo">Látigo</option>
-   </select></label>
-  </div>
+   <label v-if="style!=='pizzicato'"><input v-model="gesturesEnabled" type="checkbox" :disabled="!!sounding.length"/> Enable finger gestures</label>
   <div class="bowed-range" role="group" aria-label="Fingerboard register">
    <button type="button" class="secondary" :disabled="first===0||sounding.length>0" aria-label="Lower string positions" @click="first=Math.max(0,first-width+1)">‹</button>
    <span>{{first===0?'Open':first}}–{{frets.at(-1)}}</span>
    <button type="button" class="secondary" :disabled="frets.at(-1)===24||sounding.length>0" aria-label="Higher string positions" @click="first=Math.min(26-width,first+width-1)">›</button>
+  </div>
+  </div>
+  <div v-if="gesturesEnabled&&style!=='pizzicato'" class="bowed-gesture-box">
+   <div class="bowed-gesture-buttons" role="group" aria-label="Finger gestures">
+    <button v-for="choice in gestureChoices" :key="choice.id" class="secondary" type="button" :aria-pressed="gesture===choice.id"
+     :disabled="disabled" @pointerdown.prevent="$event.button===0&&changeGesture(choice.id)" @click="$event.detail===0&&changeGesture(choice.id)">{{choice.label}}</button>
+   </div>
+   <label class="bowed-gesture-select">Finger gesture <select :value="gesture" @change="changeGesture(($event.target as HTMLSelectElement).value as ViolinCaptureMode)">
+    <option disabled value="notes">Choose gesture</option><option v-for="choice in gestureChoices" :key="choice.id" :value="choice.id">{{choice.label}}</option>
+   </select></label>
   </div>
   <div class="bowed-grid" :style="{'--positions':frets.length}">
    <div v-for="row in strings" :key="row.midi" class="bowed-row">
@@ -223,13 +272,19 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
      @click="fingerKey($event,row.midi,row.midi+fret)">{{midiName(row.midi+fret)}}</button>
    </div>
   </div>
-  <div v-if="mode==='bow'" class="bowed-tools">
+  <div v-if="mode==='bow'" class="bowed-deck">
    <button class="secondary bow-pad" type="button" :disabled="disabled||!selected.length" :aria-pressed="!!sounding.length"
     @pointerdown.prevent="bowDown" @pointermove="bowMove" @pointerup="bowUp" @pointercancel="bowUp" @lostpointercapture="bowUp"
-    @keydown="bowKey($event,true)" @keyup="bowKey($event,false)" @blur="bowPointer===-1&&cancelGestures()">Hold bow · {{direction==='down'?'Down bow':'Up bow'}}</button>
-   <label>Bow expression <input v-model.number="force" type="range" min=".35" max="1.5" step=".05" @input="emit('expression',Number(($event.target as HTMLInputElement).value),at($event))"/></label>
+    @keydown="bowKey($event,true)" @keyup="bowKey($event,false)" @blur="bowPointer===-1&&cancelGestures()">
+    <svg viewBox="0 0 24 34" aria-hidden="true" focusable="false"><path d="M12 3v28m-5-23 5-5 5 5m-10 18 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span><strong>Hold bow · {{direction==='down'?'Down bow':'Up bow'}}</strong><small>Drag vertically to change direction</small></span>
+   </button>
+   <div class="bowed-force">
+   <label>Bow pressure <input :value="force" class="bow-pressure" type="range" min=".35" max="1.5" step=".05"
+    @input="updatePressure(Number(($event.target as HTMLInputElement).value),at($event))"
+    @pointerdown.prevent="pressureDown" @pointermove="pressureMove" @pointerup="pressureUp" @pointercancel="pressureUp" @lostpointercapture="pressureUp"/></label>
    <label><input v-model="rearticulate" type="checkbox"/> Reattack on reversal</label>
-   <small>Tap positions on one or two adjacent strings, then hold the bow. Drag left or right to vary bow speed. Expression is a control, not measured pressure.</small>
+   </div>
   </div>
  </section>
 </template>
@@ -251,5 +306,24 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 .bowed-position{min-width:0;padding:3px 0;font-size:clamp(.62rem,2vw,.9rem)}
 button[aria-pressed=true]{outline:2px solid #8cd5f1;outline-offset:-2px}
 .bowed-position.bowed-sounding,.bow-pad[aria-pressed=true]{background:#76cbb4;color:#14252b}
-.bow-pad{flex:1;min-width:8rem;min-height:48px}
+.bow-pressure,.bowed-gesture-buttons button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.bowed-toolbar{padding:.32rem .4rem;border-radius:.45rem;background:rgba(107,141,162,.12)}
+.bowed-toolbar .bowed-range{margin-inline-start:auto;white-space:nowrap}
+.bowed-mode button{margin:0}
+.bowed-mode button[aria-pressed=true],.bowed-gesture-buttons button[aria-pressed=true]{background:#f1cd9a;color:#222c33;border-color:#a97751}
+.bowed-deck{display:grid;grid-template-columns:minmax(0,2fr) minmax(8rem,1fr);gap:.5rem;align-items:stretch}
+.bow-pad{display:flex;align-items:center;justify-content:center;gap:.8rem;min-width:0;min-height:88px;margin:0;padding:.4rem}
+.bow-pad svg{width:1.25rem;flex:none}
+.bow-pad span{display:grid;gap:.2rem;text-align:left}
+.bow-pad small{font-size:.73rem}
+.bowed-force{display:grid;align-content:center;gap:.4rem;border-radius:.45rem;padding:.4rem;background:rgba(107,141,162,.15)}
+.bowed-force label{display:grid;gap:.15rem;font-size:.8rem;margin:0}
+.bowed-force label+label{display:flex;align-items:center}
+.bowed-force input[type=range]{width:100%;margin:0;min-height:24px}
+.bowed-force input[type=checkbox]{width:auto;margin:0}
+@media(max-width:420px){.bow-pad{gap:.35rem}.bow-pad small{display:none}.bowed-toolbar .bowed-range{margin-inline-start:0}}
+.bowed-gesture-box{display:flex;align-items:center;gap:.35rem}
+.bowed-gesture-buttons{display:flex;gap:.3rem;flex-wrap:wrap}
+.bowed-gesture-select{display:none}
+@media(max-width:360px){.bowed-gesture-buttons{display:none}.bowed-gesture-select{display:inline-flex;align-items:center;gap:.35rem}}
 </style>

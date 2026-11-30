@@ -3,10 +3,11 @@ import type {TangoGesture} from './tangoGestures';
 import type {Note} from './music';
 import {validBellowsPressure,validBellowsPressureCurve} from './bellowsPressureCurve';
 
-export type RecordedPerformanceFields=Pick<Note,'technique'|'bowDirection'|'accent'|'bowedTremolo'|'bowExpression'|'bowExpressionCurve'|'guitarAttack'|'guitarTechnique'|'guitarCaptureSetup'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
+export type RecordedPerformanceFields=Pick<Note,'technique'|'bowDirection'|'accent'|'bowedTremolo'|'bowExpression'|'bowExpressionCurve'|'bowVibratoStart'|'guitarAttack'|'guitarTechnique'|'guitarCaptureSetup'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
 
 export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedPerformanceFields {
  return {
+  ...(n.bowVibratoStart!==undefined&&Number.isFinite(n.bowVibratoStart)&&n.bowVibratoStart>=0&&n.bowVibratoStart<1?{bowVibratoStart:n.bowVibratoStart}:{}),
   ...(validBellowsPressure(n.bowExpression)?{bowExpression:n.bowExpression}:{}),
   ...(validBellowsPressureCurve(n.bowExpressionCurve)?{bowExpressionCurve:n.bowExpressionCurve.map(p=>({...p}))}:{}),
   ...(n.technique!==undefined?{technique:n.technique}:{}),
@@ -30,6 +31,6 @@ export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedP
 }
 
 export type RecordSurfaceAttack={
- id:string; at:number; pitch:number; velocity:number; physicalKey:string; pianoSurface?:true;pianoMonitorDelay?:number;liveMotion?:true; stringMidi?:number; staffOverride?:1|2;
+ id:string; at:number; pitch:number; velocity:number; physicalKey:string; pianoSurface?:true;pianoMonitorDelay?:number;bowGestureControlled?:true;liveMotion?:true; stringMidi?:number; staffOverride?:1|2;
 } & RecordedPerformanceFields;
 export type RecordSurfaceRelease={id:string;at:number;cancelled?:boolean;damped?:boolean;guitarGesture?:TangoGesture;stringGesture?:import('./violinCapture').ViolinCaptureDecision};

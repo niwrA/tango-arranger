@@ -1,3 +1,4 @@
+import {clipBowVibrato} from './violinCapture';
 import type {Instrument,Note} from './music';
 import type {InstrumentCaptureEvent,TimedInstrumentCapture} from './instrumentCaptureTiming';
 import {sliceBellowsPressureCurve,validBellowsPressureCurve} from './bellowsPressureCurve';
@@ -46,6 +47,10 @@ function clipGesture(g:TangoGesture,from:number,to:number):TangoGesture {
 function clippedExpression<T extends InstrumentCaptureEvent|Note>(value:T,from:number,to:number):T{
  if(from<=eps&&to>=1-eps)return value;
  const result={...value};
+ if(value.bowVibratoStart!==undefined){
+  result.bowVibratoStart=clipBowVibrato(value.bowVibratoStart,from,to);
+  result.vibrato=result.bowVibratoStart!==undefined;
+ }
  for(const [curveField,scalar] of [['bellowsPressureCurve','bellowsPressure'],['bowExpressionCurve','bowExpression']] as const){
   const curve=sliceBellowsPressureCurve(value[curveField],from,to);
   result[curveField]=curve;
@@ -173,6 +178,7 @@ function validStudioEvent(e:InstrumentCaptureEvent,length:number){
   (e.durationBeats===undefined||finite(e.durationBeats)&&e.durationBeats>0&&e.startBeat+e.durationBeats<=length+eps)&&
   (e.bellowsPressureCurve===undefined||validBellowsPressureCurve(e.bellowsPressureCurve))&&
   (e.bowExpressionCurve===undefined||validBellowsPressureCurve(e.bowExpressionCurve))&&
+  (e.bowVibratoStart===undefined||finite(e.bowVibratoStart)&&e.bowVibratoStart>=0&&e.bowVibratoStart<1)&&
   (e.gesture===undefined||!!e.gesture&&validGesturePoints(e.gesture.points)&&
    (e.gesture.partner===undefined||validGesturePoints(e.gesture.partner)));
 }

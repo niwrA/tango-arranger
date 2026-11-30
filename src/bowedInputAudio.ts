@@ -3,7 +3,7 @@ import type {TangoGesture} from './tangoGestures';
 import {playLocalBowed,setLocalBowedGain,stopLocalBowed} from './localBowedSamples';
 
 export type BowedAudioNote={pitch:number;velocity:number;durationSeconds?:number;expression?:number;curve?:BellowsPressureCurve;
- technique?:'arco'|'pizzicato';tremolo?:number;vibrato?:boolean;gesture?:TangoGesture;approachFrom?:number;accent?:boolean;gainDb?:number;instrument?:string;stringMidi?:number;referenceHz?:number;endVelocity?:number};
+ technique?:'arco'|'pizzicato';tremolo?:number;vibrato?:boolean;vibratoStart?:number;gestureControlled?:boolean;gesture?:TangoGesture;approachFrom?:number;accent?:boolean;gainDb?:number;instrument?:string;stringMidi?:number;referenceHz?:number;endVelocity?:number};
 const active=new Set<{ctx:AudioContext;inst:string;stop:()=>void;setGain:(db:number)=>void}>();
 const strings=new WeakMap<AudioContext,Map<string,()=>void>>();
 const hz=(pitch:number,reference=440)=>reference*2**((pitch-69)/12);
@@ -19,7 +19,7 @@ export function setBowedInputGain(inst:string,db:number){
  for(const voice of active)if(voice.inst===inst)voice.setGain(db);
  setLocalBowedGain(inst,db);
 }
-type BowedAudioVoice={stop:()=>void;release:()=>void;expression:(value:number)=>void;pitch:(pitch:number)=>void};
+type BowedAudioVoice={stop:()=>void;release:()=>void;expression:(value:number)=>void;pitch:(pitch:number)=>void;vibrato?:()=>void};
 export function playBowedInputAudio(ctx:AudioContext,n:BowedAudioNote,when:number,destination:AudioNode=ctx.destination,base?:string):BowedAudioVoice|undefined{
  // Two independently audible sirena contours use the same model together:
  // do not silently drop the partner or swap only one side to a different bank.
@@ -36,7 +36,7 @@ export function playBowedInputAudio(ctx:AudioContext,n:BowedAudioNote,when:numbe
  if(!strings.has(ctx))strings.set(ctx,ownership);
  const physical=n.durationSeconds===undefined&&n.technique!=='pizzicato'&&n.stringMidi!==undefined?part+':'+n.stringMidi:undefined;
  if(physical)ownership.get(physical)?.();
- const local=base&&part?playLocalBowed(ctx,base,part,n,when,destination):undefined;
+ const local=base&&part&&!n.gestureControlled&&n.vibratoStart===undefined?playLocalBowed(ctx,base,part,n,when,destination):undefined;
  if(local){
   if(physical)ownership.set(physical,local.stop);
   return local;
@@ -66,13 +66,20 @@ export function playBowedInputAudio(ctx:AudioContext,n:BowedAudioNote,when:numbe
  envelope.gain.linearRampToValueAtTime(Math.max(.00002,level),start+rise);
  if(pizz)envelope.gain.exponentialRampToValueAtTime(.00001,start+(bass?.72:.42));
  const mod:OscillatorNode[]=[];
- function modulate(rate:number,amount:number,param:AudioParam){
+ function modulate(rate:number,amount:number,param:AudioParam,onset=start){
   const lfo=ctx.createOscillator(),depth=ctx.createGain();lfo.frequency.value=rate;depth.gain.value=amount;
-  lfo.connect(depth);depth.connect(param);lfo.start(start);
+  lfo.connect(depth);depth.connect(param);
+  if(onset>start){depth.gain.setValueAtTime(0,onset);depth.gain.linearRampToValueAtTime(amount,onset+.045);}
+  lfo.start(onset);
   lfo.onended=()=>{lfo.disconnect();depth.disconnect();};mod.push(lfo);
  }
  if(!pizz&&n.tremolo)modulate(Math.min(24,Math.max(4,n.tremolo)),level*.27,envelope.gain);
- if(!pizz&&n.vibrato)for(const osc of [tone,body])modulate(5.8,23,osc.detune);
+ let wobbling=false;
+ function vibratoAt(onset:number){
+  if(pizz||wobbling)return;wobbling=true;
+  for(const osc of [tone,body])modulate(5.8,23,osc.detune,onset);
+ }
+ if(n.vibrato||n.vibratoStart!==undefined)vibratoAt(start+(n.durationSeconds??0)*(n.vibratoStart??0));
  let dead=false;
  let scheduledEnd=Infinity;
  const stop=()=>finish(ctx.currentTime,true);
@@ -101,7 +108,7 @@ export function playBowedInputAudio(ctx:AudioContext,n:BowedAudioNote,when:numbe
   else if(n.approachFrom!==undefined)setPitch(n.pitch,start+Math.min(.14,duration*.48));
   finish(start+duration);
  }
- return {stop,release:()=>finish(ctx.currentTime),expression:(v:number)=>{
+ return {stop,release:()=>finish(ctx.currentTime),vibrato:()=>{if(!dead)vibratoAt(Math.max(start,ctx.currentTime));},expression:(v:number)=>{
   if(dead||pizz||!validBellowsPressure(v))return;
   const now=Math.max(start,ctx.currentTime);
   hold(expression.gain,now);hold(color.frequency,now);set(v,now+.035);

@@ -1,3 +1,4 @@
+import {clipBowVibrato} from './violinCapture';
 import type {CapturedTap} from './tapCapture';
 import {sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import type {TangoGesture} from './tangoGestures';
@@ -83,15 +84,16 @@ export function quantizeInstrumentCapture(
    const elapsed=duration-remaining;
    const pressureCurve=sliceBellowsPressureCurve(event.bellowsPressureCurve,elapsed/fullDuration,(elapsed+segment)/fullDuration);
    const bowCurve=sliceBellowsPressureCurve(event.bowExpressionCurve,elapsed/fullDuration,(elapsed+segment)/fullDuration);
+   const vibratoStart=clipBowVibrato(event.bowVibratoStart,elapsed/fullDuration,(elapsed+segment)/fullDuration);
    const note:TimedInstrumentCapture={bar,beat,pitch:event.pitch,duration:segment,...recordedPerformanceFields({
-    ...event,bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve?.[0].pressure??event.bellowsPressure,bowExpressionCurve:bowCurve,bowExpression:bowCurve?.[0].pressure??event.bowExpression}),
+    ...event,bowVibratoStart:vibratoStart,bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve?.[0].pressure??event.bellowsPressure,bowExpressionCurve:bowCurve,bowExpression:bowCurve?.[0].pressure??event.bowExpression}),
     ...(!firstSegment&&beat===0&&position>0&&event.technique==='arco'&&event.bowExpression!==undefined?{xmlTieContinuation:true as const}:{}),
     ...(event.velocity!==undefined?{velocity:event.velocity}:{}),
     ...(event.durationBeats===undefined?{provisional:true as const}:{}),
     ...(event.stringMidi!==undefined?{stringMidi:event.stringMidi}:{}),
     ...(event.staffOverride!==undefined?{staffOverride:event.staffOverride}:{}),
     ...(firstSegment&&event.approachSlideFrom!==undefined?{approachSlideFrom:event.approachSlideFrom}:{}),
-    ...(firstSegment&&event.vibrato?{vibrato:true}:{}),
+    ...(vibratoStart!==undefined||event.bowVibratoStart===undefined&&firstSegment&&event.vibrato?{vibrato:true}:{}),
     ...(firstSegment&&event.gesture?{gesture:{...event.gesture,
      points:event.gesture.points.map(point=>({...point})),
      ...(event.gesture.partner?{partner:event.gesture.partner.map(point=>({...point}))}:{})}}:{})

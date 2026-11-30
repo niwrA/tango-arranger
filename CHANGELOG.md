@@ -3,6 +3,8 @@
 - **Violin → Harmony** highlights chord tones on the actual fingerboard. Set a reachable pair of adjacent strings and hold the bow to play a double stop on your own timing.
 - **Contrabass → Harmony** gives physical single-string bass, third, fifth, and approach positions, including the selected slash bass. No patterns start on their own.
 
+- Bow strokes follow vertical drags; use the separate Bow pressure control with a second finger. Finger Gestures switches arco monitoring to a straight modeled tone. Press Vibrato during a held note to capture when it starts; the app does not stack it on recorded sample vibrato.
+
 ## [Feature] Playable piano chord strips (2026-11-30)
 
 - In Piano Record, switch between **Keys** and **Chords**. Hold an upper voicing and a lower bass key independently or together. The same sustain pedal works in both views. Record opens around middle C and uses piano recordings in Samples mode. Keys can double notes an octave up or down with independent settings for split hands. Hold the onscreen sustain pedal to sustain released keys, or use Latch for one-finger playing.

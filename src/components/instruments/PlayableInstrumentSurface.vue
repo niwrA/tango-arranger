@@ -56,7 +56,7 @@ const input=useExpressiveRecordInput({
    if(props.family==='BowedStrings'){
     if(sampleBaseUrl!==undefined)void prepareLocalBowed(ctx,sampleBaseUrl,props.instrument,[attack]);
     const voice=playBowedInputAudio(ctx,{...attack,instrument:props.instrument,referenceHz:props.referenceHz,
-     expression:attack.bowExpression,tremolo:attack.bowedTremolo?.rateHz,gainDb:gain},at,destination,sampleBaseUrl);
+     expression:attack.bowExpression,gestureControlled:attack.bowGestureControlled,tremolo:attack.bowedTremolo?.rateHz,gainDb:gain},at,destination,sampleBaseUrl);
     if(voice)sounded=true;
     return voice;
    }
@@ -97,7 +97,7 @@ defineExpose({cancelGestures});
 <template>
  <DigitalInstrumentSurface ref="surface" :bowed-chords="bowedChords" :current-bowed-chord="currentBowedChord" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
   compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony" :chords="chords"
-  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @sample-hints="warmGuitarChordSamples">
+  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @vibrato="input.vibrato" @sample-hints="warmGuitarChordSamples">
   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
  </DigitalInstrumentSurface>
  <p v-if="audioError" role="status">{{audioError}}</p>
