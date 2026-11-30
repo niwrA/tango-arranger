@@ -113,6 +113,8 @@ import {BANDONEON_MODELS,bandoneonModelForPart,bandoneonProfileForPart,physicalB
 import {pizzicatoBank,usesPizzicatoBank,resolveStringTechnique,pizzicatoVariantBank,pizzicatoVariant} from './pizzicatoSamples';
 import {needsSustainingSynth} from './sampleSustain';
 import {arcoBank,canUseArcoSample,openPianoBank} from './openSampleBanks';
+import {pianoChordPalette} from './pianoChordStrips';
+import {smartHarmonyAt} from './smartHarmony';
 import PianoRecordInput from './components/instruments/PianoRecordInput.vue';
 import {createPianoRecordMonitor} from './pianoRecordModel';
 import {playBowedInputAudio,setBowedInputGain,stopBowedInputAudio} from './bowedInputAudio';
@@ -544,7 +546,15 @@ function selectFocusMeasure(bar:number){
   openNoteEditor(noteInst.value,bar);
 }
 
-function setNoteEditorTab(tab:NoteEditorTab){noteEditorTab.value=tab;noteDetailsPopup.value=false;noteFocusMore.value=false;}
+function setNoteEditorTab(tab:NoteEditorTab){
+ const entering=tab==='capture'&&noteEditorTab.value!=='capture';
+ noteEditorTab.value=tab;noteDetailsPopup.value=false;noteFocusMore.value=false;
+ if(entering&&instrumentFamily(noteInst.value)==='Piano'){
+  resetPianoCaptureRegister();
+  if(captureInputSource.value==='instrument'&&audioEngine.value==='samples'&&navigator.userActivation?.isActive)
+   void warmRecordPiano(noteInst.value);
+ }
+}
 function handleNoteTabKey(event:KeyboardEvent){
   if(!(event.target as HTMLElement|null)?.closest('[role="tab"]'))return;
   const key=event.key;
@@ -1605,7 +1615,7 @@ const smartRecordOpen=ref(false),smartRecordSettings=ref(defaultSmartPlay()),sma
 const smartRecordBar=computed(()=>capturePlaying.value?Math.max(captureFirst.value,capturePlayBar.value):selectedBar.value);
 const smartRecordBeat=computed(()=>capturePlaying.value?Math.max(0,capturePlayBeat.value):0);
 function smartAllowsSounding(pitch:number){
- if(typeof smartRecordOpen==='undefined'||!smartRecordOpen.value||captureInputSource.value!=='instrument'||isGuitarPart(noteInst.value))return true;
+ if(typeof smartRecordOpen==='undefined'||!smartRecordOpen.value||captureInputSource.value!=='instrument'||isGuitarPart(noteInst.value)||typeof showExpressivePiano!=='undefined'&&showExpressivePiano.value)return true;
  const allowed=smartPitchAllowed(project.value,smartRecordBar.value,smartRecordBeat.value,smartRecordSettings.value.highlight,pitch);
  if(!allowed)captureFeedback.value='Pitch outside the chosen Smart Play guide. Select Free chromatic to unlock it.';
  return allowed;
@@ -1917,6 +1927,10 @@ watch(capturePianoElement,(element,_previous,onCleanup)=>{
  });
  observer.observe(element);onCleanup(()=>observer.disconnect());
 },{flush:'post'});
+function resetPianoCaptureRegister(){
+ const next=autoPianoCaptureRange(60,[PIANO_LOW,PIANO_HIGH],capturePianoWidth.value);
+ captureStartPitch.value=next.start;captureEndPitch.value=next.end;capturePitch.value=60;captureAutoFit.value=true;
+}
 function fitCaptureKeyboardToWidth(){
  if(!captureAutoFit.value)return;
  const midpoint=(captureStartPitch.value+captureEndPitch.value)/2;
@@ -2035,7 +2049,7 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
   const session=captureSession;
   const first=captureFirst.value,last=captureLast.value;
   const editor=active.value;
-  const smart=typeof smartRecordOpen!=='undefined'&&editor==='notes'&&captureInputSource.value==='instrument'&&!isGuitarPart(noteInst.value)&&smartRecordOpen.value&&
+  const smart=typeof smartRecordOpen!=='undefined'&&editor==='notes'&&captureInputSource.value==='instrument'&&!isGuitarPart(noteInst.value)&&smartRecordOpen.value&&!(typeof showExpressivePiano!=='undefined'&&showExpressivePiano.value)&&
   smartRecordSettings.value.mode==='pattern'&&(!isGuitarPart(noteInst.value)||!recordGuitarSetupAltered.value)&&
   smartPatterns(project.value.beats).some(x=>x.value===smartRecordSettings.value.pattern)?{...smartRecordSettings.value,part:noteInst.value,dir:smartRecordDirection.value}:undefined;
  const assistedPart=!smart&&editor==='notes'&&expressiveRecordFamily.value==='Guitar'&&recordGuitarCompas.value!=='off'?noteInst.value:undefined;
@@ -2222,6 +2236,8 @@ const pianoRecordSplit=ref(false);
 const useExpressivePiano=ref(true);
 const pianoRecordSurface=ref<{cancelGestures:()=>void}|null>(null);
 const showExpressivePiano=computed(()=>captureInputSource.value==='instrument'&&capturePianoPart.value&&captureShowsKeys.value&&useExpressivePiano.value);
+const recordingPianoChords=computed(()=>showExpressivePiano.value?pianoChordPalette(project.value,capturePlaying.value?captureFirst.value:selectedBar.value):[]);
+const recordingPianoChord=computed(()=>showExpressivePiano.value?smartHarmonyAt(project.value,smartRecordBar.value,smartRecordBeat.value)?.symbol:undefined);
 function recordScreenPianoPedal(down:boolean,at:number){
  pianoRecordPedalDown.value=down;pianoRecordMonitor.pedal(down);
  if(captureRecording.value&&showExpressivePiano.value)recordMidiPedal(captureElapsedBeats(at),SCREEN_PEDAL_CHANNEL,down);
@@ -2582,21 +2598,59 @@ const expressiveRecordInput=useExpressiveRecordInput({
  sound:capturePilotSound,
  error:error=>{captureFeedback.value='Audio preview unavailable: '+String(error);},
 });
+let recordPianoWarmup:Promise<void>|undefined;
+const pianoSampleOwners=new Map<string,string>();
+function warmRecordPiano(inst:Instrument){
+ if(recordPianoWarmup)return recordPianoWarmup;
+ const warm=(async()=>{
+  if(audioEngine.value!=='samples')return;
+  const tone=await startAudioFromGesture();
+  if(noteInst.value!==inst||audioEngine.value!=='samples')return;
+  Tone=tone;
+  await prepareSamples([inst]);
+ })().catch(()=>{/* The next key can still use the fallback. */});
+ recordPianoWarmup=warm;
+ void warm.finally(()=>{if(recordPianoWarmup===warm)recordPianoWarmup=undefined;});
+ return warm;
+}
 function capturePilotSound(attack:RecordSurfaceAttack){
  const inst=noteInst.value;
  const play=()=>{
   const now=Tone.now();
   if(attack.pianoSurface){
-   const synth=new Tone.Synth({oscillator:{type:'triangle'},envelope:{attack:.008,decay:.19,sustain:.58,release:.23}}).connect(arrangementRoom());
-   synth.volume.value=-9+instrumentGainDb(inst);
-   synth.triggerAttack(Tone.Frequency(attack.pitch,'midi').toFrequency(),now,attack.velocity/127);
-   let closed=false;
-   const dispose=(damped=false)=>{
-    if(closed)return;closed=true;
-    synth.triggerRelease(damped?Tone.now():Math.max(Tone.now(),now+CAPTURE_MONITOR_TAP_SECONDS));
-    setTimeout(()=>synth.dispose(),damped?265:420);
+   const sound=()=>{
+    const at=Tone.now()+(attack.pianoMonitorDelay??0),sampler=audioEngine.value==='samples'?samplePlayers.get(inst):undefined;
+    const frequency=Tone.Frequency(attack.pitch,'midi');
+    if(sampler){
+     const key=inst+':'+attack.pitch,name=frequency.toNote();
+     if(pianoSampleOwners.has(key))sampler.triggerRelease(name,at);
+     pianoSampleOwners.set(key,attack.id);
+     sampler.triggerAttack(name,at,attack.velocity/127);
+     const release=(damped=false)=>{
+      if(pianoSampleOwners.get(key)!==attack.id)return;
+      pianoSampleOwners.delete(key);
+      sampler.triggerRelease(name,damped?Tone.now():Math.max(Tone.now(),at+CAPTURE_MONITOR_TAP_SECONDS));
+     };
+     return pianoRecordMonitor.attach(attack.id,{release:()=>release(),stop:()=>release(true)});
+    }
+    const synth=new Tone.Synth({oscillator:{type:'triangle'},envelope:{attack:.008,decay:.19,sustain:.58,release:.23}}).connect(arrangementRoom());
+    synth.volume.value=-9+instrumentGainDb(inst);
+    synth.triggerAttack(frequency.toFrequency(),at,attack.velocity/127);
+    let closed=false;
+    const dispose=(damped=false)=>{
+     if(closed)return;closed=true;
+     synth.triggerRelease(damped?Tone.now():Math.max(Tone.now(),at+CAPTURE_MONITOR_TAP_SECONDS));
+     setTimeout(()=>synth.dispose(),damped?265:420);
+    };
+    return pianoRecordMonitor.attach(attack.id,{release:()=>dispose(),stop:()=>dispose(true)});
    };
-   return pianoRecordMonitor.attach(attack.id,{release:()=>dispose(),stop:()=>dispose(true)});
+   if(audioEngine.value==='samples'&&!samplePlayers.has(inst)){
+    return new Promise<void>(resolve=>{
+     const timer=setTimeout(resolve,170);
+     void warmRecordPiano(inst).then(()=>{clearTimeout(timer);resolve();});
+    }).then(()=>inst===noteInst.value&&showExpressivePiano.value?sound():undefined);
+   }
+   return sound();
   }
   if(attack.bowExpression!==undefined){
    return playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch:attack.pitch,velocity:attack.velocity,technique:attack.technique,
@@ -6871,10 +6925,13 @@ function openNoteEditor(inst:Instrument=overviewInstrument.value,b:number=select
     focusSelectedLyricText();
   }
   captureEditBar.value=selectedBar.value+1;
-  capturePitch.value=existing[0]?.pitch??Math.max(range[0],Math.min(range[1],typical));
-  const keyboard=defaultKeyboardRange(capturePitch.value,range);
-  captureStartPitch.value=keyboard.start;captureEndPitch.value=keyboard.end;
-  captureAutoFit.value=true;fitCaptureKeyboardToWidth();
+  capturePitch.value=instrumentFamily(inst)==='Piano'?60:existing[0]?.pitch??Math.max(range[0],Math.min(range[1],typical));
+  if(instrumentFamily(inst)==='Piano')resetPianoCaptureRegister();
+  else{
+   const keyboard=defaultKeyboardRange(capturePitch.value,range);
+   captureStartPitch.value=keyboard.start;captureEndPitch.value=keyboard.end;
+   captureAutoFit.value=true;fitCaptureKeyboardToWidth();
+  }
   expressionStart.value=selectedBar.value+1;expressionEnd.value=selectedBar.value+1;expressionStartBeat.value=1;expressionEndBeat.value=project.value.beats;
   noteStep.value=0.25; // Editing precision is independent of arrangement difficulty.
   noteLength.value='auto'; // Derive new-note length from the active articulation unless overridden.
@@ -9222,7 +9279,7 @@ async function homePractise(inst:Instrument){
         <label class="capture-setting-check"><input type="checkbox" v-model="vocalAlignmentEnabled"/> Align lyrics on Apply</label>
       </div>
     <template v-if="captureInputSource!=='microphone'">
-      <SmartPlayPanel v-if="captureInputSource==='instrument'&&!captureIsGuitar" :project="project" :instrument="noteInst" :bar="smartRecordBar" :beat="smartRecordBeat"
+      <SmartPlayPanel v-if="captureInputSource==='instrument'&&!captureIsGuitar&&!showExpressivePiano" :project="project" :instrument="noteInst" :bar="smartRecordBar" :beat="smartRecordBeat"
         context="record" v-model:open="smartRecordOpen" v-model:settings="smartRecordSettings" v-model:direction="smartRecordDirection"
         :running="capturePlaying" :altered-guitar="recordGuitarSetupAltered" @transport="toggleSmartRecordTransport"
         @play="(pad,level)=>playSmartPad(noteInst,pad,level,'record')"/>
@@ -9260,9 +9317,8 @@ async function homePractise(inst:Instrument){
      </div>
     </template>
   <div v-if="showExpressivePiano" ref="capturePianoElement" class="capture-piano-surface">
-   <label class="capture-setting-check"><input v-model="pianoRecordSplit" type="checkbox" :disabled="capturePlaying"/> Split into left and right hands</label>
-   <PianoRecordInput :config="capturePianoConfig" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch"
-    :split="pianoRecordSplit" ref="pianoRecordSurface"
+   <PianoRecordInput :chords="recordingPianoChords" :current-chord="recordingPianoChord" :transpose="project.transposeSemitones??0" :split-pitch="pianoSplit" :config="capturePianoConfig" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch"
+    v-model:split="pianoRecordSplit" :setup-locked="capturePlaying" ref="pianoRecordSurface"
     @attack="screenPianoAttack" @release="expressiveRecordInput.release" @pedal="recordScreenPianoPedal"
     @shift="shiftCapturePianoRange" @toggle="toggleCapturePianoRange"/>
   </div>
