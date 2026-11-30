@@ -8,15 +8,16 @@ import {playGuitarNote} from '../../guitarAudio';
 import {prepareGuitarSamplePilot,type GuitarSampleRequest} from '../../guitarSamplePilot';
 import {playBandoneonNote} from '../../bandoneonAudio';
 import {playBowedInputAudio} from '../../bowedInputAudio';
-import {prepareLocalBowed} from '../../localBowedSamples';
+import {prepareLocalBowed,type BowedSampleRequest} from '../../localBowedSamples';
 import type {RecordSurfaceAttack} from '../../recordInstrumentEvents';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {BellowsDirection,PhysicalBandoneonLayout} from '../../bandoneonLayout';
+import type {SmartHarmony} from '../../smartHarmony';
 import type {GuitarInputHarmony} from '../../smartGuitarInput';
 
 const props=defineProps<{
  family:'Guitar'|'Bandoneon'|'BowedStrings';instrument:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;
- mode:'tutor'|'free';initialDirection?:BellowsDirection;cue?:InstrumentPracticeCue;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];
+ mode:'tutor'|'free';initialDirection?:BellowsDirection;cue?:InstrumentPracticeCue;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];bowedChords?:readonly SmartHarmony[];currentBowedChord?:string;
  disabled?:boolean;referenceHz?:number;gainDb?:number;audioEngine?:'samples'|'synth';
 }>();
 const emit=defineEmits<{played:[attack:RecordSurfaceAttack]}>();
@@ -37,6 +38,16 @@ function warmGuitarChordSamples(requests:GuitarSampleRequest[]){
   return prepareGuitarSamplePilot(context,import.meta.env.BASE_URL,guitarHints);
  }).catch(()=>{/* An actual touch will retry audio unlock. */}).finally(()=>{warmingGuitar=false;});
 }
+function warmBowedChordSamples(requests:BowedSampleRequest[]){
+ if(!requests.length||props.family!=='BowedStrings'||props.mode!=='free'||props.disabled||props.audioEngine==='synth')return;
+ if(context?.state==='running'){void prepareLocalBowed(context,import.meta.env.BASE_URL,props.instrument,requests);return;}
+ const epoch=generation;
+ void startAudioFromGesture().then(tone=>{
+  if(epoch!==generation||props.disabled||props.audioEngine==='synth')return;
+  context=tone.getContext().rawContext as AudioContext;
+  return prepareLocalBowed(context,import.meta.env.BASE_URL,props.instrument,requests);
+ }).catch(()=>{/* The next played note can still unlock audio. */});
+}
 const input=useExpressiveRecordInput({
  beat:()=>-1,writePitch:pitch=>pitch,prepare(){},record(){},
  sound:attack=>{
@@ -55,7 +66,7 @@ const input=useExpressiveRecordInput({
    if(props.family==='BowedStrings'){
     if(sampleBaseUrl!==undefined)void prepareLocalBowed(ctx,sampleBaseUrl,props.instrument,[attack]);
     const voice=playBowedInputAudio(ctx,{...attack,instrument:props.instrument,referenceHz:props.referenceHz,
-     expression:attack.bowExpression,tremolo:attack.bowedTremolo?.rateHz,gainDb:gain},at,destination,sampleBaseUrl);
+     expression:attack.bowExpression,gestureControlled:attack.bowGestureControlled,tremolo:attack.bowedTremolo?.rateHz,gainDb:gain},at,destination,sampleBaseUrl);
     if(voice)sounded=true;
     return voice;
    }
@@ -94,9 +105,9 @@ defineExpose({cancelGestures});
 </script>
 
 <template>
- <DigitalInstrumentSurface ref="surface" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
+ <DigitalInstrumentSurface ref="surface" :bowed-chords="bowedChords" :current-bowed-chord="currentBowedChord" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
   compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony" :chords="chords"
-  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @sample-hints="warmGuitarChordSamples">
+  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @legato="input.legato" @vibrato="input.vibrato" @tremolo="input.tremolo" @sample-hints="warmGuitarChordSamples" @bowed-sample-hints="warmBowedChordSamples">
   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
  </DigitalInstrumentSurface>
  <p v-if="audioError" role="status">{{audioError}}</p>

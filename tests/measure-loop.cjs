@@ -27,6 +27,16 @@ test('loop honors custom sounding gate, tempo and global transposition',()=>{
   const events=measureLoopEvents([{pitch:70,start:2,duration:2,gate:0.5,velocity:92}],0,4,60,3);
   equalEvents(events,[{pitch:73,onsetSeconds:2,durationSeconds:1,velocity:92}]);
 });
+test('a recorded bowed approach survives playback independently of slideTo',()=>{
+ const note={pitch:67,start:0,duration:1,approachSlideFrom:64,technique:'arco'};
+ const v=measureLoopEvents([note],0,4,96,2,[],'Violin I')[0];
+ assert.equal(v.pitch,69);
+ assert.equal(v.bowedApproachFrom,66);
+ assert.equal(v.slideTo,undefined);
+ const b=measureLoopEvents([{...note,pitch:43,approachSlideFrom:40}],0,4,96,0,[],'Contrabass')[0];
+ assert.equal(b.bowedApproachFrom,40);
+ assert.equal(measureLoopEvents([note],0,4,96,2,[],'Piano')[0].bowedApproachFrom,undefined);
+});
 test('bandoneon events preserve explicit staves and infer unambiguous hands from the layout',()=>{
   const notes=[{pitch:38,start:0,duration:1},{pitch:75,start:1,duration:1,xmlStaff:2},{pitch:58,start:2,duration:1}];
   const project={...music.blankProject({sections:1,measuresPerSection:1,beats:4}),pianoSplitPitch:60,bandoneonModels:{'Bandoneon I':'rheinische-142'}};

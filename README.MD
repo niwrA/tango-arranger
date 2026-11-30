@@ -2,6 +2,8 @@
 
 **Violin and bass audio:** Samples mode uses the local bowed bank for arco and pizzicato with a modeled fallback. Expressive fingerboards are shared between Record, Free Play and Tutor. See [bowed audio and sample credits](docs/bowed-audio.md).
 
+**Bowed Harmony:** Open Harmony in the violin or contrabass fingerboard in expressive Record or Free Play. Use the marked notes, set an adjacent-string violin pair and hold the bow, or play one contrabass string at a time through the bass degrees.
+
 **Guitar Chords:** Switch from Notes to Chords in Guitar Record Focus or Free Play. Tap a string, sweep up or down a strip, or tap the chord name for a complete strum. Shapes follow the configured tuning and capo. The deck has no autoplay; old strum and notes tools remain in Notes.
 
 **Smart Play:** Open the optional panel in Note Editor Record (also in Record Focus). Manual pads use the current chord or scale without changing the main keyboard; restriction is opt-in. Choose Pattern and Play or Record to take to run a meter-appropriate accompaniment on the same loop transport. In Free Play and Tutor, Smart Play offers manual pads only, with Tutor using single pitches for practice.

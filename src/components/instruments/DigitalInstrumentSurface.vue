@@ -3,15 +3,17 @@ import {ref} from 'vue';
 import BowedStringInput from './BowedStringInput.vue';
 import GuitarInput from './GuitarInput.vue';
 import BandoneonInput from './BandoneonInput.vue';
+import type {SmartHarmony} from '../../smartHarmony';
 import type {GuitarInputHarmony} from '../../smartGuitarInput';
 import {instrumentPracticeAttack,type InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {PhysicalBandoneonLayout,BellowsDirection} from '../../bandoneonLayout';
+import type {BowedSampleRequest} from '../../localBowedSamples';
 import type {GuitarSampleRequest} from '../../guitarSamplePilot';
 import type {GuitarInputAttack} from '../../guitarInputGesture';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
-const props=defineProps<{family:'Guitar'|'Bandoneon'|'BowedStrings';instrument?:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];tutor?:boolean;practice?:InstrumentPracticeCue;initialDirection?:BellowsDirection}>();
-const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[pressure:number,at:number];pitch:[id:string,pitch:number];'altered-setup':[value:boolean];'sample-hints':[value:GuitarSampleRequest[]]}>();
+const props=defineProps<{family:'Guitar'|'Bandoneon'|'BowedStrings';instrument?:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];bowedChords?:readonly SmartHarmony[];currentBowedChord?:string;tutor?:boolean;practice?:InstrumentPracticeCue;initialDirection?:BellowsDirection}>();
+const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[pressure:number,at:number];pitch:[id:string,pitch:number];legato:[id:string,at:number,pitch:number,gesture?:RecordSurfaceRelease['stringGesture']];vibrato:[id:string,at:number,rate:number,depth:number,centerCents?:number];tremolo:[id:string,at:number,rate:number];'altered-setup':[value:boolean];'sample-hints':[value:GuitarSampleRequest[]];'bowed-sample-hints':[value:BowedSampleRequest[]]}>();
 const input=ref<{cancelGestures:()=>void;finishGestures?:()=>void}|null>(null);
 function guitarAttack(event:GuitarInputAttack){
  emit('attack',instrumentPracticeAttack({id:event.id,at:event.at,physicalKey:'guitar:'+event.stringMidi,pitch:event.pitch,
@@ -27,8 +29,8 @@ defineExpose({cancelGestures,finishGestures});
   <GuitarInput v-if="family==='Guitar'" ref="input" :disabled="disabled" :compact="compact" :advanced-capture="advancedCapture" :setup-locked="setupLocked" :harmony="harmony" :chords="chords" :tutor="tutor" :practice="practice" @attack="guitarAttack" @release="emit('release',$event)" @altered-setup="emit('altered-setup',$event)" @sample-hints="emit('sample-hints',$event)" @pitch="(id,pitch)=>emit('pitch',id,pitch)">
    <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
   </GuitarInput>
-  <BowedStringInput v-else-if="family==='BowedStrings'&&instrument&&range" ref="input" :instrument="instrument" :range="range" :compact="compact" :disabled="disabled" :practice="practice"
-   @attack="emit('attack',$event)" @release="emit('release',$event)" @expression="(value,at)=>emit('expression',value,at)" @pitch="(id,pitch)=>emit('pitch',id,pitch)">
+  <BowedStringInput v-else-if="family==='BowedStrings'&&instrument&&range" ref="input" :chords="bowedChords" :current-chord="currentBowedChord" :instrument="instrument" :range="range" :compact="compact" :disabled="disabled" :practice="practice"
+   @attack="emit('attack',$event)" @release="emit('release',$event)" @expression="(value,at)=>emit('expression',value,at)" @pitch="(id,pitch)=>emit('pitch',id,pitch)" @legato="(id,at,pitch,gesture)=>emit('legato',id,at,pitch,gesture)" @vibrato="(id,at,rate,depth,centerCents)=>emit('vibrato',id,at,rate,depth,centerCents)" @tremolo="(id,at,rate)=>emit('tremolo',id,at,rate)" @sample-hints="emit('bowed-sample-hints',$event)">
    <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
   </BowedStringInput>
   <BandoneonInput v-else-if="layout" ref="input" :layout="layout" :transpose="transpose" :disabled="disabled" :practice="practice" :initial-direction="initialDirection"
