@@ -1,3 +1,8 @@
+## [Feature] Play harmony on violin and bass fingerboards (2026-11-30)
+
+- **Violin → Harmony** highlights chord tones on the actual fingerboard. Set a reachable pair of adjacent strings and hold the bow to play a double stop on your own timing.
+- **Contrabass → Harmony** gives physical single-string bass, third, fifth, and approach positions, including the selected slash bass. No patterns start on their own.
+
 ## [Feature] Playable guitar chord strips (2026-11-30)
 
 - Guitar **Record Focus** and **Free Play** now have a **Notes / Chords** switch. Pluck an individual string, swipe across a chord strip in either direction, or tap the chord name for a full strum. Recording keeps the attacks you actually played.

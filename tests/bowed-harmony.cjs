@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const {createDomainLoader}=require('./load-domain.cjs');
+const load=createDomainLoader(),m=load('src/music.ts');
+const {bowedHarmonyPalette,bowedChordPair,bowedBassTargets}=load('src/bowedHarmony.ts');
+const {fingerboardStrings}=load('src/stringFingerboard.ts');
+const p=m.blankProject({sections:1,measuresPerSection:3,beats:4});p.bars[0].chord='Dm/F,G7';p.transposeSemitones=2;
+const h=bowedHarmonyPalette(p,0)[0];
+assert.equal(h.symbol,'Em/G');
+const pair=bowedChordPair('Violin I',[55,103],h),strings=fingerboardStrings('Violin I');
+assert.equal(pair.length,2);
+assert.equal(Math.abs(strings.findIndex(s=>s.midi===pair[0].stringMidi)-strings.findIndex(s=>s.midi===pair[1].stringMidi)),1);
+assert.ok(pair.every(n=>n.pitch-n.stringMidi<=7&&h.pitchClasses.includes(n.pitch%12)));
+assert.deepEqual(bowedChordPair('Contrabass',[28,67],h),[]);
+const bass=bowedBassTargets('Contrabass',[28,67],h);
+assert.equal(bass[0].label,'Slash bass');assert.equal(bass[0].pitch%12,7);
+assert.equal(bass.find(p=>p.label==='Approach').pitch%12,6);
+assert.ok(bass.every(n=>n.pitch>=n.stringMidi&&n.pitch-n.stringMidi<=7));
+console.log('PASS transposed harmony, reachable adjacent violin positions and single-string bass targets');

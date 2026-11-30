@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import {fingerboardMidi,fingerboardStrings,visibleFingerboardFrets} from '../../stringFingerboard';
+import {bowedBassTargets,bowedChordPair} from '../../bowedHarmony';
+import {pitchClass,type SmartHarmony} from '../../smartHarmony';
 import {midiName} from '../../music';
 import {classifyViolinCapture,type ViolinCaptureMode,type ViolinCaptureSample} from '../../violinCapture';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
-const props=defineProps<{instrument:string;range:[number,number];compact?:boolean;disabled?:boolean;practice?:InstrumentPracticeCue}>();
+const props=defineProps<{instrument:string;range:[number,number];compact?:boolean;disabled?:boolean;practice?:InstrumentPracticeCue;chords?:readonly SmartHarmony[];currentChord?:string}>();
 const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number]}>();
 type Direction='up'|'down';
 type Style='arco'|'pizzicato'|'marcato'|'tremolo';
@@ -18,6 +20,20 @@ const width=computed(()=>props.compact?7:10);
 const first=ref(0),frets=computed(()=>first.value?[0,...visibleFingerboardFrets(first.value,width.value-1)]:visibleFingerboardFrets(0,width.value));
 const mode=ref<'tap'|'bow'>('tap'),style=ref<Style>('arco'),gesture=ref<ViolinCaptureMode>('notes');
 const direction=ref<Direction>('down'),rearticulate=ref(false),force=ref(1);
+const harmonyView=ref(false),selectedChord=ref('');
+const harmony=computed(()=>props.chords?.find(h=>h.symbol===selectedChord.value)??props.chords?.find(h=>h.symbol===props.currentChord)??props.chords?.[0]);
+const doubleStop=computed(()=>harmonyView.value&&harmony.value?bowedChordPair(props.instrument,props.range,harmony.value):[]);
+const bassTargets=computed(()=>harmonyView.value&&harmony.value?bowedBassTargets(props.instrument,props.range,harmony.value):[]);
+function loadDoubleStop(){
+ if(doubleStop.value.length!==2||sounding.value.length)return;
+ mode.value='bow';if(style.value==='pizzicato')style.value='arco';
+ selected.value=doubleStop.value.map(p=>({...p}));
+}
+function highlighted(pitch:number|null){
+ if(pitch===null||!harmonyView.value||!harmony.value)return false;
+ const pc=pitchClass(pitch);
+ return harmony.value.pitchClasses.includes(pc)||harmony.value.bass===pc;
+}
 const selected=ref<Position[]>([]),sounding=ref<Position[]>([]);
 const pointerVoices=new Map<number,InputVoice>(),bowVoices=new Map<number,InputVoice>(),fingerOwners=new Map<number,number>();
 let sequence=0,bowPointer:number|undefined,lastMotion:{x:number;at:number;anchor:number}|undefined;
@@ -146,6 +162,26 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 <template>
  <section class="bowed-input" :aria-label="bass?'Playable contrabass input':'Playable violin input'">
   <slot name="practice-cue"/>
+  <div v-if="!practice&&chords?.length" class="bowed-tools" role="group" aria-label="Fingerboard view">
+   <button type="button" class="secondary" :aria-pressed="!harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=false">Notes</button>
+   <button type="button" class="secondary" :aria-pressed="harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=true">Harmony</button>
+  </div>
+  <div v-if="harmonyView&&harmony" class="bowed-harmony" aria-label="Fingerboard harmony controls" role="region">
+   <div class="bowed-tools" role="group" aria-label="Choose fingerboard harmony">
+    <button v-for="chord in chords" :key="chord.symbol" type="button" class="secondary" :aria-pressed="chord.symbol===harmony.symbol"
+      :disabled="disabled||sounding.length>0" @click="selectedChord=chord.symbol">{{chord.symbol}}</button>
+   </div>
+   <div class="bowed-tools">
+    <button v-if="doubleStop.length===2" class="secondary" type="button" :disabled="disabled||sounding.length>0" @click="loadDoubleStop">
+     Set double stop · {{doubleStop.map(n=>midiName(n.pitch)).join(' + ')}}
+    </button>
+    <button v-for="n in bassTargets" :key="n.label" class="secondary bowed-target-play" type="button" :disabled="disabled"
+     :aria-label="n.label+' '+midiName(n.pitch)+' on '+midiName(n.stringMidi)+' string'"
+     @pointerdown.prevent="fingerDown($event,n.stringMidi,n.pitch)" @pointerup="fingerUp($event,n.stringMidi)"
+     @pointercancel="fingerUp($event,n.stringMidi)" @lostpointercapture="fingerUp($event,n.stringMidi)" @click="fingerKey($event,n.stringMidi,n.pitch)">{{n.label}} · {{midiName(n.pitch)}}</button>
+    <small>{{bass?'Play individual positions on the fingerboard, or take a bass degree directly.':'Play the highlighted notes, or set two adjacent strings and hold the bow.'}}</small>
+   </div>
+  </div>
   <div class="bowed-tools">
    <div role="group" aria-label="Playing mode">
     <button type="button" class="secondary" :aria-pressed="mode==='tap'" @click="mode='tap'">Tap to play</button>
@@ -170,7 +206,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     <strong>{{row.name}}</strong>
     <button v-for="fret in frets" :key="fret" type="button" class="secondary bowed-position"
      :disabled="disabled||pitchAt(row.midi,fret)===null" :data-string-midi="row.midi" :data-pitch="pitchAt(row.midi,fret)"
-     :class="{'bowed-sounding':isSounding(pitchAt(row.midi,fret),row.midi),'bowed-target':practicePosition(pitchAt(row.midi,fret),row.midi)}"
+     :class="{'bowed-sounding':isSounding(pitchAt(row.midi,fret),row.midi),'bowed-target':practicePosition(pitchAt(row.midi,fret),row.midi),'bowed-harmony-note':highlighted(pitchAt(row.midi,fret))}"
      :aria-pressed="isSounding(pitchAt(row.midi,fret),row.midi)||isSelected(pitchAt(row.midi,fret),row.midi)"
      :aria-label="row.name+' string, '+(fret?'position '+fret:'open')+', '+midiName(row.midi+fret)"
      @pointerdown.prevent="fingerDown($event,row.midi,row.midi+fret)" @pointermove="fingerMove($event,row.midi)"
@@ -190,6 +226,10 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 </template>
 
 <style scoped>
+.bowed-harmony{display:grid;gap:.25rem}
+.bowed-target-play{touch-action:none;min-height:40px}
+.bowed-harmony-note:not(.bowed-sounding){box-shadow:inset 0 0 0 2px #ca8b43}
+.bowed-harmony button[aria-pressed=true]{background:#eed49e;color:#17272d}
 .bowed-target{outline:2px solid #a75224;outline-offset:-2px;}
 .bowed-input{display:grid;gap:.35rem;width:100%;min-width:0;margin:.35rem auto;color:inherit}
 .bowed-tools,.bowed-tools>div,.bowed-range{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}

@@ -489,7 +489,7 @@ test('Recording Studio keeps independent loop takes and clips a held punch note 
 });
 
 test('Smart Play follows mid-measure chord changes, plays without writing, and records only the sounded pattern',async t=>{
- const h=await recordFocus(t,'Contrabass',{width:834,height:1194},undefined,p=>{
+ const h=await recordFocus(t,'Flute',{width:834,height:1194},undefined,p=>{
   p.bars[0].chord='Dm/F,A7/C#';
   p.bars[1].chord='';p.bars[2].chord='';p.bars[3].chord='';
  });
@@ -516,11 +516,11 @@ test('Smart Play follows mid-measure chord changes, plays without writing, and r
  assert.ok(written.length>=3);
  assert.deepEqual([...new Set(written.map(n=>n.measure))],[1]);
  assert.equal(written[0].pitchMidi%12,5,'written slash bass F, independent of +1 concert transpose');
- assert.ok(written.every(n=>Number.isInteger(n.stringMidi)));
+ assert.ok(written.every(n=>Number.isInteger(n.pitchMidi)));
  await h.page.locator('summary[aria-label="File operations"]').click();
  const [download]=await Promise.all([h.page.waitForEvent('download'),h.button('Save as JSON (.tango.json)').click()]);
  const project=JSON.parse(await readFile(await download.path(),'utf8'));
- assert.deepEqual(project.generatedScore.Contrabass,[]);
+ assert.deepEqual(project.generatedScore.Flute,[]);
 });
 
 test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard without sounding in passive focus',async t=>{
@@ -547,6 +547,23 @@ test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard
  await button('✓ Expressive keys').click();
  assert.equal(await dialog.locator('.bowed-input').count(),0);
  assert.deepEqual(errors,[]);
+});
+
+test('Violin Harmony sets reachable physical double stops and only plays when the player bows',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm';});
+ const input=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await input.getByRole('button',{name:'Harmony',exact:true}).click();
+ const deck=input.getByRole('region',{name:'Fingerboard harmony controls',exact:true});
+ await deck.getByRole('button',{name:/^Set double stop/}).click();
+ assert.ok(await input.locator('.bowed-harmony-note').count()>=2);
+ assert.equal(await input.locator('.bowed-sounding').count(),0);
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const bow=input.getByRole('button',{name:/Hold bow/});await bow.scrollIntoViewIfNeeded();
+ await h.touch('touchStart',[await h.point(bow,221)]);
+ await h.page.waitForTimeout(180);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.equal(notes.length,2);assert.equal(new Set(notes.map(n=>n.stringMidi)).size,2);
+ assert.ok(notes.every(n=>[2,5,9].includes(n.pitchMidi%12)&&n.technique==='arco'));
 });
 
 test('Guitar Chords view plucks on contact and records real two-way swipes without autoplay',async t=>{
