@@ -6,7 +6,7 @@ const source=fs.readFileSync(path.join(root,'src/pitchPostprocess.ts'),'utf8');
 const output=ts.transpileModule(source,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
 assert.deepEqual((output.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error),[]);
 const mod={exports:{}};vm.runInNewContext('(function(module,exports){'+output.outputText+'\n})',{})(mod,mod.exports);
-const {reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS}=mod.exports;
+const {reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS,correctHarmonicFrames}=mod.exports;
 const settings=(extra={})=>({...DEFAULT_PITCH_POSTPROCESS,...extra});
 const frames=(notes,offset=0)=>notes.map((n,i)=>({timeSeconds:i*0.05,beat:offset+i*0.1,
   midi:n,frequencyHz:null,clarity:n===null?null:0.99,levelDbfs:n===null?-88:-42}));
@@ -116,6 +116,26 @@ test('violin range rejects impossible low subharmonics and stale count-in frames
  input.unshift({...input[0],timeSeconds:-1,beat:98});
  const notes=reprocessPitchFrames(input,settings(),0,2,[55,103]);
  assert.ok(notes.length>0&&notes.every(n=>n.pitch>=55));
+});
+test('harmonic correction handles octave, third and fifth harmonic errors without mutating raw frames',()=>{
+ for(const ratio of [2,3,4,5,6,7,8]){
+  const delta=12*Math.log2(ratio);
+  const x=frames([81,81,81,81-delta,81,81,81]);
+  const before=JSON.stringify(x);
+  const corrected=correctHarmonicFrames(x,[55,103]);
+  assert.ok(Math.abs(corrected[3].midi-81)<1e-6);
+  assert.equal(JSON.stringify(x),before);
+ }
+});
+test('supported out-of-range subharmonic at a note edge is corrected',()=>{
+ const x=frames([69,69,69,69-12*Math.log2(5),69-12*Math.log2(5)]);
+ const corrected=correctHarmonicFrames(x,[55,103]);
+ assert.ok(Math.abs(corrected[3].midi-69)<1e-6);
+});
+test('real sustained octave leaps remain distinct',()=>{
+ const x=frames([...Array(8).fill(69),...Array(8).fill(81)]);
+ const notes=reprocessPitchFrames(x,settings(),0,4,[55,103]);
+ assert.deepEqual(Array.from(notes,n=>n.pitch),[69,81]);
 });
 const app=fs.readFileSync(path.join(root,'src/App.vue'),'utf8');
 test('raw frames can be processed repeatedly without applying to the score',()=>{
