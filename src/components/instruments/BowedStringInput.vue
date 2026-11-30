@@ -493,6 +493,7 @@ button[aria-pressed=true]{outline:2px solid #8cd5f1;outline-offset:-2px}
 .bowed-force input[type=range]{width:100%;margin:0;min-height:24px}
 .bowed-force input[type=checkbox]{width:auto;margin:0}
 @media(max-width:420px){.bow-pad{gap:.35rem}.bow-pad small{display:none}.bowed-header .bowed-range{gap:.15rem}}
+.bowed-header button[aria-pressed=true],.bowed-toolbar button[aria-pressed=true]{background:#e8bc78;color:#201810}
 .bowed-gesture-box{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem}
 .bowed-gesture-buttons{display:flex;gap:.3rem;flex-wrap:wrap}
 .vibrato-pad{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;touch-action:none;user-select:none;-webkit-user-select:none}

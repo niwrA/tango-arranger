@@ -228,6 +228,6 @@ defineExpose({cancelGestures,finishGestures});
 .violin-string .string-wire{flex:1;min-width:8px;height:var(--gauge);background:#bca689;border-radius:4px}
 .violin-string.is-muted{opacity:.42}.violin-string.is-sounding{background:#865d39;color:white}.violin-string.is-sounding .string-wire{background:#ffcf87}
 .violin-string:focus-visible,.violin-strip-head:focus-visible{outline:2px solid #ffca6b;outline-offset:-2px}
-:global(.capture-fullscreen) .violin-strings{grid-template-rows:repeat(4,minmax(clamp(46px,calc((100dvh - 435px) / 4),124px),1fr))}
+:global(.capture-fullscreen .violin-strings){grid-template-rows:repeat(4,minmax(clamp(46px,calc((100dvh - 435px) / 4),124px),1fr))}
 @media(max-width:570px){.violin-chord-help{display:none}.violin-pattern-chord{margin-left:0}.violin-strip-rail{grid-auto-columns:minmax(84px,1fr)}}
 </style>
