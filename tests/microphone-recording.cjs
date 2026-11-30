@@ -10,7 +10,7 @@ const ast=ts.createSourceFile('App.ts',script,ts.ScriptTarget.ES2022,true,ts.Scr
 // Execute the production functions, not copies of their control flow. Only
 // browser/audio boundaries and Vue's ref/watch scheduling are simulated here.
 const functionNames=['stopPlayback','startCaptureTransport','recordFromMicrophone',
- 'stopMicrophoneCapture','finishMicrophoneNote','chainedStudioTakes','currentStudioKey','captureStudioWindow','armStudioCapture','draftStudioNotes','finalizeStudioCapture','prepareInstrumentCapture','recordInstrumentCapture','updateInstrumentCaptureDraft','capturedMelodyForBar','captureGrid','captureElapsedBeats','reprocessPitchTake'];
+ 'stopMicrophoneCapture','refreshMicrophoneDraft','microphoneSoundingRange','chainedStudioTakes','currentStudioKey','captureStudioWindow','armStudioCapture','draftStudioNotes','finalizeStudioCapture','prepareInstrumentCapture','recordInstrumentCapture','updateInstrumentCaptureDraft','capturedMelodyForBar','captureGrid','captureElapsedBeats','reprocessPitchTake'];
 const stateNames=['capturePlaying','captureRecording','captureLoopEnabled','melodyCaptureTaps',
  'captureFrom','captureTo','captureLatency','captureMetronome','captureCountIn','captureCountingIn',
  'captureSpeed','captureTranspose','captureQuantize','captureTakeMode','studioDraftTakes','studioSelected','studioSerial','studioStored','studioSelectedTake','studioPass','studioTransportPass','studioPunch','studioPunchStart','studioPunchEnd','studioMuteBacking','studioPassEvents',
@@ -21,7 +21,7 @@ const stateNames=['capturePlaying','captureRecording','captureLoopEnabled','melo
  'microphoneMonitoring','microphoneListening','microphoneStarting','microphoneSessionShift',
  'microphoneThresholdDb','microphoneScoreShift','microphoneDisplayShift','microphoneStream',
  'rhythmAuditionPlaying','waitingForSingerCue','microphoneContext','microphoneSource','microphoneAnalyser','microphoneSilentSink',
- 'microphoneFrame','microphoneActive','microphoneCandidate','microphoneGeneration',
+ 'microphoneFrame','microphoneSignalActive','microphoneGeneration',
  'rawPitchFrameInterval','rawPitchFrameLimit','rawPitchFrames','rawPitchSession','rawPitchTruncated','rawPitchExport','rawPitchCopyStatus',
  'pitchProcessing','pitchPreviewNotes','originalMicrophoneTake','pitchRawRevision',
  'pitchPreviewFingerprint','pitchPostprocessStatus','pitchPreviewKey'];
@@ -250,7 +250,7 @@ function harness(){
   h.transport.repeats.find(item=>item.interval==='1m').callback(0);
   assert.equal(h.modeled[0].instrument,'Voice');assert.equal(h.modeled[0].event.pitch,74);
   h.ctx.estimate={midi:83.12,frequency:990,clarity:0.99};
-  for(const beat of [0,0.1,0.2,0.4,0.7])h.frame(beat);
+  h.frame(-4,0);for(const beat of [0,0.1,0.2,0.4,0.7])h.frame(beat);
   assert.equal(h.state().microphoneEstimate.value.midi,83.12);
   h.api.stopPlayback();
   assert.equal(h.state().melodyCaptureTaps.value.length,1);
@@ -258,8 +258,8 @@ function harness(){
   const rawTake=h.state().instrumentCaptureEvents.value;
   assert.equal(rawTake.length,1);
   assert.equal(rawTake[0].pitch,69);
-  assert.ok(Math.abs(rawTake[0].startBeat-.2)<1e-6,'preserve the detected attack before using the .25 grid');
-  assert.equal(h.state().melodyCaptureTaps.value[0].beat,.25);
+  assert.ok(Math.abs(rawTake[0].startBeat)<1e-6,'shared segmenter preserves the detected attack');
+  assert.equal(h.state().melodyCaptureTaps.value[0].beat,0);
   assert.equal(h.state().instrumentCaptureSession.value.source,'microphone');
  });
  await check('backing notes, slides, gesture contours and count-in share microphone transposition',async()=>{
@@ -364,8 +364,8 @@ function harness(){
   assert.equal(h.state().rawPitchExport.value,previous);
   await h.api.recordFromMicrophone(false);
   assert.equal(h.state().rawPitchFrames.value.length,0);assert.equal(h.state().rawPitchSession.value.mode,'recording');
-  h.frame(-1,0);h.frame(0,0.05);
-  assert.deepEqual(Array.from(h.state().rawPitchFrames.value,frame=>frame.beat),[-1,0]);
+  h.frame(-4,0);h.frame(0,0.05);
+  assert.deepEqual(Array.from(h.state().rawPitchFrames.value,frame=>frame.beat),[-4,0]);
   h.api.stopPlayback();await h.api.recordFromMicrophone(true);
   assert.equal(h.state().rawPitchFrames.value.length,0);assert.equal(h.state().rawPitchSession.value.mode,'test');
   assert.equal(h.state().rawPitchTruncated.value,false);h.api.stopPlayback();
@@ -376,7 +376,7 @@ function harness(){
   h.ctx.project.value.bpm=124;h.ctx.project.value.transposeSemitones=2;
   h.ctx.noteLoopFrom.value=6;h.ctx.noteLoopTo.value=9;
   h.state().captureTranspose.value=12;h.state().captureSpeed.value=0.75;h.state().captureLatency.value=20;
-  await h.api.recordFromMicrophone();h.frame(-1,0);
+  await h.api.recordFromMicrophone();h.frame(-4,0);
   h.state().microphoneSensitivity.value=100;h.ctx.project.value.bpm=130;h.state().captureLatency.value=40;h.frame(0,0.05);
   h.api.stopPlayback();
   const snapshot=h.state().rawPitchExport.value,exported=JSON.parse(snapshot);
