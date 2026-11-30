@@ -45,7 +45,7 @@ export function pianoPlayableStrip(h:SmartHarmony,range:readonly [number,number]
   if(target===undefined)continue;
   const pitches=rotated.map(pc=>target+pitchClass(pc-rotated[0]));
   if(pitches.some(p=>p>hi))continue;
-  upper.push({id:'upper-'+inversion,label:['Chord','Inversion 1','Inversion 2'][inversion],hand:1,pitches});
+  upper.push({id:'upper-'+inversion,label:['Chord','1st inversion','2nd inversion'][inversion],hand:1,pitches});
  }
  const b=nearest(bass,split-13,lo,Math.min(hi,split-1));
  if(b!==undefined){

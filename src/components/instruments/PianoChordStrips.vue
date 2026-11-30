@@ -25,7 +25,7 @@ const pitches=(zone:PianoChordZone)=>zone.pitches.map(n=>midiName(n+props.transp
       :aria-label="strip.symbol+' '+zone.label+', '+pitches(zone)" :aria-pressed="zone.pitches.every(p=>held.has(zone.hand+':'+p))"
       @pointerdown.prevent="emit('down',$event,zone)" @pointerup="emit('up',$event)" @pointercancel="emit('up',$event)"
       @lostpointercapture="emit('up',$event)" @contextmenu.prevent @click="emit('tap',$event,zone)">
-      <span>{{zone.label}}</span><small>{{pitches(zone)}}</small>
+      <span>{{zone.label}}</span>
      </button>
     </div>
    </div>
@@ -42,9 +42,8 @@ const pitches=(zone:PianoChordZone)=>zone.pitches.map(n=>midiName(n+props.transp
 .piano-strip strong{text-align:center;padding:.15rem;font-size:.86rem}
 .piano-strip strong span{font-size:.55rem;color:#ffc57c}
 .piano-voicings{display:grid;gap:.18rem}
-.piano-zone{display:grid;gap:.07rem;min-height:41px;border:1px solid #abb7b1;border-radius:.30rem;background:#f6eee1;color:#252d32;padding:.12rem;font:inherit;font-size:.74rem;touch-action:none}
+.piano-zone{display:grid;gap:.07rem;min-height:41px;border:1px solid #abb7b1;border-radius:.30rem;background:#f6eee1;color:#252d32;padding:.12rem;font:inherit;font-size:.86rem;touch-action:none}
 .piano-zone.is-bass{background:#d0dfda;border-color:#98ada7}
 .piano-zone[aria-pressed=true]{color:#2f2115;background:#efb477;border-color:#a4571a}
-.piano-zone small{font-size:.58rem}
 .piano-zone:focus-visible{outline:2px solid #9a4c20;outline-offset:-2px}
 </style>

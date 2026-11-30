@@ -1,7 +1,12 @@
 ## [Feature] Playable piano chord strips (2026-11-30)
 
-- In Piano Record, switch between **Keys** and **Chords**. Hold an upper voicing and a lower bass key independently or together. The same sustain pedal works in both views.
+- In Piano Record, switch between **Keys** and **Chords**. Hold an upper voicing and a lower bass key independently or together. The same sustain pedal works in both views. Record opens around middle C and uses piano recordings in Samples mode.
 - Chord strips draw from nearby lead-sheet harmony and handle slash bass and register choices. The played notes are captured on the appropriate staff; no automatic pattern is started.
+
+## [Feature] Playable guitar chord strips (2026-11-30)
+
+- Guitar **Record Focus** and **Free Play** now have a **Notes / Chords** switch. Pluck an individual string, swipe across a chord strip in either direction, or tap the chord name for a full strum. Recording keeps the attacks you actually played.
+- Chord strips prefer full, playable grips while respecting slash bass. Capo and Muted can still use the nylon recordings. The usual fretboard remains under Notes.
 
 ## [Feature] Recorded violin and bass attacks and shared fingerboards (2026-11-30)
 
