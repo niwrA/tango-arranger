@@ -8,7 +8,7 @@ import {useBandoneonKeyboardView} from './bandoneonKeyboardView';
 import type {InstrumentPracticeCue} from './interactiveInstrument';
 import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from './bandoneonLayout';
 
-const props=defineProps<{layout:PhysicalBandoneonLayout;direction:BellowsDirection;held:readonly string[];allowHeldDirection?:boolean;transpose:number;disabled?:boolean;practice?:InstrumentPracticeCue}>();
+const props=defineProps<{layout:PhysicalBandoneonLayout;direction:BellowsDirection;held:readonly string[];allowHeldDirection?:boolean;transpose:number;chordButtons?:readonly string[];disabled?:boolean;practice?:InstrumentPracticeCue}>();
 const emit=defineEmits<{
  (event:'direction',direction:BellowsDirection):void;
  (event:'down',pointer:PointerEvent,button:BandoneonButton):void;
@@ -69,7 +69,7 @@ function keyClick(event:MouseEvent,button:BandoneonButton){
     <div v-if="bank.buttons.length" class="capture-bandoneon-scroll">
      <div class="capture-bandoneon-board" :style="{'--board-cols':bank.cols,'--board-rows':bank.rows}">
       <button v-for="entry in bank.buttons" :key="entry.button.id" type="button" class="capture-bandoneon-key"
-       :class="{'is-held':held.includes(entry.button.id),'is-practice-target':matchesTarget(entry.button)}" :disabled="disabled||!valid(entry.button)"
+       :class="{'is-held':held.includes(entry.button.id),'is-practice-target':matchesTarget(entry.button),'is-chord-button':chordButtons?.includes(entry.button.id)}" :disabled="disabled||!valid(entry.button)"
        :style="{left:entry.x*100+'%',top:entry.y*100+'%'}"
        :aria-label="(bank.hand==='left'?'Left':'Right')+' button '+idLabel(entry.button)+' · '+label(entry.button)+(matchesTarget(entry.button)?', practice target':'')"
        :title="idLabel(entry.button)+' · pull '+midiName(entry.button.pull)+' / push '+midiName(entry.button.push)"
@@ -85,6 +85,7 @@ function keyClick(event:MouseEvent,button:BandoneonButton){
 </template>
 
 <style scoped>
+.capture-bandoneon-key.is-chord-button,.is-chord-button{outline:2px solid #e49f56;outline-offset:-2px}
 .capture-bandoneon{display:grid;gap:7px;min-width:0;max-width:1020px;width:100%;margin-inline:auto}
 .capture-bandoneon-toolbar.has-practice-cue{display:flex;align-items:center;gap:clamp(3px,1vw,8px);min-width:0}
 .capture-bandoneon-bellows{display:flex;justify-content:center;gap:5px}
