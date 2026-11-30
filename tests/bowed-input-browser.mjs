@@ -39,6 +39,7 @@ for(const [instrument,width,height,openA,openB] of [['Violin I',834,1194,69,62],
   assert.ok(box.width>=116&&box.height>=80,'bow has room for a vertical stroke');
   assert.ok(pressureBox.width>=72&&pressureBox.x>=box.x+box.width,'pressure sits beside the bow without overlap');
   assert.ok(await surface.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'fingerboard fits the recording viewport');
+  assert.ok(await surface.locator('.bowed-position').first().evaluate(el=>el.getBoundingClientRect().width>=43),'visible pitches remain usable touch targets');
   const point={x:box.x+box.width/2,y:box.y+box.height/2,id:3};
   const touch=(type,touchPoints=[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
   await touch('touchStart',[point]);assert.equal(await hold.getAttribute('aria-pressed'),'true');

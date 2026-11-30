@@ -16,7 +16,9 @@ type Position={stringMidi:number;pitch:number};
 type InputVoice=Position&{id:string;style:Style;gesture:ViolinCaptureMode;samples:ViolinCaptureSample[]};
 const strings=computed(()=>fingerboardStrings(props.instrument));
 const bass=computed(()=>props.instrument.startsWith('Contrabass'));
-const width=computed(()=>props.compact?7:10);
+const panel=ref<HTMLElement|null>(null),panelWidth=ref(850);
+const width=computed(()=>Math.max(4,Math.min(props.compact?7:10,Math.floor((panelWidth.value-35)/45))));
+let panelObserver:ResizeObserver|undefined;
 const first=ref(0),frets=computed(()=>first.value?[0,...visibleFingerboardFrets(first.value,width.value-1)]:visibleFingerboardFrets(0,width.value));
 const mode=ref<'tap'|'bow'>('tap'),style=ref<Style>('arco'),gesture=ref<ViolinCaptureMode>('notes');
 const direction=ref<Direction>('down'),rearticulate=ref(true),force=ref(1);
@@ -195,13 +197,19 @@ function finishGestures(cancelled=false){
 }
 function cancelGestures(){finishGestures(true);}
 watch([mode,style,()=>props.instrument,()=>props.disabled],()=>{cancelGestures();selected.value=[];presetStrings.clear();},{flush:'sync'});
-onMounted(()=>window.addEventListener('blur',cancelGestures));
-onBeforeUnmount(()=>{window.removeEventListener('blur',cancelGestures);cancelGestures();});
+onMounted(()=>{
+ window.addEventListener('blur',cancelGestures);
+ if(panel.value&&typeof ResizeObserver!=='undefined'){
+  panelObserver=new ResizeObserver(rows=>{const w=rows[0]?.contentRect.width;if(w>0)panelWidth.value=w;});
+  panelObserver.observe(panel.value);
+ }
+});
+onBeforeUnmount(()=>{window.removeEventListener('blur',cancelGestures);panelObserver?.disconnect();cancelGestures();});
 defineExpose({cancelGestures,finishGestures});
 function practicePosition(pitch:number|null,stringMidi:number){
  return !!props.practice&&pitch===props.practice.pitch&&(props.practice.stringMidi===undefined||props.practice.stringMidi===stringMidi);
 }
-watch(()=>props.practice,cue=>{
+watch([()=>props.practice,width],([cue])=>{
  if(!cue||sounding.value.length)return;
  const possible=strings.value.map(s=>({string:s.midi,fret:cue.pitch-s.midi})).filter(s=>s.fret>=0&&s.fret<=24&&(cue.stringMidi===undefined||s.string===cue.stringMidi));
  if(possible.length&&possible.every(s=>!frets.value.includes(s.fret)))first.value=Math.min(26-width.value,Math.max(0,possible.at(-1)!.fret-2));
@@ -212,11 +220,18 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 </script>
 
 <template>
- <section class="bowed-input" :aria-label="bass?'Playable contrabass input':'Playable violin input'">
+ <section ref="panel" class="bowed-input" :aria-label="bass?'Playable contrabass input':'Playable violin input'">
   <slot name="practice-cue"/>
+  <div class="bowed-header">
   <div v-if="!practice&&chords?.length" class="bowed-tools" role="group" aria-label="Fingerboard view">
    <button type="button" class="secondary" :aria-pressed="!harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=false">Notes</button>
    <button type="button" class="secondary" :aria-pressed="harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=true">Harmony</button>
+  </div>
+  <div class="bowed-range" role="group" aria-label="Fingerboard register">
+   <button type="button" class="secondary" :disabled="first===0||sounding.length>0" aria-label="Lower string positions" @click="first=Math.max(0,first-width+1)">‹</button>
+   <span>{{first===0?'Open':first}}–{{frets.at(-1)}}</span>
+   <button type="button" class="secondary" :disabled="frets.at(-1)===24||sounding.length>0" aria-label="Higher string positions" @click="first=Math.min(26-width,first+width-1)">›</button>
+  </div>
   </div>
   <div v-if="harmonyView&&harmony" class="bowed-harmony" aria-label="Fingerboard harmony controls" role="region">
    <div class="bowed-tools" role="group" aria-label="Choose fingerboard harmony">
@@ -244,11 +259,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     <option value="marcato">Marcato</option><option v-if="!bass" value="tremolo">Bow tremolo</option>
    </select></label>
    <label v-if="style!=='pizzicato'"><input v-model="gesturesEnabled" type="checkbox" :disabled="!!sounding.length"/> Enable finger gestures</label>
-  <div class="bowed-range" role="group" aria-label="Fingerboard register">
-   <button type="button" class="secondary" :disabled="first===0||sounding.length>0" aria-label="Lower string positions" @click="first=Math.max(0,first-width+1)">‹</button>
-   <span>{{first===0?'Open':first}}–{{frets.at(-1)}}</span>
-   <button type="button" class="secondary" :disabled="frets.at(-1)===24||sounding.length>0" aria-label="Higher string positions" @click="first=Math.min(26-width,first+width-1)">›</button>
-  </div>
+
   </div>
   <div v-if="gesturesEnabled&&style!=='pizzicato'" class="bowed-gesture-box">
    <div class="bowed-gesture-buttons" role="group" aria-label="Finger gestures">
@@ -302,13 +313,14 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 .bowed-tools input[type=range]{width:min(9rem,28vw)}
 .bowed-row{display:grid;grid-template-columns:minmax(2rem,.65fr) repeat(var(--positions),minmax(0,1fr));gap:2px;align-items:center}
 .bowed-row strong{text-align:center;font-size:.8rem}
-.bowed-position,.bow-pad{touch-action:none;user-select:none;-webkit-user-select:none;min-height:42px}
+.bowed-position,.bow-pad{touch-action:none;user-select:none;-webkit-user-select:none;min-height:44px}
 .bowed-position{min-width:0;padding:3px 0;font-size:clamp(.62rem,2vw,.9rem)}
 button[aria-pressed=true]{outline:2px solid #8cd5f1;outline-offset:-2px}
 .bowed-position.bowed-sounding,.bow-pad[aria-pressed=true]{background:#76cbb4;color:#14252b}
 .bow-pressure,.bowed-gesture-buttons button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .bowed-toolbar{padding:.32rem .4rem;border-radius:.45rem;background:rgba(107,141,162,.12)}
-.bowed-toolbar .bowed-range{margin-inline-start:auto;white-space:nowrap}
+.bowed-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.3rem}
+.bowed-header .bowed-range{margin-inline-start:auto;white-space:nowrap}
 .bowed-mode button{margin:0}
 .bowed-mode button[aria-pressed=true],.bowed-gesture-buttons button[aria-pressed=true]{background:#f1cd9a;color:#222c33;border-color:#a97751}
 .bowed-deck{display:grid;grid-template-columns:minmax(0,2fr) minmax(8rem,1fr);gap:.5rem;align-items:stretch}
@@ -321,7 +333,7 @@ button[aria-pressed=true]{outline:2px solid #8cd5f1;outline-offset:-2px}
 .bowed-force label+label{display:flex;align-items:center}
 .bowed-force input[type=range]{width:100%;margin:0;min-height:24px}
 .bowed-force input[type=checkbox]{width:auto;margin:0}
-@media(max-width:420px){.bow-pad{gap:.35rem}.bow-pad small{display:none}.bowed-toolbar .bowed-range{margin-inline-start:0}}
+@media(max-width:420px){.bow-pad{gap:.35rem}.bow-pad small{display:none}.bowed-header .bowed-range{gap:.15rem}}
 .bowed-gesture-box{display:flex;align-items:center;gap:.35rem}
 .bowed-gesture-buttons{display:flex;gap:.3rem;flex-wrap:wrap}
 .bowed-gesture-select{display:none}
