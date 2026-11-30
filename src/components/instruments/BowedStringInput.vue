@@ -4,7 +4,7 @@ import ViolinChordInput from './ViolinChordInput.vue';
 import {fingerboardMidi,fingerboardStrings,visibleFingerboardFrets} from '../../stringFingerboard';
 import {bowedBassTargets,bowedChordPair} from '../../bowedHarmony';
 import {pitchClass,type SmartHarmony} from '../../smartHarmony';
-import {BOW_REST_GAIN,bowStrokeGain} from '../../bowStrokeInput';
+import {BOW_REST_GAIN,BOW_START_GAIN,bowStrokeGain,bowStrokePressure} from '../../bowStrokeInput';
 import {midiName} from '../../music';
 import {bowTremoloRate,BOW_TREMOLO_DEFAULT,bowVibratoDepth,bowVibratoRate,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH,classifyViolinCapture,fingerboardPitchAt,fingerVibratoBand,trackBowFingerRock,type BowFingerRock,type FingerboardPitchMarker,type ViolinCaptureMode,type ViolinCaptureSample} from '../../violinCapture';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
@@ -155,9 +155,9 @@ function activeString(stringMidi:number){return pointerVoices.get(stringMidi)??b
 let pressurePointer:number|undefined;
 const bowHeld=ref(false);
 let sequence=0,bowPointer:number|undefined,lastMotion:{y:number;anchor:number;at:number}|undefined;
-let bowGain=.88,bowIdle:ReturnType<typeof setTimeout>|undefined;
+let bowGain=BOW_START_GAIN,bowIdle:ReturnType<typeof setTimeout>|undefined;
 function effectivePressure(){
- return Math.max(.25,Math.min(1.5,force.value*(bowPointer!==undefined&&bowPointer!==-1?bowGain:1)));
+ return bowPointer!==undefined&&bowPointer!==-1?bowStrokePressure(force.value,bowGain):force.value;
 }
 function sendPressure(now:number){emit('expression',effectivePressure(),now);}
 function settleBow(){
@@ -364,9 +364,10 @@ function beginBow(now:number,x:number){
  startBow(now,x,selected.value.length?selected.value:lastPosition?[lastPosition]:[]);
 }
 function releaseBow(now:number,cancelled=false){
- clearTimeout(bowIdle);bowIdle=undefined;bowGain=.88;
+ clearTimeout(bowIdle);bowIdle=undefined;bowGain=BOW_START_GAIN;
+ // Losing the pad contact is not the same as cancelling the note finger.
  for(const [string,v] of bowVoices){
-  if(!cancelled&&highestFinger(string))pointerVoices.set(string,v);
+  if(highestFinger(string))pointerVoices.set(string,v);
   else end(v,now,cancelled);
  }
  bowVoices.clear();bowPointer=undefined;bowHeld.value=false;lastMotion=undefined;
@@ -376,7 +377,7 @@ function releaseBow(now:number,cancelled=false){
 function bowDown(e:PointerEvent){
  if(props.disabled||e.button!==0||bowPointer!==undefined||style.value==='pizzicato')return;
  const now=at(e);
- bowPointer=e.pointerId;bowHeld.value=true;bowGain=.88;lastMotion={y:e.clientY,anchor:e.clientY,at:now};
+ bowPointer=e.pointerId;bowHeld.value=true;bowGain=BOW_START_GAIN;lastMotion={y:e.clientY,anchor:e.clientY,at:now};
  takePointer(e);beginBow(now,e.clientX);settleBow();
 }
 function bowMove(e:PointerEvent){
@@ -384,7 +385,7 @@ function bowMove(e:PointerEvent){
  const now=at(e),delta=e.clientY-previous.y;
  if(Math.abs(delta)<1)return;
  const speed=Math.abs(delta)*1000/Math.max(8,now-previous.at);
- bowGain=Math.round((bowGain*.43+bowStrokeGain(speed)*.57)*100)/100;
+ bowGain=Math.round((bowGain*.3+bowStrokeGain(speed)*.7)*100)/100;
  const next:Direction=delta<0?'up':'down';
  if(next!==direction.value&&Math.abs(e.clientY-previous.anchor)>=10){
   direction.value=next;previous.anchor=e.clientY;
@@ -553,7 +554,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     @pointerdown.prevent="bowDown" @pointermove="bowMove" @pointerup="bowUp" @pointercancel="bowUp" @lostpointercapture="bowUp"
     @keydown="bowKey($event,true)" @keyup="bowKey($event,false)" @blur="bowPointer===-1&&cancelGestures()">
     <svg viewBox="0 0 24 34" aria-hidden="true" focusable="false"><path d="M12 3v28m-5-23 5-5 5 5m-10 18 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span><strong>Hold bow · {{direction==='down'?'Down bow':'Up bow'}}</strong><small>Tap notes to play, or hold here and drag to bow</small></span>
+    <span><strong>Hold bow · {{direction==='down'?'Down bow':'Up bow'}}</strong><small>Drag faster for a louder bow stroke</small></span>
    </button>
    <div class="bowed-force">
    <label>Bow pressure <input :value="force" class="bow-pressure" type="range" min=".35" max="1.5" step=".05"

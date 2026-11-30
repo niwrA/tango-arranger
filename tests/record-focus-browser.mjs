@@ -1105,7 +1105,7 @@ test('Bow tremolo reuses the speed pad and records live rate changes without a n
 test('Vertical bow speed shapes volume independently of the pressure control',async t=>{
  const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
  const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
- await surface.getByRole('checkbox',{name:/Reattack/}).uncheck();
+ assert.equal(await surface.getByRole('checkbox',{name:'Enable finger gestures'}).isChecked(),false);
  await surface.locator('button[data-string-midi="62"][data-pitch="66"]').tap();
  const bow=surface.getByRole('button',{name:/^Hold bow/});
  const pressure=surface.getByRole('slider',{name:'Bow pressure'});
@@ -1113,14 +1113,14 @@ test('Vertical bow speed shapes volume independently of the pressure control',as
  const p=await h.point(bow,412),move=dy=>h.touch('touchMove',[{...p,y:p.y+dy}]);
  await h.touch('touchStart',[p]);await h.page.waitForTimeout(185);
  await move(3);await h.page.waitForTimeout(80);await move(6);await h.page.waitForTimeout(80);
- await move(32);await move(-18);await move(28);
+ await move(28);await move(47);await move(65);
  assert.equal(await bow.getAttribute('aria-pressed'),'true');
  assert.equal(Number(await pressure.inputValue()),1,'Bow speed does not move the separate pressure control');
  await h.page.waitForTimeout(190);await h.touch('touchEnd');
  const notes=await h.finish();assert.deepEqual(notes.map(n=>n.pitchMidi),[66]);
  const curve=notes[0].bowExpressionCurve;
- assert.ok(Math.max(...curve.map(p=>p.pressure))>1.03,'Fast strokes are louder than the static setting');
- assert.ok(Math.abs(curve.at(-1).pressure-.64)<.035,'A stopped bow decays back to a quiet hold');
+ assert.ok(Math.max(...curve.map(p=>p.pressure))>2.65*curve.at(-1).pressure,'Fast strokes are louder than the static setting');
+ assert.ok(Math.abs(curve.at(-1).pressure-.34)<.035,'A stopped bow decays back to a quiet hold');
 });
 
 
@@ -1224,3 +1224,28 @@ test('The same fingerboard plays directly, joins the bow without reattacking, an
  const notes=await h.finish();assert.deepEqual(notes.map(n=>[n.pitchMidi,n.stringMidi]),[[66,62]]);
  assert.ok(notes[0].durationBeats>.4,'The touch remains one uninterrupted recorded note');
 });
+
+for(const interruption of ['pointercancel','lostpointercapture']){
+ test('Bow-pad '+interruption+' leaves a separately held note and take intact',async t=>{
+  const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+  const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+  const bow=surface.getByRole('button',{name:/Hold bow/});
+  const note=surface.locator('button[data-string-midi="62"][data-pitch="66"]');
+  const active=note.and(surface.locator('.bowed-sounding'));
+  await bow.evaluate(el=>el.addEventListener('pointerdown',e=>el.dataset.testBowPointer=String(e.pointerId),{once:true}));
+  await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+  const finger=await h.point(note,911),pad=await h.point(bow,912);
+  await h.touch('touchStart',[finger]);await active.waitFor();
+  await h.page.waitForTimeout(100);await h.touch('touchStart',[finger,pad]);
+  await bow.and(surface.locator('[aria-pressed=true]')).waitFor();
+  await h.page.waitForTimeout(190);
+  // Chromium CDP's native touchCancel cancels every finger. Dispatch only
+  // the pad's interruption so the other native touch remains down.
+  await bow.evaluate((el,type)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:Number(el.dataset.testBowPointer)})),interruption);
+  await bow.and(surface.locator('[aria-pressed=false]')).waitFor();
+  await active.waitFor();
+  await h.page.waitForTimeout(125);await h.touch('touchEnd');
+  const notes=await h.finish();assert.deepEqual(notes.map(n=>[n.pitchMidi,n.stringMidi]),[[66,62]]);
+  assert.ok(notes[0].durationBeats>.4);
+ });
+}

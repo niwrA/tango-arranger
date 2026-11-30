@@ -53,8 +53,8 @@ for(const [instrument,width,height,openA,openB] of [['Violin I',834,1194,69,62],
   await review.getByText('Show / manually copy note data',{exact:true}).click();
   const data=JSON.parse(await review.getByRole('textbox',{name:'Recorded note data in JSON'}).inputValue());
   assert.deepEqual(data.notes.map(n=>[n.pitchMidi,n.stringMidi,n.technique,n.bowDirection]).sort((a,b)=>a[1]-b[1]),[[openA,openB,'arco','down'],[openA,openA,'arco','down']]);
-  assert.ok(data.notes.every(n=>Math.abs(n.bowExpressionCurve?.at(-1)?.pressure-.896)<.002),
-   'A resting bow keeps the independent 140% pressure scaled by the quiet motion floor');
+  assert.ok(data.notes.every(n=>Math.abs(n.bowExpressionCurve?.at(-1)?.pressure-.3961)<.002),
+   'A resting bow keeps the independent 140% pressure at the quiet motion floor');
   assert.deepEqual(issues,[]);
  });
 }

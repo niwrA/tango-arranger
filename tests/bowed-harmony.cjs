@@ -20,7 +20,7 @@ assert.equal(low.find(p=>p.label==='Approach').pitch,31);
 assert.ok(bass.every(n=>n.pitch>=n.stringMidi&&n.pitch-n.stringMidi<=7));
 console.log('PASS transposed harmony, reachable adjacent violin positions and single-string bass targets');
 const {violinChordGrip,violinChordGesture}=load('src/violinChordInput.ts');
-const {bowStrokeGain,BOW_REST_GAIN}=load('src/bowStrokeInput.ts');
+const {bowStrokeGain,bowStrokePressure,BOW_REST_GAIN}=load('src/bowStrokeInput.ts');
 const cGrip=violinChordGrip({symbol:'C',pitchClasses:[0,4,7],through:4},[55,103]);
 assert.deepEqual(cGrip.strings.map(n=>n.pitch),[55,64,72,76]);
 assert.deepEqual(violinChordGesture(cGrip,'rise-fall').map(n=>n.stringMidi),[55,62,69,76,69,62,55]);
@@ -35,3 +35,10 @@ assert.equal(bowStrokeGain(0),BOW_REST_GAIN);
 assert.equal(bowStrokeGain(-480),bowStrokeGain(480));
 assert.ok(bowStrokeGain(30)<bowStrokeGain(200)&&bowStrokeGain(200)<bowStrokeGain(600));
 console.log('PASS violin chord strips use reachable physical strings and independent motion dynamics');
+
+for(const pressure of [.35,1,1.5]){
+ const slow=bowStrokePressure(pressure,bowStrokeGain(40));
+ const fast=bowStrokePressure(pressure,bowStrokeGain(550));
+ assert.ok(fast/slow>1.95,"Playing speed should remain audible across the pressure range");
+ assert.ok(fast>bowStrokePressure(pressure,bowStrokeGain(350)));
+}
