@@ -805,3 +805,30 @@ test('A piano swipe plays every crossed chord in both directions without letting
  assert.deepEqual(sequence,[4,6,5,6,4]);
  assert.equal(notes.filter(n=>n.staffOverride===2).length,1);
 });
+
+test('Native text selection interrupts a held piano chord without leaving its next touch stuck',async t=>{
+ const h=await recordFocus(t,'Piano',{width:390,height:844},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const strip=surface.getByRole('group',{name:'Em piano strip',exact:true});
+ const chord=strip.locator('button[data-register="default"]');
+ assert.equal(await chord.evaluate(button=>getComputedStyle(button).userSelect),'none');
+ assert.equal(await strip.locator('strong').evaluate(el=>getComputedStyle(el).userSelect),'none');
+ const pos=await h.point(chord,311);
+ await h.touch('touchStart',[pos]);
+ assert.equal(await chord.getAttribute('aria-pressed'),'true');
+ await h.page.evaluate(()=>{
+  const text=document.createElement('span');
+  text.id='test-native-selection';text.textContent='Unrelated text selected by a system callout';
+  document.body.append(text);
+  const range=document.createRange();range.selectNodeContents(text);
+  const selection=document.getSelection();selection.removeAllRanges();selection.addRange(range);
+ });
+ await chord.and(h.page.locator('[aria-pressed=false]')).waitFor();
+ await h.touch('touchEnd');
+ await h.page.evaluate(()=>{document.getSelection().removeAllRanges();document.getElementById('test-native-selection')?.remove();});
+ await h.touch('touchStart',[pos]);
+ assert.equal(await chord.getAttribute('aria-pressed'),'true');
+ await h.touch('touchCancel');
+ assert.equal(await chord.getAttribute('aria-pressed'),'false');
+});

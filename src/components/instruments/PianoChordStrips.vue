@@ -36,6 +36,7 @@ const sweeps=new Map<number,Sweep>();
 const time=(e:PointerEvent)=>e.timeStamp||performance.now();
 function clearSweep(e:PointerEvent){sweeps.delete(e.pointerId);}
 function clearSweeps(){sweeps.clear();}
+defineExpose({clearSweeps});
 function startSweep(e:PointerEvent,zone:PianoChordZone,key:string){
  if(e.button!==0||sweeps.has(e.pointerId))return;
  sweeps.set(e.pointerId,{x:e.clientX,y:e.clientY,at:time(e),last:key,hand:zone.hand});
@@ -107,7 +108,7 @@ const diagrams=computed(()=>new Map(props.strips.map(strip=>{
    <div><button class="secondary" type="button" aria-label="Earlier piano chords" :disabled="!earlier" @click="page(-1)">‹</button>
     <button class="secondary" type="button" aria-label="Later piano chords" :disabled="!later" @click="page(1)">›</button></div>
   </div>
-  <div ref="rail" class="piano-strip-scroll" @scroll.passive="update" @pointermove.prevent="moveSweep">
+  <div ref="rail" class="piano-strip-scroll" @scroll.passive="update" @pointermove.prevent="moveSweep" @selectstart.prevent @dragstart.prevent @contextmenu.prevent>
    <div v-for="strip in strips" :key="strip.id" class="piano-strip" :class="{'is-current':strip.symbol===current}" role="group" :aria-label="strip.symbol+' piano strip'">
     <strong>{{strip.symbol}} <span v-if="strip.symbol===current" title="Current lead-sheet chord" aria-label="Current lead-sheet chord">●</span></strong>
     <div class="piano-voicings">
@@ -135,6 +136,7 @@ const diagrams=computed(()=>new Map(props.strips.map(strip=>{
 .piano-deck-rail label{display:inline-flex;align-items:center;gap:.4rem}
 .piano-deck-rail select{width:auto;margin:0}
 .piano-strip-scroll{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(105px,1fr);gap:.35rem;overflow-x:auto;padding:.1rem 0 .35rem;scroll-snap-type:x proximity}
+.piano-strip-scroll,.piano-strip strong,.piano-zone{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .piano-strip{padding:.25rem;background:#28343a;color:#fff5e9;border:1px solid #61716e;border-radius:.45rem;display:grid;gap:.25rem;align-content:start;scroll-snap-align:start}
 .piano-strip.is-current{border-color:#ad6b2e;box-shadow:inset 0 2px #efb471}
 .piano-strip strong{text-align:center;padding:.15rem;font-size:.86rem}

@@ -23,6 +23,7 @@ const octaves=ref<Record<Hand,PianoOctaves>>({0:'off',1:'off',2:'off'});
 const pianoView=ref<'keys'|'chords'>('keys');
 const voicings=ref<'auto'|'simple'|'more'>('auto');
 const strips=computed(()=>(props.chords??[]).map(h=>pianoPlayableStrip(h,props.config.range,props.transpose??0,props.splitPitch??60)));
+const chordSurface=ref<{clearSweeps:()=>void}|null>(null);
 const stripOwners=ref(new Map<number,string>());
 const heldZones=computed(()=>new Set(stripOwners.value.values()));
 function setView(view:'keys'|'chords'){
@@ -158,16 +159,30 @@ function resetPedal(){pedalOwner=undefined;setPedal(false,performance.now());}
 function cancelGestures(){
  const at=performance.now();
  for(const k of down.value)end(k,at,true);
- contacts.clear();movingKeys.clear();keyboardContacts.clear();stripOwners.value.clear();resetPedal();
+ contacts.clear();movingKeys.clear();keyboardContacts.clear();stripOwners.value.clear();chordSurface.value?.clearSweeps();resetPedal();
 }
 watch(()=>props.split,cancelGestures,{flush:'sync'});watch(pedalMode,resetPedal,{flush:'sync'});
 function windowPointerEnd(event:PointerEvent){contactEnd(event);pedalUp(event);}
+function cancelOnTextSelection(){
+ // iOS can open text selection while another finger is still playing and
+ // take over that touch without delivering its expected pointer-up event.
+ if(!contacts.size&&pedalOwner===undefined)return;
+ const selection=document.getSelection();
+ if(selection&&!selection.isCollapsed)cancelGestures();
+}
+function cancelWhenHidden(){if(document.hidden)cancelGestures();}
 onMounted(()=>{
  window.addEventListener('blur',cancelGestures);
+ window.addEventListener('pagehide',cancelGestures);
+ document.addEventListener('selectionchange',cancelOnTextSelection);
+ document.addEventListener('visibilitychange',cancelWhenHidden);
  for(const type of ['pointerup','pointercancel'] as const)window.addEventListener(type,windowPointerEnd,true);
 });
 onBeforeUnmount(()=>{
  window.removeEventListener('blur',cancelGestures);
+ window.removeEventListener('pagehide',cancelGestures);
+ document.removeEventListener('selectionchange',cancelOnTextSelection);
+ document.removeEventListener('visibilitychange',cancelWhenHidden);
  for(const type of ['pointerup','pointercancel'] as const)window.removeEventListener(type,windowPointerEnd,true);
  cancelGestures();
 });
@@ -184,7 +199,7 @@ defineExpose({cancelGestures});
    <label><input v-model="positionVelocity" type="checkbox"/> Position-sensitive velocity</label>
 
   </div>
-  <PianoChordStrips v-if="pianoView==='chords'&&strips.length" v-model:voicings="voicings" :strips="strips" :current="currentChord" :held="heldZones" :transpose="transpose??0"
+  <PianoChordStrips ref="chordSurface" v-if="pianoView==='chords'&&strips.length" v-model:voicings="voicings" :strips="strips" :current="currentChord" :held="heldZones" :transpose="transpose??0"
    @down="stripDown" @up="contactEnd" @sweep="stripSweep" @tap="stripTap"/>
   <template v-else>
   <div v-for="hand in hands" :key="hand" :data-piano-hand="hand" role="group" :aria-label="hand===2?'Left hand keyboard':hand===1?'Right hand keyboard':'Piano keyboard'">
@@ -221,6 +236,7 @@ defineExpose({cancelGestures});
 </template>
 <style scoped>
 .piano-record{display:grid;min-width:0;width:100%;gap:6px}
+.piano-record :deep(.tutor-piano-key),.piano-record .sustain-pedal,.piano-record .pedal{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .piano-record-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .piano-record-controls label,.piano-hand-head label,.piano-pedal-tray label{display:inline-flex;align-items:center;gap:4px;font-size:.8rem}
 .piano-record-controls :is(input,select),.piano-hand-head select,.piano-pedal-tray select{margin:0;width:auto}
