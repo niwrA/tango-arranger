@@ -886,6 +886,10 @@ test('Violin finger vibrato starts on a second touch and vertical bow direction 
  const vibrato=surface.getByRole('button',{name:'Vibrato',exact:true});
  const pressure=surface.getByRole('slider',{name:'Bow pressure'});
  const depth=surface.getByRole('button',{name:'Vibrato depth'});
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});
+ await settings.click();
+ for(const name of ['Note start grid','Note duration grid'])await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ await settings.click();
  await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
  const down=await h.point(bow,350),vp=await h.point(vibrato,351),pp=await h.point(pressure,352);
  const box=await pressure.boundingBox();pp.x=box.x+box.width*.93;
