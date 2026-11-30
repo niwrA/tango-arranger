@@ -21,7 +21,7 @@ export function bandoneonChordPalette(p:Project,bar:number){
 /** Suggest only real buttons in the current direction. For a shortcut to a
  * playable shortcut, a slash bass must lie below every reed and the right hand
  * must fit a small cluster. The geometry is conservative, not a fingering guarantee. */
-export function bandoneonChordShape(layout:PhysicalBandoneonLayout,direction:BellowsDirection,chord:SmartHarmony):BandoneonChordShape{
+export function bandoneonChordShapes(layout:PhysicalBandoneonLayout,direction:BellowsDirection,chord:SmartHarmony):BandoneonChordShape[]{
  const pcs=chord.pitchClasses,bassPc=chord.bass??pcs[0];
  const [root,quality,fifth,seventhOrSixth,...extensions]=pcs;
  // Bass may cover a defining chord tone. Choose colour and quality before
@@ -34,7 +34,7 @@ export function bandoneonChordShape(layout:PhysicalBandoneonLayout,direction:Bel
  const basses=rank(layout.buttons.filter(b=>b.hand==='left'&&pitchClass(pitches(b))===bassPc),48).slice(0,5);
  const right=layout.buttons.filter(b=>b.hand==='right');
  const options=targets.map(pc=>rank(right.filter(b=>pitchClass(pitches(b))===pc),66).slice(0,10));
- let best:{bass:BandoneonButton;reeds:BandoneonButton[];cost:number}|undefined;
+ const candidates:{bass:BandoneonButton;reeds:BandoneonButton[];cost:number}[]=[];
  for(const bass of basses){
   function find(reeds:BandoneonButton[],depth:number){
    if(depth===options.length){
@@ -42,14 +42,20 @@ export function bandoneonChordShape(layout:PhysicalBandoneonLayout,direction:Bel
     const spanY=Math.max(...reeds.map(b=>b.y))-Math.min(...reeds.map(b=>b.y));
     if(spanX>3||spanY>3)return;
     const cost=spanX+spanY+reeds.reduce((sum,b)=>sum+Math.abs(pitches(b)-66)*.1,0)+Math.abs(pitches(bass)-48)*.12;
-    if(!best||cost<best.cost)best={bass,reeds,cost};
+    candidates.push({bass,reeds,cost});
     return;
    }
    for(const b of options[depth])if(pitches(b)>pitches(bass)&&!reeds.includes(b))find([...reeds,b],depth+1);
   }
   if(options.every(a=>a.length>0))find([],0);
  }
- if(best)return {bass:best.bass,reeds:best.reeds,complete:true,...(reduced?{reduced:true}:{}),highlight:[best.bass.id,...best.reeds.map(b=>b.id)]};
- return {bass:basses[0],reeds:[],complete:false,highlight:layout.buttons
-  .filter(b=>pcs.includes(pitchClass(pitches(b)))||b.hand==='left'&&pitchClass(pitches(b))===bassPc).map(b=>b.id)};
+ const seen=new Set<string>();
+ const ranked=candidates.sort((a,b)=>a.cost-b.cost).filter(c=>{const key=[c.bass[direction],...c.reeds.map(b=>b[direction]).sort((a,b)=>a-b)].join(',');if(seen.has(key))return false;seen.add(key);return true;});
+ if(ranked.length)return ranked.map(best=>({bass:best.bass,reeds:best.reeds,complete:true,...(reduced?{reduced:true}:{}),highlight:[best.bass.id,...best.reeds.map(b=>b.id)]}));
+ return [{bass:basses[0],reeds:[],complete:false,highlight:layout.buttons
+  .filter(b=>pcs.includes(pitchClass(pitches(b)))||b.hand==='left'&&pitchClass(pitches(b))===bassPc).map(b=>b.id)}];
+}
+
+export function bandoneonChordShape(layout:PhysicalBandoneonLayout,direction:BellowsDirection,chord:SmartHarmony):BandoneonChordShape{
+ return bandoneonChordShapes(layout,direction,chord)[0];
 }
