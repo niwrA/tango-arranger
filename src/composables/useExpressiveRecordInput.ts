@@ -1,9 +1,10 @@
+import {appendBowVibratoRate,captureBowVibratoRate,BOW_VIBRATO_DEFAULT} from '../violinCapture';
 import {recordedPerformanceFields,type RecordSurfaceAttack,type RecordSurfaceRelease} from '../recordInstrumentEvents';
 import type {InstrumentCaptureEvent} from '../instrumentCaptureTiming';
 import {appendBellowsPressureSample,captureBellowsPressureCurve,validBellowsPressure,type BellowsPressurePoint} from '../bellowsPressureCurve';
 
-type Voice={release:(damped?:boolean)=>void;stop:()=>void;expression?:(value:number)=>void;pitch?:(pitch:number)=>void;vibrato?:()=>void};
-type Held={attack:RecordSurfaceAttack;start:number;pitch:number;release?:RecordSurfaceRelease;voice?:Voice;pressure?:number;pressureSamples?:BellowsPressurePoint[];vibratoAt?:number;vibratoBeat?:number};
+type Voice={release:(damped?:boolean)=>void;stop:()=>void;expression?:(value:number)=>void;pitch?:(pitch:number)=>void;vibrato?:(rate:number)=>void};
+type Held={attack:RecordSurfaceAttack;start:number;pitch:number;release?:RecordSurfaceRelease;voice?:Voice;pressure?:number;pressureSamples?:BellowsPressurePoint[];vibratoAt?:number;vibratoBeat?:number;vibratoRate?:number;vibratoPoints?:BellowsPressurePoint[]};
 type Sink={
  beat:(at:number)=>number;
  writePitch:(midi:number)=>number;
@@ -52,11 +53,12 @@ export function useExpressiveRecordInput(sink:Sink){
    .map(point=>({...point,pitch:sink.writePitch(point.pitch)}))}:undefined;
   const recordedGuitarGesture=guitarGesture?.points.every(p=>validPitch(p.pitch))?guitarGesture:undefined;
   const vibratoStart=key.vibratoBeat!==undefined&&durationBeats>1e-6&&key.vibratoBeat<beat?Math.max(0,(key.vibratoBeat-key.start)/durationBeats):undefined;
+  const bowVibratoRateCurve=vibratoStart!==undefined?captureBowVibratoRate(key.vibratoPoints,key.start,beat):undefined;
   const curve=captureBellowsPressureCurve(key.pressureSamples,key.start,beat);
   sink.record({startBeat:key.start,...(durationBeats>=1e-6?{durationBeats}:{}),pitch:'approachSlideFrom' in stringExpression?end:key.pitch,...stringExpression,...(vibratoStart!==undefined?{vibrato:true,bowVibratoStart:vibratoStart}:{}),...(recordedGuitarGesture?{gesture:recordedGuitarGesture}:{}),
    ...(key.attack.stringMidi!==undefined?{stringMidi:key.attack.stringMidi}:{}),
    ...(key.attack.staffOverride!==undefined?{staffOverride:key.attack.staffOverride}:{}),
-   velocity:key.attack.velocity,...recordedPerformanceFields({...key.attack,bellowsPressureCurve:key.attack.bowExpression===undefined?curve:undefined,bowExpressionCurve:key.attack.bowExpression!==undefined?curve:undefined})});
+   velocity:key.attack.velocity,...recordedPerformanceFields({...key.attack,bowVibratoRateCurve,bellowsPressureCurve:key.attack.bowExpression===undefined?curve:undefined,bowExpressionCurve:key.attack.bowExpression!==undefined?curve:undefined})});
  }
  function attack(event:RecordSurfaceAttack){
   if(held.has(event.id)||!validPitch(event.pitch)||!Number.isFinite(event.at))return;
@@ -79,7 +81,7 @@ export function useExpressiveRecordInput(sink:Sink){
    if(key.release)voice.release(key.release.damped);
    else{
     key.voice=voice;
-    if(key.vibratoAt!==undefined)voice.vibrato?.();
+    if(key.vibratoRate!==undefined)voice.vibrato?.(key.vibratoRate);
     if(key.pressure!==undefined&&key.pressure!==initialPressure)voice.expression?.(key.pressure);
    }
   };
@@ -109,10 +111,14 @@ export function useExpressiveRecordInput(sink:Sink){
   }
  }
  function pitch(id:string,value:number){held.get(id)?.voice?.pitch?.(value);}
- function vibrato(id:string,at:number){
-  const key=held.get(id);if(!key||key.vibratoAt!==undefined||at<key.attack.at)return;
-  key.vibratoAt=at;key.vibratoBeat=beatAt(at);
-  key.voice?.vibrato?.();
+ function vibrato(id:string,at:number,rate=BOW_VIBRATO_DEFAULT){
+  const key=held.get(id);if(!key||at<key.attack.at)return;
+  const beat=beatAt(at);
+  if(key.vibratoAt===undefined){key.vibratoAt=at;key.vibratoBeat=beat;key.vibratoPoints=[];}
+  if(key.vibratoRate===rate)return;
+  key.vibratoRate=rate;
+  if(key.vibratoPoints&&key.start>=0&&beat>=key.start)appendBowVibratoRate(key.vibratoPoints,beat,rate);
+  key.voice?.vibrato?.(rate);
  }
  return {attack,release,clear,expression,pitch,vibrato};
 }

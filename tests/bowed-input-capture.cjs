@@ -11,11 +11,11 @@ assert.deepEqual(fingerboardStrings('Contrabass').map(s=>s.midi),[43,38,33,28]);
 const heard=[],recorded=[];
 const input=useExpressiveRecordInput({
  beat:at=>at/1000,writePitch:p=>p-2,prepare:()=>{},record:e=>recorded.push(e),
- sound:e=>({release:damped=>heard.push(['release',e.id,damped]),stop:()=>heard.push(['stop',e.id]),expression:v=>heard.push(['expression',e.id,v]),pitch:p=>heard.push(['pitch',e.id,p]),vibrato:()=>heard.push(['vibrato',e.id])})
+ sound:e=>({release:damped=>heard.push(['release',e.id,damped]),stop:()=>heard.push(['stop',e.id]),expression:v=>heard.push(['expression',e.id,v]),pitch:p=>heard.push(['pitch',e.id,p]),vibrato:rate=>heard.push(['vibrato',e.id,rate])})
 });
 const start=(id,stringMidi,at)=>input.attack({id,physicalKey:'bowed:'+stringMidi,stringMidi,pitch:69,at,velocity:84,bowDirection:'down',technique:'arco',bowExpression:.5});
 start('a',55,3500);start('b',62,3500);
-input.expression(1.1,4000);input.vibrato('a',4125);input.pitch('b',70);
+input.expression(1.1,4000);input.vibrato('a',4125,5.8);input.vibrato('a',4375,8);input.pitch('b',70);
 input.release({id:'a',at:4500});input.release({id:'b',at:4600,stringGesture:{kind:'slide',startPitch:69,endPitch:70}});
 start('cancelled',55,4700);input.release({id:'cancelled',at:4800,cancelled:true});
 assert.equal(recorded.length,2);assert.deepEqual(recorded.map(e=>[e.pitch,e.stringMidi,e.approachSlideFrom,e.bowDirection]),[[67,55,undefined,'down'],[68,62,67,'down']]);
@@ -23,6 +23,8 @@ assert.ok(heard.some(e=>e[0]==='stop'&&e[1]==='cancelled'));
 assert.equal(heard.filter(e=>e[0]==='expression').length,2);
 assert.ok(heard.some(e=>e[0]==='vibrato'&&e[1]==='a'));
 assert.equal(recorded[0].bowVibratoStart,.625);
+assert.deepEqual(heard.filter(e=>e[0]==='vibrato').map(e=>e[2]),[5.8,8]);
+assert.deepEqual([recorded[0].bowVibratoRateCurve[0].hz,recorded[0].bowVibratoRateCurve.at(-1).hz],[5.8,8]);
 assert.equal(recorded[0].bowExpressionCurve[0].pressure,.5);
 assert.equal(recorded[0].bowExpressionCurve.at(-1).pressure,1.1);
 const timed=quantizeInstrumentCapture(recorded,{beatsPerMeasure:4,firstBar:0,lastBar:1,loop:false,onsetGrid:()=>0,durationGrid:()=>0});
@@ -31,12 +33,12 @@ assert.equal(timed.find(n=>n.bar===0&&n.stringMidi===55).bowVibratoStart,undefin
 assert.equal(timed.find(n=>n.bar===1&&n.stringMidi===55).bowVibratoStart,.25);
 assert.equal(timed.find(n=>n.bar===1&&n.stringMidi===62).approachSlideFrom,undefined);
 const p=blankProject({measures:2,beats:4});p.instruments=['Violin I'];
-const score={'Violin I':[{pitch:67,start:3.5,duration:1,gate:1,technique:'arco',stringMidi:62,bowDirection:'down',bowExpression:.5,bowVibratoStart:.625,vibrato:true,bowExpressionCurve:[{at:0,pressure:.5},{at:.5,pressure:1.1},{at:1,pressure:1.1}]}]};
+const score={'Violin I':[{pitch:67,start:3.5,duration:1,gate:1,technique:'arco',stringMidi:62,bowDirection:'down',bowExpression:.5,bowVibratoStart:.625,bowVibratoRateCurve:[{at:0,hz:5.8},{at:.875,hz:8},{at:1,hz:8}],vibrato:true,bowExpressionCurve:[{at:0,pressure:.5},{at:.5,pressure:1.1},{at:1,pressure:1.1}]}]};
 const xml=exportMusicXml(p,score);
 assert.match(xml,/<down-bow\/>/);assert.match(xml,/tango-bow-vibrato-start:0.25/);assert.match(xml,/tango-bow-expression-curve:/);
 const part=parseMusicXmlDetailed(xml).parts[0];const notes=part.notes??part.events;
 assert.ok(notes?.some(n=>n.bowExpressionCurve?.[0].pressure===.5&&n.stringMidi===62));
-assert.ok(tiedPlaybackNotes(notes,'Violin I').some(n=>n.bowExpressionCurve?.at(-1)?.pressure===1.1&&n.bowVibratoStart===.625));
+assert.ok(tiedPlaybackNotes(notes,'Violin I').some(n=>n.bowExpressionCurve?.at(-1)?.pressure===1.1&&n.bowVibratoStart===.625&&n.bowVibratoRateCurve?.at(-1)?.hz===8));
 const looped=quantizeInstrumentCapture([{...recorded[0],startBeat:7.5,durationBeats:1}],{beatsPerMeasure:4,firstBar:0,lastBar:1,loop:true,onsetGrid:()=>0,durationGrid:()=>0});
 assert.deepEqual(looped.map(n=>[n.bar,n.duration,n.xmlTieContinuation]),[[0,.5,undefined],[1,.5,undefined]],'loop wrap is not a linear tie');
 const stopped=[],outside=useExpressiveRecordInput({beat:()=>-1,writePitch:p=>p,prepare:()=>assert.fail('count-in is not recording'),record:()=>assert.fail('count-in note must not enter the take'),sound:()=>({release:()=>{},stop:()=>stopped.push(1)})});

@@ -3296,7 +3296,7 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
    if(n.bowExpression!==undefined){
     const transpose=project.value.transposeSemitones??0;
     playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch,velocity:n.velocity??84,durationSeconds:duration,technique:n.technique,
-     expression:n.bowExpression,curve:n.bowExpressionCurve,tremolo:n.bowedTremolo?.rateHz,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,accent:n.accent,
+     expression:n.bowExpression,curve:n.bowExpressionCurve,tremolo:n.bowedTremolo?.rateHz,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve,accent:n.accent,
      gesture:n.gesture?{...n.gesture,points:n.gesture.points.map(point=>({...point,pitch:point.pitch+transpose}))}:undefined,
      approachFrom:n.approachSlideFrom===undefined?undefined:n.approachSlideFrom+transpose,gainDb:instrumentGainDb(inst),
      instrument:inst,stringMidi:n.stringMidi,referenceHz:tuningReferenceFor(p,inst)},time,arrangementRoom(),
@@ -5373,7 +5373,7 @@ function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measur
   }:undefined);
   playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{instrument:inst,pitch:event.pitch,velocity,durationSeconds:duration,
    technique:usesPizzicatoBank(inst,technique)?'pizzicato':'arco',expression:n.bowExpression,curve:n.bowExpressionCurve,
-   tremolo:event.bowedStrokeCount!==undefined?event.bowedStrokeCount/duration:n.bowedTremolo?.rateHz,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,accent:n.accent,endVelocity:event.endVelocity,
+   tremolo:event.bowedStrokeCount!==undefined?event.bowedStrokeCount/duration:n.bowedTremolo?.rateHz,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve,accent:n.accent,endVelocity:event.endVelocity,
    stringMidi:n.stringMidi,referenceHz:tuningReferenceFor(p,part),gesture,
    approachFrom:event.slideTo===event.pitch&&n.approachSlideFrom!==undefined?n.approachSlideFrom+event.pitch-n.pitch:undefined,gainDb:instrumentGainDb(inst)},
    time,preview?.output??arrangementRoom(),audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined);
@@ -7529,7 +7529,7 @@ function updateSelectedNote(field:'lyric'|'lyric2'|'syllabic'|'syllabic2'|'melis
   if(field==='technique'&&raw==='inherit')delete next.technique;
   if(field==='slideTo'&&raw==='inherit')delete next.slideTo;
   if(field==='approachSlideFrom'&&raw==='inherit')delete next.approachSlideFrom;
-  if(field==='vibrato'&&raw==='false')delete next.vibrato;
+  if(field==='vibrato'&&raw==='false'){delete next.vibrato;delete next.bowVibratoStart;delete next.bowVibratoRateCurve;}
   if(field==='swellTo'&&raw==='inherit')delete next.swellTo;
   if(field==='subito'&&raw==='inherit')delete next.subito;
   try{

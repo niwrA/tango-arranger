@@ -4,12 +4,12 @@ import {fingerboardMidi,fingerboardStrings,visibleFingerboardFrets} from '../../
 import {bowedBassTargets,bowedChordPair} from '../../bowedHarmony';
 import {pitchClass,type SmartHarmony} from '../../smartHarmony';
 import {midiName} from '../../music';
-import {classifyViolinCapture,type ViolinCaptureMode,type ViolinCaptureSample} from '../../violinCapture';
+import {bowVibratoRate,BOW_VIBRATO_DEFAULT,classifyViolinCapture,type ViolinCaptureMode,type ViolinCaptureSample} from '../../violinCapture';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
 const props=defineProps<{instrument:string;range:[number,number];compact?:boolean;disabled?:boolean;practice?:InstrumentPracticeCue;chords?:readonly SmartHarmony[];currentChord?:string}>();
-const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number];vibrato:[id:string,at:number]}>();
+const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number];vibrato:[id:string,at:number,rate:number]}>();
 type Direction='up'|'down';
 type Style='arco'|'pizzicato'|'marcato'|'tremolo';
 type Position={stringMidi:number;pitch:number};
@@ -22,7 +22,31 @@ let panelObserver:ResizeObserver|undefined;
 const first=ref(0),frets=computed(()=>first.value?[0,...visibleFingerboardFrets(first.value,width.value-1)]:visibleFingerboardFrets(0,width.value));
 const mode=ref<'tap'|'bow'>('tap'),style=ref<Style>('arco'),gesture=ref<ViolinCaptureMode>('notes');
 const direction=ref<Direction>('down'),rearticulate=ref(true),force=ref(1);
-const gesturesEnabled=ref(false);
+const gesturesEnabled=ref(false),vibratoSpeed=ref(BOW_VIBRATO_DEFAULT);
+let vibratoPointer:{id:number;x:number;rate:number}|undefined;
+function startVibrato(e:PointerEvent){
+ if(e.button!==0||vibratoPointer)return;
+ vibratoPointer={id:e.pointerId,x:e.clientX,rate:vibratoSpeed.value};
+ takePointer(e);changeGesture('vibrato');
+}
+function slideVibrato(e:PointerEvent){
+ if(vibratoPointer?.id!==e.pointerId)return;
+ const delta=e.clientX-vibratoPointer.x;
+ if(Math.abs(delta)<3)return;
+ setVibratoSpeed(vibratoPointer.rate+delta/21,at(e));
+}
+function setVibratoSpeed(value:number,now:number){
+ const rate=bowVibratoRate(value);
+ if(rate===vibratoSpeed.value)return;
+ vibratoSpeed.value=rate;
+ for(const v of [...pointerVoices.values(),...bowVoices.values()])
+  if(v.style!=='pizzicato'&&v.gesture==='vibrato')emit('vibrato',v.id,now,rate);
+}
+function endVibratoDrag(e:PointerEvent){if(vibratoPointer?.id===e.pointerId)vibratoPointer=undefined;}
+function stepVibrato(e:KeyboardEvent){
+ if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+ e.preventDefault();setVibratoSpeed(vibratoSpeed.value+(e.key==='ArrowRight'?.2:-.2),at(e));
+}
 const gestureChoices=computed(()=>[
  {id:'slide',label:'Portamento'},{id:'vibrato',label:'Vibrato'},
  ...(!bass.value?[{id:'sirena',label:'Sirena'},{id:'latigo',label:'Látigo'}]:[]),
@@ -33,7 +57,7 @@ function changeGesture(next:ViolinCaptureMode){
  for(const v of [...pointerVoices.values(),...bowVoices.values()]){
   if(v.style==='pizzicato')continue;
   v.gesture=next;
-  if(next==='vibrato')emit('vibrato',v.id,now);
+  if(next==='vibrato')emit('vibrato',v.id,now,vibratoSpeed.value);
   else{
    emit('pitch',v.id,v.pitch);
    v.samples=[{pitch:v.pitch,x:v.samples.at(-1)?.x??0,t:now}];
@@ -80,7 +104,7 @@ function start(position:Position,now:number,x:number):InputVoice{
   ...(v.style!=='pizzicato'?{bowDirection:direction.value}:{}),
   ...(v.style==='marcato'?{accent:true}:{}),
   ...(v.style==='tremolo'?{bowedTremolo:{strokes:3,mode:'unmeasured',rateHz:14}}:{})});
- if(v.gesture==='vibrato'&&v.style!=='pizzicato')emit('vibrato',id,now);
+ if(v.gesture==='vibrato'&&v.style!=='pizzicato')emit('vibrato',id,now,vibratoSpeed.value);
  return v;
 }
 function end(v:InputVoice,now:number,cancelled=false){
@@ -193,7 +217,7 @@ function bowKey(e:KeyboardEvent,down:boolean){
 function finishGestures(cancelled=false){
  const now=performance.now();
  for(const v of pointerVoices.values())end(v,now,cancelled);
- pressurePointer=undefined;pointerVoices.clear();fingerOwners.clear();releaseBow(now,cancelled);
+ pressurePointer=undefined;vibratoPointer=undefined;pointerVoices.clear();fingerOwners.clear();releaseBow(now,cancelled);
 }
 function cancelGestures(){finishGestures(true);}
 watch([mode,style,()=>props.instrument,()=>props.disabled],()=>{cancelGestures();selected.value=[];presetStrings.clear();},{flush:'sync'});
@@ -263,11 +287,20 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
   </div>
   <div v-if="gesturesEnabled&&style!=='pizzicato'" class="bowed-gesture-box">
    <div class="bowed-gesture-buttons" role="group" aria-label="Finger gestures">
-    <button v-for="choice in gestureChoices" :key="choice.id" class="secondary" type="button" :aria-pressed="gesture===choice.id"
-     :disabled="disabled" @pointerdown.prevent="$event.button===0&&changeGesture(choice.id)" @click="$event.detail===0&&changeGesture(choice.id)">{{choice.label}}</button>
+    <template v-for="choice in gestureChoices" :key="choice.id">
+     <button v-if="choice.id==='vibrato'" class="secondary vibrato-pad" type="button" aria-label="Vibrato"
+      :aria-description="vibratoSpeed.toFixed(1)+' hertz. Press to add vibrato. Drag or use the arrow keys to adjust speed.'"
+      :aria-pressed="gesture==='vibrato'" :disabled="disabled"
+      @pointerdown.prevent="startVibrato" @pointermove="slideVibrato" @pointerup="endVibratoDrag" @pointercancel="endVibratoDrag" @lostpointercapture="endVibratoDrag"
+      @keydown="stepVibrato" @click="$event.detail===0&&changeGesture('vibrato')">
+      <span>Vibrato</span><small class="vibrato-rate">{{vibratoSpeed.toFixed(1)}} Hz</small>
+     </button>
+     <button v-else class="secondary other-gesture" type="button" :aria-pressed="gesture===choice.id"
+      :disabled="disabled" @pointerdown.prevent="$event.button===0&&changeGesture(choice.id)" @click="$event.detail===0&&changeGesture(choice.id)">{{choice.label}}</button>
+    </template>
    </div>
-   <label class="bowed-gesture-select">Finger gesture <select :value="gesture" @change="changeGesture(($event.target as HTMLSelectElement).value as ViolinCaptureMode)">
-    <option disabled value="notes">Choose gesture</option><option v-for="choice in gestureChoices" :key="choice.id" :value="choice.id">{{choice.label}}</option>
+   <label class="bowed-gesture-select">Finger gesture <select :value="gesture==='vibrato'?'notes':gesture" @change="changeGesture(($event.target as HTMLSelectElement).value as ViolinCaptureMode)">
+    <option disabled value="notes">Choose gesture</option><option v-for="choice in gestureChoices.filter(x=>x.id!=='vibrato')" :key="choice.id" :value="choice.id">{{choice.label}}</option>
    </select></label>
   </div>
   <div class="bowed-grid" :style="{'--positions':frets.length}">
@@ -336,6 +369,8 @@ button[aria-pressed=true]{outline:2px solid #8cd5f1;outline-offset:-2px}
 @media(max-width:420px){.bow-pad{gap:.35rem}.bow-pad small{display:none}.bowed-header .bowed-range{gap:.15rem}}
 .bowed-gesture-box{display:flex;align-items:center;gap:.35rem}
 .bowed-gesture-buttons{display:flex;gap:.3rem;flex-wrap:wrap}
+.vibrato-pad{display:inline-flex;align-items:center;gap:.4rem;min-height:44px}
+.vibrato-pad .vibrato-rate{font-variant-numeric:tabular-nums;opacity:.84;min-width:4.4ch;white-space:nowrap}
 .bowed-gesture-select{display:none}
-@media(max-width:360px){.bowed-gesture-buttons{display:none}.bowed-gesture-select{display:inline-flex;align-items:center;gap:.35rem}}
+@media(max-width:360px){.bowed-gesture-buttons .other-gesture{display:none}.bowed-gesture-select{display:inline-flex;align-items:center;gap:.35rem}}
 </style>

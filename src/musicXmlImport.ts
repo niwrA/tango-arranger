@@ -1,3 +1,4 @@
+import {bowVibratoRateFromText} from './violinCapture';
 import {bellowsPressureFromText,validBellowsPressure} from './bellowsPressureCurve';
 /** Robust MusicXML score-partwise reader for OMR imports and merge previews.
  * Time and divisions persist between measures. All note times are quarter-beat
@@ -262,6 +263,8 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
        }else if(isBowed&&text.startsWith('tango-bow-vibrato-start:')){
         const value=text.slice('tango-bow-vibrato-start:'.length).trim(),onset=Number(value);
         if(value&&Number.isFinite(onset)&&onset>=0&&onset<1){note.bowVibratoStart=onset;note.vibrato=true;}
+       }else if(isBowed&&text.startsWith('tango-bow-vibrato-rate:')){
+        const curve=bowVibratoRateFromText(text.slice('tango-bow-vibrato-rate:'.length));if(curve)note.bowVibratoRateCurve=curve;
        }else if(isBowed&&text.startsWith('tango-bow-string:')){
         const string=Number(text.slice('tango-bow-string:'.length));if([28,33,38,43,55,62,69,76].includes(string))note.stringMidi=string;
        }else if(text.startsWith('tango-bellows-shake:')){

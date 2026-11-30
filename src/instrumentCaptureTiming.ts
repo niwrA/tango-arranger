@@ -1,4 +1,4 @@
-import {clipBowVibrato} from './violinCapture';
+import {clipBowVibrato,sliceBowVibratoRate} from './violinCapture';
 import type {CapturedTap} from './tapCapture';
 import {sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import type {TangoGesture} from './tangoGestures';
@@ -85,8 +85,9 @@ export function quantizeInstrumentCapture(
    const pressureCurve=sliceBellowsPressureCurve(event.bellowsPressureCurve,elapsed/fullDuration,(elapsed+segment)/fullDuration);
    const bowCurve=sliceBellowsPressureCurve(event.bowExpressionCurve,elapsed/fullDuration,(elapsed+segment)/fullDuration);
    const vibratoStart=clipBowVibrato(event.bowVibratoStart,elapsed/fullDuration,(elapsed+segment)/fullDuration);
+   const rateCurve=vibratoStart!==undefined?sliceBowVibratoRate(event.bowVibratoRateCurve,elapsed/fullDuration,(elapsed+segment)/fullDuration):undefined;
    const note:TimedInstrumentCapture={bar,beat,pitch:event.pitch,duration:segment,...recordedPerformanceFields({
-    ...event,bowVibratoStart:vibratoStart,bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve?.[0].pressure??event.bellowsPressure,bowExpressionCurve:bowCurve,bowExpression:bowCurve?.[0].pressure??event.bowExpression}),
+    ...event,bowVibratoStart:vibratoStart,bowVibratoRateCurve:rateCurve,bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve?.[0].pressure??event.bellowsPressure,bowExpressionCurve:bowCurve,bowExpression:bowCurve?.[0].pressure??event.bowExpression}),
     ...(!firstSegment&&beat===0&&position>0&&event.technique==='arco'&&event.bowExpression!==undefined?{xmlTieContinuation:true as const}:{}),
     ...(event.velocity!==undefined?{velocity:event.velocity}:{}),
     ...(event.durationBeats===undefined?{provisional:true as const}:{}),

@@ -889,7 +889,13 @@ test('Violin finger vibrato starts on a second touch and vertical bow direction 
  const box=await pressure.boundingBox();pp.x=box.x+box.width*.93;
  await h.touch('touchStart',[down]);
  await h.page.waitForTimeout(250);
- await h.touch('touchStart',[down,vp]);await h.touch('touchEnd',[vp]);
+ await h.touch('touchStart',[down,vp]);
+ assert.match(await vibrato.innerText(),/5.8 Hz/);
+ const faster={...vp,x:vp.x+45};
+ await h.touch('touchMove',[down,faster]);
+ await vibrato.getByText(/7\.9 Hz/).waitFor();
+ assert.equal(await bow.getAttribute('aria-pressed'),'true','Changing rate does not release the bow');
+ await h.touch('touchEnd',[faster]);
  await h.touch('touchStart',[down,pp]);await h.touch('touchEnd',[pp]);
  await h.page.waitForTimeout(190);
  assert.ok(Number(await pressure.inputValue())>1.25);
@@ -905,5 +911,7 @@ test('Violin finger vibrato starts on a second touch and vertical bow direction 
  const notes=await h.finish();
  assert.deepEqual(notes.map(n=>n.bowDirection),['down','up','down']);
  assert.ok(notes[0].bowVibratoStart>.1&&notes[0].bowVibratoStart<.9,'Vibrato starts within the held note');
- assert.ok(notes[0].bowExpressionCurve.at(-1).pressure>1.25);
+  assert.ok(notes[0].bowExpressionCurve.at(-1).pressure>1.25);
+ assert.equal(notes[0].bowVibratoRateCurve[0].hz,5.8);
+ assert.equal(notes[0].bowVibratoRateCurve.at(-1).hz,7.9);
 });
