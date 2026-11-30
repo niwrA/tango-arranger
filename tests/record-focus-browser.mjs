@@ -591,14 +591,13 @@ test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard
 test('Violin Harmony sets reachable physical double stops and only plays when the player bows',async t=>{
  const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm';p.bars[1].chord='C';});
  const input=h.dialog.getByRole('region',{name:'Playable violin input'});
- await input.getByRole('button',{name:'Fingerboard + bow',exact:true}).click();
  await input.getByRole('button',{name:'Chord tones',exact:true}).click();
  const deck=input.getByRole('region',{name:'Fingerboard harmony controls',exact:true});
  await deck.getByRole('button',{name:/^Set double stop/}).click();
  const bow=input.getByRole('button',{name:/Hold bow/});
  assert.equal(await bow.isEnabled(),true);
  await deck.getByRole('button',{name:'C',exact:true}).click();
- assert.equal(await bow.isEnabled(),false,'Changing chord disarms the old automatic double stop');
+ assert.equal(await input.locator('.bowed-position[aria-pressed=true]').count(),0,'Changing chord disarms the old automatic double stop');
  await deck.getByRole('button',{name:/^Set double stop/}).click();
  assert.ok(await input.locator('.bowed-harmony-note').count()>=2);
  assert.equal(await input.locator('.bowed-sounding').count(),0);
@@ -917,7 +916,6 @@ test('Native text selection interrupts a held piano chord without leaving its ne
 test('Violin finger vibrato starts on a second touch and vertical bow direction is independent from pressure',async t=>{
  const h=await recordFocus(t,'Violin I',{width:1000,height:940},undefined,p=>{p.transposeSemitones=0;});
  const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
- await surface.getByRole('button',{name:'Fingerboard + bow',exact:true}).click();
  await surface.getByRole('checkbox',{name:'Enable finger gestures'}).check();
  await surface.locator('button[data-string-midi="62"][data-pitch="62"]').tap();
  const bow=surface.getByRole('button',{name:/^Hold bow/});
@@ -1062,7 +1060,6 @@ test('One finger slides up and down to another note without changing gesture mod
 test('Repressing after a fretless slide starts a new note under a held bow',async t=>{
  const h=await recordFocus(t,'Violin I',{width:1000,height:940},undefined,p=>{p.transposeSemitones=0;});
  const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
- await surface.getByRole('button',{name:'Fingerboard + bow',exact:true}).click();
  await surface.getByRole('checkbox',{name:'Enable finger gestures'}).check();
  const position=pitch=>surface.locator(`button[data-string-midi="62"][data-pitch="${pitch}"]`);
  const from=position(64),to=position(67);
@@ -1108,7 +1105,6 @@ test('Bow tremolo reuses the speed pad and records live rate changes without a n
 test('Vertical bow speed shapes volume independently of the pressure control',async t=>{
  const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
  const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
- await surface.getByRole('button',{name:'Fingerboard + bow',exact:true}).click();
  await surface.getByRole('checkbox',{name:/Reattack/}).uncheck();
  await surface.locator('button[data-string-midi="62"][data-pitch="66"]').tap();
  const bow=surface.getByRole('button',{name:/^Hold bow/});
@@ -1202,4 +1198,29 @@ test('A higher violin finger takes over one string while an adjacent string can 
  const notes=await h.finish();
  assert.deepEqual(notes.filter(n=>n.stringMidi===62).map(n=>n.pitchMidi),[64,67,64]);
  assert.deepEqual(notes.filter(n=>n.stringMidi===69).map(n=>n.pitchMidi),[69]);
+});
+
+
+test('The same fingerboard plays directly, joins the bow without reattacking, and keeps sounding when the bow lifts',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+ assert.equal(await surface.getByRole('group',{name:'Playing mode'}).count(),0);
+ const bow=surface.getByRole('button',{name:/Hold bow/});
+ const note=surface.locator('button[data-string-midi="62"][data-pitch="66"]');
+ const active=note.and(surface.locator('.bowed-sounding'));
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});await settings.click();
+ for(const name of ['Note start grid','Note duration grid'])await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ await settings.click();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const finger=await h.point(note,901),pad=await h.point(bow,902);
+ await h.touch('touchStart',[finger]);await active.waitFor();
+ await h.page.waitForTimeout(100);await h.touch('touchStart',[finger,pad]);
+ await bow.and(surface.locator('[aria-pressed=true]')).waitFor();
+ await h.page.waitForTimeout(125);await h.touch('touchEnd',[pad]);
+ await bow.and(surface.locator('[aria-pressed=false]')).waitFor();
+ await active.waitFor();
+ await h.page.waitForTimeout(100);await h.touch('touchEnd');
+ await active.waitFor({state:'hidden'});
+ const notes=await h.finish();assert.deepEqual(notes.map(n=>[n.pitchMidi,n.stringMidi]),[[66,62]]);
+ assert.ok(notes[0].durationBeats>.4,'The touch remains one uninterrupted recorded note');
 });

@@ -26,12 +26,11 @@ for(const [instrument,width,height,openA,openB] of [['Violin I',834,1194,69,62],
   await button('Full-screen recording').click();
   const dialog=page.getByRole('dialog',{name:'Full-screen recording'}),surface=dialog.locator('.bowed-input');
   await surface.waitFor();
-  await button('Fingerboard + bow',surface).click();
   const position=(stringMidi,pitch)=>surface.locator('button[data-string-midi="'+stringMidi+'"][data-pitch="'+pitch+'"]');
-  await position(openA,openA).click();
+
   const high=button('Higher string positions',surface);
   if(await position(openB,openA).count()===0)await high.click();
-  await position(openB,openA).click();
+
   await button('Count-in on').click();await button('Record and play').click();await button('Stop recording').waitFor();
   const hold=surface.getByRole('button',{name:/Hold bow/});await hold.scrollIntoViewIfNeeded();
   const box=await hold.boundingBox(),cdp=await context.newCDPSession(page);
@@ -44,9 +43,11 @@ for(const [instrument,width,height,openA,openB] of [['Violin I',834,1194,69,62],
   const touch=(type,touchPoints=[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
   await touch('touchStart',[point]);assert.equal(await hold.getAttribute('aria-pressed'),'true');
   await touch('touchCancel');assert.equal(await hold.getAttribute('aria-pressed'),'false');
-  await touch('touchStart',[point]);await page.waitForTimeout(195);
+  const finger=async (key,id)=>{const rect=await key.boundingBox();return {x:rect.x+rect.width/2,y:rect.y+rect.height/2,id};};
+  const a=await finger(position(openA,openA),4),b=await finger(position(openB,openA),5);
+  await touch('touchStart',[point]);await touch('touchStart',[point,a,b]);await page.waitForTimeout(195);
   await surface.getByRole('slider',{name:'Bow pressure'}).evaluate(el=>{el.value='1.4';el.dispatchEvent(new Event('input',{bubbles:true}));});
-  await page.waitForTimeout(100);await touch('touchEnd');
+  await page.waitForTimeout(100);await touch('touchEnd',[a,b]);await touch('touchEnd');
   await button('Stop and review recorded notes').click();await dialog.waitFor({state:'hidden'});
   const review=page.locator('#note-panel-capture .capture-draft-review[open]');
   await review.getByText('Show / manually copy note data',{exact:true}).click();

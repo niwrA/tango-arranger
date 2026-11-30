@@ -25,7 +25,7 @@ const panel=ref<HTMLElement|null>(null),panelWidth=ref(850);
 const width=computed(()=>Math.max(4,Math.min(props.compact?7:10,Math.floor((panelWidth.value-35)/45))));
 let panelObserver:ResizeObserver|undefined;
 const first=ref(0),frets=computed(()=>first.value?[0,...visibleFingerboardFrets(first.value,width.value-1)]:visibleFingerboardFrets(0,width.value));
-const mode=ref<'tap'|'bow'>('tap'),style=ref<Style>('arco'),gesture=ref<ViolinCaptureMode>('notes');
+const style=ref<Style>('arco'),gesture=ref<ViolinCaptureMode>('notes');
 const direction=ref<Direction>('down'),rearticulate=ref(true),force=ref(1);
 const gesturesEnabled=ref(false),vibratoSpeed=ref(BOW_VIBRATO_DEFAULT),vibratoDepth=ref(BOW_VIBRATO_DEFAULT_DEPTH),tremoloSpeed=ref(BOW_TREMOLO_DEFAULT);
 type SpeedControl='speed'|'depth'|'tremolo';
@@ -121,13 +121,13 @@ function setViolinView(chords:boolean){
  if(chordView.value===chords)return;
  cancelGestures();chordView.value=chords;
 }
-const showHarmony=computed(()=>harmonyView.value&&(bass.value||mode.value==='bow'));
+const showHarmony=computed(()=>harmonyView.value);
 const harmony=computed(()=>props.chords?.find(h=>h.symbol===selectedChord.value)??props.chords?.find(h=>h.symbol===props.currentChord)??props.chords?.[0]);
 const doubleStop=computed(()=>showHarmony.value&&harmony.value?bowedChordPair(props.instrument,props.range,harmony.value):[]);
 const bassTargets=computed(()=>showHarmony.value&&harmony.value?bowedBassTargets(props.instrument,props.range,harmony.value):[]);
 function loadDoubleStop(){
  if(doubleStop.value.length!==2||sounding.value.length)return;
- mode.value='bow';if(style.value==='pizzicato')style.value='arco';
+ if(style.value==='pizzicato')style.value='arco';
  selected.value=doubleStop.value.map(p=>({...p}));
  presetStrings=new Set(selected.value.map(p=>p.stringMidi));
 }
@@ -137,6 +137,7 @@ function highlighted(pitch:number|null){
  return harmony.value.pitchClasses.includes(pc)||harmony.value.bass===pc;
 }
 const selected=ref<Position[]>([]),sounding=ref<Position[]>([]);
+let lastPosition:Position|undefined;
 let presetStrings=new Set<number>();
 function clearPreset(){
  if(!presetStrings.size)return;
@@ -156,7 +157,7 @@ const bowHeld=ref(false);
 let sequence=0,bowPointer:number|undefined,lastMotion:{y:number;anchor:number;at:number}|undefined;
 let bowGain=.88,bowIdle:ReturnType<typeof setTimeout>|undefined;
 function effectivePressure(){
- return Math.max(.25,Math.min(1.5,force.value*(mode.value==='bow'&&bowPointer!==undefined&&bowPointer!==-1?bowGain:1)));
+ return Math.max(.25,Math.min(1.5,force.value*(bowPointer!==undefined&&bowPointer!==-1?bowGain:1)));
 }
 function sendPressure(now:number){emit('expression',effectivePressure(),now);}
 function settleBow(){
@@ -193,18 +194,10 @@ function end(v:InputVoice,now:number,cancelled=false){
   ...(!cancelled&&v.style!=='pizzicato'?{stringGesture:readFingerGesture(v)}:{})});
 }
 function takePointer(e:PointerEvent){try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* Pointer already ended. */}}
-function select(position:Position,now:number,x:number){
- const previous=selected.value.find(p=>p.stringMidi===position.stringMidi);
- const rest=selected.value.filter(p=>p.stringMidi!==position.stringMidi);
- if(previous?.pitch!==position.pitch&&rest.some(p=>Math.abs(strings.value.findIndex(s=>s.midi===p.stringMidi)-strings.value.findIndex(s=>s.midi===position.stringMidi))!==1))return;
- if(previous?.pitch!==position.pitch&&rest.length>=2)return;
- presetStrings.delete(position.stringMidi);
- selected.value=[...rest,...(previous?.pitch===position.pitch?[]:[position])];
- if(bowPointer===undefined)return;
- const voice=bowVoices.get(position.stringMidi);
- if(voice){end(voice,now);bowVoices.delete(position.stringMidi);}
- if(previous?.pitch!==position.pitch)bowVoices.set(position.stringMidi,start(position,now,x));
- sync();
+function compatible(stringMidi:number,others:Iterable<number>){
+ const index=strings.value.findIndex(s=>s.midi===stringMidi);
+ const other=[...others].filter(s=>s!==stringMidi);
+ return other.length<2&&other.every(s=>Math.abs(index-strings.value.findIndex(x=>x.midi===s))===1);
 }
 function stopOnString(v:InputVoice,contact:FingerContact,now:number){
  const pitch=Math.round(contact.pitch);
@@ -220,6 +213,7 @@ function stopOnString(v:InputVoice,contact:FingerContact,now:number){
   emit('legato',v.id,now,pitch,previous);
  }
  v.continuousPitch=contact.pitch;
+ if(!props.practice)lastPosition={pitch,stringMidi:v.stringMidi};
  if(!changed||contact.pitch!==pitch)emit('pitch',v.id,contact.pitch);
  if(bowVoices.get(v.stringMidi)===v){
   presetStrings.delete(v.stringMidi);
@@ -240,19 +234,20 @@ function fingerDown(e:PointerEvent,stringMidi:number,pitch:number){
   else sync();
   return;
  }
- if(mode.value==='bow'&&style.value!=='pizzicato'){
-  fingerContacts.set(e.pointerId,contact);
-  // A finger can find its current note and slide it without toggling it off.
-  if(!held||(held.livePitch??held.pitch)!==pitch||!gesturesEnabled.value)select(p,now,e.clientX);
-  const voice=bowVoices.get(stringMidi);
-  if(voice&&contact.motion)bindFinger(voice,contact,now);
-  takePointer(e);sync();return;
+ const voices=bowPointer===undefined?pointerVoices:bowVoices;
+ if(!compatible(stringMidi,voices.keys())){
+  for(const [string,v] of voices)if(!highestFinger(string)&&string!==stringMidi){voices.delete(string);end(v,now);}
+  if(!compatible(stringMidi,voices.keys()))return;
  }
- if(pointerVoices.has(stringMidi)||pointerVoices.size>=2||[...pointerVoices.values()].some(p=>Math.abs(strings.value.findIndex(s=>s.midi===p.stringMidi)-strings.value.findIndex(s=>s.midi===stringMidi))!==1))return;
+ if(style.value!=='pizzicato'&&!props.practice){lastPosition=p;clearPreset();}
  fingerContacts.set(e.pointerId,contact);
- const v=start(p,now,e.clientX);
- if(contact.motion)bindFinger(v,contact,now);
- pointerVoices.set(stringMidi,v);takePointer(e);sync();
+ if(held)stopOnString(held,contact,now);
+ else{
+  const v=start(p,now,e.clientX);
+  if(contact.motion)bindFinger(v,contact,now);
+  voices.set(stringMidi,v);
+ }
+ takePointer(e);sync();
 }
 function fingerMotion(e:PointerEvent):FingerMotion|undefined{
  const target=e.currentTarget as HTMLElement, row=target.closest('.bowed-row');
@@ -287,7 +282,7 @@ function followPitch(v:InputVoice,pitch:number,x:number,now:number){
  // uses this rounded value and is not retriggered when a marker is crossed.
  const guide=Math.round(pitch);
  if(guide===(v.livePitch??v.pitch))return;
- v.livePitch=guide;v.samples.push({pitch:guide,x,t:now});
+ v.livePitch=guide;lastPosition={pitch:guide,stringMidi:v.stringMidi};v.samples.push({pitch:guide,x,t:now});
  if(v.samples.length>160)v.samples.splice(1,1);
  if(bowVoices.get(v.stringMidi)===v){
   presetStrings.delete(v.stringMidi);
@@ -342,39 +337,47 @@ function fingerUp(e:PointerEvent,stringMidi:number){
  if(v&&next){
   if(previous===c)stopOnString(v,next,now);
  }else if(v){
-  if(pointerVoices.has(stringMidi)){pointerVoices.delete(stringMidi);end(v,now,cancelled);}
-  else if(v.finger?.slid||v.stacked){
-   bowVoices.delete(stringMidi);selected.value=selected.value.filter(p=>p.stringMidi!==stringMidi);
-   end(v,now,cancelled);
-  }
+  pointerVoices.delete(stringMidi);bowVoices.delete(stringMidi);
+  end(v,now,cancelled);
  }
  sync();
 }
 function fingerKey(e:MouseEvent,stringMidi:number,pitch:number){
- if(e.detail!==0||props.disabled)return;
+ if(e.detail!==0||props.disabled||activeString(stringMidi))return;
  const p={stringMidi,pitch};
- if(mode.value==='bow'&&style.value!=='pizzicato'){select(p,at(e),0);return;}
- if([...pointerVoices.values()].some(p=>p.stringMidi===stringMidi))return;
+ if(style.value!=='pizzicato'&&!props.practice){lastPosition=p;clearPreset();}
  const now=at(e);end(start(p,now,0),now+75);
 }
-function startBow(now:number,x:number){
- for(const p of selected.value){
+function startBow(now:number,x:number,positions:readonly Position[]){
+ for(const p of positions){
   const v=start(p,now,x),finger=highestFinger(p.stringMidi);
   if(finger)bindFinger(v,finger,now);
   bowVoices.set(p.stringMidi,v);
  }
  sync();
 }
+function beginBow(now:number,x:number){
+ // A bow gesture joins an already-sounding touch instead of attacking it twice.
+ for(const [string,v] of pointerVoices)bowVoices.set(string,v);
+ pointerVoices.clear();
+ if(bowVoices.size){sendPressure(now);sync();return;}
+ startBow(now,x,selected.value.length?selected.value:lastPosition?[lastPosition]:[]);
+}
 function releaseBow(now:number,cancelled=false){
  clearTimeout(bowIdle);bowIdle=undefined;bowGain=.88;
- for(const v of bowVoices.values())end(v,now,cancelled);
- bowVoices.clear();bowPointer=undefined;bowHeld.value=false;lastMotion=undefined;sync();
+ for(const [string,v] of bowVoices){
+  if(!cancelled&&highestFinger(string))pointerVoices.set(string,v);
+  else end(v,now,cancelled);
+ }
+ bowVoices.clear();bowPointer=undefined;bowHeld.value=false;lastMotion=undefined;
+ if(pointerVoices.size)sendPressure(now);sync();
 }
+
 function bowDown(e:PointerEvent){
- if(props.disabled||e.button!==0||bowPointer!==undefined||!selected.value.length)return;
+ if(props.disabled||e.button!==0||bowPointer!==undefined||style.value==='pizzicato')return;
  const now=at(e);
  bowPointer=e.pointerId;bowHeld.value=true;bowGain=.88;lastMotion={y:e.clientY,anchor:e.clientY,at:now};
- takePointer(e);startBow(now,e.clientX);settleBow();
+ takePointer(e);beginBow(now,e.clientX);settleBow();
 }
 function bowMove(e:PointerEvent){
  const previous=lastMotion;if(bowPointer!==e.pointerId||!previous)return;
@@ -388,7 +391,7 @@ function bowMove(e:PointerEvent){
   if(rearticulate.value){
    const previous=[...bowVoices.values()];
    for(const v of previous)end(v,now);
-   bowVoices.clear();startBow(now,e.clientX);
+   bowVoices.clear();startBow(now,e.clientX,previous.map(v=>({stringMidi:v.stringMidi,pitch:v.livePitch??v.pitch})));
    for(const old of previous){
     const v=bowVoices.get(old.stringMidi);
     if(!v||!highestFinger(old.stringMidi))continue;
@@ -419,7 +422,7 @@ function pressureDown(e:PointerEvent){
 function pressureUp(e:PointerEvent){if(pressurePointer===e.pointerId)pressurePointer=undefined;}
 function bowKey(e:KeyboardEvent,down:boolean){
  if(![' ','Enter'].includes(e.key))return;e.preventDefault();
- if(down){if(e.repeat||bowPointer!==undefined||!selected.value.length||props.disabled)return;bowPointer=-1;bowHeld.value=true;startBow(at(e),0);}
+ if(down){if(e.repeat||bowPointer!==undefined||style.value==='pizzicato'||props.disabled)return;bowPointer=-1;bowHeld.value=true;beginBow(at(e),0);}
  else if(bowPointer===-1)releaseBow(at(e));
 }
 function finishGestures(cancelled=false){
@@ -429,7 +432,7 @@ function finishGestures(cancelled=false){
  pressurePointer=undefined;vibratoDrags.clear();pointerVoices.clear();fingerContacts.clear();releaseBow(now,cancelled);
 }
 function cancelGestures(){finishGestures(true);}
-watch([mode,style,()=>props.instrument,()=>props.disabled],()=>{cancelGestures();selected.value=[];presetStrings.clear();},{flush:'sync'});
+watch([style,()=>props.instrument,()=>props.disabled],()=>{cancelGestures();lastPosition=undefined;selected.value=[];presetStrings.clear();},{flush:'sync'});
 onMounted(()=>{
  window.addEventListener('blur',cancelGestures);
  if(panel.value&&typeof ResizeObserver!=='undefined'){
@@ -492,14 +495,10 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
    </div>
   </div>
   <div class="bowed-tools bowed-toolbar">
-   <div class="bowed-mode" role="group" aria-label="Playing mode">
-    <button type="button" class="secondary" :aria-pressed="mode==='tap'" @click="mode='tap'">Tap to play</button>
-    <button type="button" class="secondary" :aria-pressed="mode==='bow'" @click="mode='bow';if(style==='pizzicato')style='arco'">Fingerboard + bow</button>
-   </div>
-   <button v-if="!bass&&!practice&&mode==='bow'&&chords?.length" type="button" class="secondary"
+   <button v-if="!bass&&!practice&&chords?.length" type="button" class="secondary"
     :aria-pressed="harmonyView" :disabled="disabled||sounding.length>0" @click="harmonyView=!harmonyView">Chord tones</button>
    <label>Articulation <select v-model="style" :disabled="disabled">
-    <option value="arco">Arco</option><option v-if="mode==='tap'" value="pizzicato">Pizzicato</option>
+    <option value="arco">Arco</option><option value="pizzicato">Pizzicato</option>
     <option value="marcato">Marcato</option><option v-if="!bass" value="tremolo">Bow tremolo</option>
    </select></label>
    <label v-if="style!=='pizzicato'" title="Uses a modeled straight tone. Rock a held note for vibrato, or glide along its string to the next note."><input v-model="gesturesEnabled" type="checkbox" :disabled="!!sounding.length"/> Enable finger gestures</label>
@@ -549,12 +548,12 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
      @click="fingerKey($event,row.midi,row.midi+fret)">{{midiName(row.midi+fret)}}</button>
    </div>
   </div>
-  <div v-if="mode==='bow'" class="bowed-deck">
-   <button class="secondary bow-pad" type="button" :disabled="disabled||(!selected.length&&!bowHeld)" :aria-pressed="bowHeld"
+  <div v-if="style!=='pizzicato'&&!practice" class="bowed-deck">
+   <button class="secondary bow-pad" type="button" :disabled="disabled" :aria-pressed="bowHeld"
     @pointerdown.prevent="bowDown" @pointermove="bowMove" @pointerup="bowUp" @pointercancel="bowUp" @lostpointercapture="bowUp"
     @keydown="bowKey($event,true)" @keyup="bowKey($event,false)" @blur="bowPointer===-1&&cancelGestures()">
     <svg viewBox="0 0 24 34" aria-hidden="true" focusable="false"><path d="M12 3v28m-5-23 5-5 5 5m-10 18 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span><strong>Hold bow · {{direction==='down'?'Down bow':'Up bow'}}</strong><small>Drag vertically to change direction</small></span>
+    <span><strong>Hold bow · {{direction==='down'?'Down bow':'Up bow'}}</strong><small>Tap notes to play, or hold here and drag to bow</small></span>
    </button>
    <div class="bowed-force">
    <label>Bow pressure <input :value="force" class="bow-pressure" type="range" min=".35" max="1.5" step=".05"
@@ -589,8 +588,7 @@ button[aria-pressed=true]{outline:2px solid #8cd5f1;outline-offset:-2px}
 .bowed-toolbar{padding:.32rem .4rem;border-radius:.45rem;background:rgba(107,141,162,.12)}
 .bowed-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.3rem}
 .bowed-header .bowed-range{margin-inline-start:auto;white-space:nowrap}
-.bowed-mode button{margin:0}
-.bowed-mode button[aria-pressed=true],.bowed-gesture-buttons button[aria-pressed=true]{background:#f1cd9a;color:#222c33;border-color:#a97751}
+.bowed-gesture-buttons button[aria-pressed=true]{background:#f1cd9a;color:#222c33;border-color:#a97751}
 .bowed-deck{display:grid;grid-template-columns:minmax(0,2fr) minmax(8rem,1fr);gap:.5rem;align-items:stretch}
 .bow-pad{display:flex;align-items:center;justify-content:center;gap:.8rem;min-width:0;min-height:88px;margin:0;padding:.4rem}
 .bow-pad svg{width:1.25rem;flex:none}
