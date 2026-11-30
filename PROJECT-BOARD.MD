@@ -7,8 +7,8 @@ Ordered implementation queue, coordinated with existing TA-PLAY/TA-EDIT tasks be
 | 1 | [#79 Violin and contrabass expressive input](https://github.com/niwrA/tango-arranger/pull/79) | TA-PLAY-08/21 | Merged (#79); physical validation pending |
 | 2 | [#80 Expressive piano input](https://github.com/niwrA/tango-arranger/pull/80) | TA-PLAY-06/21 | Merged (#80); physical validation pending |
 | 3 | [#81 Advanced guitar and bandoneon](https://github.com/niwrA/tango-arranger/pull/81) | TA-PLAY-17–20 | Merged (#81); physical validation pending |
-| 4 | [#82 Recording studio and takes](https://github.com/niwrA/tango-arranger/pull/82) | TA-PLAY-03/12/16, TA-EDIT-CORE | Implemented on #82; verification pending |
-| 5 | [#83 Smart Play across families](https://github.com/niwrA/tango-arranger/pull/83) | TA-PLAY-09/21 | Spec ready |
+| 4 | [#82 Recording studio and takes](https://github.com/niwrA/tango-arranger/pull/82) | TA-PLAY-03/12/16, TA-EDIT-CORE | Merged (#82); physical validation pending |
+| 5 | [#83 Smart Play across families](https://github.com/niwrA/tango-arranger/pull/83) | TA-PLAY-09/21 | Implemented on #83; verification pending |
 | 6 | [#84 Audio realism and input consolidation](https://github.com/niwrA/tango-arranger/pull/84) | TA-PLAY-10–14/22, TA-VIOLIN-SAMPLES-26, TA-AUDIO-26 | Spec ready |
 
 Preserve one authoritative session/transport, score model, typed instrument event contract and transaction path. Existing guitar and bandoneon components and pressure capture, legacy bowed strings and piano, raw/snapped take review and harmony assistance are baseline to extend, not reimplement. Require actual build, regression, browser and physical-device acceptance; do not mark prior TA-PLAY work complete merely on specification merge. Genre profile work (#73) remains separate.

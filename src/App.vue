@@ -29,6 +29,8 @@ import LiveCaptureTransport from './LiveCaptureTransport.vue';
 import RecordFocusView from './components/recording/RecordFocusView.vue';
 import RecordInputSettings from './components/recording/RecordInputSettings.vue';
 import {createGuitarCompasCaptureQueue,planRecordedGuitarCompas,type RecordGuitarCompas} from './guitarCompasCapture';
+import SmartPlayPanel from './SmartPlayPanel.vue';
+import {defaultSmartPlay,planSmartBar,smartPatterns,smartPitchAllowed,type SmartPad} from './smartPlay';
 import RecordGuitarCompasControl from './components/recording/RecordGuitarCompas.vue';
 import {isPlayableKeyActivation} from './playableKeyActivation';
 import {guitarInputHarmony} from './smartGuitarInput';
@@ -703,6 +705,8 @@ const performanceScoreView=ref<'off'|'score'|'both'>('off');
 const performanceGuitarTab=ref(false);
 const focusShowsScore=computed(()=>performanceScoreView.value!=='off');
 const instrumentLearnMode=ref(false);
+const smartFreeOpen=ref(false),smartFreeSettings=ref(defaultSmartPlay());
+const smartFreeDirection=ref<BellowsDirection>('pull');
 const performanceFreePlay=ref(false);
 const freePlayFamily=computed(()=>{
  const inst=performanceExpandedInstrument.value;
@@ -710,11 +714,12 @@ const freePlayFamily=computed(()=>{
  const family=instrumentFamily(inst);
  if(family==='Guitar')return 'Guitar' as const;
  if(family==='Bandoneon'&&authoritativeBandoneonLayoutForPart(project.value,inst))return 'Bandoneon' as const;
+ return 'Pads' as const;
 });
 watch([performanceMode,performanceView,performanceExpandedInstrument,instrumentLearnMode,playing,homeOpen],
- ()=>{performanceFreePlay.value=false;},{flush:'sync'});
+ ()=>{performanceFreePlay.value=false;smartFreeOpen.value=false;},{flush:'sync'});
 function togglePerformanceFreePlay(){
- if(!playing.value&&freePlayFamily.value)performanceFreePlay.value=!performanceFreePlay.value;
+ if(!playing.value&&freePlayFamily.value){performanceFreePlay.value=!performanceFreePlay.value;smartFreeOpen.value=performanceFreePlay.value&&freePlayFamily.value==='Pads';}
 }
 
 const focusedPhysicalBandoneon=computed(()=>{
@@ -1590,6 +1595,50 @@ const captureSpeed=ref<0.5|0.75|1>(1);
 const captureTranspose=ref(0);
 const captureQuantize=ref<'auto'|'0'|'1'|'0.5'|'0.25'|'0.125'>('auto');
 const captureDurationQuantize=ref<'auto'|'0'|'1'|'0.5'|'0.25'|'0.125'>('auto');
+const smartRecordOpen=ref(false),smartRecordSettings=ref(defaultSmartPlay()),smartRecordDirection=ref<BellowsDirection>('pull');
+const smartRecordBar=computed(()=>capturePlaying.value?Math.max(captureFirst.value,capturePlayBar.value):selectedBar.value);
+const smartRecordBeat=computed(()=>capturePlaying.value?Math.max(0,capturePlayBeat.value):0);
+function smartAllowsSounding(pitch:number){
+ if(typeof smartRecordOpen==='undefined'||!smartRecordOpen.value||captureInputSource.value!=='instrument')return true;
+ const allowed=smartPitchAllowed(project.value,smartRecordBar.value,smartRecordBeat.value,smartRecordSettings.value.highlight,pitch);
+ if(!allowed)captureFeedback.value='Pitch outside the chosen Smart Play guide. Select Free chromatic to unlock it.';
+ return allowed;
+}
+function smartPlayEvent(inst:Instrument,raw:InstrumentCaptureEvent,transpose:number,time:number,duration:number){
+ if(!focusInstrumentAudible(inst)||!Tone||!Number.isFinite(duration)||duration<=0)return false;
+ const pitch=raw.pitch+transpose,velocity=raw.velocity??84;
+ if(pitch<0||pitch>127)return false;
+ if(usesModeledAudio(inst))return !!renderModeledPart(inst,{pitch,velocity,durationSeconds:duration,
+  guitarStringMidi:raw.stringMidi,guitarFret:raw.guitarFret,guitarAttack:raw.guitarAttack,guitarStroke:raw.guitarStroke,
+  guitarTechnique:raw.guitarTechnique,guitarRightFinger:raw.guitarRightFinger,bellowsAttack:raw.bellowsAttack,bellowsShake:raw.bellowsShake},
+  time,raw.staffOverride,undefined,false,raw.bellowsDirection,raw.bellowsPressure);
+ triggerInstrument(inst,pitch,duration,time,velocity/127,raw.technique);
+ return true;
+}
+async function playSmartPad(inst:Instrument,pad:SmartPad,velocity:number,context:'record'|'free'){
+ const p=project.value,session=captureSession,shift=p.transposeSemitones??0;
+ const current=()=>project.value===p&&captureSession===session&&(context==='free'?
+  performanceFreePlay.value&&performanceExpandedInstrument.value===inst:active.value==='notes'&&noteInst.value===inst&&smartRecordOpen.value);
+ try{
+  Tone=await startAudioFromGesture();
+  if(!current())return;
+  if(!capturePlaying.value)await prepareSamples([inst]);
+  if(!current())return;
+  const record=context==='record'&&captureRecording.value&&smartRecordSettings.value.intent==='record';
+  const beat=record?captureElapsedBeats():-1,durationBeats=.5;
+  const duration=durationBeats*60/((capturePlaying.value?Tone.getTransport().bpm.value:p.bpm)||p.bpm);
+  const at=Tone.immediate();
+  for(const n of pad.tones){
+   const raw={...n,pitch:n.pitch-shift,startBeat:beat,durationBeats,velocity};
+   if(smartPlayEvent(inst,raw,shift,at,duration)&&record&&beat>=0)recordInstrumentCapture(raw);
+  }
+ }catch(error){if(context==='record')captureFeedback.value='Smart Play audio unavailable: '+String(error);}
+}
+function toggleSmartRecordTransport(){
+ if(capturePlaying.value){stopPlayback();return;}
+ if(smartRecordSettings.value.intent==='record')void toggleCaptureRecord();
+ else void startCaptureTransport(false);
+}
 const captureTakeMode=ref<StudioMode>('new');
 const studioBackingStatus=computed(()=>studioMuteBacking.value||captureInputSource.value==='microphone'&&captureMuteBacking.value?'backing muted':'backing on');
 const studioRecordStatus=computed(()=>{
@@ -1980,7 +2029,10 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
   const session=captureSession;
   const first=captureFirst.value,last=captureLast.value;
   const editor=active.value;
-  const assistedPart=editor==='notes'&&expressiveRecordFamily.value==='Guitar'&&recordGuitarCompas.value!=='off'?noteInst.value:undefined;
+  const smart=typeof smartRecordOpen!=='undefined'&&editor==='notes'&&captureInputSource.value==='instrument'&&smartRecordOpen.value&&
+  smartRecordSettings.value.mode==='pattern'&&(!isGuitarPart(noteInst.value)||!recordGuitarSetupAltered.value)&&
+  smartPatterns(project.value.beats).some(x=>x.value===smartRecordSettings.value.pattern)?{...smartRecordSettings.value,part:noteInst.value,dir:smartRecordDirection.value}:undefined;
+ const assistedPart=!smart&&editor==='notes'&&expressiveRecordFamily.value==='Guitar'&&recordGuitarCompas.value!=='off'?noteInst.value:undefined;
   const assistedPattern=assistedPart&&recordGuitarCompas.value!=='off'?recordGuitarCompas.value:undefined;
   const playbackTranspose=frozenPlaybackTranspose??((project.value.transposeSemitones??0)
     +(editor==='notes'&&captureInputSource.value==='microphone'?captureTranspose.value:0));
@@ -1991,6 +2043,7 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
     const needed=mutedBacking?[]:projectInstruments(project.value).filter(inst=>score.value[inst]?.length);
     // Warm the selected guitar even when this is the project's first take.
     if(assistedPart)needed.push(assistedPart);
+    if(smart)needed.push(smart.part);
     if(recording&&editor==='notes'&&captureInputSource.value==='instrument'&&isGuitarPart(noteInst.value))
       needed.push(noteInst.value);
     if(recording&&editor==='notes'&&captureCountIn.value&&chordAt(project.value.bars[first]?.chord??'',project.value.beats,0).trim())
@@ -2026,6 +2079,34 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
      recordInstrumentCapture(raw);
     }):undefined;
     if(compasQueue)compasCaptureQueue=compasQueue;
+    if(smart){
+     const record=recording&&smart.intent==='record';
+     const queue=record?createGuitarCompasCaptureQueue(()=>Tone.immediate(),raw=>{
+      if(session!==captureSession||!captureRecording.value||noteInst.value!==smart.part)return;
+      recordInstrumentCapture(raw);
+     }):undefined;
+     if(queue)compasCaptureQueue=queue;
+     for(let bar=first;bar<=last;bar++){
+      const attacks=planSmartBar(project.value,smart.part,bar,smart.pattern,smart.expression,smart.dir);
+      for(const raw of attacks){
+       let pass=0;
+       const relative=(bar-first)*beatsPerMeasure+raw.startBeat;
+       const tick=beatOffsetTicks(countInBeats+relative,transport.PPQ);
+       const play=(time:number)=>{
+        const cycle=pass++;
+        if(session!==captureSession||active.value!==editor||!capturePlaying.value||noteInst.value!==smart.part)return;
+        const beat=bar*beatsPerMeasure+raw.startBeat,at=Math.max(Tone.immediate(),time);
+        const length=atBeat(beat,beat+(raw.durationBeats??.25));
+        try{
+         if(smartPlayEvent(smart.part,raw,playbackTranspose,at,Math.max(.025,length))&&queue)
+          queue.enqueue(at,{...raw,startBeat:cycle*rangeBeats+relative});
+        }catch(error){captureFeedback.value='A Smart Play attack could not sound: '+String(error);}
+       };
+       if(captureLoopEnabled.value)transport.scheduleRepeat(play,beatOffsetTicks(rangeBeats,transport.PPQ),tick);
+       else transport.schedule(play,tick);
+      }
+     }
+    }
     let measure=0;
     transport.scheduleRepeat(time=>{
       if(session!==captureSession||active.value!==editor)return;
@@ -2043,7 +2124,7 @@ async function startCaptureTransport(recording:boolean,frozenPlaybackTranspose?:
       const currentScore=score.value;
       if(mutedBacking)return;
       for(const inst of projectInstruments(project.value)){
-        if(inst===assistedPart&&compasPlans?.[b-first].length)continue;
+        if(inst===smart?.part||inst===assistedPart&&compasPlans?.[b-first].length)continue;
         const p=project.value,beats=p.beats,notes=currentScore[inst]??[],nativePedal=midiPianoAvailable(inst);
         if(nativePedal)for(const span of pianoPedalWindows(notes,first*beats,(last+1)*beats)){
           if(span.start>=b*beats&&span.start<(b+1)*beats&&focusInstrumentAudible(inst))
@@ -2140,6 +2221,7 @@ function recordScreenPianoPedal(down:boolean,at:number){
  if(captureRecording.value&&showExpressivePiano.value)recordMidiPedal(captureElapsedBeats(at),SCREEN_PEDAL_CHANNEL,down);
 }
 function screenPianoAttack(attack:RecordSurfaceAttack){
+ if(typeof smartAllowsSounding==='function'&&!smartAllowsSounding(attack.pitch))return;
  const at=attack.at<=performance.now()?attack.at:undefined;
  const beat=captureRecording.value?captureElapsedBeats(at):-1;
  if(beat>=0&&pianoRecordPedalDown.value)recordMidiPedal(beat,SCREEN_PEDAL_CHANNEL,true);
@@ -2469,6 +2551,7 @@ const recordSurfaceHarmony=computed(()=>{
   sectionKey(p,bar.section),p.transposeSemitones??0);
 });
 function expressiveRecordAttack(event:RecordSurfaceAttack){
+ if(typeof smartAllowsSounding==='function'&&!smartAllowsSounding(event.pitch))return;
  capturePitch.value=event.pitch-(project.value.transposeSemitones??0);
  captureSelectedString.value=event.stringMidi;
  expressiveRecordInput.attack(event);
@@ -2588,6 +2671,7 @@ function captureTap(pitch?:number,stringMidi?:number){
       const startBeat=captureElapsedBeats();
       if(startBeat<0)return;
       const chosenPitch=pitch??capturePitch.value;
+      if(typeof smartAllowsSounding==='function'&&!smartAllowsSounding(chosenPitch+(project.value.transposeSemitones??0)))return;
       prepareInstrumentCapture(startBeat);
       recordInstrumentCapture({startBeat,pitch:chosenPitch,...(stringMidi!==undefined?{stringMidi}:{})});
       captureFeedback.value=`Captured ${midiName(chosenPitch)} with a provisional duration. ${captureTaps.value.length} draft notes.`;
@@ -2635,6 +2719,7 @@ function startCaptureKeyAudio(touch:HeldCaptureKey,id:number){
  });
 }
 function capturePianoKey(event:PointerEvent,pitch:number,bellows?:CaptureBellowsKey){
+ if(typeof smartAllowsSounding==='function'&&!smartAllowsSounding(pitch+(project.value.transposeSemitones??0)))return;
  captureSelectedString.value=undefined;
   if(captureRecording.value&&captureInputSource.value==='microphone')return;
  if(event.button!==0||heldCaptureKeys.has(event.pointerId))return;
@@ -2778,6 +2863,7 @@ function releaseCapturePianoKey(event:PointerEvent){
  captureFeedback.value=`Recorded ${midiName(writtenPitch)}${captureLastExpression.value?' · '+captureLastExpression.value:''}. Review timing before applying.`;
 }
 function capturePianoKeyClick(event:MouseEvent,pitch:number,stringMidi?:number){
+ if(typeof smartAllowsSounding==='function'&&!smartAllowsSounding(pitch+(project.value.transposeSemitones??0)))return;
   if(captureRecording.value&&captureInputSource.value==='microphone')return;
   if(!isPlayableKeyActivation(event))return;
   capturePitch.value=pitch;
@@ -8045,7 +8131,10 @@ async function homePractise(inst:Instrument){
          </InstrumentLearnView>
          <section v-else-if="performanceFreePlay&&freePlayFamily" class="instrument-free-play" aria-label="Instrument Free Play">
           <p class="hint">Play this instrument without changing your arrangement. Arrangement playback leaves Free Play.</p>
-          <PlayableInstrumentSurface :key="part.inst" mode="free" :family="freePlayFamily" :instrument="part.inst"
+          <SmartPlayPanel :project="project" :instrument="part.inst" :bar="performanceBar" :beat="Math.max(0,Math.min(project.beats-.001,performanceMeasureBeat-1))"
+           context="free" v-model:open="smartFreeOpen" v-model:settings="smartFreeSettings" v-model:direction="smartFreeDirection"
+           @play="(pad,level)=>playSmartPad(part.inst,pad,level,'free')"/>
+          <PlayableInstrumentSurface v-if="freePlayFamily!=='Pads'" :key="part.inst" mode="free" :family="freePlayFamily" :instrument="part.inst"
            :layout="authoritativeBandoneonLayoutForPart(project,part.inst)??undefined" :transpose="project.transposeSemitones??0"
            :reference-hz="tuningReferenceFor(project,part.inst)" :gain-db="instrumentGainDb(part.inst)-4" :audio-engine="audioEngine"
            :harmony="performanceFreePlayHarmony"/>
@@ -9080,6 +9169,10 @@ async function homePractise(inst:Instrument){
         <label class="capture-setting-check"><input type="checkbox" v-model="vocalAlignmentEnabled"/> Align lyrics on Apply</label>
       </div>
     <template v-if="captureInputSource!=='microphone'">
+      <SmartPlayPanel v-if="captureInputSource==='instrument'" :project="project" :instrument="noteInst" :bar="smartRecordBar" :beat="smartRecordBeat"
+        context="record" v-model:open="smartRecordOpen" v-model:settings="smartRecordSettings" v-model:direction="smartRecordDirection"
+        :running="capturePlaying" :altered-guitar="recordGuitarSetupAltered" @transport="toggleSmartRecordTransport"
+        @play="(pad,level)=>playSmartPad(noteInst,pad,level,'record')"/>
       <RecordGuitarCompasControl v-if="expressiveRecordFamily==='Guitar'&&!recordGuitarSetupAltered" v-model="recordGuitarCompas" :beats="project.beats" :playing="capturePlaying"/>
       <p v-else-if="expressiveRecordFamily==='Guitar'" class="hint">Assisted compás uses standard tuning without a capo. Manual playing and chord suggestions use your setup.</p>
       <DigitalInstrumentSurface v-if="expressiveRecordFamily" :key="noteInst" ref="expressiveRecordSurface"

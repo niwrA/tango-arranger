@@ -1,3 +1,8 @@
+## [Feature] Harmony-aware Smart Play (2026-11-30)
+
+- **Smart Play** in Record, Free Play and Tutor follows the chord at the current beat. Use playable chord or pitch pads, including bass inversions, violin double stops, and physical bandoneon buttons. The original keyboard remains chromatic unless you turn on a restriction.
+- In Record, choose Manual or a meter-appropriate Pattern, then Play or Record to take. Patterns share the recording transport and do not change the score until you Apply the take.
+
 ## [Feature] Recording Studio: takes, overdub and punch (2026-11-30)
 
 - **Note Editor → Record** keeps loop passes as separate takes. Compare, audition, name or save an alternative, without changing the score.

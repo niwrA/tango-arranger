@@ -19,7 +19,7 @@ after(async()=>{
  finally{await server?.close();}
 });
 
-async function recordFocus(t,inst,viewport,verifyCompact){
+async function recordFocus(t,inst,viewport,verifyCompact,customize){
  const context=await browser.newContext({hasTouch:true,viewport,serviceWorkers:'block'});
  t.after(()=>context.close());
  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
@@ -34,6 +34,7 @@ async function recordFocus(t,inst,viewport,verifyCompact){
   bars:Array.from({length:4},()=>({section:'A',melody:[],chord:'Em'})),
   roles:{A:{[inst]:'melody'}},protectedBars:{},transposeSemitones:1,generatedScore:{[inst]:[]}
  };
+ customize?.(project);
  await page.goto(origin);
  await button('Open project file').click();
  await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
@@ -485,4 +486,39 @@ test('Recording Studio keeps independent loop takes and clips a held punch note 
  written=await exportProject();
  assert.equal(written.generatedScore.Piano.length,0);
  assert.equal(written.recordingStudio.takes[0].name,'Piano punch A');
+});
+
+test('Smart Play follows mid-measure chord changes, plays without writing, and records only the sounded pattern',async t=>{
+ const h=await recordFocus(t,'Contrabass',{width:834,height:1194},undefined,p=>{
+  p.bars[0].chord='Dm/F,A7/C#';
+  p.bars[1].chord='';p.bars[2].chord='';p.bars[3].chord='';
+ });
+ const panel=h.dialog.locator('details.smart-play');
+ await panel.locator('summary').click();
+ await panel.getByRole('group',{name:'Smart Play pads'}).getByRole('button',{name:/Slash bass/}).waitFor();
+ await panel.getByLabel('Smart Play mode').selectOption('pattern');
+ await panel.getByLabel('Smart Play pattern').selectOption('walking');
+ await panel.getByRole('button',{name:'Play pattern',exact:true}).click();
+ await panel.getByRole('button',{name:'Stop pattern',exact:true}).waitFor();
+ await h.dialog.getByText(/Play · m1 beat 3/).waitFor();
+ assert.match(await panel.locator('summary').innerText(),/Bb7\/D/);
+ await panel.getByRole('button',{name:'Stop pattern',exact:true}).click();
+ assert.equal(await h.button('Stop and review recorded notes').isDisabled(),true);
+ await panel.getByLabel('Smart Play destination').selectOption('record');
+ await panel.getByRole('button',{name:'Record pattern',exact:true}).click();
+ await h.dialog.getByText(/Count-in · /).first().waitFor();
+ await panel.getByRole('button',{name:'Stop pattern',exact:true}).click();
+ assert.equal(await h.button('Stop and review recorded notes').isDisabled(),true,'stop cancels a future pattern before audio is due');
+ await h.dialog.getByRole('button',{name:'Count-in on',exact:true}).click();
+ await panel.getByRole('button',{name:'Record pattern',exact:true}).click();
+ await h.dialog.getByText(/Rec · m1 beat 4/).waitFor();
+ const written=await h.finish();
+ assert.ok(written.length>=3);
+ assert.deepEqual([...new Set(written.map(n=>n.measure))],[1]);
+ assert.equal(written[0].pitchMidi%12,5,'written slash bass F, independent of +1 concert transpose');
+ assert.ok(written.every(n=>Number.isInteger(n.stringMidi)));
+ await h.page.locator('summary[aria-label="File operations"]').click();
+ const [download]=await Promise.all([h.page.waitForEvent('download'),h.button('Save as JSON (.tango.json)').click()]);
+ const project=JSON.parse(await readFile(await download.path(),'utf8'));
+ assert.deepEqual(project.generatedScore.Contrabass,[]);
 });
