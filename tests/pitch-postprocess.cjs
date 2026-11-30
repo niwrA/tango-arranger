@@ -91,6 +91,32 @@ test('silence and count-in alone do not generate notes',()=>{
  assert.equal(reprocessPitchFrames(frames([null,null,null]),settings(),0,4).length,0);
  assert.equal(reprocessPitchFrames(frames([68,68,68],-2),settings(),0,4).length,0);
 });
+test('zero default bias preserves sharp but correctly rounded violin notes',()=>{
+ assert.equal(DEFAULT_PITCH_POSTPROCESS.pitchBiasCents,0);
+ assert.equal(reprocessPitchFrames(frames(Array(7).fill(77.4)),settings(),0,4)[0].pitch,77);
+});
+test('articulated sixteenths in 2/4 retain repeated notes and grid durations at different speeds',()=>{
+ for(const speed of [0.5,0.75,1]){
+  const input=[];
+  for(let i=0;i<8;i++){
+   for(let j=0;j<5;j++){
+    const beat=i*.25+j*.05;
+    const midi=j<3?[74.35,81.2,81.2,77.4,82.15,81.25,81.25,77.4][i]:null;
+    input.push({timeSeconds:beat*60/(80*speed),beat,midi,clarity:midi===null?null:.99,levelDbfs:midi===null?-85:-55});
+   }
+  }
+  const notes=reprocessPitchFrames(input,settings(),0,2,[55,103]);
+  assert.deepEqual(Array.from(notes,n=>n.pitch),[74,81,81,77,82,81,81,77]);
+  assert.deepEqual(Array.from(notes,n=>n.startBeat),Array.from({length:8},(_,i)=>i*.25));
+  assert.ok(notes.every(n=>n.durationBeats===.25));
+ }
+});
+test('violin range rejects impossible low subharmonics and stale count-in frames',()=>{
+ const input=frames([74,74,41,41,41,77,77,77],0);
+ input.unshift({...input[0],timeSeconds:-1,beat:98});
+ const notes=reprocessPitchFrames(input,settings(),0,2,[55,103]);
+ assert.ok(notes.length>0&&notes.every(n=>n.pitch>=55));
+});
 const app=fs.readFileSync(path.join(root,'src/App.vue'),'utf8');
 test('raw frames can be processed repeatedly without applying to the score',()=>{
  assert.match(app,/function reprocessPitchTake\(/);assert.match(app,/function usePitchPreviewAsDraft\(/);
