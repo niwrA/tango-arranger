@@ -23,6 +23,8 @@ import BandoneonCaptureKeyboard from './BandoneonCaptureKeyboard.vue';
 import PlayableInstrumentSurface from './components/instruments/PlayableInstrumentSurface.vue';
 import {interactiveTutorLocation,type InstrumentPracticeCue} from './interactiveInstrument';
 import type {RecordSurfaceAttack} from './recordInstrumentEvents';
+import SmartPlayPanel from './SmartPlayPanel.vue';
+import type {SmartPad} from './smartPlay';
 import TutorPlayableSurface from './TutorPlayableSurface.vue';
 import GuitarFretboardView from './GuitarFretboardView.vue';
 import GuitarStringTuner from './GuitarStringTuner.vue';
@@ -964,6 +966,14 @@ function tutorKeyUp(event:PointerEvent){
  if(key.tapReleased&&!key.audioPlayed&&event.pointerType&&event.pointerType!=='mouse')
   soundTutorKey(key,event.pointerId);
 }
+function playTutorSmartPad(pad:SmartPad){
+ if(tutorInputBlocked.value||pad.tones.length!==1)return;
+ const n=pad.tones[0];
+ const location:TutorLocation={stringMidi:n.stringMidi,buttonId:n.bandoneonButtonId,direction:n.bellowsDirection,
+  hand:n.staffOverride===1?'right':n.staffOverride===2?'left':undefined};
+ soundTutorKey({pitch:n.pitch,location});
+ judgeTutorKey(n.pitch,location);
+}
 function tutorKeyTap(event:MouseEvent,pitch:number,location?:TutorLocation){
  if(tutorInputBlocked.value||event.detail!==0)return;
  soundTutorKey({pitch,location});judgeTutorKey(pitch,location);
@@ -1161,6 +1171,9 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <div v-if="showDiagram" class="learn-diagram" :class="{'learn-physical-diagram':physicalLayout,'learn-piano-practice-diagram':family==='Piano'&&!tutorEnabled,'learn-piano-fingering-on':pianoFingering}">
     <PianoPracticeFingering v-if="pianoFingering" :current="pianoFingering.current" :next="pianoFingering.next" :label="pitchLabel" :grand-staff="grandStaff"/>
     <template v-if="tutorEnabled">
+     <SmartPlayPanel v-if="project" :project="project" :instrument="instrument" :bar="current?Math.floor(current.start/beatsPerMeasure):0"
+      :beat="current?current.start%beatsPerMeasure:0" context="learn" :disabled="tutorInputBlocked"
+      :direction="tutorExpected?.direction??tutorDirections" @play="playTutorSmartPad"/>
      <button v-if="expressiveTutorFamily" type="button" class="secondary learn-expressive-toggle" :aria-pressed="expressiveTutor"
       :disabled="tutorInputBlocked" @click="toggleExpressiveTutor">{{expressiveTutor?'✓ Expressive keys':'Expressive keys'}}</button>
      <PlayableInstrumentSurface v-if="expressiveTutor&&expressiveTutorFamily" ref="expressiveTutorInput" mode="tutor"

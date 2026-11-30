@@ -38,7 +38,7 @@ try{
  check('Capture uses Tone transport time rather than Date.now',()=>assert.match(app,/const elapsed=Tone\.getTransport\(\)\.seconds/));
  check('Capture quantization and pitch are captured as draft',()=>{assert.match(app,/captureTaps\.value=addCapturedTap/);assert.match(app,/captureKind\.value==='melody'/);});
  check('Rhythm take can be edited before applying',()=>{assert.match(app,/function loadCaptureBarToRhythm/);assert.match(app,/function saveRhythmGridToCapture/);assert.match(app,/function applyCapturedRhythm/);});
- check('Melody take applies via persistent note edits',()=>{assert.match(app,/function applyCapturedMelody/);assert.match(app,/suggestedEditorNote\(next,noteInst\.value/);assert.match(app,/replaceInstrumentMeasure\(next,source,noteInst\.value/);});
+ check('Melody take applies via persistent note edits',()=>{assert.match(app,/function applyCapturedMelody/);assert.match(app,/suggestedEditorNote\(p,inst,b,t\.beat/);assert.match(app,/planStudioEdit\(original\[inst\]/);assert.match(app,/replaceInstrumentMeasure\(next,source,inst,b,notes,plan\.untouched/);});
  check('Capture uses pointerdown and keyboard activation',()=>{assert.match(app,/@pointerdown\.prevent="capturePointerTap/);assert.match(app,/@click="captureKeyboardClick/);assert.match(app,/@pointerdown\.prevent="capturePianoKey/);});
  check('Audio stops on tab switch and project switch',()=>{assert.match(app,/if\(capturePlaying\.value\)stopPlayback\(\)/);assert.match(app,/captureSession\+\+/);});
  check('Chromatic keyboard with touch targets',()=>{assert.match(app,/captureKeyboardPitches/);assert.match(css,/\.capture-piano-key/);assert.match(css,/\.capture-tap-pad/);});

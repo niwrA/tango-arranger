@@ -8,7 +8,7 @@ import {useBandoneonKeyboardView} from './bandoneonKeyboardView';
 import type {InstrumentPracticeCue} from './interactiveInstrument';
 import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from './bandoneonLayout';
 
-const props=defineProps<{layout:PhysicalBandoneonLayout;direction:BellowsDirection;held:readonly string[];transpose:number;disabled?:boolean;practice?:InstrumentPracticeCue}>();
+const props=defineProps<{layout:PhysicalBandoneonLayout;direction:BellowsDirection;held:readonly string[];allowHeldDirection?:boolean;transpose:number;disabled?:boolean;practice?:InstrumentPracticeCue}>();
 const emit=defineEmits<{
  (event:'direction',direction:BellowsDirection):void;
  (event:'down',pointer:PointerEvent,button:BandoneonButton):void;
@@ -54,7 +54,7 @@ function keyClick(event:MouseEvent,button:BandoneonButton){
    <slot v-else name="practice-cue"/>
    <div class="capture-bandoneon-bellows" role="group" aria-label="Bellows direction">
     <button v-for="dir in directions" :key="dir" type="button" class="secondary"
-     :disabled="disabled||held.length>0" :aria-pressed="direction===dir"
+     :disabled="disabled||held.length>0&&!allowHeldDirection" :aria-pressed="direction===dir"
      :aria-label="dir==='pull'?'← Pull · Open →':'→ Push · Close ←'" :title="dir==='pull'?'Pull · Open':'Push · Close'"
      @click="emit('direction',dir)">
      <AppIcon :name="dir==='pull'?'bellows-open':'bellows-close'"/>

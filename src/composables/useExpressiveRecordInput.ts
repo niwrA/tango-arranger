@@ -2,7 +2,7 @@ import {recordedPerformanceFields,type RecordSurfaceAttack,type RecordSurfaceRel
 import type {InstrumentCaptureEvent} from '../instrumentCaptureTiming';
 import {appendBellowsPressureSample,captureBellowsPressureCurve,validBellowsPressure,type BellowsPressurePoint} from '../bellowsPressureCurve';
 
-type Voice={release:(damped?:boolean)=>void;stop:()=>void;expression?:(value:number)=>void};
+type Voice={release:(damped?:boolean)=>void;stop:()=>void;expression?:(value:number)=>void;pitch?:(pitch:number)=>void};
 type Held={attack:RecordSurfaceAttack;start:number;pitch:number;release?:RecordSurfaceRelease;voice?:Voice;pressure?:number;pressureSamples?:BellowsPressurePoint[]};
 type Sink={
  beat:(at:number)=>number;
@@ -19,6 +19,11 @@ const validPitch=(n:number)=>Number.isInteger(n)&&n>=0&&n<=127;
 export function useExpressiveRecordInput(sink:Sink){
  const held=new Map<string,Held>(),physical=new Map<string,string>();
  let epoch=0;
+ let lastTime=NaN,lastBeat=-1;
+ function beatAt(time:number){
+  if(time===lastTime)return lastBeat;
+  lastTime=time;lastBeat=sink.beat(time);return lastBeat;
+ }
  function release(event:RecordSurfaceRelease){
   const key=held.get(event.id);
   if(!key)return;
@@ -28,13 +33,29 @@ export function useExpressiveRecordInput(sink:Sink){
   if(event.cancelled)key.voice?.stop();
   else key.voice?.release(event.damped);
   const at=key.attack.bellowsAttack==='short'?Math.min(event.at,key.attack.at+65):event.at;
-  const beat=event.cancelled?-1:sink.beat(at);
-  if(key.start<0||beat<key.start)return;
+  const sampledBeat=event.cancelled?-1:beatAt(at);
+  if(key.start<0||sampledBeat<0||at<key.attack.at||sampledBeat<key.start-.04)return;
+  // Native quick taps can straddle audio clock blocks. The shared timestamp
+  // is authoritative for event order; do not drop other members of a chord.
+  const beat=Math.max(key.start,sampledBeat);
   const durationBeats=beat-key.start;
-  sink.record({startBeat:key.start,...(durationBeats>=1e-6?{durationBeats}:{}),pitch:key.pitch,
+  const g=event.stringGesture;
+  const from=g?sink.writePitch(g.startPitch):key.pitch;
+  const end=g?sink.writePitch(g.endPitch):key.pitch;
+  const peak=g?.peakPitch===undefined?from:sink.writePitch(g.peakPitch);
+  const stringExpression=g?.kind==='slide'&&from!==end&&validPitch(from)&&validPitch(end)?{approachSlideFrom:from}
+   :g?.kind==='vibrato'?{vibrato:true}
+   :g?.kind==='sirena'&&validPitch(from)&&validPitch(peak)?{gesture:{kind:'sirena' as const,contour:peak>=from?'rise_fall' as const:'fall_rise' as const,points:[{at:0,pitch:from},{at:.5,pitch:peak},{at:1,pitch:from}]}}
+   :g?.kind==='latigo'&&validPitch(from)&&validPitch(end)?{gesture:{kind:'latigo' as const,contour:end>=from?'up' as const:'down' as const,points:[{at:0,pitch:from},{at:.52,pitch:from},{at:1,pitch:end}]}}
+   :{};
+  const guitarGesture=event.guitarGesture?{...event.guitarGesture,points:event.guitarGesture.points
+   .map(point=>({...point,pitch:sink.writePitch(point.pitch)}))}:undefined;
+  const recordedGuitarGesture=guitarGesture?.points.every(p=>validPitch(p.pitch))?guitarGesture:undefined;
+  const curve=captureBellowsPressureCurve(key.pressureSamples,key.start,beat);
+  sink.record({startBeat:key.start,...(durationBeats>=1e-6?{durationBeats}:{}),pitch:'approachSlideFrom' in stringExpression?end:key.pitch,...stringExpression,...(recordedGuitarGesture?{gesture:recordedGuitarGesture}:{}),
    ...(key.attack.stringMidi!==undefined?{stringMidi:key.attack.stringMidi}:{}),
    ...(key.attack.staffOverride!==undefined?{staffOverride:key.attack.staffOverride}:{}),
-   velocity:key.attack.velocity,...recordedPerformanceFields({...key.attack,bellowsPressureCurve:captureBellowsPressureCurve(key.pressureSamples,key.start,beat)})});
+   velocity:key.attack.velocity,...recordedPerformanceFields({...key.attack,bellowsPressureCurve:key.attack.bowExpression===undefined?curve:undefined,bowExpressionCurve:key.attack.bowExpression!==undefined?curve:undefined})});
  }
  function attack(event:RecordSurfaceAttack){
   if(held.has(event.id)||!validPitch(event.pitch)||!Number.isFinite(event.at))return;
@@ -42,11 +63,12 @@ export function useExpressiveRecordInput(sink:Sink){
   if(!validPitch(pitch))return;
   const old=physical.get(event.physicalKey);
   if(old!==undefined)release({id:old,at:event.at,damped:true});
-  const start=sink.beat(event.at);
+  const start=beatAt(event.at);
   if(start>=0)sink.prepare(start);
   const key:Held={attack:event,start,pitch},current=epoch;
-  if(validBellowsPressure(event.bellowsPressure)&&event.bellowsAttack!=='short'){
-   key.pressure=event.bellowsPressure;
+  const initialPressure=event.bowExpression??event.bellowsPressure;
+  if(validBellowsPressure(initialPressure)&&event.bellowsAttack!=='short'){
+   key.pressure=initialPressure;
    if(start>=0)key.pressureSamples=[{at:start,pressure:key.pressure}];
   }
   held.set(event.id,key);physical.set(event.physicalKey,event.id);
@@ -56,7 +78,7 @@ export function useExpressiveRecordInput(sink:Sink){
    if(key.release)voice.release(key.release.damped);
    else{
     key.voice=voice;
-    if(key.pressure!==undefined&&key.pressure!==key.attack.bellowsPressure)voice.expression?.(key.pressure);
+    if(key.pressure!==undefined&&key.pressure!==initialPressure)voice.expression?.(key.pressure);
    }
   };
   try{
@@ -68,7 +90,7 @@ export function useExpressiveRecordInput(sink:Sink){
  function clear(at:number,commit=false){
   // Invalidate pending voices first. Stop/exit must not start fresh audio
   // after a permission or lazy audio load resolves.
-  epoch++;
+  epoch++;lastTime=NaN;lastBeat=-1;
   for(const id of [...held.keys()]){
    const key=held.get(id)!;key.voice?.stop();key.voice=undefined;
    release({id,at,cancelled:!commit});
@@ -84,5 +106,6 @@ export function useExpressiveRecordInput(sink:Sink){
    if(key.pressureSamples&&beat>=key.start)appendBellowsPressureSample(key.pressureSamples,beat,value);
   }
  }
- return {attack,release,clear,expression};
+ function pitch(id:string,value:number){held.get(id)?.voice?.pitch?.(value);}
+ return {attack,release,clear,expression,pitch};
 }

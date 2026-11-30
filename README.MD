@@ -1,4 +1,14 @@
-# Current application guide (v5.5.3, updated 2026-11-18)
+# Current application guide (v5.5.3, updated 2026-11-30)
+
+**Smart Play:** Open the optional panel in Note Editor Record (also in Record Focus). Manual pads use the current chord or scale without changing the main keyboard; restriction is opt-in. Choose Pattern and Play or Record to take to run a meter-appropriate accompaniment on the same loop transport. In Free Play and Tutor, Smart Play offers manual pads only, with Tutor using single pitches for practice.
+
+**Recording Studio:** In Note Editor → Record, choose New take, Overdub or Replace armed region. Loop passes stay separate under Review take. Use Punch in/out to write only between two beats within the selected measures, even while monitoring the whole range. Compare, rename, audition or save alternatives in the portable project. Apply is a separate undoable edit and skips protected measures.
+
+**Advanced guitar and bandoneon recording:** In Guitar Record, **Fret + strum** keeps one hand on the fretboard and the other on the strum pad. Each sweep uses the grip at its start. Tuning and capo work with the fretboard and chord suggestions; assisted compás is standard tuning only. **Finger motion** can record a slide or a short bend. On Bandoneon, opt into **Reattack held buttons on reversal** to play each held button’s pitch in the new direction. Direction stays locked during a hold by default.
+
+**Expressive piano recording:** Record uses the full piano range with register navigation. Split the keyboard for explicit left/right staff assignment, use the velocity slider or optional touch-position proxy, and choose momentary or toggle sustain. The manual chord pad records individual notes. Key-up remains the written release; sustain is a separate take lane. On-screen audio monitoring is local; for a hardware controller select MIDI. Switch off **Expressive piano input** in Record settings to use the prior keyboard controls.
+
+**Expressive violin and contrabass recording:** In Note Editor → Record, use **Strings** and **Expressive input**. **Tap to play** supports arco, pizzicato and marcato; **Fingerboard + bow** lets you select one or two adjacent strings before holding the bow. Drag the bow or use the expression slider to vary the sound. Reattack on reversal is optional. The legacy fingerboard remains available. Keep a portable Tango project for full editing; other score apps may omit the continuous bow curve.
 
 Tango Arranger is a local-first Vue/TypeScript workbench for arranging Argentine tango. The current navigation starts at **Structure, Keys & Ensemble** when no tab preference is saved, and restores the last workspace tab on refresh or reopening in the same browser. The Orchestration workspace offers **All**, **Section** (instrumental group), and **Instrument** views.
 
