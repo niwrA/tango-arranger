@@ -2429,8 +2429,8 @@ let microphoneSilentSink:GainNode|null=null;
 let microphoneFrame=0;
 let microphoneActive:{pitch:number;start:number;last:number}|null=null;
 let microphoneCandidate:{pitch:number;frames:number;start:number;time:number}|null=null;
-function microphoneSoundingRange(inst:string,shift:number):readonly [number,number]|undefined{
- return inst.startsWith('Violin')?[55+shift,103+shift]:undefined;
+function microphoneSoundingRange(inst:string,_shift:number):readonly [number,number]|undefined{
+ return inst.startsWith('Violin')?[55,103]:undefined;
 }
 let microphoneGeneration=0;
 function finishMicrophoneNote(end:number){
@@ -2467,7 +2467,9 @@ function stopMicrophoneCapture(){
  if(wasRecording&&rawPitchSession.value?.mode==='recording'&&rawPitchFrames.value.length){
   originalMicrophoneTake.value=melodyCaptureTaps.value.map(t=>({...t}));
   reprocessPitchTake();
-  if(pitchPreviewNotes.value.length)usePitchPreviewAsDraft(true);
+  if(pitchPreviewNotes.value.length&&!rawPitchTruncated.value&&instrumentCaptureSession.value?.source==='microphone'&&!instrumentCaptureSession.value.loop){
+   instrumentCaptureEvents.value=pitchPreviewNotes.value.map(n=>({startBeat:n.startBeat,durationBeats:n.durationBeats,pitch:n.pitch,...(n.vibrato?{vibrato:true}:{})}));
+  }
  }
 }
 async function recordFromMicrophone(monitorOnly=false){
@@ -3266,9 +3268,9 @@ async function auditionPitchPreview():Promise<void>{
   pitchPostprocessStatus.value='Auditioning the proposal with its original rests and note positions.';
  }catch(error){previewPitchError('Cannot audition: '+String(error));}
 }
-function usePitchPreviewAsDraft(fromStop=false):void{
+function usePitchPreviewAsDraft():void{
  const s=rawPitchSession.value;
- if(!s||(!fromStop&&capturePlaying.value)||microphoneStarting.value||!pitchPreviewRangeMatches.value||
+ if(!s||capturePlaying.value||microphoneStarting.value||!pitchPreviewRangeMatches.value||
     pitchPreviewStale.value||pitchPreviewOverlaps.value||!pitchPreviewNotes.value.length)return;
  const taps:HeldCapture[]=[];
  const total=(s.measures.to-s.measures.from+1)*s.beatsPerMeasure;
@@ -3437,7 +3439,7 @@ function showCaptureReview():void{
 }
 const captureReviewSource=computed(()=>{
  const session=instrumentCaptureSession.value;
- if(session&&session.source!=='microphone'&&instrumentCaptureRangeMatches.value&&studioPassEvents.value.length)return {
+ if(session&&instrumentCaptureRangeMatches.value&&studioPassEvents.value.length)return {
   session:{...session,loop:false},events:studioPassEvents.value,base:instrumentCaptureBase.value,
  };
  // Imported microphone analysis has no live note events. The original pitch
