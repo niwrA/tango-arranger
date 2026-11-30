@@ -39,13 +39,13 @@ export function pianoPlayableStrip(h:SmartHarmony,range:readonly [number,number]
  const upper:PianoChordZone[]=[],lower:PianoChordZone[]=[];
  const floor=Math.max(lo,split);
  // Rotate the chord tones and keep each upper voicing within one hand's octave.
- for(let inversion=0;inversion<Math.min(3,classes.length);inversion++){
+ for(let inversion=0;inversion<classes.length;inversion++){
   const rotated=[...classes.slice(inversion),...classes.slice(0,inversion)];
-  const target=nearest(rotated[0],split+3+inversion*4,floor,hi);
+  const intervals=rotated.map(pc=>pitchClass(pc-rotated[0]));
+  const target=nearest(rotated[0],split+3+inversion*4,floor,hi-Math.max(...intervals));
   if(target===undefined)continue;
-  const pitches=rotated.map(pc=>target+pitchClass(pc-rotated[0]));
-  if(pitches.some(p=>p>hi))continue;
-  upper.push({id:'upper-'+inversion,label:['Chord','1st inversion','2nd inversion'][inversion],hand:1,pitches});
+  const pitches=intervals.map(interval=>target+interval);
+  upper.push({id:'upper-'+inversion,label:['Chord','1st inversion','2nd inversion','3rd inversion'][inversion],hand:1,pitches});
  }
  const b=nearest(bass,split-13,lo,Math.min(hi,split-1));
  if(b!==undefined){

@@ -697,3 +697,68 @@ test('Piano Record opens around middle C even with a low score note and sounds t
  });
  assert.equal(await h.dialog.getByRole('region',{name:'Expressive piano recording'}).count(),1);
 });
+
+test('Piano exposes more inversions on demand without putting pitches on the buttons',async t=>{
+ const h=await recordFocus(t,'Piano',{width:390,height:844},undefined,p=>{p.bars[0].chord='G7';p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=surface.getByRole('region',{name:'Playable piano chord strips'});
+ const strip=deck.getByRole('group',{name:'G7 piano strip',exact:true});
+ const inversions=deck.getByRole('combobox',{name:'Inversions'});
+ const third=strip.getByRole('button',{name:/^G7 3rd inversion,/});
+ assert.equal(await third.count(),0,'Auto hides extra inversions in a compact room');
+ await inversions.selectOption('more');
+ assert.ok(await third.isVisible());
+ assert.equal(await third.innerText(),'3rd inversion');
+ await surface.getByRole('button',{name:'Keys',exact:true}).click();
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ assert.equal(await inversions.inputValue(),'more','The preference survives switching views');
+ await inversions.selectOption('simple');assert.equal(await third.count(),0);
+ await h.page.setViewportSize({width:1280,height:900});
+ await inversions.selectOption('auto');
+ await third.waitFor({state:'visible'});
+});
+
+test('Split piano records independent melody and bass octaves while the momentary pedal is held',async t=>{
+ const h=await recordFocus(t,'Piano',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ await h.dialog.getByRole('checkbox',{name:'Split into left and right hands'}).check();
+ await h.dialog.getByRole('combobox',{name:'Bass octaves'}).selectOption('down');
+ await h.dialog.getByRole('combobox',{name:'Melody octaves'}).selectOption('up');
+ const left=h.dialog.getByRole('group',{name:'Left hand keyboard'});
+ const right=h.dialog.getByRole('group',{name:'Right hand keyboard'});
+ const bass=left.locator('[data-pitch="45"]'),melody=right.locator('[data-pitch="64"]');
+ const pedal=h.dialog.getByRole('button',{name:'Sustain pedal',exact:true});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const sustain=await h.point(pedal,304),low=await h.point(bass,305),high=await h.point(melody,306);
+ await h.touch('touchStart',[sustain]);assert.equal(await pedal.getAttribute('aria-pressed'),'true');
+ await h.touch('touchStart',[sustain,low,high]);
+ assert.equal(await right.locator('[data-pitch="76"]').getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(135);
+ await h.touch('touchEnd',[low,high]);
+ assert.equal(await melody.getAttribute('aria-pressed'),'false');
+ assert.equal(await pedal.getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(135);await h.touch('touchEnd');
+ assert.equal(await pedal.getAttribute('aria-pressed'),'false');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>[n.pitchMidi,n.staffOverride]).sort((a,b)=>a[0]-b[0]),[[33,2],[45,2],[64,1],[76,1]]);
+});
+
+test('Overlapping piano chord buttons release independently and never show an unpressed button as held',async t=>{
+ const h=await recordFocus(t,'Piano',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
+ await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const strip=surface.getByRole('group',{name:'Em piano strip',exact:true});
+ const bass=strip.getByRole('button',{name:/^Em Bass,/}),octave=strip.getByRole('button',{name:/^Em Bass octave,/});
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const first=await h.point(octave,307),second=await h.point(bass,308);
+ await h.touch('touchStart',[first]);assert.equal(await octave.getAttribute('aria-pressed'),'true');
+ assert.equal(await bass.getAttribute('aria-pressed'),'false','Sharing a pitch does not press a different button');
+ await h.touch('touchStart',[first,second]);assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ await h.touch('touchEnd',[first]);
+ assert.equal(await octave.getAttribute('aria-pressed'),'false');
+ assert.equal(await bass.getAttribute('aria-pressed'),'true','The other finger still owns the shared note');
+ await h.page.waitForTimeout(130);await h.touch('touchEnd');
+ assert.equal(await bass.getAttribute('aria-pressed'),'false');
+ const notes=await h.finish();
+ assert.equal(notes.length,2,'The shared bass note should not retrigger or record twice');
+});

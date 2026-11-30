@@ -5,7 +5,7 @@ import {pianoPlayableStrip,type PianoChordZone} from '../../pianoChordStrips';
 import type {SmartHarmony} from '../../smartHarmony';
 import TutorPlayableSurface from '../../TutorPlayableSurface.vue';
 import {midiName} from '../../music';
-import {pianoManualChord,pianoSurfaceVelocity,type PianoChordQuality} from '../../pianoRecordModel';
+import {pianoManualChord,pianoOctaveNotes,pianoSurfaceVelocity,type PianoChordQuality,type PianoOctaves} from '../../pianoRecordModel';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
 type Hand=0|1|2;
@@ -19,14 +19,17 @@ const chordRoot=ref(60),chordQuality=ref<PianoChordQuality>('major');
 const chord=computed(()=>pianoManualChord(chordRoot.value,chordQuality.value,props.config.range));
 const chordRoots=computed(()=>Array.from({length:28},(_,i)=>48+i));
 const down=ref<Key[]>([]);
+const octaves=ref<Record<Hand,PianoOctaves>>({0:'off',1:'off',2:'off'});
 const pianoView=ref<'keys'|'chords'>('keys');
+const voicings=ref<'auto'|'simple'|'more'>('auto');
 const strips=computed(()=>(props.chords??[]).map(h=>pianoPlayableStrip(h,props.config.range,props.transpose??0,props.splitPitch??60)));
-const heldZones=computed(()=>new Set(down.value.map(k=>k.hand+':'+k.pitch)));
+const stripOwners=ref(new Map<number,string>());
+const heldZones=computed(()=>new Set(stripOwners.value.values()));
 function setView(view:'keys'|'chords'){
  if(view===pianoView.value)return;
  cancelGestures();pianoView.value=view;
 }
-const contacts=new Map<number,Key[]>(),keyboardContacts=new Map<string,Key>();let id=0,pedalOwner:number|undefined;
+const contacts=new Map<number,Key[]>(),movingKeys=new Set<number>(),keyboardContacts=new Map<string,Key[]>();let id=0,pedalOwner:number|undefined;
 const left=ref(43),right=ref(60),full=ref<Record<number,boolean>>({1:false,2:false});
 const hands=computed<Hand[]>(()=>props.split?[2,1]:[0]);
 const stamp=(e:Event)=>e.timeStamp||performance.now();
@@ -56,35 +59,53 @@ function begin(hand:Hand,pitch:number,at:number,v:number):Key|undefined{
 function end(key:Key,at:number,cancelled=false){
  down.value=down.value.filter(k=>k.id!==key.id);emit('release',{id:key.id,at,cancelled});
 }
+function beginKeys(hand:Hand,pitch:number,at:number,v:number):Key[]{
+ const primary=begin(hand,pitch,at,v);if(!primary)return [];
+ const octave=pianoOctaveNotes(pitch,octaves.value[hand],props.config.range)[1];
+ const second=octave===undefined?undefined:begin(hand,octave,at,v);
+ return second?[primary,second]:[primary];
+}
 function keyDown(e:PointerEvent,hand:Hand,pitch:number){
  if(contacts.has(e.pointerId))return;
- const key=begin(hand,pitch,stamp(e),velocity(e));if(key)contacts.set(e.pointerId,[key]);
+ const keys=beginKeys(hand,pitch,stamp(e),velocity(e));
+ if(keys.length){contacts.set(e.pointerId,keys);movingKeys.add(e.pointerId);}
 }
 function keyMove(e:PointerEvent){
- const keys=contacts.get(e.pointerId);if(keys?.length!==1)return;
+ const keys=contacts.get(e.pointerId);if(!keys?.length||!movingKeys.has(e.pointerId))return;
  const [old]=keys;
  const found=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLButtonElement>('.tutor-piano-key');
  if(!found||found.disabled||Number(found.closest<HTMLElement>('[data-piano-hand]')?.dataset.pianoHand)!==old.hand)return;
  const pitch=Number(found.dataset.pitch);
- if(!playable(pitch)||pitch===old.pitch||down.value.some(k=>k.hand===old.hand&&k.pitch===pitch))return;
- const at=stamp(e);end(old,at);const next=begin(old.hand,pitch,at,velocity(e,found));if(next)contacts.set(e.pointerId,[next]);
+ if(!playable(pitch)||pitch===old.pitch||down.value.some(k=>k.hand===old.hand&&k.pitch===pitch&&!keys.some(owned=>owned.id===k.id)))return;
+ const at=stamp(e);
+ for(const key of keys)end(key,at);
+ const next=beginKeys(old.hand,pitch,at,velocity(e,found));
+ if(next.length)contacts.set(e.pointerId,next);else{contacts.delete(e.pointerId);movingKeys.delete(e.pointerId);}
 }
 function contactEnd(e:PointerEvent){
- const keys=contacts.get(e.pointerId);if(!keys)return;contacts.delete(e.pointerId);
- for(const key of keys)end(key,stamp(e),e.type!=='pointerup');
+ const keys=contacts.get(e.pointerId);if(!keys)return;
+ contacts.delete(e.pointerId);movingKeys.delete(e.pointerId);
+ const strip=stripOwners.value.delete(e.pointerId);
+ for(const key of keys){
+  // Other chord buttons can still own this physical note.
+  if(strip&&[...stripOwners.value.keys()].some(pointer=>contacts.get(pointer)?.some(k=>k.id===key.id)))continue;
+  end(key,stamp(e),e.type!=='pointerup');
+ }
 }
-function keyboardTap(e:MouseEvent,hand:Hand,pitch:number){
+function keyboardTap(e:MouseEvent,hand:Hand,pitch:number,doubled=true){
  if(e.detail!==0)return;
- const at=stamp(e),key=begin(hand,pitch,at,adjustment.value);if(key)end(key,at+85);
+ const at=stamp(e);
+ if(doubled){for(const key of beginKeys(hand,pitch,at,adjustment.value))end(key,at+85);}
+ else{const key=begin(hand,pitch,at,adjustment.value);if(key)end(key,at+85);}
 }
 function keyboardHold(e:KeyboardEvent|FocusEvent,hand:Hand,pitch:number,pressed:boolean){
  const identity=hand+':'+pitch;
  if(pressed){
   if(keyboardContacts.has(identity))return;
-  const key=begin(hand,pitch,stamp(e),adjustment.value);if(key)keyboardContacts.set(identity,key);
+  const keys=beginKeys(hand,pitch,stamp(e),adjustment.value);if(keys.length)keyboardContacts.set(identity,keys);
  }else{
-  const key=keyboardContacts.get(identity);if(!key)return;
-  keyboardContacts.delete(identity);end(key,stamp(e),e.type==='blur');
+  const keys=keyboardContacts.get(identity);if(!keys)return;
+  keyboardContacts.delete(identity);for(const key of keys)end(key,stamp(e),e.type==='blur');
  }
 }
 function chordDown(e:PointerEvent){
@@ -93,16 +114,16 @@ function chordDown(e:PointerEvent){
  if(!keys.length)return;contacts.set(e.pointerId,keys);
  try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* ended touch */}
 }
-function chordClick(e:MouseEvent){if(e.detail===0)for(const pitch of chord.value)keyboardTap(e,props.split?1:0,pitch);}
-function stripDown(e:PointerEvent,zone:PianoChordZone){
+function chordClick(e:MouseEvent){if(e.detail===0)for(const pitch of chord.value)keyboardTap(e,props.split?1:0,pitch,false);}
+function stripDown(e:PointerEvent,zone:PianoChordZone,zoneKey:string){
  if(e.button!==0||contacts.has(e.pointerId))return;
  const at=stamp(e),v=velocity(e);
- const keys=zone.pitches.flatMap(p=>begin(zone.hand,p,at,v)??[]);
+ const keys=zone.pitches.flatMap(p=>down.value.find(k=>k.hand===zone.hand&&k.pitch===p)??begin(zone.hand,p,at,v)??[]);
  if(!keys.length)return;
- contacts.set(e.pointerId,keys);
- try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* ended touch */}
+ contacts.set(e.pointerId,keys);stripOwners.value.set(e.pointerId,zoneKey);
+ try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* Window release is the fallback. */}
 }
-function stripTap(e:MouseEvent,zone:PianoChordZone){if(e.detail===0)for(const pitch of zone.pitches)keyboardTap(e,zone.hand,pitch);}
+function stripTap(e:MouseEvent,zone:PianoChordZone){if(e.detail===0)for(const pitch of zone.pitches)keyboardTap(e,zone.hand,pitch,false);}
 function setPedal(value:boolean,at:number){
  if(pedal.value===value)return;pedal.value=value;emit('pedal',value,at);
 }
@@ -124,11 +145,19 @@ function resetPedal(){pedalOwner=undefined;setPedal(false,performance.now());}
 function cancelGestures(){
  const at=performance.now();
  for(const k of down.value)end(k,at,true);
- contacts.clear();keyboardContacts.clear();resetPedal();
+ contacts.clear();movingKeys.clear();keyboardContacts.clear();stripOwners.value.clear();resetPedal();
 }
 watch(()=>props.split,cancelGestures,{flush:'sync'});watch(pedalMode,resetPedal,{flush:'sync'});
-onMounted(()=>window.addEventListener('blur',cancelGestures));
-onBeforeUnmount(()=>{window.removeEventListener('blur',cancelGestures);cancelGestures();});
+function windowPointerEnd(event:PointerEvent){contactEnd(event);pedalUp(event);}
+onMounted(()=>{
+ window.addEventListener('blur',cancelGestures);
+ for(const type of ['pointerup','pointercancel'] as const)window.addEventListener(type,windowPointerEnd,true);
+});
+onBeforeUnmount(()=>{
+ window.removeEventListener('blur',cancelGestures);
+ for(const type of ['pointerup','pointercancel'] as const)window.removeEventListener(type,windowPointerEnd,true);
+ cancelGestures();
+});
 defineExpose({cancelGestures});
 </script>
 <template>
@@ -140,16 +169,20 @@ defineExpose({cancelGestures});
   <div class="piano-record-controls">
    <label>Velocity <input v-model.number="adjustment" type="range" min="1" max="127"/><output>{{adjustment}}</output></label>
    <label><input v-model="positionVelocity" type="checkbox"/> Position-sensitive velocity</label>
-   <label>Sustain mode <select v-model="pedalMode"><option value="hold">Momentary</option><option value="toggle">Toggle</option></select></label>
-   <button type="button" class="secondary pedal" :aria-pressed="pedal"
-    @pointerdown.prevent="pedalDown" @pointerup="pedalUp" @pointercancel="pedalUp" @lostpointercapture="pedalUp"
-    @click="$event.detail===0&&pedalMode==='toggle'&&setPedal(!pedal,stamp($event))" @keydown="pedalKey($event,true)" @keyup="pedalKey($event,false)" @blur="pedalOwner===-1&&resetPedal()">{{pedal?'Sustain on':'Sustain off'}}</button>
+
   </div>
-  <PianoChordStrips v-if="pianoView==='chords'&&strips.length" :strips="strips" :current="currentChord" :held="heldZones" :transpose="transpose??0"
+  <PianoChordStrips v-if="pianoView==='chords'&&strips.length" v-model:voicings="voicings" :strips="strips" :current="currentChord" :held="heldZones" :transpose="transpose??0"
    @down="stripDown" @up="contactEnd" @tap="stripTap"/>
   <template v-else>
   <div v-for="hand in hands" :key="hand" :data-piano-hand="hand" role="group" :aria-label="hand===2?'Left hand keyboard':hand===1?'Right hand keyboard':'Piano keyboard'">
-   <strong v-if="hand">{{hand===2?'Left hand':'Right hand'}}</strong>
+   <div class="piano-hand-head">
+    <strong v-if="hand">{{hand===2?'Left hand':'Right hand'}}</strong>
+    <label>{{hand===2?'Bass octaves':hand===1?'Melody octaves':'Octaves'}}
+     <select v-model="octaves[hand]">
+      <option value="off">Off</option><option value="down">Down</option><option value="up">Up</option>
+     </select>
+    </label>
+   </div>
    <TutorPlayableSurface instrument="Piano" :register-pitches="registerPitches" :target-pitch="targetPitch" show-target
      :held-pitches="down.filter(k=>k.hand===hand).map(k=>k.pitch)" :piano-capture="bounds(hand)" hold-piano-with-keyboard
      @down="(e,p)=>keyDown(e,hand,p)" @move="keyMove" @up="contactEnd" @tap="(e,p)=>keyboardTap(e,hand,p)" @piano-keyboard-hold="(e,p,pressed)=>keyboardHold(e,hand,p,pressed)"
@@ -162,15 +195,30 @@ defineExpose({cancelGestures});
     @pointerdown.prevent="chordDown" @pointerup="contactEnd" @pointercancel="contactEnd" @lostpointercapture="contactEnd" @click="chordClick">Play chord</button>
   </div>
   </template>
+  <div class="piano-pedal-tray">
+   <label>Sustain mode <select v-model="pedalMode"><option value="hold">Hold</option><option value="toggle">Latch</option></select></label>
+   <button type="button" class="sustain-pedal" aria-label="Sustain pedal" :aria-pressed="pedal"
+    @pointerdown.prevent="pedalDown" @pointerup="pedalUp" @pointercancel="pedalUp" @lostpointercapture="pedalUp"
+    @click="$event.detail===0&&pedalMode==='toggle'&&setPedal(!pedal,stamp($event))" @keydown="pedalKey($event,true)" @keyup="pedalKey($event,false)" @blur="pedalOwner===-1&&resetPedal()">
+    <svg viewBox="0 0 28 19" aria-hidden="true"><path d="M11 2h6l2 6 5 2c2 1 2 6-1 6H5c-3 0-3-5-1-6l5-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <span>Sustain</span>
+   </button>
+  </div>
  </section>
 </template>
 <style scoped>
 .piano-record{display:grid;min-width:0;width:100%;gap:6px}
 .piano-record-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.piano-record-controls label{display:inline-flex;align-items:center;gap:4px;font-size:.8rem}
-.piano-record-controls :is(input,select){margin:0;width:auto}
+.piano-record-controls label,.piano-hand-head label,.piano-pedal-tray label{display:inline-flex;align-items:center;gap:4px;font-size:.8rem}
+.piano-record-controls :is(input,select),.piano-hand-head select,.piano-pedal-tray select{margin:0;width:auto}
 .piano-record-controls input[type=range]{width:min(7rem,22vw)}
 .pedal{touch-action:none;min-height:42px}
-.pedal[aria-pressed=true]{background:#75c8b0;color:#132a2a}
+.piano-hand-head,.piano-pedal-tray{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.piano-hand-head:not(:has(strong)){justify-content:flex-start}
+.piano-pedal-tray{justify-content:flex-end;padding:.15rem .35rem}
+.sustain-pedal{min-width:7.5rem;min-height:45px;display:inline-flex;justify-content:center;align-items:center;gap:.35rem;touch-action:none;color:#382b20;background:#e4c28c;border:1px solid #936c40;border-radius:.45rem .45rem .85rem .85rem;box-shadow:inset 0 1px #fcedd1,inset 0 -4px #bc935b}
+.sustain-pedal svg{width:1.5rem;flex:none}
+.sustain-pedal[aria-pressed=true]{background:#b79162;color:#21180f;box-shadow:inset 0 2px 3px #795633}
+.sustain-pedal:focus-visible{outline:2px solid var(--piano-pedal-focus,#9c5720);outline-offset:2px}
 [data-piano-hand]:not([data-piano-hand="0"]) :deep(.tutor-piano){height:clamp(61px,10dvh,105px)}
 </style>
