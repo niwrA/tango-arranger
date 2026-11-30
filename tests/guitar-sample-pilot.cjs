@@ -57,16 +57,22 @@ const ctx={
  assert.equal(guitarPilotSample(base,sample(40,{...pos,guitarTechnique:'let-ring'}))?.pitch,40);
  for(const event of [
   sample(40),sample(40,{guitarStringMidi:45,guitarFret:0}),
-  sample(40,{...pos,guitarTechnique:'natural-harmonic'}),sample(40,{...pos,guitarTechnique:'damp'}),
+  sample(40,{...pos,guitarTechnique:'natural-harmonic'}),
+  sample(40,{...pos,guitarCaptureSetup:{capo:2}}),
   sample(40,{...pos,slideTo:45})
  ])assert.equal(guitarPilotSample(base,event),undefined);
  playGuitarNote(ctx,'Guitar',sample(40,pos),.8,{sampleBaseUrl:base});
  playGuitarNote(ctx,'Guitar',sample(40,pos),.8); // synth-only, even with a ready cache
- playGuitarNote(ctx,'Guitar II',sample(40,{...pos,guitarTechnique:'damp'}),.8,{sampleBaseUrl:base});
+ playGuitarNote(ctx,'Guitar II',sample(42,{...pos,guitarCaptureSetup:{capo:2},guitarTechnique:'damp'}),.8,{sampleBaseUrl:base,held:true});
  const [recording,model,damp]=ctx.sources;
  assert.equal(recording.buffer.sample.layer,'finger');
  assert.equal(model.buffer.sample,undefined);
- assert.equal(damp.buffer.sample,undefined);
+ assert.equal(damp.buffer.sample.layer,'finger');
+ assert.ok(damp.stops.at(-1)-.8<.14,'a held muted pluck has a short recorded envelope');
+ assert.equal(guitarPilotSample(base,sample(42,{...pos,guitarCaptureSetup:{capo:2}}))?.pitch,40);
+ assert.equal(guitarPilotSample(base,sample(38,{...pos,guitarCaptureSetup:{tuning:[38,45,50,55,59,64]}}))?.pitch,40);
+ assert.deepEqual(guitarAudioExpression({pitch:42,stringMidi:40,guitarFret:0,guitarCaptureSetup:{capo:2}},1,0).guitarCaptureSetup,{capo:2});
+
  ctx.currentTime=.1;stopGuitarVoices(ctx,p=>p==='Guitar');
  assert.equal(recording.stops.at(-1),.1);assert.equal(model.stops.at(-1),.1);
  assert.ok(damp.stops.at(-1)>.8);

@@ -31,7 +31,7 @@ const input=useExpressiveRecordInput({
    if(props.disabled||epoch!==generation)return;
    const at=ctx.currentTime;
    const event={pitch:attack.pitch,velocity:attack.velocity,durationSeconds:attack.bellowsAttack==='short'?.065:1,
-    guitarAttack:attack.guitarAttack,guitarStringMidi:attack.stringMidi,guitarFret:attack.guitarFret,
+    guitarAttack:attack.guitarAttack,guitarStringMidi:attack.stringMidi,guitarFret:attack.guitarFret,guitarCaptureSetup:attack.guitarCaptureSetup,
     guitarTechnique:attack.guitarTechnique,guitarStroke:attack.guitarStroke,guitarRightFinger:attack.guitarRightFinger,
     bellowsAttack:attack.bellowsAttack,bellowsShake:attack.bellowsShake};
    const gain=props.gainDb??-4;

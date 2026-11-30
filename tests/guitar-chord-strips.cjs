@@ -20,4 +20,10 @@ for(const {harmony,grip} of strips){
 p.bars.forEach(b=>b.chord='');
 const empty=guitarChordPalette(p,0,0);
 assert.ok(guitarPlayableStrips(empty).length>=4,'empty songs have playable key-based choices');
+p.transposeSemitones=0;p.bars[0].chord='Em,G,C,Dm';
+const stock=new Map(guitarPlayableStrips(guitarChordPalette(p,0,0)).map(s=>[s.harmony.symbol,s.grip]));
+assert.deepEqual(stock.get('Em'),[0,2,2,0,0,0]);
+assert.deepEqual(stock.get('G'),[3,2,0,0,0,3]);
+assert.deepEqual(stock.get('C'),[null,3,2,0,1,0]);
+assert.deepEqual(stock.get('Dm'),[null,null,0,2,3,1]);
 console.log('PASS current and surrounding concert chords, transposition, key fallback and physical slash-bass grips in alternate setup');

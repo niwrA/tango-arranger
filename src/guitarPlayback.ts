@@ -1,5 +1,5 @@
 import {noteSoundingDuration,type Note} from './music';
-import {guitarNaturalHarmonicPosition,guitarPitchCandidates,guitarPosition,validGuitarSetup} from './guitarFretboard';
+import {guitarNaturalHarmonicPosition,guitarPitchCandidates,guitarPosition,validGuitarSetup,type GuitarSetup} from './guitarFretboard';
 export {isGuitarInstrument as isGuitarPart} from './guitarFretboard';
 
 // Kept structural so an audio-only copy never has to rewrite the persisted note.
@@ -14,6 +14,7 @@ export type GuitarAudioEvent={
  liveMotion?:true;
  guitarAttack?:'pick'|'finger';
  guitarStringMidi?:number;
+ guitarCaptureSetup?:GuitarSetup;
  guitarFret?:number;
  guitarTechnique?:GuitarNote['guitarTechnique'];
  guitarStroke?:GuitarNote['guitarStroke'];
@@ -36,7 +37,7 @@ export function guitarAudioExpression(note:Note,soundingBeats:number,transpose:n
   ?guitarNaturalHarmonicPosition(n.pitch+transpose,n.stringMidi,n.guitarFret)
   :undefined;
  const capture=n.guitarCaptureSetup&&validGuitarSetup(n.guitarCaptureSetup)&&n.stringMidi!==undefined?guitarPosition(n.pitch+transpose,n.stringMidi,n.guitarCaptureSetup):undefined;
- const location=capture&&capture.fret===n.guitarFret?{guitarStringMidi:capture.stringMidi,guitarFret:capture.fret}:physical?{guitarStringMidi:physical.stringMidi,guitarFret:physical.fret}:guitarSampleLocation(n.pitch+transpose,n.stringMidi,n.guitarFret);
+ const location=capture&&capture.fret===n.guitarFret?{guitarStringMidi:capture.stringMidi,guitarFret:capture.fret,guitarCaptureSetup:n.guitarCaptureSetup}:physical?{guitarStringMidi:physical.stringMidi,guitarFret:physical.fret}:guitarSampleLocation(n.pitch+transpose,n.stringMidi,n.guitarFret);
  return {
   ...location,guitarAttack:n.guitarAttack,
   guitarTechnique:n.guitarTechnique,guitarStroke:n.guitarStroke,guitarRightFinger:n.guitarRightFinger,

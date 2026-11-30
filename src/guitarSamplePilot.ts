@@ -1,4 +1,4 @@
-import {GUITAR_STANDARD_TUNING} from './guitarFretboard';
+import {GUITAR_STANDARD_TUNING,guitarPitchAtFret} from './guitarFretboard';
 import type {GuitarAudioEvent} from './guitarPlayback';
 
 type Layer='finger'|'pick-light'|'pick-firm';
@@ -39,15 +39,19 @@ export function guitarPilotLayer(event:Pick<GuitarSampleRequest,'guitarAttack'|'
 }
 function sampleKeys(event:GuitarSampleRequest):string[]{
  // Unsupported gestures stay modeled, and never start a sample request.
- if((event.guitarTechnique!==undefined&&event.guitarTechnique!=='pluck'&&event.guitarTechnique!=='let-ring')||
+ if((event.guitarTechnique!==undefined&&event.guitarTechnique!=='pluck'&&event.guitarTechnique!=='let-ring'&&event.guitarTechnique!=='damp')||
     event.slideTo!==undefined||event.guitarApproachFrom!==undefined||event.gesture)return [];
- const string=event.guitarStringMidi,fret=event.guitarFret;
- if(string===undefined||fret===undefined||!Number.isInteger(fret)||fret<0||fret>24||event.pitch!==string+fret||
-    !(GUITAR_STANDARD_TUNING as readonly number[]).includes(string))return [];
+ const string=event.guitarStringMidi,fret=event.guitarFret,setup=event.guitarCaptureSetup;
+ if(string===undefined||fret===undefined||!Number.isInteger(fret)||fret<0||fret>24||
+    !(GUITAR_STANDARD_TUNING as readonly number[]).includes(string)||
+    (setup?guitarPitchAtFret(string,fret,setup)!==event.pitch:event.pitch!==string+fret))return [];
+ // The recordings use standard tuning and a fret measured from the nut.
+ // The event still carries the player's relative fret and physical string.
+ const anchorFret=event.pitch-string;
  const layer=guitarPilotLayer(event);
  const alternate=layer==='pick-firm'?'pick-light':layer==='pick-light'?'pick-firm':undefined;
- return [0,-1,1,-2,2].flatMap(offset=>{
-  const candidate=fret+offset;
+ return (setup?[0,-1,1,-2,2,-3,3,-4,4]:[0,-1,1,-2,2]).flatMap(offset=>{
+  const candidate=anchorFret+offset;
   return candidate<0||candidate>24?[]:[assetKey(string,candidate,layer),...(alternate?[assetKey(string,candidate,alternate)]:[])];
  });
 }

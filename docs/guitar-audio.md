@@ -34,6 +34,10 @@ node scripts/prepare-meta-nylon-full.mjs                 # Node, ffmpeg, unzip; 
 
 For offline verification use `--archive=/absolute/path/to/upstream.zip`. Neither normal playback nor the build downloads from the source publisher. There has not yet been a musician's loudness-matched A/B or a measured physical Safari/iPad latency trial.
 
+## Capo and muted touches
+
+In Samples mode the physical string is unchanged by capo or retuning. The engine matches its sounding pitch to the closest loaded recording for that same string. Muted playing uses a short, low-pass-filtered recording when available, not a separate recorded muted layer. Unsupported continuous live gestures and missing samples still fall back to the model.
+
 ## Room reverb
 
 Open **Playback tools → Room reverb**, or **More workspace actions → Audio → Room reverb** on compact screens. Choose Dry, Room, Studio, Milonga or Hall, and adjust the amount. Settings are stored on the device; Dry starts without a convolver. The rooms are generated stereo impulse responses, not measurements of real venues. Stopping or changing performance focus flushes the previous room tail. Instrument playback and Learn's Listen use the effect; count-ins, direct held-note monitoring and native review meter destinations stay dry. No score data is changed.

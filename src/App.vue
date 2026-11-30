@@ -98,6 +98,7 @@ import {EDITION_LEVELS,applyPhrasePlan,currentEditionLevel,getEditionInfo,regene
 import {effectiveRole as plannedEffectiveRole,effectiveViolinTechnique as plannedViolinTechnique,effectiveBassTechnique as plannedBassTechnique,plannedArticulation,plannedMeasureActive,phraseMeasureMap,phrasePlanIsCurrent,type Phrase,type PhrasePlan} from './phrasePlan';
 import {playExpressiveEvent,type ExpressiveEvent} from './expressiveAudio';
 import {playGuitarNote,stopGuitarVoices,setGuitarGain,type GuitarVoice} from './guitarAudio';
+import type {GuitarSampleRequest} from './guitarSamplePilot';
 import {guitarAudioExpression,guitarPlaybackNotes,guitarSampleLocation,isGuitarPart,type GuitarAudioEvent} from './guitarPlayback';
 import {prepareGuitarSamplePilot,snapshotGuitarSamplePilot,type GuitarSampleLookup} from './guitarSamplePilot';
 import {clearRoomTail,readRoom,setRoom,roomInput} from './audioEffects';
@@ -1614,7 +1615,7 @@ function smartPlayEvent(inst:Instrument,raw:InstrumentCaptureEvent,transpose:num
  const pitch=raw.pitch+transpose,velocity=raw.velocity??84;
  if(pitch<0||pitch>127)return false;
  if(usesModeledAudio(inst))return !!renderModeledPart(inst,{pitch,velocity,durationSeconds:duration,
-  guitarStringMidi:raw.stringMidi,guitarFret:raw.guitarFret,guitarAttack:raw.guitarAttack,guitarStroke:raw.guitarStroke,
+  guitarStringMidi:raw.stringMidi,guitarFret:raw.guitarFret,guitarCaptureSetup:raw.guitarCaptureSetup,guitarAttack:raw.guitarAttack,guitarStroke:raw.guitarStroke,
   guitarTechnique:raw.guitarTechnique,guitarRightFinger:raw.guitarRightFinger,bellowsAttack:raw.bellowsAttack,bellowsShake:raw.bellowsShake},
   time,raw.staffOverride,undefined,false,raw.bellowsDirection,raw.bellowsPressure);
  triggerInstrument(inst,pitch,duration,time,velocity/127,raw.technique);
@@ -2557,6 +2558,12 @@ const recordSurfaceHarmony=computed(()=>{
 });
 const recordGuitarPalette=computed(()=>expressiveRecordFamily.value==='Guitar'
  ?guitarChordPalette(project.value,capturePlaying.value?captureFirst.value:selectedBar.value,0):[]);
+const recordGuitarSampleHints=shallowRef<GuitarSampleRequest[]>([]);
+function setRecordGuitarSampleHints(requests:GuitarSampleRequest[]){
+ recordGuitarSampleHints.value=requests;
+ if(requests.length&&Tone?.getContext().state==='running'&&audioEngine.value==='samples')
+  void prepareGuitarSamplePilot(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL,requests);
+}
 function expressiveRecordAttack(event:RecordSurfaceAttack){
  if(typeof smartAllowsSounding==='function'&&!smartAllowsSounding(event.pitch))return;
  capturePitch.value=event.pitch-(project.value.transposeSemitones??0);
@@ -2598,10 +2605,13 @@ function capturePilotSound(attack:RecordSurfaceAttack){
     audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined);
   }
   const short=attack.bellowsAttack==='short';
-  const voice=renderModeledPart(inst,{pitch:attack.pitch,durationSeconds:short?.065:1,velocity:attack.velocity,
-   guitarAttack:attack.guitarAttack,guitarStringMidi:attack.stringMidi,guitarFret:attack.guitarFret,liveMotion:attack.liveMotion,
+  const event={pitch:attack.pitch,durationSeconds:short?.065:1,velocity:attack.velocity,
+   guitarAttack:attack.guitarAttack,guitarStringMidi:attack.stringMidi,guitarFret:attack.guitarFret,guitarCaptureSetup:attack.guitarCaptureSetup,liveMotion:attack.liveMotion,
    guitarTechnique:attack.guitarTechnique,guitarStroke:attack.guitarStroke,guitarRightFinger:attack.guitarRightFinger,
-   bellowsAttack:attack.bellowsAttack,bellowsShake:attack.bellowsShake,bellowsQuickRelease:short},
+   bellowsAttack:attack.bellowsAttack,bellowsShake:attack.bellowsShake,bellowsQuickRelease:short};
+  if(isGuitarPart(inst)&&!attack.liveMotion&&audioEngine.value==='samples')
+   void prepareGuitarSamplePilot(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL,[event]);
+  const voice=renderModeledPart(inst,event,
    now,attack.staffOverride,undefined,!short,attack.bellowsDirection,attack.bellowsPressure);
   if(!voice)return;
   return {
@@ -3233,7 +3243,7 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
      audioEngine.value==='samples'?BOWED_SAMPLE_BASE:undefined);
    }else if(isGuitarPart(inst)||inst.startsWith('Bandoneon'))renderModeledPart(inst,{
     pitch,durationSeconds:sounding,velocity:n.velocity??89,guitarAttack:n.guitarAttack,
-    guitarStringMidi:n.stringMidi,guitarFret:n.guitarFret,guitarTechnique:n.guitarTechnique,
+    guitarStringMidi:n.stringMidi,guitarFret:n.guitarFret,guitarCaptureSetup:n.guitarCaptureSetup,guitarTechnique:n.guitarTechnique,
     guitarStroke:n.guitarStroke,guitarRightFinger:n.guitarRightFinger,
     gesture:n.gesture?{...n.gesture,points:n.gesture.points.map(pt=>({...pt,pitch:pt.pitch+(p.transposeSemitones??0)}))}:undefined,bellowsAttack:n.bellowsAttack,bellowsShake:n.bellowsShake,bellowsPressureCurve:n.bellowsPressureCurve},
     time,n.staffOverride,undefined,false,n.bellowsDirection,n.bellowsPressure);
@@ -5212,9 +5222,10 @@ async function prepareSamples(instruments:string[],guitarFromBeat=-Infinity){
  const shift=project.value.transposeSemitones??0;
  const guitarPilot=guitarParts.length
   ?prepareGuitarSamplePilot(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL,
-   guitarParts.flatMap(inst=>(score.value[inst]??[]).filter(n=>n.start+n.duration>guitarFromBeat).slice(0,512).map(n=>({
-    ...guitarAudioExpression(n,n.duration,shift),pitch:n.pitch+shift,velocity:noteSoundingVelocity(n),slideTo:n.slideTo,gesture:n.gesture
-   }))))
+   [...(active.value==='notes'&&guitarParts.includes(noteInst.value)?recordGuitarSampleHints.value:[]),
+    ...guitarParts.flatMap(inst=>(score.value[inst]??[]).filter(n=>n.start+n.duration>guitarFromBeat).slice(0,512).map(n=>({
+     ...guitarAudioExpression(n,n.duration,shift),pitch:n.pitch+shift,velocity:noteSoundingVelocity(n),slideTo:n.slideTo,gesture:n.gesture
+    })))])
   :undefined;
  const bowed=instruments.filter(inst=>localBowedFamily(inst));
  const bowedParts=bowed.filter((inst,index)=>bowed.findIndex(n=>localBowedFamily(n)===localBowedFamily(inst))===index);
@@ -9219,7 +9230,7 @@ async function homePractise(inst:Instrument){
       <p v-else-if="expressiveRecordFamily==='Guitar'" class="hint">Assisted compás uses standard tuning without a capo. Manual playing and chord suggestions use your setup.</p>
       <DigitalInstrumentSurface v-if="expressiveRecordFamily" :key="noteInst" ref="expressiveRecordSurface"
        :family="expressiveRecordFamily" advanced-capture :setup-locked="capturePlaying" :instrument="noteInst" :range="instrumentRange(noteInst,project)" :compact="!captureFullscreen" :harmony="recordSurfaceHarmony" :chords="recordGuitarPalette" :layout="captureBandoneonLayout??undefined" :transpose="project.transposeSemitones??0"
-       @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression" @pitch="expressiveRecordInput.pitch" @altered-setup="setRecordGuitarSetupAltered"/>
+       @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression" @pitch="expressiveRecordInput.pitch" @altered-setup="setRecordGuitarSetupAltered" @sample-hints="setRecordGuitarSampleHints"/>
       <BandoneonCaptureKeyboard v-else-if="captureShowsBandoneon&&captureBandoneonLayout" :layout="captureBandoneonLayout"
         :direction="captureBellowsDirection" :held="captureHeldButtons" :transpose="project.transposeSemitones??0"
         @direction="setCaptureBellowsDirection" @down="captureBandoneonDown" @up="releaseCapturePianoKey" @tap="captureBandoneonTap"/>

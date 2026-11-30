@@ -1,7 +1,7 @@
 ## [Feature] Playable guitar chord strips (2026-11-30)
 
 - Guitar **Record Focus** and **Free Play** now have a **Notes / Chords** switch. Pluck an individual string, swipe across a chord strip in either direction, or tap the chord name for a full strum. Recording keeps the attacks you actually played.
-- Chord strips use nearby lead-sheet harmony and your guitar tuning and capo. The usual fretboard remains under Notes.
+- Chord strips prefer full, playable grips while respecting slash bass. Capo and Muted can still use the nylon recordings. The usual fretboard remains under Notes.
 
 ## [Feature] Recorded violin and bass attacks and shared fingerboards (2026-11-30)
 

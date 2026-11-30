@@ -7,13 +7,14 @@ import {isPlayableKeyActivation} from '../../playableKeyActivation';
 import GuitarChordStrips from './GuitarChordStrips.vue';
 import {guitarPlayableStrips,type GuitarChordStrip} from '../../guitarChordStrip';
 import {guitarHarmonyGrip,type GuitarInputHarmony} from '../../smartGuitarInput';
+import type {GuitarSampleRequest} from '../../guitarSamplePilot';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import {midiName} from '../../music';
 import {createGuitarInputOwnership,GUITAR_INPUT_GRIPS,guitarInputRightFinger,guitarInputTimestamp,guitarStrumCrossings,
  type GuitarAttackStyle,type GuitarInputAttack,type GuitarInputFinger,type GuitarInputGrip,type GuitarInputRelease,type GuitarInputStroke,type GuitarInputTechnique} from '../../guitarInputGesture';
 
 const props=defineProps<{disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];tutor?:boolean;practice?:InstrumentPracticeCue}>();
-const emit=defineEmits<{attack:[event:GuitarInputAttack];release:[event:GuitarInputRelease];pitch:[id:string,pitch:number];'altered-setup':[value:boolean]}>();
+const emit=defineEmits<{attack:[event:GuitarInputAttack];release:[event:GuitarInputRelease];pitch:[id:string,pitch:number];'altered-setup':[value:boolean];'sample-hints':[value:GuitarSampleRequest[]]}>();
 defineExpose({cancelGestures,finishGestures});
 
 const attackStyle=ref<GuitarAttackStyle|'hybrid'>('finger');
@@ -288,6 +289,26 @@ function finishGestures(){
  endAll(false);
 }
 function cancelGestures(){endAll(true);}
+watch([surfaceView,baseStrips,setup,attackStyle,()=>props.disabled],()=>{
+ if(props.disabled||surfaceView.value!=='chords'){
+  emit('sample-hints',[]);return;
+ }
+ const events:GuitarSampleRequest[]=[];
+ const seen=new Set<string>();
+ const priority=[...baseStrips.value].sort((a,b)=>Number(b.harmony.symbol===props.harmony?.symbol)-Number(a.harmony.symbol===props.harmony?.symbol));
+ for(const {grip} of priority)grip.forEach((fret,row)=>{
+  if(fret===null||events.length>=18)return;
+  const key=row+':'+fret;
+  if(seen.has(key))return;
+  const pitch=pitchAt(row,fret);
+  if(pitch===undefined)return;
+  seen.add(key);
+  const attack=attackStyle.value==='hybrid'?(row<3?'pick':'finger'):attackStyle.value;
+  events.push({pitch,velocity:84,guitarStringMidi:GUITAR_STANDARD_TUNING[row],guitarFret:fret,
+   guitarCaptureSetup:setup.value,guitarAttack:attack});
+ });
+ emit('sample-hints',events);
+},{flush:'post'});
 watch([()=>props.practice?.fret,()=>active.value.length,fretCount],([fret,held])=>{
  if(!held&&fret&&fret>0&&!frets.value.includes(fret))fretStart.value=Math.max(1,Math.min(maxIndex.value,fret-1));
 },{immediate:true});

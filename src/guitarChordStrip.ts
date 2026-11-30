@@ -1,6 +1,8 @@
 import {midiName,parsePitch,sectionKey,type Project} from './music';
 import {guitarInputHarmony,guitarHarmonyGrip,type GuitarInputHarmony} from './smartGuitarInput';
-import type {GuitarSetup} from './guitarFretboard';
+import {GUITAR_CLASSICAL_MAX_FRET,GUITAR_STANDARD_TUNING,guitarPitchAtFret,type GuitarSetup} from './guitarFretboard';
+import {solveGuitarVoicing} from './guitarVoicing';
+import {GUITAR_INPUT_GRIPS} from './guitarInputGesture';
 import type {GuitarInputGrip} from './guitarInputGesture';
 
 export type GuitarChordStrip={harmony:GuitarInputHarmony;grip:GuitarInputGrip};
@@ -33,6 +35,34 @@ export function guitarChordPalette(p:Project,bar:number,beat:number):GuitarInput
  return [...result.values()].slice(0,12);
 }
 
+/** Favor the usual open shapes, then the fullest low-position voicing.
+ * Respect the actual bass instead of opening a stray sixth string. */
+export function guitarFullStripGrip(harmony:GuitarInputHarmony,setup?:GuitarSetup):GuitarInputGrip|undefined{
+ const classes=harmony.pitchClasses,bass=harmony.bass??classes[0];
+ if(classes.length===3){
+  const stock=Object.entries(GUITAR_INPUT_GRIPS).filter(([key])=>key!=='Open').map(([,grip])=>grip).filter(grip=>{
+   const pitches=grip.flatMap((fret,row)=>fret===null?[]:[guitarPitchAtFret(GUITAR_STANDARD_TUNING[row],fret,setup)]);
+   return pitches.every((n):n is number=>n!==undefined)&&mod(Math.min(...pitches))===bass&&
+    pitches.every(p=>classes.includes(mod(p)))&&classes.every(pc=>pitches.some(p=>mod(p)===pc));
+  }).sort((a,b)=>b.filter(n=>n!==null).length-a.filter(n=>n!==null).length);
+  if(stock[0])return stock[0];
+ }
+ const capo=setup?.capo??0;
+ const limited={...setup,maxFret:Math.min(setup?.maxFret??GUITAR_CLASSICAL_MAX_FRET,capo+5)};
+ const required=classes.length<=4?classes:[classes[0],classes[1],classes[3]];
+ for(const tuning of [limited,setup]){
+  for(let count=6;count>=Math.max(3,required.length);count--){
+   const [shape]=solveGuitarVoicing({pitchClasses:classes,requiredPitchClasses:required,rootPitchClass:classes[0],bassPitchClass:bass,
+    setup:tuning,difficulty:'intermediate',preferredPosition:1,minNotes:count,maxNotes:count,limit:1}).shapes;
+   if(!shape)continue;
+   const grip:[number|null,number|null,number|null,number|null,number|null,number|null]=[null,null,null,null,null,null];
+   for(const n of shape.positions)grip[6-n.stringNumber]=n.fret;
+   return grip;
+  }
+ }
+ return guitarHarmonyGrip(harmony,setup);
+}
+
 const solved=new Map<string,GuitarInputGrip|undefined>();
 export function guitarPlayableStrips(chords:readonly GuitarInputHarmony[],setup?:GuitarSetup,limit=8):GuitarChordStrip[]{
  const result:GuitarChordStrip[]=[];
@@ -41,7 +71,7 @@ export function guitarPlayableStrips(chords:readonly GuitarInputHarmony[],setup?
   const key=JSON.stringify([harmony.pitchClasses,harmony.bass,setup?.capo,setup?.tuning]);
   if(!solved.has(key)){
    if(solved.size>=180)solved.delete(solved.keys().next().value!);
-   solved.set(key,guitarHarmonyGrip(harmony,setup));
+   solved.set(key,guitarFullStripGrip(harmony,setup));
   }
   const grip=solved.get(key);
   if(grip)result.push({harmony,grip});
