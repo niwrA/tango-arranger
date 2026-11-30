@@ -2467,6 +2467,7 @@ function stopMicrophoneCapture(){
  if(wasRecording&&rawPitchSession.value?.mode==='recording'&&rawPitchFrames.value.length){
   originalMicrophoneTake.value=melodyCaptureTaps.value.map(t=>({...t}));
   reprocessPitchTake();
+  if(pitchPreviewNotes.value.length)usePitchPreviewAsDraft(true);
  }
 }
 async function recordFromMicrophone(monitorOnly=false){
@@ -3265,9 +3266,9 @@ async function auditionPitchPreview():Promise<void>{
   pitchPostprocessStatus.value='Auditioning the proposal with its original rests and note positions.';
  }catch(error){previewPitchError('Cannot audition: '+String(error));}
 }
-function usePitchPreviewAsDraft():void{
+function usePitchPreviewAsDraft(fromStop=false):void{
  const s=rawPitchSession.value;
- if(!s||capturePlaying.value||microphoneStarting.value||!pitchPreviewRangeMatches.value||
+ if(!s||(!fromStop&&capturePlaying.value)||microphoneStarting.value||!pitchPreviewRangeMatches.value||
     pitchPreviewStale.value||pitchPreviewOverlaps.value||!pitchPreviewNotes.value.length)return;
  const taps:HeldCapture[]=[];
  const total=(s.measures.to-s.measures.from+1)*s.beatsPerMeasure;
@@ -3436,7 +3437,7 @@ function showCaptureReview():void{
 }
 const captureReviewSource=computed(()=>{
  const session=instrumentCaptureSession.value;
- if(session&&instrumentCaptureRangeMatches.value&&studioPassEvents.value.length)return {
+ if(session&&session.source!=='microphone'&&instrumentCaptureRangeMatches.value&&studioPassEvents.value.length)return {
   session:{...session,loop:false},events:studioPassEvents.value,base:instrumentCaptureBase.value,
  };
  // Imported microphone analysis has no live note events. The original pitch
