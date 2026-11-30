@@ -1,4 +1,3 @@
-import {appendBellowsPressureSample,captureBellowsPressureCurve,joinBellowsPressureCurves,sliceBellowsPressureCurve,type BellowsPressurePoint} from './bellowsPressureCurve';
 /** Classify a held violin finger trace without accessing DOM or audio.
  * Semitone cell positions are schematic. This records an expressive intent,
  * not measured vibrato frequency/depth or a physical fingertip position. */
@@ -51,45 +50,145 @@ export function clipBowVibrato(onset:number|undefined,from:number,to:number):num
  return Math.max(0,(onset-from)/(to-from));
 }
 
-// Expressive rate shares the bounded interpolation used for bow-pressure
-// curves, but remains a separate, Hz-valued score field.
+// Keep legacy Hz-only score curves readable. New curves carry cents of
+// detune on the same timeline, so rate and depth stay aligned through edits.
 export const BOW_VIBRATO_MIN=3,BOW_VIBRATO_MAX=9,BOW_VIBRATO_DEFAULT=5.8;
-export type BowVibratoRatePoint={at:number;hz:number};
+export const BOW_VIBRATO_MAX_DEPTH=60,BOW_VIBRATO_DEFAULT_DEPTH=23;
+const MAX_KNOTS=48;
+const roundTime=(n:number)=>Math.round(n*1e6)/1e6;
+export type BowVibratoRatePoint={at:number;hz:number;cents?:number};
 export type BowVibratoRateCurve=readonly BowVibratoRatePoint[];
 export function bowVibratoRate(hz:number){
  return Number.isFinite(hz)?Math.round(Math.max(BOW_VIBRATO_MIN,Math.min(BOW_VIBRATO_MAX,hz))*10)/10:BOW_VIBRATO_DEFAULT;
 }
-export function validBowVibratoRateCurve(value:unknown):value is BowVibratoRateCurve{
- return Array.isArray(value)&&value.length>=2&&value.length<=48&&value[0]?.at===0&&value.at(-1)?.at===1&&
-  value.every((p,i)=>p&&Number.isFinite(p.at)&&p.at>=0&&p.at<=1&&Number.isFinite(p.hz)&&p.hz>=BOW_VIBRATO_MIN&&p.hz<=BOW_VIBRATO_MAX&&(!i||p.at>value[i-1].at));
+export function bowVibratoDepth(cents:number){
+ return Number.isFinite(cents)?Math.round(Math.max(0,Math.min(BOW_VIBRATO_MAX_DEPTH,cents))):BOW_VIBRATO_DEFAULT_DEPTH;
 }
-const encodeRate=(hz:number)=>.25+(bowVibratoRate(hz)-3)*1.25/6;
-const ratePoints=(curve:BowVibratoRateCurve)=>curve.map(({at,hz})=>({at,pressure:encodeRate(hz)}));
-const decodeRates=(points:readonly BellowsPressurePoint[])=>points.map(({at,pressure})=>({at,hz:bowVibratoRate(3+(pressure-.25)*6/1.25)}));
-export function captureBowVibratoRate(points:BellowsPressurePoint[]|undefined,start:number,end:number):BowVibratoRateCurve|undefined{
- if(!points?.length||end<=start)return;
- const curve=captureBellowsPressureCurve(points,start,end);
- return decodeRates(curve??[{at:0,pressure:points[0].pressure},{at:1,pressure:points[0].pressure}]);
+const depth=(p:BowVibratoRatePoint)=>p.cents??BOW_VIBRATO_DEFAULT_DEPTH;
+function validRateCurve(value:unknown,min:number,max:number,withDepth:boolean):value is BowVibratoRateCurve{
+ return Array.isArray(value)&&value.length>=2&&value.length<=MAX_KNOTS&&value[0]?.at===0&&value.at(-1)?.at===1&&
+  value.every((p,i)=>p&&Number.isFinite(p.at)&&p.at>=0&&p.at<=1&&Number.isFinite(p.hz)&&p.hz>=min&&p.hz<=max&&
+   (p.cents===undefined||(withDepth&&Number.isFinite(p.cents)&&p.cents>=0&&p.cents<=BOW_VIBRATO_MAX_DEPTH))&&(!i||p.at>value[i-1].at));
 }
-export function appendBowVibratoRate(points:BellowsPressurePoint[],at:number,hz:number){
- appendBellowsPressureSample(points,at,encodeRate(hz));
+export const validBowVibratoRateCurve=(v:unknown):v is BowVibratoRateCurve=>validRateCurve(v,3,9,true);
+export const validBowTremoloRateCurve=(v:unknown):v is BowTremoloRateCurve=>validRateCurve(v,4,24,false);
+export type BowTremoloRateCurve=readonly Omit<BowVibratoRatePoint,'cents'>[];
+export const BOW_TREMOLO_DEFAULT=14;
+export const bowTremoloRate=(hz:number)=>Number.isFinite(hz)?Math.round(Math.max(4,Math.min(24,hz))*10)/10:BOW_TREMOLO_DEFAULT;
+function between(a:BowVibratoRatePoint,b:BowVibratoRatePoint,at:number):BowVibratoRatePoint{
+ const f=(at-a.at)/(b.at-a.at);
+ return {at,hz:a.hz+(b.hz-a.hz)*f,...(a.cents===undefined&&b.cents===undefined?{}:{cents:depth(a)+(depth(b)-depth(a))*f})};
+}
+function atTime(points:BowVibratoRateCurve,at:number):BowVibratoRatePoint{
+ if(at<=points[0].at)return points[0];
+ for(let i=1;i<points.length;i++){
+  if(at===points[i].at)return points[i];
+  if(at<points[i].at)return between(points[i-1],points[i],at);
+ }
+ return points.at(-1)!;
+}
+function appendPoint(points:BowVibratoRatePoint[],point:BowVibratoRatePoint){
+ const last=points.at(-1),equal=(p:BowVibratoRatePoint)=>p.hz===point.hz&&depth(p)===depth(point)&&p.cents===point.cents;
+ if(last&&point.at<=last.at+1e-7){
+  if(points.length>1&&Math.abs(point.at-last.at)<=1e-7)points[points.length-1]={...point,at:last.at};
+  return;
+ }
+ if(points.length>1&&equal(last!)&&equal(points.at(-2)!))points[points.length-1]=point;
+ else points.push(point);
+ while(points.length>MAX_KNOTS){
+  let candidate=1,error=Infinity;
+  for(let i=1;i<points.length-1;i++){
+   const p=points[i],q=between(points[i-1],points[i+1],p.at);
+   const difference=Math.abs(p.hz-q.hz)/6+Math.abs(depth(p)-depth(q))/60;
+   if(difference<error){error=difference;candidate=i;}
+  }
+  points.splice(candidate,1);
+ }
+}
+export function appendBowVibratoRate(points:BowVibratoRatePoint[],at:number,hz:number,cents?:number){
+ if(Number.isFinite(at))appendPoint(points,{at,hz:bowVibratoRate(hz),...(cents===undefined?{}:{cents:bowVibratoDepth(cents)})});
+}
+function bowWindow(points:BowVibratoRateCurve,from:number,to:number,tremolo=false):BowVibratoRateCurve{
+ const result:BowVibratoRatePoint[]=[];
+ const add=(point:BowVibratoRatePoint,at:number)=>tremolo?appendBowTremoloRate(result,at,point.hz):appendBowVibratoRate(result,at,point.hz,point.cents);
+ add(atTime(points,from),0);
+ for(const p of points){
+  const at=roundTime((p.at-from)/(to-from));
+  if(at>0&&at<1)add(p,at);
+ }
+ add(atTime(points,to),1);
+ return result;
+}
+export function captureBowVibratoRate(points:BowVibratoRateCurve|undefined,start:number,end:number):BowVibratoRateCurve|undefined{
+ return points?.length&&end-start>1e-6?bowWindow(points,start,end):undefined;
 }
 export function sliceBowVibratoRate(curve:unknown,from:number,to:number):BowVibratoRateCurve|undefined{
- if(!validBowVibratoRateCurve(curve))return;
- const sliced=sliceBellowsPressureCurve(ratePoints(curve),from,to);
- return sliced?decodeRates(sliced):undefined;
+ if(!validBowVibratoRateCurve(curve)||!Number.isFinite(from)||!Number.isFinite(to))return;
+ const a=Math.max(0,from),b=Math.min(1,to);
+ if(b-a<1e-7)return;
+ return a===0&&b===1?curve:bowWindow(curve,a,b);
 }
-export function joinBowVibratoRate(a:unknown,b:unknown,split:number):BowVibratoRateCurve|undefined{
- const l=validBowVibratoRateCurve(a)?ratePoints(a):undefined,r=validBowVibratoRateCurve(b)?ratePoints(b):undefined;
- const joined=joinBellowsPressureCurves(l,r,split,l?.at(-1)?.pressure??r?.[0].pressure??encodeRate(BOW_VIBRATO_DEFAULT),
-  r?.[0].pressure??l?.at(-1)?.pressure??encodeRate(BOW_VIBRATO_DEFAULT));
- return joined?decodeRates(joined):undefined;
+export const joinBowVibratoRate=(a:unknown,b:unknown,split:number)=>joinRate(a,b,split,validBowVibratoRateCurve);
+export const joinBowTremoloRate=(a:unknown,b:unknown,split:number)=>joinRate(a,b,split,validBowTremoloRateCurve);
+function joinRate(a:unknown,b:unknown,split:number,valid:(v:unknown)=>v is BowVibratoRateCurve):BowVibratoRateCurve|undefined{
+ const l=valid(a)?a:undefined,r=valid(b)?b:undefined;
+ if((!l&&!r)||!Number.isFinite(split)||split<=0||split>=1)return;
+ const result:BowVibratoRatePoint[]=[];
+ const flat=(p:BowVibratoRatePoint)=>[{...p,at:0},{...p,at:1}];
+ for(const p of l??flat(r![0]))appendPoint(result,{...p,at:p.at*split});
+ for(const p of r??flat(l!.at(-1)!)){
+  const previous=result.at(-1)!;
+  if(p.at===0&&previous.hz===p.hz&&depth(previous)===depth(p))continue;
+  const at=p.at===0?split+Math.min(.00001,(1-split)*.0001):split+p.at*(1-split);
+  appendPoint(result,{...p,at:roundTime(at)});
+ }
+ return valid(result)?result:undefined;
 }
 export function bowVibratoRateText(curve:unknown){
- return validBowVibratoRateCurve(curve)?curve.map(p=>p.at+','+p.hz).join(';'):'';
+ return validBowVibratoRateCurve(curve)?curve.map(p=>[roundTime(p.at),p.hz,...(p.cents===undefined?[]:[p.cents])].join(',')).join(';'):'';
 }
-export function bowVibratoRateFromText(text:string){
- if(text.length>1300||!/^(?:\d+(?:\.\d+)?,\d+(?:\.\d+)?;)*\d+(?:\.\d+)?,\d+(?:\.\d+)?$/.test(text))return;
- const points=text.split(';').map(pair=>{const [at,hz]=pair.split(',').map(Number);return {at,hz};});
- return validBowVibratoRateCurve(points)?points:undefined;
+function parseRateText(text:string,valid:(v:unknown)=>v is BowVibratoRateCurve){
+ if(text.length>1800||!/^(?:\d+(?:\.\d+)?,\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?)?;)*\d+(?:\.\d+)?,\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?)?$/.test(text))return;
+ const points=text.split(';').map(pair=>{const [at,hz,cents]=pair.split(',').map(Number);return {at,hz,...(cents===undefined?{}:{cents})};});
+ return valid(points)?points:undefined;
+}
+export const bowVibratoRateFromText=(text:string)=>parseRateText(text,validBowVibratoRateCurve);
+export const bowTremoloRateFromText=(text:string)=>parseRateText(text,validBowTremoloRateCurve);
+export function bowTremoloRateText(curve:unknown){
+ return validBowTremoloRateCurve(curve)?curve.map(p=>[roundTime(p.at),p.hz].join(',')).join(';'):'';
+}
+export function appendBowTremoloRate(points:BowVibratoRatePoint[],at:number,hz:number){
+ if(Number.isFinite(at))appendPoint(points,{at,hz:bowTremoloRate(hz)});
+}
+export function captureBowTremoloRate(points:BowTremoloRateCurve|undefined,start:number,end:number):BowTremoloRateCurve|undefined{
+ return points?.length&&end-start>1e-6?bowWindow(points,start,end,true):undefined;
+}
+export function sliceBowTremoloRate(curve:unknown,from:number,to:number):BowTremoloRateCurve|undefined{
+ if(!validBowTremoloRateCurve(curve)||!Number.isFinite(from)||!Number.isFinite(to))return;
+ const a=Math.max(0,from),b=Math.min(1,to);
+ if(b-a<1e-7)return;
+ return a===0&&b===1?curve:bowWindow(curve,a,b,true);
+}
+
+export function clipBowedTremolo<T extends {rateHz?:number;rateCurve?:BowTremoloRateCurve}>(tremolo:T|undefined,from:number,to:number):T|undefined{
+ if(!tremolo?.rateCurve)return tremolo;
+ const rateCurve=sliceBowTremoloRate(tremolo.rateCurve,from,to);
+ return rateCurve?{...tremolo,rateCurve,rateHz:rateCurve[0].hz}:tremolo;
+}
+
+/** Infer vibrato only from alternating lateral motion; a single drag is not
+ * a vibrato. Track the extrema rather than the UI's semitone hit targets. */
+export type BowFingerRock={direction:number;extreme:{x:number;at:number};turn?:{x:number;at:number}};
+export function trackBowFingerRock(rock:BowFingerRock,x:number,at:number){
+ if(at<=rock.extreme.at||at-rock.extreme.at>450){if(at>rock.extreme.at){rock.direction=0;rock.extreme={x,at};rock.turn=undefined;}return;}
+ const dx=x-rock.extreme.x,step=Math.sign(dx);
+ if(!rock.direction){if(Math.abs(dx)>=3){rock.direction=step;rock.extreme={x,at};}return;}
+ if(step===rock.direction){rock.extreme={x,at};return;}
+ if(Math.abs(dx)<3)return;
+ const next=rock.extreme,previous=rock.turn;
+ rock.turn=next;rock.extreme={x,at};rock.direction=step;
+ if(!previous)return;
+ const ms=next.at-previous.at,span=Math.abs(next.x-previous.x);
+ if(ms<28||ms>270||span<6)return;
+ return {hz:bowVibratoRate(500/ms),cents:bowVibratoDepth(span*1.25)};
 }

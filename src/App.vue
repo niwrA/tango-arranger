@@ -3021,6 +3021,7 @@ const captureTakeExport=computed(()=>JSON.stringify({
     pitchMidi:n.pitch,pitchName:midiName(n.pitch),durationBeats:n.duration??null,
     ...(n.velocity!==undefined?{velocity:n.velocity}:{}),
     ...(n.gesture?{gesture:n.gesture}:{}),
+    ...(n.approachSlideFrom!==undefined?{approachSlideFrom:n.approachSlideFrom}:{}),
     ...(n.stringMidi!==undefined?{stringMidi:n.stringMidi}:{}),...(n.staffOverride?{staffOverride:n.staffOverride}:{}),...recordedPerformanceFields(n)
   }))
 },null,2));
@@ -3296,7 +3297,7 @@ async function auditionDraft(notes:Array<CapturedMelodyNote&{startBeat?:number}>
    if(n.bowExpression!==undefined){
     const transpose=project.value.transposeSemitones??0;
     playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{pitch,velocity:n.velocity??84,durationSeconds:duration,technique:n.technique,
-     expression:n.bowExpression,curve:n.bowExpressionCurve,tremolo:n.bowedTremolo?.rateHz,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve,accent:n.accent,
+     expression:n.bowExpression,curve:n.bowExpressionCurve,tremolo:n.bowedTremolo?.rateHz,tremoloRateCurve:n.bowedTremolo?.mode==='measured'?undefined:n.bowedTremolo?.rateCurve,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve,accent:n.accent,
      gesture:n.gesture?{...n.gesture,points:n.gesture.points.map(point=>({...point,pitch:point.pitch+transpose}))}:undefined,
      approachFrom:n.approachSlideFrom===undefined?undefined:n.approachSlideFrom+transpose,gainDb:instrumentGainDb(inst),
      instrument:inst,stringMidi:n.stringMidi,referenceHz:tuningReferenceFor(p,inst)},time,arrangementRoom(),
@@ -5373,7 +5374,7 @@ function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measur
   }:undefined);
   playBowedInputAudio(Tone.getContext().rawContext as AudioContext,{instrument:inst,pitch:event.pitch,velocity,durationSeconds:duration,
    technique:usesPizzicatoBank(inst,technique)?'pizzicato':'arco',expression:n.bowExpression,curve:n.bowExpressionCurve,
-   tremolo:event.bowedStrokeCount!==undefined?event.bowedStrokeCount/duration:n.bowedTremolo?.rateHz,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve,accent:n.accent,endVelocity:event.endVelocity,
+   tremolo:event.bowedStrokeCount!==undefined?event.bowedStrokeCount/duration:n.bowedTremolo?.rateHz,tremoloRateCurve:event.bowedStrokeCount===undefined?n.bowedTremolo?.rateCurve:undefined,vibrato:n.vibrato,vibratoStart:n.bowVibratoStart,vibratoRateCurve:n.bowVibratoRateCurve,accent:n.accent,endVelocity:event.endVelocity,
    stringMidi:n.stringMidi,referenceHz:tuningReferenceFor(p,part),gesture,
    approachFrom:event.slideTo===event.pitch&&n.approachSlideFrom!==undefined?n.approachSlideFrom+event.pitch-n.pitch:undefined,gainDb:instrumentGainDb(inst)},
    time,preview?.output??arrangementRoom(),audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined);
@@ -7549,9 +7550,9 @@ function updateBowedExpression(field:'target'|'beats'|'tremolo'|'rate'|'mode',ra
    if(!raw)delete next.stringGlissando;
    else{next.stringGlissando={interval:Number(raw)-old.pitch,beats:old.stringGlissando?.beats??Math.min(old.duration,project.value.bars.length*project.value.beats-old.start)};delete next.gesture;delete next.slideTo;delete next.approachSlideFrom;next.technique='arco';}
   }else if(field==='beats'&&old.stringGlissando)next.stringGlissando={...old.stringGlissando,beats:Number(raw)};
-  else if(field==='tremolo'){if(raw==='0')delete next.bowedTremolo;else{next.bowedTremolo={strokes:Number(raw) as 1|2|3,rateHz:old.bowedTremolo?.rateHz,mode:old.bowedTremolo?.mode};next.technique='arco';}}
+  else if(field==='tremolo'){if(raw==='0')delete next.bowedTremolo;else{next.bowedTremolo={strokes:Number(raw) as 1|2|3,rateHz:old.bowedTremolo?.rateHz,rateCurve:old.bowedTremolo?.rateCurve,mode:old.bowedTremolo?.mode};next.technique='arco';}}
   else if(field==='mode'&&old.bowedTremolo)next.bowedTremolo={...old.bowedTremolo,mode:raw==='measured'?'measured':'unmeasured'};
-  else if(field==='rate'&&old.bowedTremolo)next.bowedTremolo={...old.bowedTremolo,rateHz:Number(raw)};
+  else if(field==='rate'&&old.bowedTremolo)next.bowedTremolo={...old.bowedTremolo,rateHz:Number(raw),rateCurve:undefined};
   auditionEvent(commitInspectedNote(old,next));
  }catch(error){message.value='Bowed expression rejected: '+String(error);}
 }
@@ -9293,7 +9294,7 @@ async function homePractise(inst:Instrument){
       <p v-else-if="expressiveRecordFamily==='Guitar'" class="hint">Assisted compás uses standard tuning without a capo. Manual playing and chord suggestions use your setup.</p>
       <DigitalInstrumentSurface v-if="expressiveRecordFamily" :key="noteInst" ref="expressiveRecordSurface"
        :family="expressiveRecordFamily" advanced-capture :setup-locked="capturePlaying" :instrument="noteInst" :range="instrumentRange(noteInst,project)" :compact="!captureFullscreen" :harmony="recordSurfaceHarmony" :chords="recordGuitarPalette" :bowed-chords="recordingBowedChords" :current-bowed-chord="recordingBowedChord" :layout="captureBandoneonLayout??undefined" :transpose="project.transposeSemitones??0"
-       @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression" @pitch="expressiveRecordInput.pitch" @vibrato="expressiveRecordInput.vibrato" @altered-setup="setRecordGuitarSetupAltered" @sample-hints="setRecordGuitarSampleHints"/>
+       @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression" @pitch="expressiveRecordInput.pitch" @vibrato="expressiveRecordInput.vibrato" @tremolo="expressiveRecordInput.tremolo" @altered-setup="setRecordGuitarSetupAltered" @sample-hints="setRecordGuitarSampleHints"/>
       <BandoneonCaptureKeyboard v-else-if="captureShowsBandoneon&&captureBandoneonLayout" :layout="captureBandoneonLayout"
         :direction="captureBellowsDirection" :held="captureHeldButtons" :transpose="project.transposeSemitones??0"
         @direction="setCaptureBellowsDirection" @down="captureBandoneonDown" @up="releaseCapturePianoKey" @tap="captureBandoneonTap"/>

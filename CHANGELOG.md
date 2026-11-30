@@ -3,7 +3,7 @@
 - **Violin → Harmony** highlights chord tones on the actual fingerboard. Set a reachable pair of adjacent strings and hold the bow to play a double stop on your own timing.
 - **Contrabass → Harmony** gives physical single-string bass, third, fifth, and approach positions, including the selected slash bass. No patterns start on their own.
 
-- Bow strokes follow vertical drags; use the separate Bow pressure control with a second finger. Finger Gestures switches arco monitoring to a straight modeled tone. Press Vibrato during a held note, then drag left or right while pressing to adjust its speed. Recording keeps both the onset and speed changes; the app does not stack it on recorded sample vibrato.
+- Bow strokes follow vertical drags; use the separate Bow pressure control with a second finger. Finger Gestures switches arco monitoring to a straight modeled tone. Press and drag **Vibrato** or **Depth** while sounding a note to set each separately. You can also rock the note finger left and right: faster motion speeds up the vibrato and wider motion deepens it. Drag the same finger along the string to slide to another pitch, then rock it there for vibrato. Recording preserves the changing speed and depth. In **Bow tremolo**, the same speed pad adjusts the tremolo rate on a held note, and the take keeps those changes. With Finger Gestures off, Samples mode uses the recorded bow sound as before.
 
 ## [Feature] Playable piano chord strips (2026-11-30)
 

@@ -884,6 +884,7 @@ test('Violin finger vibrato starts on a second touch and vertical bow direction 
  const bow=surface.getByRole('button',{name:/^Hold bow/});
  const vibrato=surface.getByRole('button',{name:'Vibrato',exact:true});
  const pressure=surface.getByRole('slider',{name:'Bow pressure'});
+ const depth=surface.getByRole('button',{name:'Vibrato depth'});
  await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
  const down=await h.point(bow,350),vp=await h.point(vibrato,351),pp=await h.point(pressure,352);
  const box=await pressure.boundingBox();pp.x=box.x+box.width*.93;
@@ -896,6 +897,13 @@ test('Violin finger vibrato starts on a second touch and vertical bow direction 
  await vibrato.getByText(/7\.9 Hz/).waitFor();
  assert.equal(await bow.getAttribute('aria-pressed'),'true','Changing rate does not release the bow');
  await h.touch('touchEnd',[faster]);
+ const dp=await h.point(depth,353);
+ await h.touch('touchStart',[down,dp]);
+ const deeper={...dp,x:dp.x+35};
+ await h.touch('touchMove',[down,deeper]);
+ await depth.getByText('43¢').waitFor();
+ await h.touch('touchEnd',[deeper]);
+ assert.equal(await bow.getAttribute('aria-pressed'),'true','Changing depth does not release the bow');
  await h.touch('touchStart',[down,pp]);await h.touch('touchEnd',[pp]);
  await h.page.waitForTimeout(190);
  assert.ok(Number(await pressure.inputValue())>1.25);
@@ -914,4 +922,80 @@ test('Violin finger vibrato starts on a second touch and vertical bow direction 
   assert.ok(notes[0].bowExpressionCurve.at(-1).pressure>1.25);
  assert.equal(notes[0].bowVibratoRateCurve[0].hz,5.8);
  assert.equal(notes[0].bowVibratoRateCurve.at(-1).hz,7.9);
+ assert.equal(notes[0].bowVibratoRateCurve[0].cents,23);
+ assert.equal(notes[0].bowVibratoRateCurve.at(-1).cents,43);
+});
+
+test('A held fingerboard note follows the speed and width of a lateral vibrato gesture',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await surface.getByRole('checkbox',{name:'Enable finger gestures'}).check();
+ const key=surface.locator('button[data-string-midi="62"][data-pitch="66"]');
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const point=await h.point(key,356);
+ await h.touch('touchStart',[point]);
+ const move=async (delay,offset)=>{
+  await h.page.waitForTimeout(delay);
+  await h.touch('touchMove',[{...point,x:point.x+offset}]);
+ };
+ await move(70,9);await move(70,-9);await move(70,9);await move(70,-9);await move(70,9);
+ await move(134,-18);await move(134,18);await move(134,-18);await move(134,18);
+ assert.equal(await key.getAttribute('aria-pressed'),'true','The finger stays on the original note');
+ await h.page.waitForTimeout(540);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>n.pitchMidi),[66]);
+ assert.ok(notes[0].bowVibratoStart>.05,'The straight note sounds before the finger rocks');
+ const curve=notes[0].bowVibratoRateCurve.filter(p=>p.cents>0);
+ assert.ok(curve.some(p=>p.cents<=25)&&curve.some(p=>p.cents>=38),'Larger movements make deeper vibrato');
+ assert.ok(Math.max(...curve.map(p=>p.hz))-Math.min(...curve.map(p=>p.hz))>=.8,'Quicker movements make faster vibrato');
+ assert.equal(notes[0].bowVibratoRateCurve.at(-1).cents,0,'The note steadies after the finger stops rocking');
+});
+
+test('One finger slides up and down to another note without changing gesture modes',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await surface.getByRole('checkbox',{name:'Enable finger gestures'}).check();
+ const position=pitch=>surface.locator(`button[data-string-midi="62"][data-pitch="${pitch}"]`);
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});
+ await settings.click();
+ for(const name of ['Note start grid','Note duration grid'])await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ await settings.click();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const play=async (from,to,id,rock)=>{
+  const p=await h.point(position(from),id),q=await h.point(position(to),id);
+  await h.touch('touchStart',[p]);await h.page.waitForTimeout(75);
+  await h.touch('touchMove',[q]);assert.equal(await position(to).getAttribute('aria-pressed'),'true');
+  if(rock)for(const offset of [9,-9,9,-9,9]){
+   await h.page.waitForTimeout(70);await h.touch('touchMove',[{...q,x:q.x+offset}]);
+  }
+  await h.page.waitForTimeout(100);await h.touch('touchEnd');
+ };
+ await play(64,67,357,true);
+ await play(67,63,358,false);
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi]),[[64,67],[67,63]]);
+ assert.ok(notes[0].bowVibratoRateCurve.some(p=>p.cents>0),'The incoming note can rock after the slide');
+ assert.equal(notes[1].bowVibratoStart,undefined,'An ordinary slide is not mistaken for vibrato');
+});
+
+test('Bow tremolo reuses the speed pad and records live rate changes without a new attack',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await surface.getByRole('combobox',{name:'Articulation'}).selectOption('tremolo');
+ const speed=surface.getByRole('button',{name:'Tremolo speed',exact:true});
+ assert.match(await speed.innerText(),/14.0 Hz/);
+ assert.equal(await surface.getByRole('checkbox',{name:'Enable finger gestures'}).isChecked(),false);
+ const key=surface.locator('button[data-string-midi="62"][data-pitch="66"]');
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const p=await h.point(key,359),q=await h.point(speed,360),faster={...q,x:q.x+36};
+ await h.touch('touchStart',[p]);await h.page.waitForTimeout(140);
+ await h.touch('touchStart',[p,q]);await h.touch('touchMove',[p,faster]);
+ await speed.getByText('20.0 Hz').waitFor();
+ assert.equal(await key.getAttribute('aria-pressed'),'true');
+ await h.touch('touchEnd',[faster]);
+ await h.page.waitForTimeout(165);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>n.pitchMidi),[66]);
+ assert.deepEqual([notes[0].bowedTremolo.rateCurve[0].hz,notes[0].bowedTremolo.rateCurve.at(-1).hz],[14,20]);
+ assert.equal(notes[0].bowVibratoStart,undefined);
 });

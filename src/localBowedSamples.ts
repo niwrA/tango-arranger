@@ -1,3 +1,4 @@
+import {bowTremoloRate,validBowTremoloRateCurve,type BowTremoloRateCurve} from './violinCapture';
 import * as rawManifest from '../public/samples/bowed-2026a/manifest.json';
 import {validBellowsPressure,validBellowsPressureCurve,type BellowsPressureCurve} from './bellowsPressureCurve';
 import type {TangoGesture} from './tangoGestures';
@@ -7,7 +8,7 @@ type Articulation='arco'|'pizz';
 type Entry={family:LocalBowedFamily;articulation:Articulation;pitch:number;stringMidi?:number;file:string;bytes:number;loopStart?:number;loopEnd?:number;frames:number};
 export type BowedSampleRequest={pitch:number;technique?:'arco'|'pizzicato';stringMidi?:number};
 export type LocalBowedNote=BowedSampleRequest&{velocity:number;durationSeconds?:number;expression?:number;curve?:BellowsPressureCurve;
- tremolo?:number;vibrato?:boolean;gesture?:TangoGesture;approachFrom?:number;accent?:boolean;gainDb?:number;referenceHz?:number;endVelocity?:number};
+ tremolo?:number;tremoloRateCurve?:BowTremoloRateCurve;vibrato?:boolean;gesture?:TangoGesture;approachFrom?:number;accent?:boolean;gainDb?:number;referenceHz?:number;endVelocity?:number};
 type Data={entry:Entry;buffer:AudioBuffer;bytes:number};
 type Sound={inst:string;stop:()=>void;setGain:(db:number)=>void};
 type Cache={ready:Map<string,Data>;pending:Map<string,Promise<Data|undefined>>;misses:Map<string,number>;bytes:number};
@@ -126,10 +127,13 @@ export function playLocalBowed(ctx:AudioContext,base:string,inst:string,n:LocalB
  const modConnections:GainNode[]=[];
  function lfo(rateHz:number,depth:number,param:AudioParam){
   const osc=ctx.createOscillator(),amp=ctx.createGain();
-  osc.frequency.value=rateHz;amp.gain.value=depth;osc.connect(amp);amp.connect(param);osc.start(start);
-  mod.push(osc);modConnections.push(amp);
+  osc.frequency.setValueAtTime(rateHz,start);amp.gain.value=depth;osc.connect(amp);amp.connect(param);osc.start(start);
+  mod.push(osc);modConnections.push(amp);return osc;
  }
- if(n.tremolo&&!pizz)lfo(Math.max(1,Math.min(35,n.tremolo)),.22,expression.gain);
+ const tremoloCurve=validBowTremoloRateCurve(n.tremoloRateCurve)?n.tremoloRateCurve:undefined;
+ const initialTremolo=tremoloCurve?.[0].hz??n.tremolo;
+ const tremolo=!pizz&&initialTremolo?lfo(Math.max(1,Math.min(35,initialTremolo)),.22,expression.gain):undefined;
+ for(const p of tremoloCurve?.slice(1)??[])if(!held&&tremolo)tremolo.frequency.linearRampToValueAtTime(p.hz,start+p.at*duration);
  // The sampled arco has natural modulation; a modest authored vibrato is additive.
  if(n.vibrato&&!pizz)lfo(5.6,12,source.detune);
  let ending=Infinity,released=false;
@@ -161,7 +165,10 @@ export function playLocalBowed(ctx:AudioContext,base:string,inst:string,n:LocalB
   for(const p of path.slice(1))source.playbackRate.exponentialRampToValueAtTime(rate(p.pitch),start+p.at*duration);
   close(start+duration);
  }
- return {stop,release:()=>close(ctx.currentTime),expression:(value:number)=>{
+ return {stop,release:()=>close(ctx.currentTime),tremolo:(rate:number)=>{
+  if(released||!tremolo)return;
+  const now=Math.max(start,ctx.currentTime);hold(tremolo.frequency,now);tremolo.frequency.linearRampToValueAtTime(bowTremoloRate(rate),now+.035);
+ },expression:(value:number)=>{
   if(released||pizz||!validBellowsPressure(value))return;
   const now=Math.max(start,ctx.currentTime);hold(expression.gain,now);hold(color.frequency,now);pressure(value,now+.035);
  },pitch:(pitch:number)=>{

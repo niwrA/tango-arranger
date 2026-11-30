@@ -1,4 +1,4 @@
-import {clipBowVibrato,joinBowVibratoRate,sliceBowVibratoRate} from './violinCapture';
+import {clipBowedTremolo,joinBowTremoloRate,clipBowVibrato,joinBowVibratoRate,sliceBowVibratoRate} from './violinCapture';
 import {guitarPlaybackNotes,isGuitarPart} from './guitarPlayback';
 import {joinBellowsPressureCurves,sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import {bellowsOpeningAt} from './bandoneonPracticeGuide';
@@ -60,6 +60,10 @@ export function tiedPlaybackNotes(notes:readonly Note[],instrument?:Instrument):
    }
    const joinedVibratoRate=joinBowVibratoRate(previous.bowVibratoRateCurve,note.bowVibratoRateCurve,previous.duration/combinedDuration);
    if(joinedVibratoRate)previous.bowVibratoRateCurve=joinedVibratoRate;
+   if(previous.bowedTremolo?.mode!=='measured'){
+    const rateCurve=joinBowTremoloRate(previous.bowedTremolo?.rateCurve,note.bowedTremolo?.rateCurve,previous.duration/combinedDuration);
+    if(rateCurve)previous.bowedTremolo={...(previous.bowedTremolo??note.bowedTremolo??{strokes:3}),mode:'unmeasured',rateHz:rateCurve[0].hz,rateCurve};
+   }
    if(previous.bowVibratoStart!==undefined){
     previous.bowVibratoStart*=previous.duration/combinedDuration;
    }else if(note.bowVibratoStart!==undefined&&!previous.vibrato){
@@ -134,7 +138,7 @@ export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infi
   const pressureCurve=sliceBellowsPressureCurve(n.bellowsPressureCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
   const bowExpressionCurve=sliceBellowsPressureCurve(n.bowExpressionCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
   const vibratoStart=clipBowVibrato(n.bowVibratoStart,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
-  return [{...n,start:onset,duration,...(n.bowVibratoStart!==undefined?{bowVibratoStart:vibratoStart,bowVibratoRateCurve:vibratoStart===undefined?undefined:sliceBowVibratoRate(n.bowVibratoRateCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration),vibrato:vibratoStart!==undefined}:{}),...(bowExpressionCurve?{bowExpressionCurve,bowExpression:bowExpressionCurve[0].pressure}:{}),gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
+  return [{...n,start:onset,duration,...(n.bowedTremolo?.rateCurve?{bowedTremolo:clipBowedTremolo(n.bowedTremolo,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration)}:{}),...(n.bowVibratoStart!==undefined?{bowVibratoStart:vibratoStart,bowVibratoRateCurve:vibratoStart===undefined?undefined:sliceBowVibratoRate(n.bowVibratoRateCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration),vibrato:vibratoStart!==undefined}:{}),...(bowExpressionCurve?{bowExpressionCurve,bowExpression:bowExpressionCurve[0].pressure}:{}),gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
    ...(pressureCurve?{bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve[0].pressure}:{})}].filter(n=>n.gate>0);
  });
 }

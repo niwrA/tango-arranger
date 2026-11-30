@@ -97,7 +97,7 @@ defineExpose({cancelGestures});
 <template>
  <DigitalInstrumentSurface ref="surface" :bowed-chords="bowedChords" :current-bowed-chord="currentBowedChord" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
   compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony" :chords="chords"
-  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @vibrato="input.vibrato" @sample-hints="warmGuitarChordSamples">
+  @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch" @vibrato="input.vibrato" @tremolo="input.tremolo" @sample-hints="warmGuitarChordSamples">
   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
  </DigitalInstrumentSurface>
  <p v-if="audioError" role="status">{{audioError}}</p>

@@ -1,4 +1,4 @@
-import {validBowVibratoRateCurve} from './violinCapture';
+import {validBowTremoloRateCurve,validBowVibratoRateCurve} from './violinCapture';
 import {validGuitarSetup} from './guitarFretboard';
 import type {TangoGesture} from './tangoGestures';
 import type {Note} from './music';
@@ -7,6 +7,7 @@ import {validBellowsPressure,validBellowsPressureCurve} from './bellowsPressureC
 export type RecordedPerformanceFields=Pick<Note,'technique'|'bowDirection'|'accent'|'bowedTremolo'|'bowExpression'|'bowExpressionCurve'|'bowVibratoStart'|'bowVibratoRateCurve'|'guitarAttack'|'guitarTechnique'|'guitarCaptureSetup'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
 
 export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedPerformanceFields {
+ const {rateCurve,...tremolo}=n.bowedTremolo??{strokes:3 as const};
  return {
   ...(validBowVibratoRateCurve(n.bowVibratoRateCurve)?{bowVibratoRateCurve:n.bowVibratoRateCurve.map(p=>({...p}))}:{}),
   ...(n.bowVibratoStart!==undefined&&Number.isFinite(n.bowVibratoStart)&&n.bowVibratoStart>=0&&n.bowVibratoStart<1?{bowVibratoStart:n.bowVibratoStart}:{}),
@@ -15,7 +16,7 @@ export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedP
   ...(n.technique!==undefined?{technique:n.technique}:{}),
   ...(n.bowDirection!==undefined?{bowDirection:n.bowDirection}:{}),
   ...(n.accent!==undefined?{accent:n.accent}:{}),
-  ...(n.bowedTremolo!==undefined?{bowedTremolo:{...n.bowedTremolo}}:{}),
+  ...(n.bowedTremolo?{bowedTremolo:{...tremolo,...(validBowTremoloRateCurve(rateCurve)?{rateCurve:rateCurve.map(p=>({...p}))}:{})}}:{}),
   ...(n.guitarAttack!==undefined?{guitarAttack:n.guitarAttack}:{}),
   ...(n.guitarTechnique!==undefined?{guitarTechnique:n.guitarTechnique}:{}),
   ...(n.guitarStroke!==undefined?{guitarStroke:n.guitarStroke}:{}),

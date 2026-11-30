@@ -59,7 +59,7 @@ export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:num
    contour:event.slideTo>event.pitch?'up' as const:'down' as const,points:[{at:0,pitch:event.pitch},{at:1,pitch:event.slideTo}]}:undefined);
   playBowedInputAudio(ctx,{instrument:inst,pitch:event.pitch,velocity:event.velocity,endVelocity:event.endVelocity,durationSeconds:event.durationSeconds,
    technique:usesPizzicatoBank(inst,event.technique)?'pizzicato':'arco',expression:event.bowExpression,curve:event.bowExpressionCurve,vibratoStart:event.bowVibratoStart,vibratoRateCurve:event.bowVibratoRateCurve,
-   accent:event.accent,tremolo:event.bowedStrokeCount!==undefined?event.bowedStrokeCount/event.durationSeconds:event.bowedTremolo?.rateHz,
+   accent:event.accent,tremolo:event.bowedStrokeCount!==undefined?event.bowedStrokeCount/event.durationSeconds:event.bowedTremolo?.rateHz,tremoloRateCurve:event.bowedStrokeCount===undefined?event.bowedTremolo?.rateCurve:undefined,
    vibrato:event.vibrato,referenceHz,stringMidi:event.stringMidi,gesture},at,roomInput(ctx),bowedSampleBaseUrl);
   return;
  }

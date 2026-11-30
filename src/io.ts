@@ -1,4 +1,4 @@
-import {bowVibratoRateText,clipBowVibrato,sliceBowVibratoRate} from './violinCapture';
+import {bowTremoloRateText,sliceBowTremoloRate,bowVibratoRateText,clipBowVibrato,sliceBowVibratoRate} from './violinCapture';
 import {normalizeRecordingStudio} from './recordingStudio';
 import {bellowsPressureText,sliceBellowsPressureCurve} from './bellowsPressureCurve';
 import {bandoneonPlaybackPlan,bellowsGuideMarks,playbackNotesInRange,type BellowsGuideMark} from './arrangementPlayback';
@@ -346,9 +346,11 @@ function writeVoice(notes:Note[],bar:number,beats:number,key='C',voice?:number,s
         const vibratoXml=vibratoAt===undefined?'':'<other-technical print-object="no">tango-bow-vibrato-start:'+vibratoAt+'</other-technical>';
         const rateText=vibratoAt===undefined?'':bowVibratoRateText(sliceBowVibratoRate(latest.bowVibratoRateCurve,(begin-latest.originStart)/pressureSpan,(endSegment-latest.originStart)/pressureSpan));
         const rateXml=rateText?'<other-technical print-object="no">tango-bow-vibrato-rate:'+rateText+'</other-technical>':'';
+        const tremoloRate=pressureSpan>0&&latest.bowedTremolo?.mode!=='measured'?bowTremoloRateText(sliceBowTremoloRate(latest.bowedTremolo?.rateCurve,(begin-latest.originStart)/pressureSpan,(endSegment-latest.originStart)/pressureSpan)):'';
+        const tremoloRateXml=tremoloRate?'<other-technical print-object="no">tango-bow-tremolo-rate:'+tremoloRate+'</other-technical>':'';
         const bowStringXml=Number.isFinite(latest.bowExpression)&&Number.isInteger(latest.stringMidi)?
          '<other-technical print-object="no">tango-bow-string:'+latest.stringMidi+'</other-technical>':'';
-        const technicalXml=technicalMarks||bellowsTechnical||pressureXml||bowXml||bowStringXml||vibratoXml||rateXml?'<technical>'+technicalMarks+bellowsTechnical+pressureXml+bowXml+bowStringXml+vibratoXml+rateXml+'</technical>':'';
+        const technicalXml=technicalMarks||bellowsTechnical||pressureXml||bowXml||bowStringXml||vibratoXml||rateXml||tremoloRateXml?'<technical>'+technicalMarks+bellowsTechnical+pressureXml+bowXml+bowStringXml+vibratoXml+rateXml+tremoloRateXml+'</technical>':'';
         const notations=(tieStop||tieStart||articulationMarks||fermataXml||glissXml||tremoloXml||technicalXml||(j===0&&tupletMarks))?`<notations>${tieStop?'<tied type="stop"/>':''}${tieStart?'<tied type="start"/>':''}${fermataXml}${j===0?tupletMarks:''}${articulationMarks}${glissXml}${tremoloXml}${technicalXml}</notations>`:'';
         // A collapsed unison with the same onset can represent several source
         // events. Leave that head unmarked so the editor never guesses.

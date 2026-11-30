@@ -1,4 +1,4 @@
-import {bowVibratoRateFromText} from './violinCapture';
+import {bowTremoloRateFromText,bowVibratoRateFromText} from './violinCapture';
 import {bellowsPressureFromText,validBellowsPressure} from './bellowsPressureCurve';
 /** Robust MusicXML score-partwise reader for OMR imports and merge previews.
  * Time and divisions persist between measures. All note times are quarter-beat
@@ -265,6 +265,9 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
         if(value&&Number.isFinite(onset)&&onset>=0&&onset<1){note.bowVibratoStart=onset;note.vibrato=true;}
        }else if(isBowed&&text.startsWith('tango-bow-vibrato-rate:')){
         const curve=bowVibratoRateFromText(text.slice('tango-bow-vibrato-rate:'.length));if(curve)note.bowVibratoRateCurve=curve;
+       }else if(isBowed&&text.startsWith('tango-bow-tremolo-rate:')){
+        const rateCurve=bowTremoloRateFromText(text.slice('tango-bow-tremolo-rate:'.length));
+        if(rateCurve)note.bowedTremolo={strokes:3,mode:'unmeasured',rateHz:rateCurve[0].hz,rateCurve};
        }else if(isBowed&&text.startsWith('tango-bow-string:')){
         const string=Number(text.slice('tango-bow-string:'.length));if([28,33,38,43,55,62,69,76].includes(string))note.stringMidi=string;
        }else if(text.startsWith('tango-bellows-shake:')){
@@ -328,7 +331,7 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
        else if(descendants(child,'down-bow').length)note.bowDirection='down';
        const trem=descendants(child,'tremolo').find(t=>!t.getAttribute('type')||t.getAttribute('type')==='single');
        const strokes=Number(trem?.textContent);
-       if(strokes===1||strokes===2||strokes===3)note.bowedTremolo={strokes};
+       if(strokes===1||strokes===2||strokes===3)note.bowedTremolo={...note.bowedTremolo,strokes};
       }
       for(const mark of [...descendants(child,'glissando'),...descendants(child,'slide')]){
        const key=mark.localName+':'+(mark.getAttribute('number')||'1')+':'+note.xmlVoice+(isPiano?'':':'+note.xmlStaff);
