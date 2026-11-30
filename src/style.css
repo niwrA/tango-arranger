@@ -1530,6 +1530,12 @@ button:not(.song-cell):not(.note-grid-cell):not(.note-beat-swipe-header):not(.pe
 .capture-transport-button:disabled{opacity:.5;cursor:not-allowed}
 .capture-transport-button:focus-visible,.capture-enlarge-button:focus-visible,.capture-settings-menu>summary:focus-visible{outline:3px solid #f3d19a;outline-offset:2px}
 .capture-transport-divider{height:25px;width:1px;background:#748895;margin:0 2px}
+.capture-headphones-button{width:auto;gap:6px;padding-inline:9px;font-size:12px;white-space:nowrap}
+.mic-record-output{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;margin:5px 0;color:#d4e4ed;font-size:12px}
+.mic-record-output label{display:inline-flex;align-items:center;gap:5px;min-height:36px;font-weight:650}
+.mic-record-output input{accent-color:#86dcb7}
+.capture-enlarge-button:disabled{opacity:.55;cursor:not-allowed}
+.capture-enlarge-button[aria-pressed="true"]:disabled{opacity:.8}
 .capture-transport-status{font-size:12px;font-weight:650;color:#d5e6ef;font-variant-numeric:tabular-nums;flex:1 1 130px;min-width:110px}
 .capture-transport-extras{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .capture-transport-extras:empty{display:none}

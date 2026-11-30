@@ -12,3 +12,15 @@ export function practiceRecordingPulse(beat:number,beatsPerMeasure:number,totalB
   progress:position-wholeBeat,
  };
 }
+
+export type RecordingBeatTick={
+ phase:'count-in'|'recording';
+ beat:number;
+ measure:number|null;
+ startMs:number;
+ msPerBeat:number;
+};
+
+export function recordingBeatProgress(nowMs:number,tick:RecordingBeatTick){
+ return Math.max(0,Math.min(1,(nowMs-tick.startMs)/tick.msPerBeat));
+}

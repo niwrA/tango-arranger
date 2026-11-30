@@ -1,3 +1,8 @@
+## [Feature] Silent beat guide and headphone monitoring for microphone takes (2026-11-30)
+
+- **Note Editor → Record → Microphone** and **Tutor → Record** start silently by default, including the count-in. A large numbered guide marks the downbeat and shows progress through each beat.
+- Turn on **Headphones** before recording to enable the backing track, the audible metronome, or both. **Audition take** sits beside normal playback so you can hear the recorded notes separately.
+
 ## [Feature] Play violin chords and fingerboard harmony (2026-11-30)
 
 - **Violin → Fingerboard → Chord tones** highlights playable notes on the fingerboard. Set a reachable pair of adjacent strings and hold the bow to sound a double stop. In **Chords**, swipe across the four physical strings for rolled bows, pluck strings together in **Pizz**, or play ascending, descending, and turning arpeggios. Partial voicings are marked instead of adding impossible notes.

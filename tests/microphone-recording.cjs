@@ -16,7 +16,7 @@ const stateNames=['capturePlaying','captureRecording','captureLoopEnabled','melo
  'captureSpeed','captureTranspose','captureQuantize','captureTakeMode','studioDraftTakes','studioSelected','studioSerial','studioStored','studioSelectedTake','studioPass','studioTransportPass','studioPunch','studioPunchStart','studioPunchEnd','studioMuteBacking','studioPassEvents',
  'heldCaptureKeys','captureMonitorPitches','captureHeldDisplay','captureViolinTraces',
  'capturePlayBar','capturePlayBeat','captureFeedback','captureSession','captureClickSynth',
- 'captureDurationQuantize','captureKind','captureFirst','captureLast','captureBarNumbers','captureIsGuitar','captureReferenceHz','captureTaps','rhythmCaptureTaps','instrumentCaptureEvents','instrumentCaptureBase','instrumentCaptureSession','instrumentCaptureRangeMatches','rhythmStart','rhythmEnd','captureInputSource','captureMuteBacking',
+ 'captureDurationQuantize','captureKind','captureFirst','captureLast','captureBarNumbers','captureIsGuitar','captureReferenceHz','captureTaps','rhythmCaptureTaps','instrumentCaptureEvents','instrumentCaptureBase','instrumentCaptureSession','instrumentCaptureRangeMatches','rhythmStart','rhythmEnd','captureInputSource','microphoneHeadphones','microphoneBacking','microphoneMetronome','microphoneBeatTick',
  'microphoneStatus','microphoneEstimate','microphoneSensitivity','microphoneInputDb',
  'microphoneMonitoring','microphoneListening','microphoneStarting','microphoneSessionShift',
  'microphoneThresholdDb','microphoneScoreShift','microphoneDisplayShift','microphoneStream',
@@ -92,7 +92,7 @@ function harness(){
  }
  const tone={Synth,PolySynth:Synth,immediate:()=>100,getTransport:()=>transport,getContext:()=>({rawContext:sharedAudioContext}),
   getDraw:()=>({schedule:callback=>callback()}),Frequency:pitch=>({toFrequency:()=>pitch})};
- const ctx={...loadModule('recordingStudio'),...loadModule('midiCapture'),...loadModule('tempoExpressions'),beatOffsetTicks:(beat,PPQ)=>Math.round(beat*PPQ)+'i',midiPedalEvents:ref([]),console,module:{exports:{}},ref,computed,watch:(target,callback)=>watches.push({target,callback}),
+ const ctx={...loadModule('recordingStudio'),...loadModule('midiCapture'),...loadModule('tempoExpressions'),beatOffsetTicks:(beat,PPQ)=>Math.round(beat*PPQ)+'i',midiPedalEvents:ref([]),console,module:{exports:{}},ref,shallowRef:ref,computed,watch:(target,callback)=>watches.push({target,callback}),
   project:ref({bars:[{chord:'C',section:'A'}],beats:4,bpm:120,transposeSemitones:0,melodyDucking:{enabled:false}}),
   active:ref('notes'),noteInst:ref('Voice'),noteEditorTab:ref('capture'),noteLoopFrom:ref(1),noteLoopTo:ref(1),
   score:ref({Voice:[]}),INSTRUMENTS:['Voice'],Tone:tone,
@@ -119,7 +119,7 @@ function harness(){
   playExpressiveEvent:(_audio,event,time)=>expressive.push({event,time}),
   detectMonophonicPitch:()=>ctx.estimate,
   estimate:{midi:69,frequency:440,clarity:0.99},sampleAmplitude:0.1,
-  clearInterval(){},performanceTicker:null,noteLoopSession:0,rhythmLoopSession:0,
+  clearInterval(){},performance:{now:()=>1000},performanceTicker:null,noteLoopSession:0,rhythmLoopSession:0,
   synth:null,loopSynth:null,rhythmLoopSynth:null,instrumentSynths:new Map(),samplePlayers:new Map(),
   releaseCapturePianoKey(){throw Error('No held keyboard keys are part of these microphone cases');},
   requestAnimationFrame:callback=>{frames.set(++frameId,callback);return frameId;},
@@ -146,7 +146,6 @@ function harness(){
  const api=ctx.module.exports,state=api.state;
  state().captureInputSource.value='microphone';
  state().captureQuantize.value='0.25';
- state().captureMuteBacking.value=false;
  function change(target,value){target.value=value;for(const item of watches)if(item.target===target)item.callback(value);}
  function frame(beat,audioSeconds){
   const s=state(),lead=s.captureCountIn.value&&s.captureRecording.value?ctx.project.value.beats:0;
@@ -238,6 +237,7 @@ function harness(){
  });
  await check('recording uses one frozen key for backing, tuner and saved score notes',async()=>{
   const h=harness(),unlock=deferred();h.unlocks.push(unlock.promise);
+  h.state().microphoneHeadphones.value=true;
   h.ctx.project.value.transposeSemitones=2;h.state().captureTranspose.value=12;
   h.ctx.score.value.Voice=[{pitch:60,start:0,duration:1}];
   const starting=h.api.recordFromMicrophone();await settle();
@@ -263,7 +263,7 @@ function harness(){
   assert.equal(h.state().instrumentCaptureSession.value.source,'microphone');
  });
  await check('backing notes, slides, gesture contours and count-in share microphone transposition',async()=>{
-  const h=harness();h.ctx.project.value.transposeSemitones=2;h.state().captureTranspose.value=12;
+  const h=harness();h.state().microphoneHeadphones.value=true;h.ctx.project.value.transposeSemitones=2;h.state().captureTranspose.value=12;
   h.ctx.score.value.Voice=[{pitch:60,start:0,duration:1},{pitch:65,start:1,duration:1,slideTo:67},
    {pitch:62,start:2,duration:1,gesture:{kind:'sirena',contour:'up',points:[{at:0,pitch:62},{at:1,pitch:64}],partner:[{at:0,pitch:50},{at:1,pitch:52}]}}];
   assert.equal(await h.api.startCaptureTransport(true),14);
@@ -275,6 +275,26 @@ function harness(){
   assert.deepEqual(Array.from(h.modeled[2].event.gesture.partner,point=>point.pitch),[64,66]);
   h.transport.repeats.find(item=>item.interval==='4n').callback(0);
   assert.deepEqual(h.countIn[0],{instrument:'Piano',pitch:74});h.api.stopPlayback();
+ });
+ await check('recording without headphones and a headphones session can choose either cue independently',async()=>{
+  for(const [headphones,track,click] of [[false,true,true],[true,false,true],[true,true,false],[true,true,true]]){
+   const h=harness(),s=h.state();
+   s.microphoneHeadphones.value=headphones;
+   s.microphoneBacking.value=track;
+   s.microphoneMetronome.value=click;
+   h.ctx.score.value.Voice=[{pitch:60,start:0,duration:1}];
+   await h.api.startCaptureTransport(true);
+   const beat=h.transport.repeats.find(item=>item.interval==='4n').callback;
+   for(let i=0;i<5;i++)beat(100+i*.5);
+   h.transport.repeats.find(item=>item.interval==='1m').callback(102);
+   assert.equal(h.countIn.length,headphones&&track?4:0);
+   assert.equal(h.modeled.length,headphones&&track?1:0);
+   assert.equal(h.state().captureClickSynth.calls.length,headphones&&click?5:0);
+   assert.equal(s.microphoneBeatTick.value.measure,1);
+   assert.equal(s.microphoneBeatTick.value.beat,1);
+   h.api.stopPlayback();
+   assert.equal(s.microphoneBeatTick.value,null);
+  }
  });
  await check('instrument and rhythm recording ignore the microphone key shift',async()=>{
   for(const [editor,source] of [['notes','instrument'],['rhythm','microphone']]){
