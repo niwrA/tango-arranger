@@ -6,7 +6,7 @@ const source=fs.readFileSync(path.join(root,'src/pitchPostprocess.ts'),'utf8');
 const output=ts.transpileModule(source,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
 assert.deepEqual((output.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error),[]);
 const mod={exports:{}};vm.runInNewContext('(function(module,exports){'+output.outputText+'\n})',{})(mod,mod.exports);
-const {reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS,correctHarmonicFrames}=mod.exports;
+const {reprocessPitchFrames,quantizeMicrophoneNotes,DEFAULT_PITCH_POSTPROCESS,correctHarmonicFrames}=mod.exports;
 const settings=(extra={})=>({...DEFAULT_PITCH_POSTPROCESS,...extra});
 const frames=(notes,offset=0)=>notes.map((n,i)=>({timeSeconds:i*0.05,beat:offset+i*0.1,
   midi:n,frequencyHz:null,clarity:n===null?null:0.99,levelDbfs:n===null?-88:-42}));
@@ -110,6 +110,14 @@ test('articulated sixteenths in 2/4 retain repeated notes and grid durations at 
   assert.deepEqual(Array.from(notes,n=>n.startBeat),Array.from({length:8},(_,i)=>i*.25));
   assert.ok(notes.every(n=>n.durationBeats===.25));
  }
+});
+test('snapped microphone notes stay monophonic without changing raw events',()=>{
+ const raw=[{pitch:62,startBeat:.14,durationBeats:.27,supportFrames:5},{pitch:70,startBeat:.21,durationBeats:.05,supportFrames:2},
+  {pitch:64,startBeat:.51,durationBeats:.3},{pitch:65,startBeat:.76,durationBeats:.14}];
+ const before=JSON.stringify(raw);
+ const snapped=quantizeMicrophoneNotes(raw,2,.25,.5);
+ assert.deepEqual(Array.from(snapped,n=>[n.pitch,n.startBeat,n.durationBeats]),[[62,.25,.25],[64,.5,.25],[65,.75,.5]]);
+ assert.equal(JSON.stringify(raw),before);
 });
 test('violin range rejects impossible low subharmonics and stale count-in frames',()=>{
  const input=frames([74,74,41,41,41,77,77,77],0);

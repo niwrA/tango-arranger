@@ -1,3 +1,14 @@
+## Microphone transcription and take timing (2026-12-01)
+
+- Short, repeated notes are separated more reliably, including in 2/4. Recording keeps later notes if the first microphone frame arrives late.
+- **Raw** shows the detected note timing. **Draft** and **Snapped** apply the chosen timing grids without replacing the original take.
+
+## [Feature] Playable bandoneon chord shapes (2026-11-30)
+
+- **Bandoneon → Chords** highlights available chord buttons for the current Pull or Push layout. Play the real buttons one at a time or hold the suggested Bass and Right-hand reeds separately or together.
+- Shapes keep the selected slash bass, physical button identity and bellows direction in recording. A chord that doesn’t fit offers guidance, not fabricated notes.
+- Chord shortcuts retain defining extensions, such as the flattened ninth, and label reduced voicings.
+
 ## [Feature] Silent beat guide and headphone monitoring for microphone takes (2026-11-30)
 
 - **Note Editor → Record → Microphone** and **Tutor → Record** start silently by default, including the count-in. A large numbered guide marks the downbeat and shows progress through each beat.

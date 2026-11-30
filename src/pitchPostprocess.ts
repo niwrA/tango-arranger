@@ -186,33 +186,44 @@ export function reprocessPitchFrames(
   group.push(s);
  }
  close();
- const result:ProcessedPitchNote[]=[];
- for(let i=0;i<groups.length;i++){
-  const g=groups[i];
+ const detected:ProcessedPitchNote[]=[];
+ for(const g of groups){
   if(g.length<2||g.at(-1)!.time-g[0].time<0.045)continue;
   const rawPitch=options.pitchMode==='onset'?median(g.slice(0,3).map(s=>s.pitch)):median(g.map(s=>s.pitch));
   const pitch=clamp(Math.round(rawPitch+clamp(options.pitchBiasCents,-50,50)/100),0,127);
-  const start=snap(g[0].beat,options.onsetGridBeats);
-  const endRaw=Math.min(totalBeats,g.at(-1)!.beat+interval);
-  const soundingDuration=Math.max(0,endRaw-g[0].beat);
-  const next=groups.slice(i+1).find(x=>x.length>=2&&x.at(-1)!.time-x[0].time>=0.045);
-  const nextStart=next?snap(next[0].beat,options.onsetGridBeats):Infinity;
-  const spacing=nextStart-start;
-  // Short articulation on adjacent grid slots is not a written rest.
-  const inferred=options.durationGridBeats>0&&spacing>0&&spacing<=options.durationGridBeats+1e-6&&soundingDuration>=spacing*0.25?spacing:soundingDuration;
-  const duration=snap(inferred,options.durationGridBeats);
-  const minimum=options.durationGridBeats>0?options.durationGridBeats:0.025;
-  const durationBeats=clamp(Math.max(minimum,duration),0,totalBeats-start);
-  if(durationBeats<=0)continue;
-  result.push({startBeat:Number(start.toFixed(6)),durationBeats:Number(durationBeats.toFixed(6)),pitch,
-   intonationCents:Math.round((rawPitch-pitch)*100),
+  const startBeat=g[0].beat;
+  const durationBeats=Math.min(totalBeats,g.at(-1)!.beat+interval)-startBeat;
+  detected.push({startBeat,durationBeats,pitch,intonationCents:Math.round((rawPitch-pitch)*100),
    vibrato:options.detectVibrato&&hasLikelyVibrato(g),supportFrames:g.length});
  }
- for(let i=0;i<result.length-1;i++){
-  // Never allow quantization to create overlapping same-voice notes.
-  const maxLength=result[i+1].startBeat-result[i].startBeat;
-  if(maxLength<=0){const discard=result[i].supportFrames>=result[i+1].supportFrames?i+1:i;result.splice(discard,1);i=Math.max(-1,i-2);continue;}
-  result[i].durationBeats=Number(Math.min(result[i].durationBeats,maxLength).toFixed(6));
+ return quantizeMicrophoneNotes(detected,totalBeats,options.onsetGridBeats,options.durationGridBeats);
+}
+
+/** Apply a score grid without changing the underlying detected attacks. A
+ * microphone take is monophonic, unlike the general MIDI/instrument recorder. */
+export function quantizeMicrophoneNotes<T extends {startBeat:number;durationBeats?:number;supportFrames?:number}>(
+ notes:readonly T[],totalBeats:number,onsetGrid:number,durationGrid:number
+):Array<T&{durationBeats:number}>{
+ if(!Number.isFinite(totalBeats)||totalBeats<=0)return [];
+ const attacks=new Map<number,T&{durationBeats:number}>();
+ const confidence=(n:T)=>n.supportFrames??n.durationBeats??0;
+ for(const note of notes){
+  const rawDuration=note.durationBeats??0;
+  if(!Number.isFinite(note.startBeat)||note.startBeat<0||note.startBeat>=totalBeats||!Number.isFinite(rawDuration)||rawDuration<=0)continue;
+  const snapped=snap(note.startBeat,onsetGrid);
+  const bounded=snapped<totalBeats?snapped:onsetGrid>0?Math.max(0,(Math.ceil(totalBeats/onsetGrid)-1)*onsetGrid):note.startBeat;
+  const startBeat=Math.min(Number(bounded.toFixed(6)),totalBeats-1e-6);
+  const previous=attacks.get(startBeat);
+  // Compare before quantization so a weak, short candidate cannot replace a sustained note.
+  if(!previous||confidence(note)>confidence(previous))attacks.set(startBeat,{...note,startBeat,durationBeats:rawDuration});
  }
- return result;
+ const result=[...attacks.values()].sort((a,b)=>a.startBeat-b.startBeat);
+ return result.flatMap((note,i)=>{
+  const rawDuration=note.durationBeats;
+  const next=result[i+1]?.startBeat??totalBeats;
+  // Short articulation on an adjacent grid slot need not be written as a rest.
+  const length=Math.max(durationGrid,snap(rawDuration,durationGrid));
+  const durationBeats=Number(Math.min(length,next-note.startBeat).toFixed(6));
+  return durationBeats>0?[{...note,durationBeats}]:[];
+ });
 }

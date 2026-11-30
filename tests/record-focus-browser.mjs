@@ -588,6 +588,74 @@ test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard
  assert.deepEqual(errors,[]);
 });
 
+test('Bandoneon Chords plays separate physical bass and treble reeds with no false reversal',async t=>{
+ const h=await recordFocus(t,'Bandoneon I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm/F';});
+ const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
+ await input.getByRole('checkbox',{name:'Reattack held buttons on reversal'}).check();
+ await input.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=input.getByRole('region',{name:'Bandoneon chord shapes',exact:true});
+ const bass=deck.getByRole('button',{name:/^Bass /}),treble=deck.getByRole('button',{name:/^Right-hand reeds /});
+ assert.ok(await bass.isEnabled());assert.ok(await treble.isEnabled());
+ assert.equal(await input.locator('.is-chord-button').count(),4);
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const left=await h.point(bass,211),right=await h.point(treble,212);
+ await h.touch('touchStart',[left]);assert.equal(await bass.getAttribute('aria-pressed'),'true');assert.equal(await treble.getAttribute('aria-pressed'),'false');
+ await h.touch('touchStart',[left,right]);assert.equal(await treble.getAttribute('aria-pressed'),'true');
+ assert.ok(await input.getByRole('button',{name:'→ Push · Close ←'}).isDisabled());
+ await h.page.waitForTimeout(155);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.ok(notes.some(n=>n.staffOverride===2&&n.pitchMidi%12===5));
+ assert.deepEqual(new Set(notes.filter(n=>n.staffOverride===1).map(n=>n.pitchMidi%12)),new Set([2,5,9]));
+ assert.equal(new Set(notes.map(n=>n.bandoneonButtonId)).size,4);
+ assert.ok(notes.every(n=>n.bellowsDirection==='pull'));
+});
+
+test('Bandoneon overlapping physical and chord contacts sustain until the last release',async t=>{
+ const h=await recordFocus(t,'Bandoneon I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm/F';});
+ const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
+ await input.getByRole('checkbox',{name:'Reattack held buttons on reversal'}).check();
+ await input.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=input.getByRole('region',{name:'Bandoneon chord shapes'});
+ const bass=deck.getByRole('button',{name:/^Bass /}),treble=deck.getByRole('button',{name:/^Right-hand reeds /});
+ const reed=input.locator('.is-chord-button').and(input.getByRole('button',{name:/^Right /})).first();
+ const bassKey=input.locator('.is-chord-button').and(input.getByRole('button',{name:/^Left /})).first();
+ const push=input.getByRole('button',{name:'→ Push · Close ←'});
+ const settings=h.dialog.locator('summary[aria-label="Recording settings"]');
+ await settings.click();
+ for(const name of ['Note start grid','Note duration grid']){
+  await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ }
+ await settings.click();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const orders=[
+  {key:reed,first:reed,second:treble,id:51,groupStillHeld:true},
+  {key:reed,first:treble,second:reed,id:53,groupStillHeld:false},
+  {key:bassKey,first:bassKey,second:bass,id:55,groupStillHeld:true},
+ ];
+ for(const {key,first,second,id,groupStillHeld} of orders){
+  const one=await h.point(first,id),two=await h.point(second,id+1);
+  await h.touch('touchStart',[one]);
+  await h.touch('touchStart',[one,two]);
+  assert.ok(await push.isDisabled(),'Any held chord shortcut locks the bellows direction');
+  await h.page.waitForTimeout(80);
+  await h.touch('touchEnd',[one]);
+  assert.match(await key.getAttribute('class'),/\bis-held\b/);
+  assert.equal(await push.isDisabled(),groupStillHeld,'The reversal lock follows the shortcut contact');
+  await h.page.waitForTimeout(125);
+  await h.touch('touchEnd');
+  assert.equal(await input.locator('.capture-bandoneon-key.is-held').count(),0);
+ }
+ const pointer=(target,type,pointerId)=>target.dispatchEvent(type,{pointerId,button:0,pointerType:'touch'});
+ await pointer(bassKey,'pointerdown',61);await pointer(bass,'pointerdown',62);
+ await pointer(bassKey,'pointercancel',61);
+ assert.match(await bassKey.getAttribute('class'),/\bis-held\b/);
+ await pointer(bass,'pointercancel',62);
+ assert.equal(await input.locator('.capture-bandoneon-key.is-held').count(),0);
+ const notes=await h.finish();
+ assert.equal(notes.length,7,'An overlapping note is attacked and recorded once per gesture');
+ assert.ok(notes.every(n=>n.bellowsDirection==='pull'));
+});
+
 test('Violin Harmony sets reachable physical double stops and only plays when the player bows',async t=>{
  const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm';p.bars[1].chord='C';});
  const input=h.dialog.getByRole('region',{name:'Playable violin input'});
@@ -911,6 +979,23 @@ test('Native text selection interrupts a held piano chord without leaving its ne
  assert.equal(await chord.getAttribute('aria-pressed'),'true');
  await h.touch('touchCancel');
  assert.equal(await chord.getAttribute('aria-pressed'),'false');
+});
+
+test('Bandoneon labels a playable reduced ninth in either bellows direction',async t=>{
+ const h=await recordFocus(t,'Bandoneon I',{width:390,height:844},undefined,p=>{
+  p.transposeSemitones=0;p.bars[0].chord='C7b9,C7b5';
+ });
+ const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
+ await input.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=input.getByRole('region',{name:'Bandoneon chord shapes'});
+ const reduced=deck.getByText('Reduced voicing · some chord tones are omitted.');
+ await reduced.waitFor();
+ assert.ok(await deck.getByRole('button',{name:/^Right-hand reeds /}).isEnabled());
+ await input.getByRole('button',{name:'→ Push · Close ←'}).click();
+ await reduced.waitFor();
+ assert.ok(await deck.getByRole('button',{name:/^Right-hand reeds /}).isEnabled());
+ await deck.getByRole('button',{name:/^C7(?:b|♭)5$/}).click();
+ await reduced.waitFor({state:'hidden'});
 });
 
 test('Violin finger vibrato starts on a second touch and vertical bow direction is independent from pressure',async t=>{
