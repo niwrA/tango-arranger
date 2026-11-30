@@ -48,8 +48,11 @@ export function useExpressiveRecordInput(sink:Sink){
    :g?.kind==='sirena'&&validPitch(from)&&validPitch(peak)?{gesture:{kind:'sirena' as const,contour:peak>=from?'rise_fall' as const:'fall_rise' as const,points:[{at:0,pitch:from},{at:.5,pitch:peak},{at:1,pitch:from}]}}
    :g?.kind==='latigo'&&validPitch(from)&&validPitch(end)?{gesture:{kind:'latigo' as const,contour:end>=from?'up' as const:'down' as const,points:[{at:0,pitch:from},{at:.52,pitch:from},{at:1,pitch:end}]}}
    :{};
+  const guitarGesture=event.guitarGesture?{...event.guitarGesture,points:event.guitarGesture.points
+   .map(point=>({...point,pitch:sink.writePitch(point.pitch)}))}:undefined;
+  const recordedGuitarGesture=guitarGesture?.points.every(p=>validPitch(p.pitch))?guitarGesture:undefined;
   const curve=captureBellowsPressureCurve(key.pressureSamples,key.start,beat);
-  sink.record({startBeat:key.start,...(durationBeats>=1e-6?{durationBeats}:{}),pitch:'approachSlideFrom' in stringExpression?end:key.pitch,...stringExpression,
+  sink.record({startBeat:key.start,...(durationBeats>=1e-6?{durationBeats}:{}),pitch:'approachSlideFrom' in stringExpression?end:key.pitch,...stringExpression,...(recordedGuitarGesture?{gesture:recordedGuitarGesture}:{}),
    ...(key.attack.stringMidi!==undefined?{stringMidi:key.attack.stringMidi}:{}),
    ...(key.attack.staffOverride!==undefined?{staffOverride:key.attack.staffOverride}:{}),
    velocity:key.attack.velocity,...recordedPerformanceFields({...key.attack,bellowsPressureCurve:key.attack.bowExpression===undefined?curve:undefined,bowExpressionCurve:key.attack.bowExpression!==undefined?curve:undefined})});

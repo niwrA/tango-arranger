@@ -1,3 +1,4 @@
+import type {GuitarSetup} from './guitarFretboard';
 import type {GuitarInputGrip} from './guitarInputGesture';
 import {solveGuitarVoicing} from './guitarVoicing';
 import {guitarHarmonies,soundingChord} from './music';
@@ -17,11 +18,11 @@ export function guitarInputHarmony(chord:string,beats:number,beat:number,key:str
  }catch{return undefined;}
 }
 
-export function guitarHarmonyGrip(harmony:GuitarInputHarmony):GuitarInputGrip|undefined{
+export function guitarHarmonyGrip(harmony:GuitarInputHarmony,setup?:GuitarSetup):GuitarInputGrip|undefined{
  const classes=harmony.pitchClasses;
  const [shape]=solveGuitarVoicing({pitchClasses:classes,rootPitchClass:classes[0],bassPitchClass:harmony.bass,
   requiredPitchClasses:classes.length<=4?classes:[classes[0],classes[1],classes[3]],
-  minNotes:3,maxNotes:6,difficulty:'intermediate',preferredPosition:2,limit:1}).shapes;
+  minNotes:3,maxNotes:6,setup,difficulty:'intermediate',preferredPosition:2,limit:1}).shapes;
  if(!shape)return;
  const result:[number|null,number|null,number|null,number|null,number|null,number|null]=[null,null,null,null,null,null];
  for(const position of shape.positions)result[6-position.stringNumber]=position.fret;

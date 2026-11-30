@@ -1,7 +1,9 @@
+import {validGuitarSetup} from './guitarFretboard';
+import type {TangoGesture} from './tangoGestures';
 import type {Note} from './music';
 import {validBellowsPressure,validBellowsPressureCurve} from './bellowsPressureCurve';
 
-export type RecordedPerformanceFields=Pick<Note,'technique'|'bowDirection'|'accent'|'bowedTremolo'|'bowExpression'|'bowExpressionCurve'|'guitarAttack'|'guitarTechnique'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
+export type RecordedPerformanceFields=Pick<Note,'technique'|'bowDirection'|'accent'|'bowedTremolo'|'bowExpression'|'bowExpressionCurve'|'guitarAttack'|'guitarTechnique'|'guitarCaptureSetup'|'guitarStroke'|'guitarRightFinger'|'guitarFret'|'bandoneonButtonId'|'bellowsDirection'|'bellowsPressure'|'bellowsPressureCurve'|'bellowsAttack'|'bellowsShake'>;
 
 export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedPerformanceFields {
  return {
@@ -15,6 +17,8 @@ export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedP
   ...(n.guitarTechnique!==undefined?{guitarTechnique:n.guitarTechnique}:{}),
   ...(n.guitarStroke!==undefined?{guitarStroke:n.guitarStroke}:{}),
   ...(n.guitarRightFinger!==undefined?{guitarRightFinger:n.guitarRightFinger}:{}),
+  ...(n.guitarCaptureSetup&&validGuitarSetup(n.guitarCaptureSetup)?{guitarCaptureSetup:{...n.guitarCaptureSetup,
+    ...(n.guitarCaptureSetup.tuning?{tuning:[...n.guitarCaptureSetup.tuning]}:{})}}:{}),
   ...(n.guitarFret!==undefined?{guitarFret:n.guitarFret}:{}),
   ...(n.bandoneonButtonId!==undefined?{bandoneonButtonId:n.bandoneonButtonId}:{}),
   ...(n.bellowsDirection!==undefined?{bellowsDirection:n.bellowsDirection}:{}),
@@ -26,6 +30,6 @@ export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedP
 }
 
 export type RecordSurfaceAttack={
- id:string; at:number; pitch:number; velocity:number; physicalKey:string; pianoSurface?:true; stringMidi?:number; staffOverride?:1|2;
+ id:string; at:number; pitch:number; velocity:number; physicalKey:string; pianoSurface?:true;liveMotion?:true; stringMidi?:number; staffOverride?:1|2;
 } & RecordedPerformanceFields;
-export type RecordSurfaceRelease={id:string;at:number;cancelled?:boolean;damped?:boolean;stringGesture?:import('./violinCapture').ViolinCaptureDecision};
+export type RecordSurfaceRelease={id:string;at:number;cancelled?:boolean;damped?:boolean;guitarGesture?:TangoGesture;stringGesture?:import('./violinCapture').ViolinCaptureDecision};

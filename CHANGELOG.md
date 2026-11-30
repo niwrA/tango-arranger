@@ -1,3 +1,8 @@
+## [Feature] Two-hand guitar and held-button bandoneon gestures (2026-11-30)
+
+- **Guitar → Record** adds **Fret + strum**, Drop D and DADGAD tuning, capo, Hybrid attack, and separate slide and bend modes. Existing tap-to-play and chord grips stay available.
+- **Bandoneon → Record** can reattack held buttons when you reverse bellows direction, using each button’s correct Pull or Push pitch. The existing direction lock remains the default.
+
 ## [Feature] Expressive piano recording (2026-11-30)
 
 - **Note Editor → Record** now lets you split the piano into separately navigable left- and right-hand keyboards, drag across white or black keys, and adjust touch velocity.

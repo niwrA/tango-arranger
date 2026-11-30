@@ -1,5 +1,5 @@
 import {noteSoundingDuration,type Note} from './music';
-import {guitarNaturalHarmonicPosition,guitarPitchCandidates,guitarPosition} from './guitarFretboard';
+import {guitarNaturalHarmonicPosition,guitarPitchCandidates,guitarPosition,validGuitarSetup} from './guitarFretboard';
 export {isGuitarInstrument as isGuitarPart} from './guitarFretboard';
 
 // Kept structural so an audio-only copy never has to rewrite the persisted note.
@@ -11,6 +11,7 @@ type GuitarNote=Note&{
  guitarAttack?:'pick'|'finger';
 };
 export type GuitarAudioEvent={
+ liveMotion?:true;
  guitarAttack?:'pick'|'finger';
  guitarStringMidi?:number;
  guitarFret?:number;
@@ -34,7 +35,8 @@ export function guitarAudioExpression(note:Note,soundingBeats:number,transpose:n
  const physical=n.guitarTechnique==='natural-harmonic'&&n.stringMidi!==undefined&&n.guitarFret!==undefined
   ?guitarNaturalHarmonicPosition(n.pitch+transpose,n.stringMidi,n.guitarFret)
   :undefined;
- const location=physical?{guitarStringMidi:physical.stringMidi,guitarFret:physical.fret}:guitarSampleLocation(n.pitch+transpose,n.stringMidi,n.guitarFret);
+ const capture=n.guitarCaptureSetup&&validGuitarSetup(n.guitarCaptureSetup)&&n.stringMidi!==undefined?guitarPosition(n.pitch+transpose,n.stringMidi,n.guitarCaptureSetup):undefined;
+ const location=capture&&capture.fret===n.guitarFret?{guitarStringMidi:capture.stringMidi,guitarFret:capture.fret}:physical?{guitarStringMidi:physical.stringMidi,guitarFret:physical.fret}:guitarSampleLocation(n.pitch+transpose,n.stringMidi,n.guitarFret);
  return {
   ...location,guitarAttack:n.guitarAttack,
   guitarTechnique:n.guitarTechnique,guitarStroke:n.guitarStroke,guitarRightFinger:n.guitarRightFinger,
@@ -55,7 +57,7 @@ export function guitarPlaybackNotes(notes:readonly Note[],end=Infinity,beatsPerM
   const pitch=n.pitch+transpose;
   if(n.guitarTechnique==='natural-harmonic')
    return n.stringMidi===undefined||n.guitarFret===undefined?undefined:guitarNaturalHarmonicPosition(pitch,n.stringMidi,n.guitarFret)?.stringMidi;
-  if(n.stringMidi!==undefined)return guitarPosition(pitch,n.stringMidi)?.stringMidi;
+  if(n.stringMidi!==undefined)return guitarPosition(pitch,n.stringMidi,n.guitarCaptureSetup)?.stringMidi;
   const candidates=guitarPitchCandidates(pitch);
   return candidates.length===1?candidates[0].stringMidi:undefined;
  };
