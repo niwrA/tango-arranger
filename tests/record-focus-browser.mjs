@@ -548,3 +548,97 @@ test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard
  assert.equal(await dialog.locator('.bowed-input').count(),0);
  assert.deepEqual(errors,[]);
 });
+
+test('Guitar Chords view plucks on contact and records real two-way swipes without autoplay',async t=>{
+ const h=await recordFocus(t,'Guitar I',{width:834,height:1194},undefined,p=>{
+  p.transposeSemitones=0;p.bars[0].chord='Em,G';
+ });
+ const guitar=h.dialog.getByRole('region',{name:'Playable guitar'});
+ await guitar.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=guitar.getByRole('region',{name:'Playable guitar chord strips'});
+ const em=deck.getByRole('group',{name:'Em chord strip',exact:true});
+ const g=deck.getByRole('group',{name:'G chord strip',exact:true});
+ await g.waitFor();
+ assert.equal(await em.locator('[data-string-number]').count(),6);
+ assert.equal(await em.locator('.strip-string:not(.is-muted)').count(),6);
+ assert.equal(await g.locator('.strip-string:not(.is-muted)').count(),6);
+ assert.equal(await h.dialog.getByText('Smart Play',{exact:true}).count(),0);
+ await h.button('Count-in on').click();
+ await h.button('Record and play').click();
+ await h.button('Stop recording').waitFor();
+ const strings=em.locator('.strip-string:not(.is-muted)');
+ assert.ok(await strings.count()>=3);
+ const low=await h.point(strings.first(),191), high=await h.point(strings.last(),191);
+ await h.touch('touchStart',[low]);
+ await strings.first().evaluate(e=>{if(!e.classList.contains('is-sounding'))throw Error('Pointerdown did not immediately pluck');});
+ await h.page.waitForTimeout(120);
+ await h.touch('touchMove',[high]);
+ await h.page.waitForTimeout(120);
+ await h.touch('touchEnd');
+ await h.page.waitForTimeout(420);
+ await h.touch('touchStart',[high]);
+ await h.page.waitForTimeout(120);
+ await h.touch('touchMove',[low]);
+ await h.page.waitForTimeout(120);
+ await h.touch('touchEnd');
+ await h.page.waitForTimeout(560);
+ const notes=await h.finish();
+ assert.ok(notes.filter(n=>n.guitarStroke==='down').length>=2);
+ assert.ok(notes.filter(n=>n.guitarStroke==='up').length>=2);
+ assert.ok(notes.every(n=>Number.isInteger(n.stringMidi)&&Number.isInteger(n.guitarFret)));
+ assert.ok(notes.every(n=>[4,7,11].includes(n.pitchMidi%12)));
+ const review=h.page.locator('#note-panel-capture .capture-draft-review[open]');
+ assert.ok(await review.getByRole('button',{name:'Apply to Guitar I',exact:true}).isVisible());
+});
+
+
+test('Capo and Muted chord strips play a loaded nylon recording with a short muted tail',async t=>{
+ const h=await recordFocus(t,'Guitar I',{width:834,height:1194},async({page})=>{
+  await page.evaluate(()=>{
+   const decoded=new WeakSet();
+   const proto=AudioContext.prototype,decode=proto.decodeAudioData;
+   proto.decodeAudioData=function(...args){return decode.apply(this,args).then(buffer=>{decoded.add(buffer);return buffer;});};
+   window.guitarChordVoices=[];
+   const src=AudioBufferSourceNode.prototype,start=src.start,stop=src.stop;
+   src.start=function(...args){if(decoded.has(this.buffer))window.guitarChordVoices.push({node:this,start:args[0]});return start.apply(this,args);};
+   src.stop=function(...args){const voice=window.guitarChordVoices.find(v=>v.node===this);if(voice)voice.end=args[0];return stop.apply(this,args);};
+  });
+ },p=>{p.transposeSemitones=0;p.bars[0].chord='F#m';});
+ const guitar=h.dialog.getByRole('region',{name:'Playable guitar'});
+ await guitar.getByLabel('Capo').selectOption('2');
+ await guitar.getByLabel('Guitar articulation').selectOption('damp');
+ await guitar.getByRole('button',{name:'Chords',exact:true}).click();
+ const strip=guitar.getByRole('group',{name:'F#m chord strip',exact:true});
+ const first=strip.locator('.strip-string:not(.is-muted)').first();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const point=await h.point(first,192);
+ await h.touch('touchStart',[point]);
+ await h.page.waitForFunction(()=>window.guitarChordVoices.some(x=>x.end>x.start&&x.end-x.start<.14));
+ await h.page.waitForTimeout(140);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.equal(notes[0].guitarCaptureSetup.capo,2);
+ assert.equal(notes[0].pitchMidi,42);
+ assert.equal(notes[0].guitarTechnique,'damp');
+});
+
+test('Opening Chords in cold Free Play warms nylon without sounding a note',async t=>{
+ const h=await openFocusedInstrument(t,'Guitar I',[{pitch:52,start:0,duration:1}]);
+ await h.page.evaluate(()=>{
+  const decoded=new WeakSet();
+  window.guitarWarmEvents={ready:0,sounded:0};
+  const audio=AudioContext.prototype,decode=audio.decodeAudioData;
+  audio.decodeAudioData=function(...args){return decode.apply(this,args).then(buffer=>{decoded.add(buffer);window.guitarWarmEvents.ready++;return buffer;});};
+  const src=AudioBufferSourceNode.prototype,start=src.start;
+  src.start=function(...args){if(decoded.has(this.buffer))window.guitarWarmEvents.sounded++;return start.apply(this,args);};
+ });
+ await h.button('Free Play').click();
+ const pane=h.dialog.getByRole('region',{name:'Instrument Free Play'});
+ await pane.getByRole('button',{name:'Chords',exact:true}).click();
+ await h.page.waitForFunction(()=>window.guitarWarmEvents.ready>=6);
+ await h.page.waitForLoadState('networkidle');
+ assert.equal(await h.page.evaluate(()=>window.guitarWarmEvents.sounded),0);
+ const string=pane.getByRole('group',{name:'Em chord strip',exact:true}).locator('button[data-string-number="6"]');
+ await string.focus();await h.page.keyboard.press('Enter');
+ await h.page.waitForFunction(()=>window.guitarWarmEvents.sounded>0);
+ assert.deepEqual(h.errors,[]);
+});
