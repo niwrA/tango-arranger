@@ -1,3 +1,24 @@
+## Next major milestone — expressive instruments and recording studio (2026-11-30)
+
+Ordered implementation queue, coordinated with existing TA-PLAY/TA-EDIT tasks below. The six linked feature PRs contain specifications, not runtime implementations; adopt completed functionality, rebase each independent branch on current main before implementation, and merge in order. Urgent regressions and data-loss fixes remain higher priority. Independent asset evaluation or device testing may proceed in parallel.
+
+| Order | Feature specification PR | Existing tasks | Status |
+|---|---|---|---|
+| 1 | [#79 Violin and contrabass expressive input](https://github.com/niwrA/tango-arranger/pull/79) | TA-PLAY-08/21 | Spec ready |
+| 2 | [#80 Expressive piano input](https://github.com/niwrA/tango-arranger/pull/80) | TA-PLAY-06/21 | Spec ready |
+| 3 | [#81 Advanced guitar and bandoneon](https://github.com/niwrA/tango-arranger/pull/81) | TA-PLAY-17–20 | Spec ready |
+| 4 | [#82 Recording studio and takes](https://github.com/niwrA/tango-arranger/pull/82) | TA-PLAY-03/12/16, TA-EDIT-CORE | Spec ready |
+| 5 | [#83 Smart Play across families](https://github.com/niwrA/tango-arranger/pull/83) | TA-PLAY-09/21 | Spec ready |
+| 6 | [#84 Audio realism and input consolidation](https://github.com/niwrA/tango-arranger/pull/84) | TA-PLAY-10–14/22, TA-VIOLIN-SAMPLES-26, TA-AUDIO-26 | Spec ready |
+
+Preserve one authoritative session/transport, score model, typed instrument event contract and transaction path. Existing guitar and bandoneon components and pressure capture, legacy bowed strings and piano, raw/snapped take review and harmony assistance are baseline to extend, not reimplement. Require actual build, regression, browser and physical-device acceptance; do not mark prior TA-PLAY work complete merely on specification merge. Genre profile work (#73) remains separate.
+
+### Parallel usability review — source audit, not device acceptance
+
+See [usability audit and prioritized follow-ups](docs/usability-audit-2026-11-30.md). Address scope safety and accessibility regressions first; schedule broader UX improvements after or alongside the six features where they do not conflict. The audit is an evidence-based candidate backlog, not a claim that every concern is a reproduced runtime defect.
+
+---
+
 ## Immediate development priority — unified musical composition and editing
 
 This is the active delivery sequence, ahead of the older engineering backlog below (except urgent regressions or data-loss fixes). Baseline: [14eefaad](https://github.com/niwrA/tango-arranger/commit/14eefaad) and [892e9ea](https://github.com/niwrA/tango-arranger/commit/892e9ea). The aim is a musically intelligent composition and arrangement workspace, not merely a generator with a note editor. Score and note grid are equal editing surfaces; the same musical commands, selection, creation defaults, transactions and history must serve both. Reuse the arrangement engine for local generation rather than duplicating musical rules.
