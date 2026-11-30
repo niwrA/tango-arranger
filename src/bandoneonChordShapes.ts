@@ -1,7 +1,7 @@
 import {midiName,parsePitch,sectionKey,type Project} from './music';
 import {pitchClass,resolveSmartHarmony,type SmartHarmony} from './smartHarmony';
 import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from './bandoneonLayout';
-export type BandoneonChordShape={bass?:BandoneonButton;reeds:BandoneonButton[];complete:boolean;highlight:string[]};
+export type BandoneonChordShape={bass?:BandoneonButton;reeds:BandoneonButton[];complete:boolean;reduced?:boolean;highlight:string[]};
 export function bandoneonChordPalette(p:Project,bar:number){
  const first=p.bars[bar],key=first?sectionKey(p,first.section):'C',shift=p.transposeSemitones??0;
  const map=new Map<string,SmartHarmony>();
@@ -19,13 +19,16 @@ export function bandoneonChordPalette(p:Project,bar:number){
 }
 
 /** Suggest only real buttons in the current direction. For a shortcut to a
- * full voicing, a slash bass must lie below every reed and the right hand
+ * playable shortcut, a slash bass must lie below every reed and the right hand
  * must fit a small cluster. The geometry is conservative, not a fingering guarantee. */
 export function bandoneonChordShape(layout:PhysicalBandoneonLayout,direction:BellowsDirection,chord:SmartHarmony):BandoneonChordShape{
  const pcs=chord.pitchClasses,bassPc=chord.bass??pcs[0];
- const chordTones=pcs.slice(0,4);
- const remaining=chordTones.filter(pc=>pc!==bassPc);
- const targets=chordTones.length<4?chordTones:remaining.length===3?remaining:[chordTones[0],chordTones[1],chordTones[3]];
+ const [root,quality,fifth,seventhOrSixth,...extensions]=pcs;
+ // Bass may cover a defining chord tone. Choose colour and quality before
+ // a plain fifth or root doubling when only three reeds are available.
+ const priority=[quality,seventhOrSixth,...extensions,...(pitchClass(fifth-root)!==7?[fifth]:[]),root,fifth];
+ const targets=pcs.length<4?[...pcs]:[...new Set(priority.filter(pc=>pc!==undefined&&pc!==bassPc))].slice(0,3);
+ const reduced=pcs.some(pc=>pc!==bassPc&&!targets.includes(pc));
  const pitches=(b:BandoneonButton)=>b[direction];
  const rank=(buttons:BandoneonButton[],center:number)=>[...buttons].sort((a,b)=>Math.abs(pitches(a)-center)-Math.abs(pitches(b)-center)||a.id.localeCompare(b.id));
  const basses=rank(layout.buttons.filter(b=>b.hand==='left'&&pitchClass(pitches(b))===bassPc),48).slice(0,5);
@@ -46,7 +49,7 @@ export function bandoneonChordShape(layout:PhysicalBandoneonLayout,direction:Bel
   }
   if(options.every(a=>a.length>0))find([],0);
  }
- if(best)return {bass:best.bass,reeds:best.reeds,complete:true,highlight:[best.bass.id,...best.reeds.map(b=>b.id)]};
+ if(best)return {bass:best.bass,reeds:best.reeds,complete:true,...(reduced?{reduced:true}:{}),highlight:[best.bass.id,...best.reeds.map(b=>b.id)]};
  return {bass:basses[0],reeds:[],complete:false,highlight:layout.buttons
   .filter(b=>pcs.includes(pitchClass(pitches(b)))||b.hand==='left'&&pitchClass(pitches(b))===bassPc).map(b=>b.id)};
 }

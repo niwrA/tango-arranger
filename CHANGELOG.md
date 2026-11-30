@@ -2,6 +2,7 @@
 
 - **Bandoneon → Chords** highlights available chord buttons for the current Pull or Push layout. Play the real buttons one at a time or hold the suggested Bass and Right-hand reeds separately or together.
 - Shapes keep the selected slash bass, physical button identity and bellows direction in recording. A chord that doesn’t fit offers guidance, not fabricated notes.
+- Chord shortcuts retain defining extensions, such as the flattened ninth, and label reduced voicings.
 
 ## [Feature] Playable piano chord strips (2026-11-30)
 

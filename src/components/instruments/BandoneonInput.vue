@@ -139,7 +139,8 @@ defineExpose({cancelGestures});
      :aria-pressed="group.buttons.length>0&&group.buttons.every(b=>held.includes(b.id))"
      @pointerdown.prevent="groupDown($event,group.buttons)" @pointerup="groupUp" @pointercancel="groupUp" @lostpointercapture="groupUp"
      @click="groupTap($event,group.buttons)">{{group.name}} <small>{{buttonPitches(group.buttons)}}</small></button>
-    <small v-if="shape?.complete">Play the highlighted buttons or hold either side here.</small>
+    <small v-if="shape?.complete && shape.reduced">Reduced voicing · some chord tones are omitted.</small>
+    <small v-else-if="shape?.complete">Play the highlighted buttons or hold either side here.</small>
     <small v-else>No full shape on {{direction}}. Try the other direction or play the highlighted buttons.</small>
    </div>
   </div>

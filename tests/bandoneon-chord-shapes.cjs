@@ -20,4 +20,18 @@ assert.ok(seventh.complete&&seventh.reeds.some(b=>b.pull%12===5));
 assert.equal(bandoneonChordPalette(p,0)[0].symbol,'Dm/F');
 p.transposeSemitones=2;
 assert.equal(bandoneonChordPalette(p,0)[0].symbol,'Em/G');
+p.transposeSemitones=0;p.bars[0].chord='C7b9,C7b5';
+for(const dir of ['pull','push']){
+ const flatNine=bandoneonChordShape(layout,dir,smartHarmonyAt(p,0,0));
+ assert.ok(flatNine.complete&&flatNine.reduced);
+ assert.equal(flatNine.bass[dir]%12,0,'C remains in the bass');
+ assert.deepEqual(new Set(flatNine.reeds.map(b=>b[dir]%12)),new Set([1,4,10]));
+}
+const altered=smartHarmonyAt(p,0,2);
+assert.ok(altered.pitchClasses.includes(6));
+for(const dir of ['pull','push']){
+ const flatFifth=bandoneonChordShape(layout,dir,altered);
+ assert.ok(flatFifth.complete&&!flatFifth.reduced);
+ assert.ok(flatFifth.reeds.some(b=>b[dir]%12===6));
+}
 console.log('PASS real push/pull reeds, slash bass, complete sevenths, concert keys and truthful incomplete layouts');

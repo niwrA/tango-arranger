@@ -874,3 +874,20 @@ test('Native text selection interrupts a held piano chord without leaving its ne
  await h.touch('touchCancel');
  assert.equal(await chord.getAttribute('aria-pressed'),'false');
 });
+
+test('Bandoneon labels a playable reduced ninth in either bellows direction',async t=>{
+ const h=await recordFocus(t,'Bandoneon I',{width:390,height:844},undefined,p=>{
+  p.transposeSemitones=0;p.bars[0].chord='C7b9,C7b5';
+ });
+ const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
+ await input.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=input.getByRole('region',{name:'Bandoneon chord shapes'});
+ const reduced=deck.getByText('Reduced voicing · some chord tones are omitted.');
+ await reduced.waitFor();
+ assert.ok(await deck.getByRole('button',{name:/^Right-hand reeds /}).isEnabled());
+ await input.getByRole('button',{name:'→ Push · Close ←'}).click();
+ await reduced.waitFor();
+ assert.ok(await deck.getByRole('button',{name:/^Right-hand reeds /}).isEnabled());
+ await deck.getByRole('button',{name:/^C7(?:b|♭)5$/}).click();
+ await reduced.waitFor({state:'hidden'});
+});
