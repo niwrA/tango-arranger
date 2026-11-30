@@ -350,3 +350,75 @@ test('Bandoneon Record uses the available width in compact and full-screen layou
  assert.ok(inner.width>=outer.width-18,`Compact keyboard must follow panel width: ${inner.width}/${outer.width}`);
  assert.equal(await compact.getByRole('button',{name:'Bandoneon',exact:true}).getAttribute('aria-pressed'),'true');
 });
+
+test('Record Focus two-hand guitar freezes the grip for a strum and keeps Drop D slide metadata',async t=>{
+ const {page,button,dialog,touch,point,finish}=await recordFocus(t,'Guitar I',{width:834,height:1194});
+ const guitar=dialog.locator('.guitar-input');
+ const key=(string,fret)=>guitar.locator('button[data-string-midi="'+string+'"][data-fret="'+fret+'"]');
+ const bass=key(40,2),higher=key(40,4);
+ await guitar.getByLabel('Guitar tuning').selectOption('dropD');
+ await guitar.getByLabel('Capo').selectOption('2');
+ assert.match(await key(40,0).innerText(),/E2/);
+ await guitar.getByLabel('Capo').selectOption('0');
+ assert.match(await key(40,0).innerText(),/D2/);
+ await button('Fret + strum').click();
+ await button('Hybrid').click();
+ await button('Count-in on').click();await button('Record and play').click();await button('Stop recording').waitFor();
+ const pad=guitar.getByRole('group',{name:'Guitar strum strings, low strings first'});
+ const lowStrum=pad.getByRole('button',{name:/Strum string 6/});
+ const highStrum=pad.getByRole('button',{name:/Strum string 1/});
+ await bass.scrollIntoViewIfNeeded();const finger=await point(bass,1);
+ await touch('touchStart',[finger]);
+ assert.equal(await bass.getAttribute('aria-pressed'),'true');
+ assert.equal(await guitar.locator('.guitar-input-key.is-sounding').count(),0);
+ const pluck=await point(lowStrum,2);
+ await touch('touchStart',[finger,pluck]);
+ await touch('touchMove',[finger,await point(highStrum,2)]);
+ await page.waitForTimeout(140);await touch('touchEnd');
+ await page.waitForTimeout(180);
+ await highStrum.focus();await page.keyboard.press('Enter');
+ await page.waitForTimeout(230);
+ await button('Play notes').click();
+ await guitar.getByLabel('Finger motion').selectOption('slide');
+ const slideStart=await point(bass,3),slideEnd=await point(higher,3);
+ await touch('touchStart',[slideStart]);await page.waitForTimeout(75);
+ await touch('touchMove',[slideEnd]);await page.waitForTimeout(90);await touch('touchEnd');
+ await page.waitForTimeout(150);
+ await touch('touchStart',[slideStart]);await touch('touchMove',[slideEnd]);await touch('touchCancel');
+ const notes=await finish();
+ assert.ok(notes.some(n=>n.stringMidi===40&&n.pitchMidi===39&&n.guitarFret===2&&n.guitarAttack==='pick'));
+ assert.ok(notes.some(n=>n.stringMidi===64&&n.guitarAttack==='finger'));
+ const slides=notes.filter(n=>n.gesture?.kind==='portamento');
+ assert.equal(slides.length,1);assert.equal(slides[0].gesture.points[0].pitch,39);assert.equal(slides[0].gesture.points.at(-1).pitch,41);
+ assert.equal(slides[0].guitarCaptureSetup.tuning[0],38);
+});
+
+test('Record Focus can reattack two held bisonoric buttons at the same reversal',async t=>{
+ const {page,button,dialog,touch,point,finish}=await recordFocus(t,'Bandoneon I',{width:834,height:1194});
+ const input=dialog.getByRole('region',{name:'Expressive bandoneon recording'});
+ const reverse=input.getByRole('checkbox',{name:'Reattack held buttons on reversal'});
+ await reverse.check();
+ await input.getByRole('slider',{name:'Bellows pressure'}).fill('1.15');
+ const keys=input.locator('.capture-bandoneon-key').filter({visible:true});
+ const picks=await keys.evaluateAll(all=>all.map((el,i)=>({i,t:el.title})).filter(e=>{
+  const m=e.t.match(/pull (\S+) \/ push (\S+)/);return m&&m[1]!==m[2];
+ }).slice(0,2).map(e=>e.i));
+ assert.equal(picks.length,2);
+ const [one,two]=picks.map(i=>keys.nth(i));
+ await button('Count-in on').click();await button('Record and play').click();await button('Stop recording').waitFor();
+ await one.scrollIntoViewIfNeeded();await two.scrollIntoViewIfNeeded();
+ await touch('touchStart',[await point(one,11),await point(two,12)]);
+ await page.waitForTimeout(160);
+ const push=button('→ Push · Close ←');assert.equal(await push.isEnabled(),true);
+ await push.evaluate(el=>el.click());
+ assert.match(await one.getAttribute('class'),/\bis-held\b/);assert.match(await two.getAttribute('class'),/\bis-held\b/);
+ await page.waitForTimeout(140);await touch('touchEnd');
+ const notes=await finish();
+ for(const id of new Set(notes.map(n=>n.bandoneonButtonId))){
+  const pair=notes.filter(n=>n.bandoneonButtonId===id);assert.equal(pair.length,2);
+  assert.deepEqual(pair.map(n=>n.bellowsDirection),['pull','push']);
+  assert.notEqual(pair[0].pitchMidi,pair[1].pitchMidi);
+  assert.ok(pair.every(n=>n.bellowsPressure===1.15));
+ }
+ assert.equal(new Set(notes.map(n=>n.bandoneonButtonId)).size,2);
+});

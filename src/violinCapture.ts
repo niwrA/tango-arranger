@@ -2,8 +2,8 @@
  * Semitone cell positions are schematic. This records an expressive intent,
  * not measured vibrato frequency/depth or a physical fingertip position. */
 export type ViolinCaptureSample={pitch:number;x:number;t:number};
-export type ViolinCaptureMode='auto'|'notes'|'slide'|'vibrato';
-export type ViolinCaptureDecision={kind:'note'|'slide'|'vibrato'|'sirena';startPitch:number;endPitch:number;peakPitch?:number};
+export type ViolinCaptureMode='auto'|'notes'|'slide'|'vibrato'|'sirena'|'latigo';
+export type ViolinCaptureDecision={kind:'note'|'slide'|'vibrato'|'sirena'|'latigo';startPitch:number;endPitch:number;peakPitch?:number};
 function movementReversals(values:number[],deadband:number):number {
  let last=0,reversals=0;
  for(let i=1;i<values.length;i++){
@@ -27,10 +27,11 @@ export function classifyViolinCapture(samples:readonly ViolinCaptureSample[],mod
  const elapsed=Math.max(0,samples[samples.length-1].t-samples[0].t);
  const peak=Math.abs(Math.max(...pitches)-start)>=Math.abs(Math.min(...pitches)-start)
   ?Math.max(...pitches):Math.min(...pitches);
+ if(mode==='latigo'&&end!==start)return {kind:'latigo',startPitch:start,endPitch:end};
  const pitchTurns=movementReversals(pitches,0.5);
  // A large return sweep is a *candidate* sirena; annotate as one gesture
  // rather than storing duplicate note attacks for intermediate pitches.
- if(mode==='auto'&&elapsed>=140&&samples.length>=5&&span>=3&&Math.abs(end-start)<=1&&pitchTurns>=1)
+ if((mode==='sirena'&&span>=2)||(mode==='auto'&&elapsed>=140&&samples.length>=5&&span>=3&&Math.abs(end-start)<=1&&pitchTurns>=1))
   return {kind:'sirena',startPitch:start,endPitch:end,peakPitch:peak};
  // A deliberate move to a different semitone is a portamento into the final
  // written pitch. Never infer a slide from a shaky hold on the same cell.

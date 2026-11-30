@@ -1,6 +1,6 @@
 # 3. Advanced guitar and bandoneon performance gestures
 
-Status: specification only; implementation pending. Baseline 6e54f43bf79a9b265d1d350c07a684f2c9b35571. Delivery order 3/6; depends on accepted interfaces from phase 2; independent preparatory work may run in parallel. Existing work: TA-PLAY-17–20. Reconcile against current main before implementing; adopt completed functionality, never duplicate it. See PROJECT-BOARD.MD and the existing TA-PLAY plans.
+Status: implementation under validation; see the acceptance record below. Baseline 6e54f43bf79a9b265d1d350c07a684f2c9b35571. Delivery order 3/6; depends on accepted interfaces from phase 2; independent preparatory work may run in parallel. Existing work: TA-PLAY-17–20. Reconcile against current main before implementing; adopt completed functionality, never duplicate it. See PROJECT-BOARD.MD and the existing TA-PLAY plans.
 
 ## Goal and scope
 
@@ -22,3 +22,10 @@ Use one semantic event contract, physical voice lifecycle and existing transport
 Test simultaneous fretting/strumming, grip changes, alternate picking, same-pitch strings, slide cancellation, capos/transposition, held-button reversal with multiple buttons, pressure replay, and stop during async audio startup. Physical iPad two-hand testing required.
 
 Run npm run build, npm run test:regression and relevant production browser suites; wire new behavioral tests into CI. Do not claim physical-device or musician acceptance from source assertions or viewport emulation. Record actual results, unresolved limitations and migration ownership. The PR is not complete merely because UI controls exist.
+
+## Implementation and validation record
+
+- Advanced Guitar Record extends the existing attack engine. Fret contacts take precedence over the current chord/open/muted grip while held; each strum snapshots it at onset. Hybrid uses pick on bass strings and fingers on the treble. Alternate tuning and capo use the shared physical positioning and voicing solver. Assisted compás remains limited to standard tuning without a capo.
+- Explicit slide and bend use bounded pitch waypoints in the score key. A canceled touch is not recorded. The live and take paths use the nylon model for continuous pitch instead of inventing missing sample layers. A portable project retains alternate setup metadata. Standard-tuned MusicXML/TAB retains the written pitch, omits misleading string/fret markings for altered setups, and does not promise identical external gesture playback.
+- Bandoneon defaults to locking direction during a hold. Optional reversal ends all old attacks before starting any new attacks on the same timestamp, using the active layout’s pitches and current expression. Physical hold IDs remain distinct; tuner, practice controls and legacy lock are unchanged.
+- Physical iPad two-hand testing and musician sign-off are not covered by automated validation.

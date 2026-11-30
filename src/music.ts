@@ -1,3 +1,4 @@
+import {guitarPitchAtFret,type GuitarSetup} from './guitarFretboard';
 import type {BellowsPressureCurve} from './bellowsPressureCurve';
 import {arrangeGuitarMeasure,guitarArrangementLane,GUITAR_PATTERNS,type GuitarMeasureInput,type GuitarPattern,type GuitarShapeCache} from './guitarArrangement';
 import {type CustomBandoneonContext} from './bandoneonLayoutFormat';
@@ -70,7 +71,7 @@ export type PianoGlissando={interval:number;keys:'white'|'black'|'chromatic';bea
 export type StringGlissando={interval:number;beats:number};
 export type BowedTremolo={strokes:1|2|3;rateHz?:number;mode?:'measured'|'unmeasured'};
 export type PianoFinger=1|2|3|4|5;
-export type Note = { pianoFinger?:PianoFinger; guitarAttack?:'pick'|'finger'; guitarTechnique?:'pluck'|'damp'|'let-ring'|'tremolo'|'hammer-on'|'pull-off'|'natural-harmonic'; guitarStroke?:'down'|'up'; guitarRightFinger?:'p'|'i'|'m'|'a'; guitarFret?:number; guitarBarre?:'start'|'stop'; bellowsDirection?:'pull'|'push'; bellowsPressure?:number; bellowsPressureCurve?:BellowsPressureCurve; bellowsShake?:number; bellowsAttack?:'short'|'knee'|'arrastre'; bandoneonButtonId?:string; editId?:string; staffOverride?:1|2; xmlOctaveShift?:number; pianoPedalOffset?:number; stringGlissando?:StringGlissando; bowedTremolo?:BowedTremolo; pianoGlissando?:PianoGlissando; pianoPedalBeats?:number; leadToken?:string; lyric?:string; lyric2?:string; syllabic2?:'single'|'begin'|'middle'|'end'; melisma?:boolean; melisma2?:boolean; syllabic?:'single'|'begin'|'middle'|'end'; articulation?:Exclude<Articulation,'auto'>; pitch:number; start:number; duration:number; gate?:number; velocity?:number; accent?:boolean; technique?:'pizzicato'|'arco'; source?:'generated'|'imported'|'manual'; slideTo?:number; approachSlideFrom?:number; vibrato?:boolean; swellTo?:number; subito?:DynamicMark; gesture?:TangoGesture; rhythmSource?:RhythmAttachment; xmlStaff?:number; xmlVoice?:string; xmlTieContinuation?:boolean; stringMidi?:number; handPosition?:string; bowDirection?:'up'|'down'; finger?:'0'|'1'|'2'|'3'|'4'|'T' };
+export type Note = { bowExpression?:number; bowExpressionCurve?:BellowsPressureCurve; pianoFinger?:PianoFinger; guitarAttack?:'pick'|'finger'; guitarTechnique?:'pluck'|'damp'|'let-ring'|'tremolo'|'hammer-on'|'pull-off'|'natural-harmonic'; guitarStroke?:'down'|'up'; guitarRightFinger?:'p'|'i'|'m'|'a'; guitarFret?:number; guitarCaptureSetup?:GuitarSetup; guitarBarre?:'start'|'stop'; bellowsDirection?:'pull'|'push'; bellowsPressure?:number; bellowsPressureCurve?:BellowsPressureCurve; bellowsShake?:number; bellowsAttack?:'short'|'knee'|'arrastre'; bandoneonButtonId?:string; editId?:string; staffOverride?:1|2; xmlOctaveShift?:number; pianoPedalOffset?:number; stringGlissando?:StringGlissando; bowedTremolo?:BowedTremolo; pianoGlissando?:PianoGlissando; pianoPedalBeats?:number; leadToken?:string; lyric?:string; lyric2?:string; syllabic2?:'single'|'begin'|'middle'|'end'; melisma?:boolean; melisma2?:boolean; syllabic?:'single'|'begin'|'middle'|'end'; articulation?:Exclude<Articulation,'auto'>; pitch:number; start:number; duration:number; gate?:number; velocity?:number; accent?:boolean; technique?:'pizzicato'|'arco'; source?:'generated'|'imported'|'manual'; slideTo?:number; approachSlideFrom?:number; vibrato?:boolean; swellTo?:number; subito?:DynamicMark; gesture?:TangoGesture; rhythmSource?:RhythmAttachment; xmlStaff?:number; xmlVoice?:string; xmlTieContinuation?:boolean; stringMidi?:number; handPosition?:string; bowDirection?:'up'|'down'; finger?:'0'|'1'|'2'|'3'|'4'|'T' };
 // Imported project JSON is untyped. Only show or engrave explicit integers 1–5.
 export function authoredPianoFinger(note:Pick<Note,'pianoFinger'>):PianoFinger|undefined{
  const finger=note.pianoFinger;
@@ -1686,9 +1687,14 @@ export function newNoteWrittenDuration(p:Project,inst:Instrument,barIndex:number
 /** Default event attributes reflect the selected part's orchestration.
  * User-edited duration, velocity, articulation and pitch remain fully editable.
  */
-export function suggestedEditorNote(p:Project,inst:Instrument,barIndex:number,beat:number,pitch:number,duration?:number):Note {
+type CapturedGuitarPosition=Pick<Note,'guitarCaptureSetup'|'guitarFret'|'stringMidi'>;
+function capturedGuitarPitch(inst:Instrument,pitch:number,p:Project,capture?:CapturedGuitarPosition){
+ if(instrumentFamily(inst)!=='Guitar'||!capture?.guitarCaptureSetup||capture.stringMidi===undefined||capture.guitarFret===undefined)return false;
+ return guitarPitchAtFret(capture.stringMidi,capture.guitarFret,capture.guitarCaptureSetup)===pitch+(p.transposeSemitones??0);
+}
+export function suggestedEditorNote(p:Project,inst:Instrument,barIndex:number,beat:number,pitch:number,duration?:number,capture?:CapturedGuitarPosition):Note {
   const ctx=noteEditorContext(p,inst,barIndex);
-  if(!Number.isFinite(beat)||beat<0||beat>=p.beats||!writtenInstrumentPitchPlayable(inst,pitch,p))throw Error('Note outside measure or instrument range');
+  if(!Number.isFinite(beat)||beat<0||beat>=p.beats||!writtenInstrumentPitchPlayable(inst,pitch,p)&&!capturedGuitarPitch(inst,pitch,p,capture))throw Error('Note outside measure or instrument range');
   const defaultDuration=ctx.role==='chords'&&inst.startsWith('Violin')&&['arpeggio','pizzicato_arpeggio'].includes(ctx.technique??'')
     ?p.beats/4:newNoteWrittenDuration(p,inst,barIndex,beat);
   const length=Math.min(duration??defaultDuration,p.beats-beat);
@@ -1718,9 +1724,14 @@ export function replaceInstrumentMeasure(p:Project,current:Score,inst:Instrument
     if(n.bowedTremolo&&(!['Violin','Contrabass'].includes(instrumentFamily(inst))||n.technique==='pizzicato'||![1,2,3].includes(n.bowedTremolo.strokes)||n.bowedTremolo.rateHz!==undefined&&(!Number.isFinite(n.bowedTremolo.rateHz)||n.bowedTremolo.rateHz<4||n.bowedTremolo.rateHz>24)))throw Error('Invalid bowed tremolo');
     if(n.pianoGlissando){const g=n.pianoGlissando;if(instrumentFamily(inst)!=='Piano'||!Number.isInteger(g.interval)||!g.interval||n.pitch+g.interval<21||n.pitch+g.interval>108||!['white','black','chromatic'].includes(g.keys)||!Number.isFinite(g.beats)||g.beats<=0||n.start+g.beats>p.bars.length*p.beats+1e-7)throw Error('Invalid piano glissando endpoint or duration');}
     if(n.pianoPedalBeats!==undefined&&(instrumentFamily(inst)!=='Piano'||!Number.isFinite(n.pianoPedalBeats)||n.pianoPedalBeats<=0||!Number.isFinite(n.pianoPedalOffset??0)||n.start+(n.pianoPedalOffset??0)<0||n.start+(n.pianoPedalOffset??0)+n.pianoPedalBeats>p.bars.length*p.beats+1e-7))throw Error('Invalid piano pedal duration');
+    const authoredGuitar=capturedGuitarPitch(inst,n.pitch,p,n);
     if(n.gesture){
       if(n.slideTo!==undefined)throw Error('Use either a legacy slide or an expressive gesture, not both');
-      validateGesture(n,inst,n.gesture,range);
+      const shift=p.transposeSemitones??0;
+      const setupTop=authoredGuitar?guitarPitchAtFret(n.stringMidi!,(n.guitarCaptureSetup?.maxFret??19)-(n.guitarCaptureSetup?.capo??0),n.guitarCaptureSetup):undefined;
+      const setupBottom=authoredGuitar?guitarPitchAtFret(n.stringMidi!,0,n.guitarCaptureSetup):undefined;
+      validateGesture(n,inst,n.gesture,setupBottom!==undefined&&setupTop!==undefined
+       ?[Math.max(0,setupBottom-shift),Math.min(127,setupTop+2-shift)]:range);
       if(inst.startsWith('Bandoneon')&&n.gesture.points.some(pt=>!writtenInstrumentPitchPlayable(inst,pt.pitch,p)))throw Error('Gesture targets a missing bandoneon pitch');
     }
     if(n.gate!==undefined&&(!Number.isFinite(n.gate)||n.gate<=0||n.gate>1))throw Error('Note gate must be between 0 (exclusive) and 1');
@@ -1729,7 +1740,7 @@ export function replaceInstrumentMeasure(p:Project,current:Score,inst:Instrument
     if(n.vibrato!==undefined&&(typeof n.vibrato!=='boolean'||!inst.startsWith('Violin')||n.technique==='pizzicato'))throw Error('Vibrato marker requires a bowed violin note');
     if(n.swellTo!==undefined&&(!Number.isInteger(n.swellTo)||n.swellTo<1||n.swellTo>127||inst==='Piano'||n.technique==='pizzicato'))throw Error('Swell unsupported for this instrument, technique or velocity');
     if(n.articulation!==undefined&&!['staccato','marcato_staccato','legato'].includes(n.articulation))throw Error('Unsupported note articulation');
-    if(!writtenInstrumentPitchPlayable(inst,n.pitch,p)||!Number.isFinite(n.start)||!Number.isFinite(n.duration)||n.duration<=0||n.start<offset-1e-8||n.start>=hi||n.start+n.duration>p.bars.length*p.beats+1e-8)
+    if(!writtenInstrumentPitchPlayable(inst,n.pitch,p)&&!authoredGuitar||!Number.isFinite(n.start)||!Number.isFinite(n.duration)||n.duration<=0||n.start<offset-1e-8||n.start>=hi||n.start+n.duration>p.bars.length*p.beats+1e-8)
       throw Error(`Invalid ${inst} note: pitch, onset or duration outside measure`);
     return {...n,source:'manual' as const};
   }).sort((a,b)=>a.start-b.start||a.pitch-b.pitch);

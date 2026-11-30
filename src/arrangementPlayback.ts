@@ -46,13 +46,17 @@ export function arrangementEventTime(absoluteBeat:number,window:ArrangementPlayb
 export function tiedPlaybackNotes(notes:readonly Note[],instrument?:Instrument):Note[]{
  const result:Note[]=[],last=new Map<string,Note>();
  for(const note of [...notes].sort((a,b)=>a.start-b.start||a.pitch-b.pitch)){
-  const key=[note.pitch,note.xmlStaff??1,note.xmlVoice??'',instrument&&isGuitarPart(instrument)?note.stringMidi??'':''].join(':');
+  const key=[note.pitch,note.xmlStaff??1,note.xmlVoice??'',note.bowExpression!==undefined||instrument&&isGuitarPart(instrument)?note.stringMidi??'':''].join(':');
   const previous=last.get(key);
   if(note.xmlTieContinuation&&previous&&Math.abs(previous.start+previous.duration-note.start)<1e-5){
    const audible=note.start-previous.start+noteSoundingDuration(note);
    const combinedDuration=note.start+note.duration-previous.start;
    const pressureCurve=joinBellowsPressureCurves(previous.bellowsPressureCurve,note.bellowsPressureCurve,previous.duration/combinedDuration,bellowsNotePressure(previous),bellowsNotePressure(note));
    if(pressureCurve)previous.bellowsPressureCurve=pressureCurve;
+   if(previous.bowExpression!==undefined||note.bowExpression!==undefined){
+    const bowCurve=joinBellowsPressureCurves(previous.bowExpressionCurve,note.bowExpressionCurve,previous.duration/combinedDuration,previous.bowExpression??1,note.bowExpression??1);
+    if(bowCurve)previous.bowExpressionCurve=bowCurve;
+   }
    previous.duration=combinedDuration;
    previous.gate=audible/previous.duration;
   }else{
@@ -119,7 +123,8 @@ export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infi
   const onset=Math.max(start,n.start),duration=Math.min(end,n.start+n.duration)-onset;
   if(duration<=1e-7)return [];
   const pressureCurve=sliceBellowsPressureCurve(n.bellowsPressureCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
-  return [{...n,start:onset,duration,gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
+  const bowExpressionCurve=sliceBellowsPressureCurve(n.bowExpressionCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
+  return [{...n,start:onset,duration,...(bowExpressionCurve?{bowExpressionCurve,bowExpression:bowExpressionCurve[0].pressure}:{}),gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
    ...(pressureCurve?{bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve[0].pressure}:{})}].filter(n=>n.gate>0);
  });
 }
