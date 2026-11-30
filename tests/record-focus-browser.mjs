@@ -722,6 +722,10 @@ test('Compact piano toolbar clearly selects a view, defaults to five voicings, a
  assert.deepEqual(await voicings.evaluateAll(elements=>elements.map(el=>el.dataset.register)),['higher','higher','default','lower','lower']);
  assert.equal(await strip.locator('.is-bass').count(),3);
  assert.ok((await strip.locator('.is-bass').allTextContents()).every(label=>/^\d(?:–\d)?$/.test(label.trim())));
+ assert.ok(await strip.locator('.is-bass').evaluateAll(buttons=>buttons.every(button=>{
+  const r=button.getBoundingClientRect(),diagram=button.querySelector('svg').getBoundingClientRect(),oct=button.querySelector('.bass-octave').getBoundingClientRect();
+  return diagram.left>=r.left&&diagram.right<=oct.left&&oct.right<=r.right;
+ })),'Bass diagrams and octave markers fit even in the phone layout');
  assert.equal(await voicings.first().locator('svg .is-key-active').count(),4);
  assert.equal(await voicings.first().innerText(),'','No tiny visible pitch or inversion text');
  await inversions.selectOption('7');assert.equal(await voicings.count(),7);

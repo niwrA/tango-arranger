@@ -134,9 +134,9 @@ const diagrams=computed(()=>new Map(props.strips.map(strip=>{
 .piano-voicings{display:grid;gap:.18rem}
 .piano-zone{display:flex;align-items:center;justify-content:center;gap:.15rem;min-height:39px;border:1px solid #abb7b1;border-radius:.30rem;background:#f6eee1;color:#252d32;padding:.19rem .32rem;font:inherit;font-size:.79rem;touch-action:none}
 .piano-zone.is-default{background:#fff1d5;border-color:#9c612f;box-shadow:inset 0 0 0 1px #c58c56}
-.piano-zone.is-bass{background:#d0dfda;border-color:#98ada7}
-.bass-octave{font-size:.72rem;min-width:1.4rem;text-align:center;font-variant-numeric:tabular-nums;font-weight:650}
-.mini-piano{display:block;width:100%;max-width:112px;height:21px;overflow:visible;pointer-events:none}
+.piano-zone.is-bass{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.28rem;justify-items:stretch;background:#d0dfda;border-color:#98ada7}
+.bass-octave{font-size:.72rem;min-width:1.4rem;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650}
+.mini-piano{display:block;width:100%;min-width:0;max-width:112px;height:21px;overflow:hidden;pointer-events:none}
 .mini-piano rect{fill:#fffcf4;stroke:#616671;stroke-width:.75}
 .mini-piano .mini-black{fill:#252a34;stroke:#242831}
 .mini-piano .is-key-active{fill:#bb542a;stroke:#703212}
