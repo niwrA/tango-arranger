@@ -62,7 +62,6 @@ import {guitarAttackBeats,guitarViewCue} from './guitarPracticeCues';
 import {practiceMidi} from './learnPitch';
 import {vocalPhrases,suggestVocalAlignment,alignedLyric} from './vocalPhraseAlignment';
 import {detectMonophonicPitch} from './microphonePitch';
-import {microphoneScoreMidi} from './microphoneTuner';
 import {reprocessPitchFrames,DEFAULT_PITCH_POSTPROCESS,type PitchPostprocessOptions,type ProcessedPitchNote} from './pitchPostprocess';
 import PhrasePlanEditor from './PhrasePlanEditor.vue';
 import PerformanceChordDiagram from './PerformanceChordDiagram.vue';
@@ -2427,32 +2426,40 @@ let microphoneSource:MediaStreamAudioSourceNode|null=null;
 let microphoneAnalyser:AnalyserNode|null=null;
 let microphoneSilentSink:GainNode|null=null;
 let microphoneFrame=0;
-let microphoneActive:{pitch:number;start:number;last:number}|null=null;
-let microphoneCandidate:{pitch:number;frames:number;start:number;time:number}|null=null;
+let microphoneSignalActive=false;
 function microphoneSoundingRange(inst:string,_shift:number):readonly [number,number]|undefined{
  return inst.startsWith('Violin')?[55,103]:undefined;
 }
 let microphoneGeneration=0;
-function finishMicrophoneNote(end:number){
- const activeNote=microphoneActive;microphoneActive=null;
- if(!activeNote||!captureRecording.value||activeNote.start<0)return;
- const length=(captureLast.value-captureFirst.value+1)*project.value.beats;
- const start=Math.max(0,activeNote.start);
- const duration=Math.max(0,end-start);
- if(duration<0.12||!length)return;
- prepareInstrumentCapture(start);
- const event:InstrumentCaptureEvent={startBeat:start,durationBeats:duration,pitch:activeNote.pitch};
- recordInstrumentCapture(event);
+// Live and stopped takes are projections of the same sampled timeline.
+function refreshMicrophoneDraft():void{
+ const raw=rawPitchSession.value,s=instrumentCaptureSession.value;
+ if(!raw||raw.mode!=='recording'||!s||s.source!=='microphone'||!instrumentCaptureRangeMatches.value)return;
+ const length=(s.lastBar-s.firstBar+1)*s.beatsPerMeasure;
+ if(length<=0)return;
+ const last=rawPitchFrames.value.at(-1)?.beat??0;
+ const pass=s.loop?Math.max(0,Math.floor(last/length)):0;
+ const events:InstrumentCaptureEvent[]=[];
+ for(let p=0;p<=pass;p++){
+  const offset=p*length;
+  const frames=rawPitchFrames.value.filter(f=>f.beat!==null&&f.beat>=offset&&f.beat<offset+length)
+   .map(f=>({...f,beat:f.beat!-offset}));
+  const notes=reprocessPitchFrames(frames,pitchProcessing.value,raw.soundingTransposeSemitones,length,microphoneSoundingRange(raw.instrument,raw.soundingTransposeSemitones));
+  for(const n of notes)events.push({startBeat:n.startBeat+offset,durationBeats:n.durationBeats,pitch:n.pitch,...(n.vibrato?{vibrato:true}:{})});
+ }
+ instrumentCaptureEvents.value=events;
+ const passes=partitionStudioEvents(events,length,s.window);
+ studioPass.value=pass;
+ studioPassEvents.value=passes.get(pass)??[];
+ updateInstrumentCaptureDraft();
 }
 function stopMicrophoneCapture(){
  const wasRecording=microphoneListening.value&&!microphoneMonitoring.value&&captureRecording.value;
  microphoneGeneration++;
  if(microphoneFrame)cancelAnimationFrame(microphoneFrame);
  microphoneFrame=0;
- if(microphoneActive&&captureRecording.value){
-  try{finishMicrophoneNote(captureElapsedBeats());}catch{/* Audio transport may already be disposed. */}
- }
- microphoneActive=null;microphoneCandidate=null;microphoneEstimate.value=null;
+ if(wasRecording)refreshMicrophoneDraft();
+ microphoneSignalActive=false;microphoneEstimate.value=null;
  microphoneInputDb.value=null;microphoneMonitoring.value=false;microphoneListening.value=false;
  microphoneStarting.value=false;
  microphoneSessionShift.value=null;
@@ -2467,9 +2474,7 @@ function stopMicrophoneCapture(){
  if(wasRecording&&rawPitchSession.value?.mode==='recording'&&rawPitchFrames.value.length){
   originalMicrophoneTake.value=melodyCaptureTaps.value.map(t=>({...t}));
   reprocessPitchTake();
-  if(pitchPreviewNotes.value.length&&!rawPitchTruncated.value&&instrumentCaptureSession.value?.source==='microphone'&&!instrumentCaptureSession.value.loop){
-   instrumentCaptureEvents.value=pitchPreviewNotes.value.map(n=>({startBeat:n.startBeat,durationBeats:n.durationBeats,pitch:n.pitch,...(n.vibrato?{vibrato:true}:{})}));
-  }
+
  }
 }
 async function recordFromMicrophone(monitorOnly=false){
@@ -2565,14 +2570,13 @@ async function recordFromMicrophone(monitorOnly=false){
    // Sensitivity controls the minimum usable input level, independently of the display meter.
    // -80 dBFS at maximum sensitivity; -30 dBFS at minimum sensitivity.
    const minimumRms=Math.pow(10,microphoneThresholdDb.value/20);
-   const gain=rms>=minimumRms*(microphoneActive?0.65:1)?Math.min(128,0.08/rms):0;
+   const gain=rms>=minimumRms*(microphoneSignalActive?0.65:1)?Math.min(128,0.08/rms):0;
    const pitchSamples=new Float32Array(samples.length);
    if(gain)for(let i=0;i<samples.length;i++)pitchSamples[i]=samples[i]*gain;
    const rawEstimate=gain?detectMonophonicPitch(pitchSamples,context.sampleRate,32.7,4200):null;
    const estimate=rawEstimate&&sessionSettings.referenceA4Hz!==440
     ?{...rawEstimate,midi:practiceMidi(rawEstimate.frequency,sessionSettings.referenceA4Hz)}:rawEstimate;
-   const range=microphoneSoundingRange(sessionSettings.instrument,scoreShift);
-    const pitch=estimate&&(!range||estimate.midi>=range[0]-0.5&&estimate.midi<=range[1]+0.5)?microphoneScoreMidi(estimate.midi,scoreShift):null;
+   microphoneSignalActive=!!estimate;
    microphoneEstimate.value=estimate;
    const elapsed=monitorOnly?-1:captureElapsedBeats();
     if(!timelineReady){
@@ -2594,21 +2598,8 @@ async function recordFromMicrophone(monitorOnly=false){
       levelDbfs,sensitivityPercent:microphoneSensitivity.value,
       tempoBpm:project.value.bpm,latencyCorrectionMs:captureLatency.value
      });
+     if(!monitorOnly&&elapsed>=0&&rawBucket%4===0)refreshMicrophoneDraft();
     }else rawPitchTruncated.value=true;
-   }
-   if(elapsed>=0){
-    if(pitch!==null){
-     if(microphoneCandidate?.pitch===pitch)microphoneCandidate.frames++;
-     else microphoneCandidate={pitch,frames:1,start:elapsed,time:timeSeconds};
-     if(microphoneActive?.pitch===pitch)microphoneActive.last=elapsed;
-     else if(timeSeconds-microphoneCandidate.time>=0.025){
-      if(microphoneActive)finishMicrophoneNote(microphoneActive.last);
-      microphoneActive={pitch,start:microphoneCandidate.start,last:elapsed};
-     }
-    }else{
-     microphoneCandidate=null;
-     if(microphoneActive&&elapsed-microphoneActive.last>0.075)finishMicrophoneNote(microphoneActive.last);
-    }
    }
    microphoneFrame=requestAnimationFrame(tick);
   };
