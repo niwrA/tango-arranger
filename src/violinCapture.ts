@@ -44,6 +44,19 @@ export function classifyViolinCapture(samples:readonly ViolinCaptureSample[],mod
  return fallback;
 }
 
+export type FingerboardPitchMarker={x:number;pitch:number};
+/** Interpolate positions on a single fretless string. Marker centers label
+ * pitches but are not boundaries; gaps are playable as well. */
+export function fingerboardPitchAt(markers:readonly FingerboardPitchMarker[],x:number):number|undefined{
+ if(!markers.length||!Number.isFinite(x))return;
+ if(x<=markers[0].x)return markers[0].pitch;
+ for(let i=1;i<markers.length;i++){
+  const a=markers[i-1],b=markers[i];
+  if(x<=b.x)return a.pitch+(b.pitch-a.pitch)*(x-a.x)/Math.max(1,b.x-a.x);
+ }
+ return markers.at(-1)!.pitch;
+}
+
 /** Normalized onset of a delayed vibrato in a clipped piece of the note. */
 export function clipBowVibrato(onset:number|undefined,from:number,to:number):number|undefined{
  if(onset===undefined||!Number.isFinite(onset)||onset<0||onset>=1||onset>=to||to<=from)return;

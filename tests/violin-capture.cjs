@@ -6,6 +6,15 @@ const root=path.resolve(__dirname,'..'),app=fs.readFileSync(path.join(root,'src/
 const xml=fs.readFileSync(path.join(root,'src/io.ts'),'utf8'),notes=fs.readFileSync(path.join(root,'src/music.ts'),'utf8');
 const sample=(pitches,xs)=>pitches.map((pitch,i)=>({pitch,x:xs[i],t:i*90}));
 let count=0;function check(label,fn){fn();console.log('PASS '+label);count++;}
+check('fretless note markers interpolate pitch across and between positions',()=>{
+ const {fingerboardPitchAt}=createDomainLoader()('src/violinCapture.ts');
+ const markers=[{x:20,pitch:62},{x:60,pitch:63},{x:120,pitch:64}];
+ assert.equal(fingerboardPitchAt(markers,40),62.5);
+ assert.equal(fingerboardPitchAt(markers,61.5),63.025);
+ assert.equal(fingerboardPitchAt(markers,90),63.5);
+ assert.equal(fingerboardPitchAt(markers,0),62);
+ assert.equal(fingerboardPitchAt(markers,200),64);
+});
 check('short held note remains ordinary without expression',()=>assert.equal(decide(sample([69,69],[50,51])).kind,'note'));
 check('same-string slide records starting and ending pitches',()=>{
  const d=decide(sample([69,71,72,74],[40,55,70,86]));

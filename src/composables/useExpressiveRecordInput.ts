@@ -4,7 +4,7 @@ import type {InstrumentCaptureEvent} from '../instrumentCaptureTiming';
 import {appendBellowsPressureSample,captureBellowsPressureCurve,validBellowsPressure,type BellowsPressurePoint} from '../bellowsPressureCurve';
 
 type Voice={release:(damped?:boolean)=>void;stop:()=>void;expression?:(value:number)=>void;pitch?:(pitch:number)=>void;vibrato?:(rate:number,depth:number)=>void;tremolo?:(rate:number)=>void};
-type Held={attack:RecordSurfaceAttack;start:number;pitch:number;release?:RecordSurfaceRelease;voice?:Voice;pressure?:number;pressureSamples?:BellowsPressurePoint[];vibratoAt?:number;vibratoBeat?:number;vibratoRate?:number;vibratoDepth?:number;vibratoPoints?:BowVibratoRatePoint[];tremoloRate?:number;tremoloPoints?:BowVibratoRatePoint[]};
+type Held={attack:RecordSurfaceAttack;start:number;pitch:number;release?:RecordSurfaceRelease;voice?:Voice;pressure?:number;pressureSamples?:BellowsPressurePoint[];vibratoAt?:number;vibratoBeat?:number;vibratoRate?:number;vibratoDepth?:number;vibratoPoints?:BowVibratoRatePoint[];tremoloRate?:number;tremoloPoints?:BowVibratoRatePoint[];monitorPitch?:number};
 type Sink={
  beat:(at:number)=>number;
  writePitch:(midi:number)=>number;
@@ -87,6 +87,7 @@ export function useExpressiveRecordInput(sink:Sink){
    if(key.release)voice.release(key.release.damped);
    else{
     key.voice=voice;
+    if(key.monitorPitch!==undefined)voice.pitch?.(key.monitorPitch);
     if(key.vibratoRate!==undefined)voice.vibrato?.(key.vibratoRate,key.vibratoDepth??BOW_VIBRATO_DEFAULT_DEPTH);
     if(key.tremoloRate!==undefined&&key.tremoloRate!==event.bowedTremolo?.rateHz)voice.tremolo?.(key.tremoloRate);
     if(key.pressure!==undefined&&key.pressure!==initialPressure)voice.expression?.(key.pressure);
@@ -117,7 +118,11 @@ export function useExpressiveRecordInput(sink:Sink){
    if(key.pressureSamples&&beat>=key.start)appendBellowsPressureSample(key.pressureSamples,beat,value);
   }
  }
- function pitch(id:string,value:number){held.get(id)?.voice?.pitch?.(value);}
+ function pitch(id:string,value:number){
+  const key=held.get(id);
+  if(!key||!Number.isFinite(value)||value<0||value>127)return;
+  key.monitorPitch=value;key.voice?.pitch?.(value);
+ }
  function vibrato(id:string,at:number,rate=BOW_VIBRATO_DEFAULT,depth?:number){
   const key=held.get(id);if(!key||at<key.attack.at)return;
   const beat=beatAt(at);

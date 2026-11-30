@@ -957,7 +957,16 @@ test('A held fingerboard note follows the speed and width of a lateral vibrato g
 });
 
 test('One finger slides up and down to another note without changing gesture modes',async t=>{
- const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;},async page=>{
+  await page.addInitScript(()=>{
+   window.violinPitchRamps=[];
+   const ramp=AudioParam.prototype.exponentialRampToValueAtTime;
+   AudioParam.prototype.exponentialRampToValueAtTime=function(value,when){
+    if(value>250&&value<450)window.violinPitchRamps.push(69+12*Math.log2(value/442));
+    return ramp.call(this,value,when);
+   };
+  });
+ });
  const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
  await surface.getByRole('checkbox',{name:'Enable finger gestures'}).check();
  const position=pitch=>surface.locator(`button[data-string-midi="62"][data-pitch="${pitch}"]`);
@@ -969,18 +978,47 @@ test('One finger slides up and down to another note without changing gesture mod
  const play=async (from,to,id,rock)=>{
   const p=await h.point(position(from),id),q=await h.point(position(to),id);
   await h.touch('touchStart',[p]);await h.page.waitForTimeout(75);
-  await h.touch('touchMove',[q]);assert.equal(await position(to).getAttribute('aria-pressed'),'true');
+  const near=await h.point(position(from+Math.sign(to-from)),id);
+  await h.touch('touchMove',[{...p,x:p.x+(near.x-p.x)*.58}]);
+  await h.page.waitForFunction(expected=>window.violinPitchRamps.some(p=>Math.abs(p-expected)<.025),from+Math.sign(to-from)*.58);
+  await h.touch('touchMove',[q]);
+  await position(to).and(surface.locator('.bowed-sounding')).waitFor();
   if(rock)for(const offset of [9,-9,9,-9,9]){
    await h.page.waitForTimeout(70);await h.touch('touchMove',[{...q,x:q.x+offset}]);
   }
   await h.page.waitForTimeout(100);await h.touch('touchEnd');
  };
  await play(64,67,357,true);
+ const pressAgain=await h.point(position(67),361);
+ await h.touch('touchStart',[pressAgain]);await h.page.waitForTimeout(100);await h.touch('touchEnd');
  await play(67,63,358,false);
  const notes=await h.finish();
- assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi]),[[64,67],[67,63]]);
+ assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi]),[[64,67],[undefined,67],[67,63]]);
  assert.ok(notes[0].bowVibratoRateCurve.some(p=>p.cents>0),'The incoming note can rock after the slide');
- assert.equal(notes[1].bowVibratoStart,undefined,'An ordinary slide is not mistaken for vibrato');
+ assert.equal(notes[2].bowVibratoStart,undefined,'An ordinary slide is not mistaken for vibrato');
+});
+
+test('Repressing after a fretless slide starts a new note under a held bow',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:1000,height:940},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await surface.getByRole('button',{name:'Fingerboard + bow',exact:true}).click();
+ await surface.getByRole('checkbox',{name:'Enable finger gestures'}).check();
+ const position=pitch=>surface.locator(`button[data-string-midi="62"][data-pitch="${pitch}"]`);
+ const from=position(64),to=position(67);
+ await from.tap();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const bow=surface.getByRole('button',{name:/Hold bow/});
+ const bp=await h.point(bow,511),a=await h.point(from,512),b=await h.point(to,512),c={...b,id:513};
+ await h.touch('touchStart',[bp]);await h.touch('touchStart',[bp,a]);
+ await h.page.waitForTimeout(100);await h.touch('touchMove',[bp,b]);
+ await to.and(surface.locator('.bowed-sounding')).waitFor();
+ await h.page.waitForTimeout(120);await h.touch('touchEnd',[b]);
+ assert.equal(await surface.locator('.bowed-sounding').count(),0,'Lifting the slide finger stops the note without lifting the bow');
+ assert.equal(await bow.getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(340);await h.touch('touchStart',[bp,c]);
+ await h.page.waitForTimeout(140);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi]),[[64,67],[undefined,67]]);
 });
 
 test('Bow tremolo reuses the speed pad and records live rate changes without a new attack',async t=>{
