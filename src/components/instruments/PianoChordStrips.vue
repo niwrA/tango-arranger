@@ -2,21 +2,21 @@
 import {computed,ref,watch,nextTick,onMounted,onBeforeUnmount} from 'vue';
 import {midiName} from '../../music';
 import {pianoWindowCovering} from '../../pianoRegisters';
-import type {PianoChordStrip,PianoChordZone} from '../../pianoChordStrips';
-const props=defineProps<{strips:readonly PianoChordStrip[];current?:string;held:ReadonlySet<string>;transpose:number}>();
-const emit=defineEmits<{down:[event:PointerEvent,zone:PianoChordZone,zoneKey:string];up:[event:PointerEvent];sweep:[pointer:number,zone:PianoChordZone,zoneKey:string,at:number,y:number,target:HTMLButtonElement,monitorDelay:number];tap:[event:MouseEvent,zone:PianoChordZone]}>();
-const voicings=defineModel<'auto'|'simple'|'more'>('voicings',{required:true});
-const rail=ref<HTMLElement|null>(null),earlier=ref(false),later=ref(false),wide=ref(false);
-function zonesFor(strip:PianoChordStrip){
- const all=voicings.value==='more'||voicings.value==='auto'&&wide.value;
- if(all)return [...strip.upper,...strip.lower];
- const higher=strip.upper.filter(z=>z.register==='higher').at(-1);
- const central=strip.upper.find(z=>z.register==='default');
- const lower=strip.upper.find(z=>z.register==='lower');
- return [...[higher,central,lower].filter((z):z is PianoChordZone=>Boolean(z)),...strip.lower];
+import {selectPianoVoicings,type PianoChordStrip,type PianoChordZone,type PianoVoicingCount} from '../../pianoChordStrips';
+const props=defineProps<{strips:readonly PianoChordStrip[];current?:string;held:ReadonlySet<string>;transpose:number;count:PianoVoicingCount}>();
+const emit=defineEmits<{down:[event:PointerEvent,zone:PianoChordZone,zoneKey:string];up:[event:PointerEvent];sweep:[pointer:number,zone:PianoChordZone,zoneKey:string,at:number,y:number,target:HTMLButtonElement,monitorDelay:number];tap:[event:MouseEvent,zone:PianoChordZone];overflow:[earlier:boolean,later:boolean]}>();
+const rail=ref<HTMLElement|null>(null);
+function zonesFor(strip:PianoChordStrip){return [...selectPianoVoicings(strip,props.count),...strip.lower];}
+function update(){
+ const el=rail.value;if(!el)return;
+ emit('overflow',el.scrollLeft>2,el.scrollLeft+el.clientWidth<el.scrollWidth-2);
 }
-function update(){const el=rail.value;if(!el)return;wide.value=el.clientWidth>=740;earlier.value=el.scrollLeft>2;later.value=el.scrollLeft+el.clientWidth<el.scrollWidth-2;}
-function page(dir:number){if(rail.value)rail.value.scrollBy({left:dir*rail.value.clientWidth*.8,behavior:'smooth'});}
+function page(dir:number){
+ const el=rail.value;if(!el)return;
+ const card=el.firstElementChild?.getBoundingClientRect().width??100;
+ const step=card+parseFloat(getComputedStyle(el).columnGap||'0');
+ el.scrollBy({left:dir*Math.max(step,Math.floor(el.clientWidth/step)*step),behavior:'auto'});
+}
 watch(()=>props.strips,()=>void nextTick(update),{immediate:true});
 let observer:ResizeObserver|undefined;
 onMounted(()=>{
@@ -36,7 +36,7 @@ const sweeps=new Map<number,Sweep>();
 const time=(e:PointerEvent)=>e.timeStamp||performance.now();
 function clearSweep(e:PointerEvent){sweeps.delete(e.pointerId);}
 function clearSweeps(){sweeps.clear();}
-defineExpose({clearSweeps});
+defineExpose({clearSweeps,page});
 function startSweep(e:PointerEvent,zone:PianoChordZone,key:string){
  if(e.button!==0||sweeps.has(e.pointerId))return;
  sweeps.set(e.pointerId,{x:e.clientX,y:e.clientY,at:time(e),last:key,hand:zone.hand});
@@ -81,11 +81,12 @@ function moveSweep(e:PointerEvent){
 function finishSweep(e:PointerEvent){clearSweep(e);emit('up',e);}
 
 const pitches=(zone:PianoChordZone)=>zone.pitches.map(n=>midiName(n+props.transpose)).join(' ');
+const octaves=(zone:PianoChordZone)=>[...new Set(zone.pitches.map(n=>Math.floor((n+props.transpose)/12)-1))].join('–');
 const diagrams=computed(()=>new Map(props.strips.map(strip=>{
  const zones=[strip.upper,strip.lower].flatMap(positions=>{
   // Use the same keyboard register for both inversion choices (or for all bass
   // choices) in this strip, so pitch movement has a consistent visual anchor.
-  const concert=positions.flatMap(z=>z.pitches.map(p=>p+props.transpose));
+  const concert=(positions===strip.upper?selectPianoVoicings(strip,props.count):positions).flatMap(z=>z.pitches.map(p=>p+props.transpose));
   const window=pianoWindowCovering(concert,'all',60,positions===strip.upper?9:10);
   const width=100/window.whites.length;
   return positions.map(zone=>{
@@ -101,13 +102,6 @@ const diagrams=computed(()=>new Map(props.strips.map(strip=>{
 </script>
 <template>
  <section class="piano-deck" aria-label="Playable piano chord strips">
-  <div class="piano-deck-rail">
-   <label>Inversions <select v-model="voicings">
-    <option value="auto">Auto</option><option value="simple">Basic</option><option value="more">All</option>
-   </select></label>
-   <div><button class="secondary" type="button" aria-label="Earlier piano chords" :disabled="!earlier" @click="page(-1)">‹</button>
-    <button class="secondary" type="button" aria-label="Later piano chords" :disabled="!later" @click="page(1)">›</button></div>
-  </div>
   <div ref="rail" class="piano-strip-scroll" @scroll.passive="update" @pointermove.prevent="moveSweep" @selectstart.prevent @dragstart.prevent @contextmenu.prevent>
    <div v-for="strip in strips" :key="strip.id" class="piano-strip" :class="{'is-current':strip.symbol===current}" role="group" :aria-label="strip.symbol+' piano strip'">
     <strong>{{strip.symbol}} <span v-if="strip.symbol===current" title="Current lead-sheet chord" aria-label="Current lead-sheet chord">●</span></strong>
@@ -122,7 +116,7 @@ const diagrams=computed(()=>new Map(props.strips.map(strip=>{
         <rect v-for="k in d.blacks" :key="k.pitch" :x="k.x" :width="d.width*.6" y="0" height="13" class="mini-black" :class="{'is-key-active':k.active}"/>
        </template>
       </svg>
-      <span v-if="zone.hand===2">{{zone.label}}</span>
+      <span v-if="zone.hand===2" class="bass-octave" aria-hidden="true">{{octaves(zone)}}</span>
      </button>
     </div>
    </div>
@@ -131,10 +125,6 @@ const diagrams=computed(()=>new Map(props.strips.map(strip=>{
 </template>
 <style scoped>
 .piano-deck{display:grid;gap:.4rem;min-width:0}
-.piano-deck-rail{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.3rem;font-size:.8rem}
-.piano-deck-rail button{min-width:2rem}
-.piano-deck-rail label{display:inline-flex;align-items:center;gap:.4rem}
-.piano-deck-rail select{width:auto;margin:0}
 .piano-strip-scroll{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(105px,1fr);gap:.35rem;overflow-x:auto;padding:.1rem 0 .35rem;scroll-snap-type:x proximity}
 .piano-strip-scroll,.piano-strip strong,.piano-zone{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .piano-strip{padding:.25rem;background:#28343a;color:#fff5e9;border:1px solid #61716e;border-radius:.45rem;display:grid;gap:.25rem;align-content:start;scroll-snap-align:start}
@@ -144,7 +134,8 @@ const diagrams=computed(()=>new Map(props.strips.map(strip=>{
 .piano-voicings{display:grid;gap:.18rem}
 .piano-zone{display:flex;align-items:center;justify-content:center;gap:.15rem;min-height:39px;border:1px solid #abb7b1;border-radius:.30rem;background:#f6eee1;color:#252d32;padding:.19rem .32rem;font:inherit;font-size:.79rem;touch-action:none}
 .piano-zone.is-default{background:#fff1d5;border-color:#9c612f;box-shadow:inset 0 0 0 1px #c58c56}
-.piano-zone.is-bass{background:#d0dfda;border-color:#98ada7;flex-direction:column}
+.piano-zone.is-bass{background:#d0dfda;border-color:#98ada7}
+.bass-octave{font-size:.72rem;min-width:1.4rem;text-align:center;font-variant-numeric:tabular-nums;font-weight:650}
 .mini-piano{display:block;width:100%;max-width:112px;height:21px;overflow:visible;pointer-events:none}
 .mini-piano rect{fill:#fffcf4;stroke:#616671;stroke-width:.75}
 .mini-piano .mini-black{fill:#252a34;stroke:#242831}

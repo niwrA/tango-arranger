@@ -9317,9 +9317,8 @@ async function homePractise(inst:Instrument){
      </div>
     </template>
   <div v-if="showExpressivePiano" ref="capturePianoElement" class="capture-piano-surface">
-   <label class="capture-setting-check"><input v-model="pianoRecordSplit" type="checkbox" :disabled="capturePlaying"/> Split into left and right hands</label>
    <PianoRecordInput :chords="recordingPianoChords" :current-chord="recordingPianoChord" :transpose="project.transposeSemitones??0" :split-pitch="pianoSplit" :config="capturePianoConfig" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch"
-    :split="pianoRecordSplit" ref="pianoRecordSurface"
+    v-model:split="pianoRecordSplit" :setup-locked="capturePlaying" ref="pianoRecordSurface"
     @attack="screenPianoAttack" @release="expressiveRecordInput.release" @pedal="recordScreenPianoPedal"
     @shift="shiftCapturePianoRange" @toggle="toggleCapturePianoRange"/>
   </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import PianoChordStrips from './PianoChordStrips.vue';
-import {pianoPlayableStrip,type PianoChordZone} from '../../pianoChordStrips';
+import {pianoPlayableStrip,type PianoChordZone,type PianoVoicingCount} from '../../pianoChordStrips';
 import type {SmartHarmony} from '../../smartHarmony';
 import TutorPlayableSurface from '../../TutorPlayableSurface.vue';
 import {midiName} from '../../music';
@@ -11,9 +11,10 @@ import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrum
 type Hand=0|1|2;
 type Key={id:string;pitch:number;hand:Hand};
 type Config={bounds:readonly [number,number];range:readonly [number,number]};
-const props=defineProps<{config:Config;registerPitches:readonly number[];targetPitch:number;split:boolean;chords?:readonly SmartHarmony[];currentChord?:string;transpose?:number;splitPitch?:number}>();
+const props=defineProps<{config:Config;registerPitches:readonly number[];targetPitch:number;setupLocked?:boolean;chords?:readonly SmartHarmony[];currentChord?:string;transpose?:number;splitPitch?:number}>();
 const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];
  pedal:[down:boolean,at:number];shift:[delta:number];toggle:[]}>();
+const split=defineModel<boolean>('split',{required:true});
 const adjustment=ref(84),positionVelocity=ref(false),pedalMode=ref<'hold'|'toggle'>('hold'),pedal=ref(false);
 const chordRoot=ref(60),chordQuality=ref<PianoChordQuality>('major');
 const chord=computed(()=>pianoManualChord(chordRoot.value,chordQuality.value,props.config.range));
@@ -21,9 +22,11 @@ const chordRoots=computed(()=>Array.from({length:28},(_,i)=>48+i));
 const down=ref<Key[]>([]);
 const octaves=ref<Record<Hand,PianoOctaves>>({0:'off',1:'off',2:'off'});
 const pianoView=ref<'keys'|'chords'>('keys');
-const voicings=ref<'auto'|'simple'|'more'>('auto');
+const voicings=ref<PianoVoicingCount>(5);
+const paging=ref({earlier:false,later:false});
+function setOverflow(earlier:boolean,later:boolean){paging.value={earlier,later};}
 const strips=computed(()=>(props.chords??[]).map(h=>pianoPlayableStrip(h,props.config.range,props.transpose??0,props.splitPitch??60)));
-const chordSurface=ref<{clearSweeps:()=>void}|null>(null);
+const chordSurface=ref<{clearSweeps:()=>void;page:(direction:number)=>void}|null>(null);
 const stripOwners=ref(new Map<number,string>());
 const heldZones=computed(()=>new Set(stripOwners.value.values()));
 function setView(view:'keys'|'chords'){
@@ -32,7 +35,7 @@ function setView(view:'keys'|'chords'){
 }
 const contacts=new Map<number,Key[]>(),movingKeys=new Set<number>(),keyboardContacts=new Map<string,Key[]>();let id=0,pedalOwner:number|undefined;
 const left=ref(43),right=ref(60),full=ref<Record<number,boolean>>({1:false,2:false});
-const hands=computed<Hand[]>(()=>props.split?[2,1]:[0]);
+const hands=computed<Hand[]>(()=>split.value?[2,1]:[0]);
 const stamp=(e:Event)=>e.timeStamp||performance.now();
 function bounds(hand:Hand):Config{
  if(!hand)return props.config;
@@ -115,11 +118,11 @@ function keyboardHold(e:KeyboardEvent|FocusEvent,hand:Hand,pitch:number,pressed:
 }
 function chordDown(e:PointerEvent){
  if(e.button!==0||contacts.has(e.pointerId))return;
- const keys=chord.value.flatMap(p=>begin(props.split?1:0,p,stamp(e),velocity(e))??[]);
+ const keys=chord.value.flatMap(p=>begin(split.value?1:0,p,stamp(e),velocity(e))??[]);
  if(!keys.length)return;contacts.set(e.pointerId,keys);
  try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* ended touch */}
 }
-function chordClick(e:MouseEvent){if(e.detail===0)for(const pitch of chord.value)keyboardTap(e,props.split?1:0,pitch,false);}
+function chordClick(e:MouseEvent){if(e.detail===0)for(const pitch of chord.value)keyboardTap(e,split.value?1:0,pitch,false);}
 function stripDown(e:PointerEvent,zone:PianoChordZone,zoneKey:string){
  if(e.button!==0||contacts.has(e.pointerId))return;
  if(!engageStrip(e.pointerId,zone,zoneKey,stamp(e),velocity(e)))return;
@@ -161,7 +164,7 @@ function cancelGestures(){
  for(const k of down.value)end(k,at,true);
  contacts.clear();movingKeys.clear();keyboardContacts.clear();stripOwners.value.clear();chordSurface.value?.clearSweeps();resetPedal();
 }
-watch(()=>props.split,cancelGestures,{flush:'sync'});watch(pedalMode,resetPedal,{flush:'sync'});
+watch(split,cancelGestures,{flush:'sync'});watch(pedalMode,resetPedal,{flush:'sync'});
 function windowPointerEnd(event:PointerEvent){contactEnd(event);pedalUp(event);}
 function cancelOnTextSelection(){
  // iOS can open text selection while another finger is still playing and
@@ -190,17 +193,29 @@ defineExpose({cancelGestures});
 </script>
 <template>
  <section class="piano-record" aria-label="Expressive piano recording">
-  <div v-if="chords?.length" class="piano-record-controls" role="group" aria-label="Piano view">
-   <button type="button" class="secondary" :aria-pressed="pianoView==='keys'" @click="setView('keys')">Keys</button>
-   <button type="button" class="secondary" :aria-pressed="pianoView==='chords'" @click="setView('chords')">Chords</button>
+  <div class="piano-toolbar">
+   <div v-if="chords?.length" class="piano-view" role="group" aria-label="Piano view">
+    <button type="button" class="secondary" :aria-pressed="pianoView==='keys'" @click="setView('keys')">Keys</button>
+    <button type="button" class="secondary" :aria-pressed="pianoView==='chords'" @click="setView('chords')">Chords</button>
+   </div>
+   <label v-if="pianoView==='keys'" class="split-hands"><input v-model="split" type="checkbox" :disabled="setupLocked" aria-label="Split into left and right hands"/> Split hands</label>
+   <label v-else class="inversion-count">Voicings <select v-model.number="voicings" aria-label="Inversions">
+     <option v-for="count in [1,3,5,7]" :key="count" :value="count">{{count}}</option>
+   </select></label>
+   <details class="piano-touch">
+    <summary>Touch</summary>
+    <div class="piano-record-controls piano-touch-options">
+     <label>Velocity <input v-model.number="adjustment" type="range" min="1" max="127"/><output>{{adjustment}}</output></label>
+     <label><input v-model="positionVelocity" type="checkbox"/> Position-sensitive velocity</label>
+    </div>
+   </details>
+   <div v-if="pianoView==='chords'&&(paging.earlier||paging.later)" class="piano-paging" role="group" aria-label="Browse chord strips">
+    <button class="secondary" type="button" aria-label="Earlier piano chords" :disabled="!paging.earlier" @click="chordSurface?.page(-1)">‹</button>
+    <button class="secondary" type="button" aria-label="Later piano chords" :disabled="!paging.later" @click="chordSurface?.page(1)">›</button>
+   </div>
   </div>
-  <div class="piano-record-controls">
-   <label>Velocity <input v-model.number="adjustment" type="range" min="1" max="127"/><output>{{adjustment}}</output></label>
-   <label><input v-model="positionVelocity" type="checkbox"/> Position-sensitive velocity</label>
-
-  </div>
-  <PianoChordStrips ref="chordSurface" v-if="pianoView==='chords'&&strips.length" v-model:voicings="voicings" :strips="strips" :current="currentChord" :held="heldZones" :transpose="transpose??0"
-   @down="stripDown" @up="contactEnd" @sweep="stripSweep" @tap="stripTap"/>
+  <PianoChordStrips ref="chordSurface" v-if="pianoView==='chords'&&strips.length" :count="voicings" :strips="strips" :current="currentChord" :held="heldZones" :transpose="transpose??0"
+   @down="stripDown" @up="contactEnd" @sweep="stripSweep" @tap="stripTap" @overflow="setOverflow"/>
   <template v-else>
   <div v-for="hand in hands" :key="hand" :data-piano-hand="hand" role="group" :aria-label="hand===2?'Left hand keyboard':hand===1?'Right hand keyboard':'Piano keyboard'">
    <div class="piano-hand-head">
@@ -237,6 +252,21 @@ defineExpose({cancelGestures});
 <style scoped>
 .piano-record{display:grid;min-width:0;width:100%;gap:6px}
 .piano-record :deep(.tutor-piano-key),.piano-record .sustain-pedal,.piano-record .pedal{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.piano-toolbar{position:relative;z-index:4;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;min-width:0}
+.piano-toolbar label{display:inline-flex;gap:.27rem;align-items:center;white-space:nowrap;margin:0}
+.piano-toolbar :is(select,input){width:auto;margin:0}
+.piano-view,.piano-paging{display:inline-flex;flex:none}
+.piano-view button,.piano-paging button{font:inherit;min-height:38px;margin:0;padding:.25rem .55rem}
+.piano-view button+button,.piano-paging button+button{margin-left:-1px}
+.piano-view button:first-child,.piano-paging button:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.piano-view button:last-child,.piano-paging button:last-child{border-top-left-radius:0;border-bottom-left-radius:0}
+.piano-view button[aria-pressed=true]{background:#f2cb96;color:#261a12;border-color:#b77b41;z-index:1;font-weight:700;text-decoration:underline;text-underline-offset:.15em}
+.piano-paging button{min-width:32px}
+.piano-paging{margin-inline-start:auto}
+.piano-touch[open]{z-index:2}
+.piano-touch summary{cursor:pointer;padding:.35rem .3rem;min-height:38px;display:flex;align-items:center}
+.piano-touch summary::after{content:'▾';margin-inline-start:.2rem}
+.piano-touch-options{position:absolute;top:calc(100% + 2px);left:0;z-index:5;background:#24323e;color:#fff;border:1px solid #72808b;border-radius:.4rem;padding:.5rem}
 .piano-record-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .piano-record-controls label,.piano-hand-head label,.piano-pedal-tray label{display:inline-flex;align-items:center;gap:4px;font-size:.8rem}
 .piano-record-controls :is(input,select),.piano-hand-head select,.piano-pedal-tray select{margin:0;width:auto}

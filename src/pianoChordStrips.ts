@@ -37,19 +37,33 @@ export function pianoPlayableStrip(h:SmartHarmony,range:readonly [number,number]
  const root=pitchClass(h.pitchClasses[0]-transpose),bass=pitchClass((h.bass??h.pitchClasses[0])-transpose);
  const classes=h.pitchClasses.slice(0,4).map(pc=>pitchClass(pc-transpose)).sort((a,b)=>pitchClass(a-root)-pitchClass(b-root));
  const upper:PianoChordZone[]=[],lower:PianoChordZone[]=[];
- const floor=Math.max(lo,split-7);
+ const floor=Math.max(lo,split-12);
  const rootSpan=Math.max(...classes.map(pc=>pitchClass(pc-root)));
  const centralRoot=nearest(root,split+5,Math.max(lo,split-2),hi-rootSpan)??nearest(root,split+5,floor,hi-rootSpan);
- // Nearest playable register on either side of the central root-position chord.
+ // Keep the default anchored near middle C; lay out each inversion in the
+ // nearest register on each side. A triad's alternate positions are the same
+ // close-position shapes in a different octave, never duplicate pitches.
+ const inversionNames=['Chord','1st inversion','2nd inversion','3rd inversion'];
+ const central=centralRoot??split+5;
  for(let inversion=0;inversion<classes.length;inversion++){
   const rotated=[...classes.slice(inversion),...classes.slice(0,inversion)];
   const intervals=rotated.map(pc=>pitchClass(pc-rotated[0]));
-  const target=inversion===0&&centralRoot!==undefined?centralRoot:nearest(rotated[0],centralRoot??split+5,floor,hi-Math.max(...intervals));
+  const top=hi-Math.max(...intervals);
+  const target=inversion===0&&centralRoot!==undefined?centralRoot:nearest(rotated[0],central,floor,top);
   if(target===undefined)continue;
-  upper.push({id:'upper-'+inversion,label:['Chord','1st inversion','2nd inversion','3rd inversion'][inversion],hand:1,pitches:intervals.map(i=>target+i)});
+  const positions=new Set([target]);
+  if(centralRoot!==undefined)for(const base of [target-12,target+12]){
+   if(base>=Math.max(lo,central-12)&&base<=Math.min(top,central+12))positions.add(base);
+  }
+  for(const base of positions){
+   const side=base>central?'higher':base<central?'lower':'default';
+   const extra=base!==target;
+   upper.push({id:'upper-'+inversion+(extra?'-'+side:''),label:extra?(inversion===0?(side==='higher'?'High':'Low')+' root position':inversionNames[inversion]+' ('+side+' register)'):inversionNames[inversion],
+    hand:1,pitches:intervals.map(i=>base+i),register:side});
+  }
  }
- const center=(upper.find(z=>z.id==='upper-0')??upper[0])?.pitches[0];
- if(center!==undefined)for(const zone of upper)zone.register=zone.pitches[0]>center?'higher':zone.pitches[0]<center?'lower':'default';
+ if(upper.length&&!upper.some(zone=>zone.register==='default'))
+  [...upper].sort((a,b)=>Math.abs(a.pitches[0]-central)-Math.abs(b.pitches[0]-central))[0].register='default';
  upper.sort((a,b)=>b.pitches[0]-a.pitches[0]);
  const b=nearest(bass,split-13,lo,Math.min(hi,split-1));
  if(b!==undefined){
@@ -58,4 +72,19 @@ export function pianoPlayableStrip(h:SmartHarmony,range:readonly [number,number]
   if(b-12>=lo)lower.push({id:'octave',label:'Bass octave',hand:2,pitches:[b-12,b]});
  }
  return {id:h.pitchClasses.join(',')+'/'+(h.bass??''),symbol:h.symbol,upper,lower};
+}
+
+export type PianoVoicingCount=1|3|5|7;
+export function selectPianoVoicings(strip:PianoChordStrip,count:PianoVoicingCount):PianoChordZone[]{
+ const main=strip.upper.find(zone=>zone.register==='default');
+ if(!main)return [];
+ const higher=strip.upper.filter(zone=>zone.register==='higher').reverse();
+ const lower=strip.upper.filter(zone=>zone.register==='lower');
+ const side=(count-1)/2;
+ const left=higher.slice(0,side),right=lower.slice(0,side);
+ // If the piano's range limits one side, fill from the other without moving
+ // or hiding the main voicing.
+ if(left.length<side)right.push(...lower.slice(side,count-1-left.length));
+ if(right.length<side)left.push(...higher.slice(side,count-1-right.length));
+ return [...left.reverse(),main,...right];
 }

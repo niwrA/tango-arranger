@@ -698,28 +698,44 @@ test('Piano Record opens around middle C even with a low score note and sounds t
  assert.equal(await h.dialog.getByRole('region',{name:'Expressive piano recording'}).count(),1);
 });
 
-test('Piano exposes more inversions on demand without putting pitches on the buttons',async t=>{
+test('Compact piano toolbar clearly selects a view, defaults to five voicings, and pages offscreen chords',async t=>{
  const h=await recordFocus(t,'Piano',{width:390,height:844},undefined,p=>{p.bars[0].chord='G7';p.transposeSemitones=0;});
  const surface=h.dialog.getByRole('region',{name:'Expressive piano recording'});
- await surface.getByRole('button',{name:'Chords',exact:true}).click();
+ const keys=surface.getByRole('button',{name:'Keys',exact:true}),chords=surface.getByRole('button',{name:'Chords',exact:true});
+ const split=surface.getByRole('checkbox',{name:'Split into left and right hands'});
+ assert.equal(await keys.getAttribute('aria-pressed'),'true');
+ assert.equal(await split.count(),1);
+ await chords.click();
+ assert.equal(await chords.getAttribute('aria-pressed'),'true');
+ assert.equal(await keys.getAttribute('aria-pressed'),'false');
+ assert.notEqual(await chords.evaluate(e=>getComputedStyle(e).backgroundColor),await keys.evaluate(e=>getComputedStyle(e).backgroundColor));
+ assert.equal(await split.count(),0);
+ assert.equal(await surface.getByLabel('Position-sensitive velocity').isVisible(),false);
+ await surface.getByText('Touch',{exact:true}).click();
+ assert.ok(await surface.getByLabel('Position-sensitive velocity').isVisible());
+ await surface.getByText('Touch',{exact:true}).click();
  const deck=surface.getByRole('region',{name:'Playable piano chord strips'});
  const strip=deck.getByRole('group',{name:'G7 piano strip',exact:true});
- const inversions=deck.getByRole('combobox',{name:'Inversions'});
- const extra=strip.getByRole('button',{name:/^G7 2nd inversion,/});
- assert.equal(await extra.count(),0,'Auto hides extra inversions in a compact room');
- await inversions.selectOption('more');
- assert.ok(await extra.isVisible());
+ const inversions=surface.getByRole('combobox',{name:'Inversions'});
  const voicings=strip.locator('button[data-register]');
- assert.deepEqual(await voicings.evaluateAll(elements=>elements.map(el=>el.dataset.register)),['higher','default','lower','lower']);
- assert.equal(await strip.getByRole('button',{name:/^G7 3rd inversion,/}).locator('svg .is-key-active').count(),4);
- assert.equal(await extra.innerText(),'','No tiny visible pitch or inversion text');
- await surface.getByRole('button',{name:'Keys',exact:true}).click();
- await surface.getByRole('button',{name:'Chords',exact:true}).click();
- assert.equal(await inversions.inputValue(),'more','The preference survives switching views');
- await inversions.selectOption('simple');assert.equal(await extra.count(),0);
- await h.page.setViewportSize({width:1280,height:900});
- await inversions.selectOption('auto');
- await extra.waitFor({state:'visible'});
+ assert.equal(await inversions.inputValue(),'5');
+ assert.deepEqual(await voicings.evaluateAll(elements=>elements.map(el=>el.dataset.register)),['higher','higher','default','lower','lower']);
+ assert.equal(await strip.locator('.is-bass').count(),3);
+ assert.ok((await strip.locator('.is-bass').allTextContents()).every(label=>/^\d(?:–\d)?$/.test(label.trim())));
+ assert.equal(await voicings.first().locator('svg .is-key-active').count(),4);
+ assert.equal(await voicings.first().innerText(),'','No tiny visible pitch or inversion text');
+ await inversions.selectOption('7');assert.equal(await voicings.count(),7);
+ await keys.click();await chords.click();
+ assert.equal(await inversions.inputValue(),'7','The preference survives switching views');
+ await inversions.selectOption('3');assert.equal(await voicings.count(),3);
+ const later=surface.getByRole('button',{name:'Later piano chords'});
+ const earlier=surface.getByRole('button',{name:'Earlier piano chords'});
+ await later.click();
+ await earlier.and(h.page.locator(':enabled')).waitFor();
+ await earlier.click();
+ await earlier.and(h.page.locator(':disabled')).waitFor();
+ await h.page.setViewportSize({width:1280,height:950});
+ await later.waitFor({state:'hidden'});
 });
 
 test('Split piano records independent melody and bass octaves while the momentary pedal is held',async t=>{
