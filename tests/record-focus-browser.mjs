@@ -194,6 +194,44 @@ test('Bandoneon Record defaults to physical layout and retains modern Piano acro
  await page.getByRole('region',{name:physical}).waitFor();
 });
 
+test('Violin Keys uses the modern piano layout in compact and Focus Record, but plays bowed samples',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:390,height:844},async ({page,button})=>{
+  await page.getByRole('region',{name:'Playable violin input'}).waitFor();
+  await button('Keys').click();
+  await page.getByRole('region',{name:'Scrollable playable piano keyboard'}).waitFor();
+  assert.equal(await button('Keys').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.capture-keybed:visible').count(),0);
+ },p=>{p.transposeSemitones=0;},async page=>{
+  await page.addInitScript(()=>{
+   window.violinKeySamples=0;
+   const start=AudioBufferSourceNode.prototype.start;
+   AudioBufferSourceNode.prototype.start=function(...args){
+    if(this.loop&&this.buffer?.numberOfChannels===1&&this.loopStart>.2)window.violinKeySamples++;
+    return start.apply(this,args);
+   };
+  });
+ });
+ const keyboard=h.dialog.getByRole('region',{name:'Scrollable playable piano keyboard'});
+ await keyboard.waitFor();
+ await h.button('Show all keys for this part').click();
+ const keys=keyboard.locator('.tutor-piano-key'),pitches=await keys.evaluateAll(els=>els.map(el=>Number(el.dataset.pitch)));
+ assert.ok(pitches.length<88&&Math.min(...pitches)>=55,'The keys use the violin register rather than all 88 pitches');
+ const target=keyboard.locator('button[data-pitch="69"]');
+ await target.scrollIntoViewIfNeeded();
+ const point=await h.point(target,701);
+ await h.touch('touchStart',[point]);await h.page.waitForTimeout(140);await h.touch('touchEnd');
+ await h.page.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>e.name.includes('/samples/bowed-2026a/')));
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ await target.scrollIntoViewIfNeeded();
+ await h.touch('touchStart',[await h.point(target,702)]);
+ await target.and(keyboard.locator('[aria-pressed="true"]')).waitFor();
+ await h.page.waitForFunction(()=>window.violinKeySamples>0);
+ await h.page.waitForTimeout(100);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>n.pitchMidi),[69]);
+ assert.ok(notes.every(n=>n.stringMidi===undefined),'Piano input does not invent a physical string');
+});
+
 test('Piano Record opens the same modern keyboard in compact and full screen',async t=>{
  const piano='Scrollable playable piano keyboard';
  const {dialog,button}=await recordFocus(t,'Piano',{width:834,height:1194},async ({page})=>{
@@ -951,9 +989,32 @@ test('A held fingerboard note follows the speed and width of a lateral vibrato g
  assert.deepEqual(notes.map(n=>n.pitchMidi),[66]);
  assert.ok(notes[0].bowVibratoStart>.05,'The straight note sounds before the finger rocks');
  const curve=notes[0].bowVibratoRateCurve.filter(p=>p.cents>0);
- assert.ok(curve.some(p=>p.cents<=25)&&curve.some(p=>p.cents>=38),'Larger movements make deeper vibrato');
+ assert.ok(Math.max(...curve.map(p=>p.cents))>=Math.min(...curve.map(p=>p.cents))*1.6,'Larger movements make deeper vibrato');
  assert.ok(Math.max(...curve.map(p=>p.hz))-Math.min(...curve.map(p=>p.hz))>=.8,'Quicker movements make faster vibrato');
  assert.equal(notes[0].bowVibratoRateCurve.at(-1).cents,0,'The note steadies after the finger stops rocking');
+});
+
+test('Finger vibrato can sit entirely above or below the original pitch',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await surface.getByRole('checkbox',{name:'Enable finger gestures'}).check();
+ const key=surface.locator('button[data-string-midi="62"][data-pitch="66"]');
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});await settings.click();
+ for(const name of ['Note start grid','Note duration grid'])await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ await settings.click();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ for(const [sign,id] of [[1,721],[-1,722]]){
+  const origin=await h.point(key,id);await h.touch('touchStart',[origin]);
+  for(const dx of [21,0,21,0,21]){
+   await h.page.waitForTimeout(72);await h.touch('touchMove',[{...origin,x:origin.x+dx*sign}]);
+  }
+  await h.page.waitForTimeout(100);await h.touch('touchEnd');
+ }
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>n.pitchMidi),[66,66]);
+ const [above,below]=notes.map(n=>n.bowVibratoRateCurve.find(p=>p.cents>0));
+ assert.ok(above.centerCents>0&&Math.abs(above.centerCents-above.cents)<=1,'Original pitch is the lower turn');
+ assert.ok(below.centerCents<0&&Math.abs(below.centerCents+below.cents)<=1,'Original pitch is the upper turn');
 });
 
 test('One finger slides up and down to another note without changing gesture modes',async t=>{
@@ -1117,4 +1178,28 @@ test('Violin Chords supports separate pizzicato fingers and a descending-ascendi
  assert.ok(notes.every(n=>n.technique==='pizzicato'&&n.bowDirection===undefined));
  assert.deepEqual(notes.slice(0,2).map(n=>n.stringMidi).sort((a,b)=>a-b),[55,69]);
  assert.deepEqual(notes.slice(2).map(n=>n.stringMidi),[76,69,62,55,62,69,76]);
+});
+
+test('A higher violin finger takes over one string while an adjacent string can keep sounding',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;});
+ const surface=h.dialog.getByRole('region',{name:'Playable violin input'});
+ const position=(s,p)=>surface.locator(`button[data-string-midi="${s}"][data-pitch="${p}"]`);
+ const lower=position(62,64),upper=position(62,67),adjacent=position(69,69);
+ const playing=key=>key.and(surface.locator('.bowed-sounding'));
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});await settings.click();
+ for(const name of ['Note start grid','Note duration grid'])await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ await settings.click();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const a=await h.point(lower,741),b=await h.point(upper,742),c=await h.point(adjacent,743);
+ await h.touch('touchStart',[a]);await playing(lower).waitFor();
+ await h.page.waitForTimeout(100);await h.touch('touchStart',[a,b]);await playing(upper).waitFor();
+ assert.equal(await playing(lower).count(),0,'One string cannot sound two independent pitches');
+ assert.match(await lower.getAttribute('class'),/bowed-held-finger/);
+ await h.touch('touchStart',[a,b,c]);await playing(adjacent).waitFor();
+ await h.page.waitForTimeout(130);await h.touch('touchEnd',[b]);await playing(lower).waitFor();
+ assert.equal(await playing(adjacent).count(),1,'Changing the first string does not reattack the adjacent string');
+ await h.page.waitForTimeout(130);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.deepEqual(notes.filter(n=>n.stringMidi===62).map(n=>n.pitchMidi),[64,67,64]);
+ assert.deepEqual(notes.filter(n=>n.stringMidi===69).map(n=>n.pitchMidi),[69]);
 });

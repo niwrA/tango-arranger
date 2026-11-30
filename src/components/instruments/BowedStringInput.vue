@@ -6,18 +6,19 @@ import {bowedBassTargets,bowedChordPair} from '../../bowedHarmony';
 import {pitchClass,type SmartHarmony} from '../../smartHarmony';
 import {BOW_REST_GAIN,bowStrokeGain} from '../../bowStrokeInput';
 import {midiName} from '../../music';
-import {bowTremoloRate,BOW_TREMOLO_DEFAULT,bowVibratoDepth,bowVibratoRate,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH,classifyViolinCapture,fingerboardPitchAt,trackBowFingerRock,type BowFingerRock,type FingerboardPitchMarker,type ViolinCaptureMode,type ViolinCaptureSample} from '../../violinCapture';
+import {bowTremoloRate,BOW_TREMOLO_DEFAULT,bowVibratoDepth,bowVibratoRate,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH,classifyViolinCapture,fingerboardPitchAt,fingerVibratoBand,trackBowFingerRock,type BowFingerRock,type FingerboardPitchMarker,type ViolinCaptureMode,type ViolinCaptureSample} from '../../violinCapture';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {BowedSampleRequest} from '../../localBowedSamples';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
 const props=defineProps<{instrument:string;range:[number,number];compact?:boolean;disabled?:boolean;practice?:InstrumentPracticeCue;chords?:readonly SmartHarmony[];currentChord?:string}>();
-const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number];vibrato:[id:string,at:number,rate:number,depth:number];tremolo:[id:string,at:number,rate:number];'sample-hints':[value:BowedSampleRequest[]]}>();
+const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[value:number,at:number];pitch:[id:string,pitch:number];legato:[id:string,at:number,pitch:number,gesture?:RecordSurfaceRelease['stringGesture']];vibrato:[id:string,at:number,rate:number,depth:number,centerCents?:number];tremolo:[id:string,at:number,rate:number];'sample-hints':[value:BowedSampleRequest[]]}>();
 type Direction='up'|'down';
 type Style='arco'|'pizzicato'|'marcato'|'tremolo';
 type Position={stringMidi:number;pitch:number};
 type FingerMotion={markers:FingerboardPitchMarker[];anchorX:number;width:number;gliding:boolean;slid:boolean};
-type InputVoice=Position&{id:string;style:Style;gesture:ViolinCaptureMode;samples:ViolinCaptureSample[];finger?:FingerMotion;livePitch?:number;continuousPitch?:number;rock?:BowFingerRock;rockTimer?:ReturnType<typeof setTimeout>;vibrating?:boolean};
+type FingerContact={id:number;stringMidi:number;pitch:number;x:number;motion?:FingerMotion};
+type InputVoice=Position&{id:string;style:Style;gesture:ViolinCaptureMode;samples:ViolinCaptureSample[];finger?:FingerMotion;livePitch?:number;continuousPitch?:number;rock?:BowFingerRock;rockTimer?:ReturnType<typeof setTimeout>;vibrating?:boolean;stacked?:boolean};
 const strings=computed(()=>fingerboardStrings(props.instrument));
 const bass=computed(()=>props.instrument.startsWith('Contrabass'));
 const panel=ref<HTMLElement|null>(null),panelWidth=ref(850);
@@ -67,24 +68,25 @@ function stepVibrato(e:KeyboardEvent,parameter:SpeedControl){
 function clearRock(v:InputVoice){
  clearTimeout(v.rockTimer);v.rockTimer=undefined;v.rock=undefined;
 }
-function applyVibrato(v:InputVoice,now:number,rate:number,cents:number){
+function applyVibrato(v:InputVoice,now:number,rate:number,cents:number,centerCents?:number){
  if(cents===0&&!v.vibrating)return;
- v.vibrating=cents!==0;emit('vibrato',v.id,now,rate,cents);
+ v.vibrating=cents!==0;emit('vibrato',v.id,now,rate,cents,centerCents);
 }
 function rockFinger(v:InputVoice,x:number,now:number){
  const motion=v.rock??(v.rock={direction:0,extreme:{x,at:now}});
  const lastTurn=motion.turn;
  const result=trackBowFingerRock(motion,x,now);
  if(!result)return false;
- const finger=v.finger;
+ const finger=v.finger,turn=motion.turn;
  if(finger?.gliding){
-  const turn=motion.turn;
   if(!lastTurn||!turn||Math.abs(turn.x-lastTurn.x)>finger.width*.64)return false;
   finger.gliding=false;finger.anchorX=(turn.x+lastTurn.x)/2;
-  const center=fingerboardPitchAt(finger.markers,finger.anchorX);
-  if(center!==undefined)followPitch(v,center,finger.anchorX,now);
+  const base=v.livePitch??v.pitch;
+  if(v.continuousPitch!==undefined&&v.continuousPitch!==base){v.continuousPitch=base;emit('pitch',v.id,base);}
  }
- applyVibrato(v,now,result.hz,result.cents);
+ const band=finger&&lastTurn&&turn?fingerVibratoBand(finger.markers,lastTurn.x,turn.x,v.continuousPitch??v.pitch):undefined;
+ if(band?.cents===0)return false;
+ applyVibrato(v,now,result.hz,band?.cents??result.cents,band?.centerCents);
  clearTimeout(v.rockTimer);
  v.rockTimer=setTimeout(()=>{
   clearRock(v);
@@ -142,7 +144,13 @@ function clearPreset(){
  presetStrings.clear();
 }
 watch(()=>harmony.value?.symbol,clearPreset,{flush:'sync'});
-const pointerVoices=new Map<number,InputVoice>(),bowVoices=new Map<number,InputVoice>(),fingerOwners=new Map<number,number>();
+// One voice per string, independently of how many fingers stop it.
+const pointerVoices=new Map<number,InputVoice>(),bowVoices=new Map<number,InputVoice>();
+const fingerContacts=new Map<number,FingerContact>(),fingerNotes=ref<Position[]>([]);
+function highestFinger(stringMidi:number){
+ return [...fingerContacts.values()].filter(c=>c.stringMidi===stringMidi).sort((a,b)=>b.pitch-a.pitch)[0];
+}
+function activeString(stringMidi:number){return pointerVoices.get(stringMidi)??bowVoices.get(stringMidi);}
 let pressurePointer:number|undefined;
 const bowHeld=ref(false);
 let sequence=0,bowPointer:number|undefined,lastMotion:{y:number;anchor:number;at:number}|undefined;
@@ -160,6 +168,7 @@ function settleBow(){
 }
 function at(event:Event){return event.timeStamp>0?event.timeStamp:performance.now();}
 function sync(){
+ fingerNotes.value=[...fingerContacts.values()].map(({stringMidi,pitch})=>({stringMidi,pitch:Math.round(pitch)}));
  sounding.value=[...pointerVoices.values(),...bowVoices.values()].map(({stringMidi,pitch,livePitch})=>({stringMidi,pitch:livePitch??pitch}));
  if(!sounding.value.length&&gesture.value==='vibrato')gesture.value='notes';
 }
@@ -175,10 +184,13 @@ function start(position:Position,now:number,x:number):InputVoice{
  if(v.gesture==='vibrato'&&v.style!=='pizzicato')applyVibrato(v,now,vibratoSpeed.value,vibratoDepth.value);
  return v;
 }
+function readFingerGesture(v:InputVoice){
+ return classifyViolinCapture(v.samples,(v.gesture==='notes'||v.gesture==='vibrato')?(v.livePitch===undefined?'notes':'slide'):v.gesture);
+}
 function end(v:InputVoice,now:number,cancelled=false){
  clearRock(v);
  emit('release',{id:v.id,at:now,cancelled,damped:v.style==='pizzicato',
-  ...(!cancelled&&v.style!=='pizzicato'?{stringGesture:classifyViolinCapture(v.samples,(v.gesture==='notes'||v.gesture==='vibrato')?(v.livePitch===undefined?'notes':'slide'):v.gesture)}:{})});
+  ...(!cancelled&&v.style!=='pizzicato'?{stringGesture:readFingerGesture(v)}:{})});
 }
 function takePointer(e:PointerEvent){try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* Pointer already ended. */}}
 function select(position:Position,now:number,x:number){
@@ -194,25 +206,55 @@ function select(position:Position,now:number,x:number){
  if(previous?.pitch!==position.pitch)bowVoices.set(position.stringMidi,start(position,now,x));
  sync();
 }
-function fingerDown(e:PointerEvent,stringMidi:number,pitch:number){
- if(props.disabled||e.button!==0||pointerVoices.has(e.pointerId))return;
- const p={stringMidi,pitch};
- if(mode.value==='bow'&&style.value!=='pizzicato'){
-  if([...fingerOwners.values()].includes(stringMidi))return;
-  fingerOwners.set(e.pointerId,stringMidi);
-  const held=bowVoices.get(stringMidi);
-  // A finger can find its current note and slide it without toggling it off.
-  if(!held||(held.livePitch??held.pitch)!==pitch||!gesturesEnabled.value)select(p,at(e),e.clientX);
-  const voice=bowVoices.get(stringMidi);
-  if(voice&&gesturesEnabled.value)beginFinger(voice,e);
-  takePointer(e);return;
+function stopOnString(v:InputVoice,contact:FingerContact,now:number){
+ const pitch=Math.round(contact.pitch);
+ const previous=readFingerGesture(v);
+ clearRock(v);
+ applyVibrato(v,now,vibratoSpeed.value,0);
+ v.finger=contact.motion;
+ if(v.finger)v.rock={direction:0,extreme:{x:contact.x,at:now}};
+ const changed=pitch!==v.pitch||v.livePitch!==undefined;
+ if(changed){
+  v.pitch=pitch;v.livePitch=undefined;
+  v.samples=[{pitch,x:contact.x,t:now}];
+  emit('legato',v.id,now,pitch,previous);
  }
- if(pointerVoices.size>=2||[...pointerVoices.values()].some(p=>Math.abs(strings.value.findIndex(s=>s.midi===p.stringMidi)-strings.value.findIndex(s=>s.midi===stringMidi))!==1))return;
- const v=start(p,at(e),e.clientX);
- if(gesturesEnabled.value&&v.style!=='pizzicato')beginFinger(v,e);
- pointerVoices.set(e.pointerId,v);takePointer(e);sync();
+ v.continuousPitch=contact.pitch;
+ if(!changed||contact.pitch!==pitch)emit('pitch',v.id,contact.pitch);
+ if(bowVoices.get(v.stringMidi)===v){
+  presetStrings.delete(v.stringMidi);
+  selected.value=selected.value.map(p=>p.stringMidi===v.stringMidi?{...p,pitch}:p);
+ }
+ sync();
 }
-function beginFinger(v:InputVoice,e:PointerEvent){
+function fingerDown(e:PointerEvent,stringMidi:number,pitch:number){
+ if(props.disabled||e.button!==0||fingerContacts.has(e.pointerId))return;
+ const p={stringMidi,pitch},now=at(e),old=highestFinger(stringMidi),held=activeString(stringMidi);
+ const contact:FingerContact={id:e.pointerId,stringMidi,pitch,x:e.clientX,
+  ...(gesturesEnabled.value&&style.value!=='pizzicato'?{motion:fingerMotion(e)}:{})};
+ if(old){
+  if(!held||held.style==='pizzicato')return;
+  fingerContacts.set(e.pointerId,contact);takePointer(e);
+  held.stacked=true;
+  if(highestFinger(stringMidi)===contact)stopOnString(held,contact,now);
+  else sync();
+  return;
+ }
+ if(mode.value==='bow'&&style.value!=='pizzicato'){
+  fingerContacts.set(e.pointerId,contact);
+  // A finger can find its current note and slide it without toggling it off.
+  if(!held||(held.livePitch??held.pitch)!==pitch||!gesturesEnabled.value)select(p,now,e.clientX);
+  const voice=bowVoices.get(stringMidi);
+  if(voice&&contact.motion)bindFinger(voice,contact,now);
+  takePointer(e);sync();return;
+ }
+ if(pointerVoices.has(stringMidi)||pointerVoices.size>=2||[...pointerVoices.values()].some(p=>Math.abs(strings.value.findIndex(s=>s.midi===p.stringMidi)-strings.value.findIndex(s=>s.midi===stringMidi))!==1))return;
+ fingerContacts.set(e.pointerId,contact);
+ const v=start(p,now,e.clientX);
+ if(contact.motion)bindFinger(v,contact,now);
+ pointerVoices.set(stringMidi,v);takePointer(e);sync();
+}
+function fingerMotion(e:PointerEvent):FingerMotion|undefined{
  const target=e.currentTarget as HTMLElement, row=target.closest('.bowed-row');
  if(!row)return;
  const box=target.getBoundingClientRect();
@@ -226,9 +268,11 @@ function beginFinger(v:InputVoice,e:PointerEvent){
   const left=markers[targetIndex-1]?.x??-Infinity,right=markers[targetIndex+1]?.x??Infinity;
   markers[targetIndex].x=Math.max(left+1,Math.min(right-1,e.clientX));
  }
- clearRock(v);
- v.finger={markers,anchorX:e.clientX,width:box.width,gliding:false,slid:false};
- v.rock={direction:0,extreme:{x:e.clientX,at:at(e)}};
+ return {markers,anchorX:e.clientX,width:box.width,gliding:false,slid:false};
+}
+function bindFinger(v:InputVoice,contact:FingerContact,now:number){
+ clearRock(v);v.finger=contact.motion;
+ if(v.finger)v.rock={direction:0,extreme:{x:contact.x,at:now}};
 }
 function cellAt(e:PointerEvent,stringMidi:number){
  const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLButtonElement>('.bowed-position');
@@ -251,11 +295,11 @@ function followPitch(v:InputVoice,pitch:number,x:number,now:number){
  }
  sync();
 }
-function moveFinger(v:InputVoice,e:PointerEvent){
+function moveFinger(v:InputVoice,e:PointerEvent,floor:number){
  const finger=v.finger;if(!finger||e.type!=='pointermove')return;
  const x=e.clientX,now=at(e),manual=v.gesture==='slide';
  if(!finger.gliding){
-  const threshold=manual?1:Math.max(14,finger.width*.45);
+  const threshold=manual?1:Math.max(14,finger.width*(v.gesture==='vibrato'?.75:.45));
   if(Math.abs(x-finger.anchorX)<threshold){
    if(!manual)rockFinger(v,x,now);
    return;
@@ -265,7 +309,7 @@ function moveFinger(v:InputVoice,e:PointerEvent){
  }
  if(!manual&&rockFinger(v,x,now))return;
  const pitch=fingerboardPitchAt(finger.markers,x);
- if(pitch!==undefined)followPitch(v,pitch,x,now);
+ if(pitch!==undefined)followPitch(v,Math.max(floor,pitch),x,now);
 }
 function trace(v:InputVoice,pitch:number,e:PointerEvent){
  const sample={pitch,x:e.clientX,t:at(e)},last=v.samples.at(-1)!;
@@ -275,12 +319,14 @@ function trace(v:InputVoice,pitch:number,e:PointerEvent){
  if(v.samples.length>160)v.samples.splice(1,1);
 }
 function fingerMove(e:PointerEvent,stringMidi:number){
- const v=pointerVoices.get(e.pointerId)??(bowPointer===undefined||fingerOwners.get(e.pointerId)!==stringMidi?undefined:bowVoices.get(stringMidi));
- if(!v||v.style==='pizzicato')return;
+ const c=fingerContacts.get(e.pointerId),v=activeString(stringMidi);
+ if(!c||!v||v.style==='pizzicato'||highestFinger(stringMidi)!==c)return;
  if(gesturesEnabled.value&&['notes','vibrato','slide'].includes(v.gesture)){
   if(e.type==='pointermove'){
-   for(const p of e.getCoalescedEvents?.()??[])moveFinger(v,p);
-   moveFinger(v,e);
+   const floor=Math.max(-Infinity,...[...fingerContacts.values()].filter(x=>x.stringMidi===stringMidi&&x!==c).map(x=>x.pitch));
+   for(const p of e.getCoalescedEvents?.()??[])moveFinger(v,p,floor);
+   moveFinger(v,e,floor);
+   c.x=e.clientX;c.pitch=v.continuousPitch??v.pitch;
   }
   return;
  }
@@ -288,20 +334,21 @@ function fingerMove(e:PointerEvent,stringMidi:number){
  if(hit)trace(v,Number(hit.dataset.pitch),e);
 }
 function fingerUp(e:PointerEvent,stringMidi:number){
- if(fingerOwners.has(e.pointerId)){
-  const v=bowVoices.get(stringMidi);
-  if(e.type==='pointerup')fingerMove(e,stringMidi);
-  fingerOwners.delete(e.pointerId);
-  if(v?.finger?.slid){
-   bowVoices.delete(stringMidi);
-   selected.value=selected.value.filter(p=>p.stringMidi!==stringMidi);
-   end(v,at(e),e.type!=='pointerup');sync();
+ const c=fingerContacts.get(e.pointerId);if(!c)return;
+ const v=activeString(stringMidi),previous=highestFinger(stringMidi),cancelled=e.type!=='pointerup';
+ if(!cancelled)fingerMove(e,stringMidi);
+ fingerContacts.delete(e.pointerId);
+ const next=highestFinger(stringMidi),now=at(e);
+ if(v&&next){
+  if(previous===c)stopOnString(v,next,now);
+ }else if(v){
+  if(pointerVoices.has(stringMidi)){pointerVoices.delete(stringMidi);end(v,now,cancelled);}
+  else if(v.finger?.slid||v.stacked){
+   bowVoices.delete(stringMidi);selected.value=selected.value.filter(p=>p.stringMidi!==stringMidi);
+   end(v,now,cancelled);
   }
-  return;
  }
- const v=pointerVoices.get(e.pointerId);if(!v)return;
- if(e.type==='pointerup')fingerMove(e,stringMidi);
- pointerVoices.delete(e.pointerId);end(v,at(e),e.type!=='pointerup');sync();
+ sync();
 }
 function fingerKey(e:MouseEvent,stringMidi:number,pitch:number){
  if(e.detail!==0||props.disabled)return;
@@ -311,7 +358,11 @@ function fingerKey(e:MouseEvent,stringMidi:number,pitch:number){
  const now=at(e);end(start(p,now,0),now+75);
 }
 function startBow(now:number,x:number){
- for(const p of selected.value)bowVoices.set(p.stringMidi,start(p,now,x));
+ for(const p of selected.value){
+  const v=start(p,now,x),finger=highestFinger(p.stringMidi);
+  if(finger)bindFinger(v,finger,now);
+  bowVoices.set(p.stringMidi,v);
+ }
  sync();
 }
 function releaseBow(now:number,cancelled=false){
@@ -340,9 +391,10 @@ function bowMove(e:PointerEvent){
    bowVoices.clear();startBow(now,e.clientX);
    for(const old of previous){
     const v=bowVoices.get(old.stringMidi);
-    if(!v||!old.finger||![...fingerOwners.values()].includes(old.stringMidi))continue;
+    if(!v||!highestFinger(old.stringMidi))continue;
+    v.stacked=old.stacked;
     v.finger=old.finger;
-    if(old.continuousPitch!==undefined)followPitch(v,old.continuousPitch,v.finger.anchorX,now);
+    if(old.continuousPitch!==undefined)followPitch(v,old.continuousPitch,v.finger?.anchorX??e.clientX,now);
    }
   }
  }else if(next===direction.value)previous.anchor=e.clientY;
@@ -374,7 +426,7 @@ function finishGestures(cancelled=false){
  chordInput.value?.finishGestures(cancelled);
  const now=performance.now();
  for(const v of pointerVoices.values())end(v,now,cancelled);
- pressurePointer=undefined;vibratoDrags.clear();pointerVoices.clear();fingerOwners.clear();releaseBow(now,cancelled);
+ pressurePointer=undefined;vibratoDrags.clear();pointerVoices.clear();fingerContacts.clear();releaseBow(now,cancelled);
 }
 function cancelGestures(){finishGestures(true);}
 watch([mode,style,()=>props.instrument,()=>props.disabled],()=>{cancelGestures();selected.value=[];presetStrings.clear();},{flush:'sync'});
@@ -489,7 +541,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
     <strong>{{row.name}}</strong>
     <button v-for="fret in frets" :key="fret" type="button" class="secondary bowed-position"
      :disabled="disabled||pitchAt(row.midi,fret)===null" :data-string-midi="row.midi" :data-pitch="pitchAt(row.midi,fret)"
-     :class="{'bowed-sounding':isSounding(pitchAt(row.midi,fret),row.midi),'bowed-target':practicePosition(pitchAt(row.midi,fret),row.midi),'bowed-harmony-note':highlighted(pitchAt(row.midi,fret))}"
+     :class="{'bowed-sounding':isSounding(pitchAt(row.midi,fret),row.midi),'bowed-held-finger':fingerNotes.some(p=>p.pitch===pitchAt(row.midi,fret)&&p.stringMidi===row.midi),'bowed-target':practicePosition(pitchAt(row.midi,fret),row.midi),'bowed-harmony-note':highlighted(pitchAt(row.midi,fret))}"
      :aria-pressed="isSounding(pitchAt(row.midi,fret),row.midi)||isSelected(pitchAt(row.midi,fret),row.midi)"
      :aria-label="row.name+' string, '+(fret?'position '+fret:'open')+', '+midiName(row.midi+fret)"
      @pointerdown.prevent="fingerDown($event,row.midi,row.midi+fret)" @pointermove="fingerMove($event,row.midi)"
@@ -531,6 +583,7 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 .bowed-position,.bow-pad{touch-action:none;user-select:none;-webkit-user-select:none;min-height:44px}
 .bowed-position{min-width:0;padding:3px 0;font-size:clamp(.62rem,2vw,.9rem)}
 button[aria-pressed=true]{outline:2px solid #8cd5f1;outline-offset:-2px}
+.bowed-position.bowed-held-finger{box-shadow:inset 0 0 0 2px #76cbb4}
 .bowed-position.bowed-sounding,.bow-pad[aria-pressed=true]{background:#76cbb4;color:#14252b}
 .bow-pressure,.bowed-gesture-buttons button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .bowed-toolbar{padding:.32rem .4rem;border-radius:.45rem;background:rgba(107,141,162,.12)}

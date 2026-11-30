@@ -1,4 +1,4 @@
-import {bowTremoloRate,validBowTremoloRateCurve,type BowTremoloRateCurve,bowVibratoDepth,bowVibratoRate,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH,validBowVibratoRateCurve,type BowVibratoRateCurve} from './violinCapture';
+import {bowTremoloRate,validBowTremoloRateCurve,type BowTremoloRateCurve,bowVibratoCenter,bowVibratoDepth,bowVibratoRate,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH,validBowVibratoRateCurve,type BowVibratoRateCurve} from './violinCapture';
 import {validBellowsPressure,validBellowsPressureCurve,type BellowsPressureCurve} from './bellowsPressureCurve';
 import type {TangoGesture} from './tangoGestures';
 import {playLocalBowed,setLocalBowedGain,stopLocalBowed} from './localBowedSamples';
@@ -20,7 +20,7 @@ export function setBowedInputGain(inst:string,db:number){
  for(const voice of active)if(voice.inst===inst)voice.setGain(db);
  setLocalBowedGain(inst,db);
 }
-type BowedAudioVoice={stop:()=>void;release:()=>void;expression:(value:number)=>void;pitch:(pitch:number)=>void;vibrato?:(rate:number,depth?:number)=>void;tremolo?:(rate:number)=>void};
+type BowedAudioVoice={stop:()=>void;release:()=>void;expression:(value:number)=>void;pitch:(pitch:number)=>void;vibrato?:(rate:number,depth?:number,centerCents?:number)=>void;tremolo?:(rate:number)=>void};
 export function playBowedInputAudio(ctx:AudioContext,n:BowedAudioNote,when:number,destination:AudioNode=ctx.destination,base?:string):BowedAudioVoice|undefined{
  // Two independently audible sirena contours use the same model together:
  // do not silently drop the partner or swap only one side to a different bank.
@@ -80,9 +80,12 @@ export function playBowedInputAudio(ctx:AudioContext,n:BowedAudioNote,when:numbe
  const tremolo=!pizz&&initialTremolo?modulate(bowTremoloRate(initialTremolo),level*.27,[envelope.gain]).lfo:undefined;
  for(const p of tremoloCurve?.slice(1)??[])if(n.durationSeconds&&tremolo)tremolo.frequency.linearRampToValueAtTime(p.hz,start+p.at*n.durationSeconds);
  let vibratoMod:ReturnType<typeof modulate>|undefined;
- function vibratoAt(onset:number,rate:number,cents:number){
+ function vibratoAt(onset:number,rate:number,cents:number,centerCents:number){
   if(pizz)return;
-  const hz=bowVibratoRate(rate),amount=bowVibratoDepth(cents);
+  const hz=bowVibratoRate(rate),amount=bowVibratoDepth(cents),center=bowVibratoCenter(centerCents);
+  for(const osc of [tone,body]){
+   hold(osc.detune,onset);osc.detune.linearRampToValueAtTime(center,onset+.025);
+  }
   if(!vibratoMod){
    if(amount!==0)vibratoMod=modulate(hz,amount,[tone.detune,body.detune],onset);
    return;
@@ -95,11 +98,13 @@ export function playBowedInputAudio(ctx:AudioContext,n:BowedAudioNote,when:numbe
   const onset=n.vibratoStart??0,duration=n.durationSeconds??0;
   const curve=validBowVibratoRateCurve(n.vibratoRateCurve)?n.vibratoRateCurve:undefined;
   const first=curve?.filter(p=>p.at<=onset).at(-1)??curve?.[0];
+  for(const osc of [tone,body])osc.detune.setValueAtTime(first?.centerCents??0,start+duration*onset);
   vibratoMod=modulate(first?.hz??BOW_VIBRATO_DEFAULT,first?.cents??BOW_VIBRATO_DEFAULT_DEPTH,[tone.detune,body.detune],start+duration*onset,false);
   if(duration&&curve)for(const p of curve)if(p.at>onset){
    const when=start+duration*p.at;
    vibratoMod.lfo.frequency.linearRampToValueAtTime(p.hz,when);
    vibratoMod.depth.gain.linearRampToValueAtTime(p.cents??BOW_VIBRATO_DEFAULT_DEPTH,when);
+   for(const osc of [tone,body])osc.detune.linearRampToValueAtTime(p.centerCents??0,when);
   }
  }
  let dead=false;
@@ -133,7 +138,7 @@ export function playBowedInputAudio(ctx:AudioContext,n:BowedAudioNote,when:numbe
  return {stop,release:()=>finish(ctx.currentTime),tremolo:rate=>{
   if(dead||!tremolo)return;
   const now=Math.max(start,ctx.currentTime);hold(tremolo.frequency,now);tremolo.frequency.linearRampToValueAtTime(bowTremoloRate(rate),now+.035);
- },vibrato:(rate,cents=BOW_VIBRATO_DEFAULT_DEPTH)=>{if(!dead)vibratoAt(Math.max(start,ctx.currentTime),rate,cents);},expression:(v:number)=>{
+ },vibrato:(rate,cents=BOW_VIBRATO_DEFAULT_DEPTH,center=0)=>{if(!dead)vibratoAt(Math.max(start,ctx.currentTime),rate,cents,center);},expression:(v:number)=>{
   if(dead||pizz||!validBellowsPressure(v))return;
   const now=Math.max(start,ctx.currentTime);
   hold(expression.gain,now);hold(color.frequency,now);set(v,now+.035);

@@ -3,8 +3,8 @@ import {recordedPerformanceFields,type RecordSurfaceAttack,type RecordSurfaceRel
 import type {InstrumentCaptureEvent} from '../instrumentCaptureTiming';
 import {appendBellowsPressureSample,captureBellowsPressureCurve,validBellowsPressure,type BellowsPressurePoint} from '../bellowsPressureCurve';
 
-type Voice={release:(damped?:boolean)=>void;stop:()=>void;expression?:(value:number)=>void;pitch?:(pitch:number)=>void;vibrato?:(rate:number,depth:number)=>void;tremolo?:(rate:number)=>void};
-type Held={attack:RecordSurfaceAttack;start:number;pitch:number;release?:RecordSurfaceRelease;voice?:Voice;pressure?:number;pressureSamples?:BellowsPressurePoint[];vibratoAt?:number;vibratoBeat?:number;vibratoRate?:number;vibratoDepth?:number;vibratoPoints?:BowVibratoRatePoint[];tremoloRate?:number;tremoloPoints?:BowVibratoRatePoint[];monitorPitch?:number};
+type Voice={release:(damped?:boolean)=>void;stop:()=>void;expression?:(value:number)=>void;pitch?:(pitch:number)=>void;vibrato?:(rate:number,depth:number,centerCents?:number)=>void;tremolo?:(rate:number)=>void};
+type Held={attack:RecordSurfaceAttack;start:number;pitch:number;release?:RecordSurfaceRelease;voice?:Voice;pressure?:number;pressureSamples?:BellowsPressurePoint[];vibratoAt?:number;vibratoBeat?:number;vibratoRate?:number;vibratoDepth?:number;vibratoCenter?:number;vibratoPoints?:BowVibratoRatePoint[];tremoloRate?:number;tremoloPoints?:BowVibratoRatePoint[];monitorPitch?:number};
 type Sink={
  beat:(at:number)=>number;
  writePitch:(midi:number)=>number;
@@ -33,6 +33,9 @@ export function useExpressiveRecordInput(sink:Sink){
   key.release=event;
   if(event.cancelled)key.voice?.stop();
   else key.voice?.release(event.damped);
+  recordHeld(key,event);
+ }
+ function recordHeld(key:Held,event:RecordSurfaceRelease){
   const at=key.attack.bellowsAttack==='short'?Math.min(event.at,key.attack.at+65):event.at;
   const sampledBeat=event.cancelled?-1:beatAt(at);
   if(key.start<0||sampledBeat<0||at<key.attack.at||sampledBeat<key.start-.04)return;
@@ -88,7 +91,7 @@ export function useExpressiveRecordInput(sink:Sink){
    else{
     key.voice=voice;
     if(key.monitorPitch!==undefined)voice.pitch?.(key.monitorPitch);
-    if(key.vibratoRate!==undefined)voice.vibrato?.(key.vibratoRate,key.vibratoDepth??BOW_VIBRATO_DEFAULT_DEPTH);
+    if(key.vibratoRate!==undefined)voice.vibrato?.(key.vibratoRate,key.vibratoDepth??BOW_VIBRATO_DEFAULT_DEPTH,key.vibratoCenter);
     if(key.tremoloRate!==undefined&&key.tremoloRate!==event.bowedTremolo?.rateHz)voice.tremolo?.(key.tremoloRate);
     if(key.pressure!==undefined&&key.pressure!==initialPressure)voice.expression?.(key.pressure);
    }
@@ -123,15 +126,34 @@ export function useExpressiveRecordInput(sink:Sink){
   if(!key||!Number.isFinite(value)||value<0||value>127)return;
   key.monitorPitch=value;key.voice?.pitch?.(value);
  }
- function vibrato(id:string,at:number,rate=BOW_VIBRATO_DEFAULT,depth?:number){
+ function legato(id:string,at:number,value:number,stringGesture?:RecordSurfaceRelease['stringGesture']){
+  const key=held.get(id);
+  if(!key||!validPitch(value)||!Number.isFinite(at)||at<key.attack.at)return;
+  const written=sink.writePitch(value);
+  if(!validPitch(written)||written===key.pitch){pitch(id,value);return;}
+  const start=beatAt(at);
+  if(key.start>=0&&start>key.start+1e-6)recordHeld(key,{id,at,stringGesture});
+  if(start>=0)sink.prepare(start);
+  key.start=start;key.pitch=written;
+  key.attack={...key.attack,pitch:value,at,bowExpression:key.pressure??key.attack.bowExpression};
+  key.vibratoAt=undefined;key.vibratoBeat=undefined;key.vibratoRate=undefined;
+  key.vibratoDepth=undefined;key.vibratoCenter=undefined;key.vibratoPoints=undefined;
+  if(key.pressure!==undefined)key.pressureSamples=start>=0?[{at:start,pressure:key.pressure}]:undefined;
+  if(key.tremoloRate!==undefined){
+   if(key.attack.bowedTremolo)key.attack.bowedTremolo={...key.attack.bowedTremolo,rateHz:key.tremoloRate};
+   key.tremoloPoints=start>=0?[{at:start,hz:key.tremoloRate}]:undefined;
+  }
+  pitch(id,value);
+ }
+ function vibrato(id:string,at:number,rate=BOW_VIBRATO_DEFAULT,depth?:number,centerCents?:number){
   const key=held.get(id);if(!key||at<key.attack.at)return;
   const beat=beatAt(at);
   if(key.vibratoAt===undefined&&depth===0)return;
   if(key.vibratoAt===undefined){key.vibratoAt=at;key.vibratoBeat=beat;key.vibratoPoints=[];}
-  if(key.vibratoRate===rate&&key.vibratoDepth===depth)return;
-  key.vibratoRate=rate;key.vibratoDepth=depth;
-  if(key.vibratoPoints&&key.start>=0&&beat>=key.start)appendBowVibratoRate(key.vibratoPoints,beat,rate,depth);
-  key.voice?.vibrato?.(rate,depth??BOW_VIBRATO_DEFAULT_DEPTH);
+  if(key.vibratoRate===rate&&key.vibratoDepth===depth&&key.vibratoCenter===centerCents)return;
+  key.vibratoRate=rate;key.vibratoDepth=depth;key.vibratoCenter=centerCents;
+  if(key.vibratoPoints&&key.start>=0&&beat>=key.start)appendBowVibratoRate(key.vibratoPoints,beat,rate,depth,centerCents);
+  key.voice?.vibrato?.(rate,depth??BOW_VIBRATO_DEFAULT_DEPTH,centerCents);
  }
  function tremolo(id:string,at:number,rate:number){
   const key=held.get(id);if(key?.tremoloRate===undefined||at<key.attack.at)return;
@@ -141,5 +163,5 @@ export function useExpressiveRecordInput(sink:Sink){
   const beat=beatAt(at);
   if(key.tremoloPoints&&beat>=key.start)appendBowTremoloRate(key.tremoloPoints,beat,next);
  }
- return {attack,release,clear,expression,pitch,vibrato,tremolo};
+ return {attack,release,clear,expression,pitch,legato,vibrato,tremolo};
 }

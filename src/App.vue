@@ -1843,11 +1843,21 @@ function releaseCaptureSynthPitch(pitchHz:number,delaySeconds:number){
  // can invalidate it before it affects another note with the same pitch.
  setTimeout(()=>{if(session===captureSession&&synth===captureKeySynth)captureKeySynth?.triggerRelease(pitchHz);},delaySeconds*1000);
 }
+function monitorBowedKeyboard(pitch:number,transposed:number,tap:boolean,now:number){
+ const inst=noteInst.value,ctx=Tone.getContext().rawContext as AudioContext;
+ const base=audioEngine.value==='samples'?import.meta.env.BASE_URL:undefined;
+ const n={instrument:inst,pitch:transposed,velocity:85,technique:'arco' as const,referenceHz:tuningReferenceFor(project.value,inst),
+  ...(tap?{durationSeconds:CAPTURE_MONITOR_TAP_SECONDS}:{}),gainDb:instrumentGainDb(inst)};
+ if(base!==undefined)void prepareLocalBowed(ctx,base,inst,[n]);
+ const voice=playBowedInputAudio(ctx,n,now,arrangementRoom(),base);
+ if(voice&&!tap)captureModeledVoices.set(pitch,voice);
+}
 function monitorCapturePitch(pitch:number,bellows?:CaptureBellowsKey,tap=false,stringMidi?:number){
  if(!Tone||captureMonitorPitches.has(pitch))return;
  const now=Tone.now();
  if(!tap){captureMonitorPitches.add(pitch);captureMonitorStarts.set(pitch,now);}
  const transposed=Math.max(0,Math.min(127,pitch+(project.value.transposeSemitones??0)));
+ if(captureShowsKeys.value&&captureIsBowedStrings.value){monitorBowedKeyboard(pitch,transposed,tap,now);return;}
  if(usesModeledAudio(noteInst.value)){
   const location=instrumentFamily(noteInst.value)==='Guitar'?guitarSampleLocation(transposed,stringMidi):{};
   const voice=renderModeledPart(noteInst.value,{...location,pitch:transposed,durationSeconds:tap?CAPTURE_MONITOR_TAP_SECONDS:1,velocity:91},now,bellows?.staff,undefined,!tap,bellows?.direction);
@@ -1983,6 +1993,11 @@ const captureShowsKeys=computed(()=>!captureShowsBandoneon.value&&(captureInputL
 function setCaptureSurface(layout:typeof captureInputLayout.value){
  if(heldCaptureKeys.size)return;
  captureLayoutChoice.value=layout;
+ if(layout==='keyboard'&&captureIsBowedStrings.value&&captureInputSource.value==='instrument'){
+  const shift=project.value.transposeSemitones??0;
+  const pitches=[capturePitch.value,...captureKeyboardPitches.value.filter((_,index)=>index%3===0)];
+  warmRecordBowedChords([...new Set(pitches)].map(pitch=>({pitch:Math.max(0,Math.min(127,pitch+shift)),technique:'arco'})));
+ }
 }
 function setCaptureBellowsDirection(direction:BellowsDirection){
  if(!heldCaptureKeys.size)captureBellowsDirection.value=direction;
@@ -2561,6 +2576,7 @@ function setRecordGuitarSetupAltered(value:boolean){
  recordGuitarSetupAltered.value=value;if(value)recordGuitarCompas.value='off';
 }
 const captureIsBowedStrings=computed(()=>['Violin','Contrabass'].includes(instrumentFamily(noteInst.value)));
+const captureModernKeys=computed(()=>capturePianoPart.value||!!captureBandoneonLayout.value||captureIsBowedStrings.value);
 const compactExpressiveAvailable=computed(()=>captureInputSource.value==='instrument'&&(captureIsGuitar.value||captureIsBowedStrings.value)&&captureInputLayout.value==='fingerboard');
 const expressiveRecordFamily=computed(()=>{
  if(captureInputSource.value!=='instrument')return undefined;
@@ -9305,7 +9321,7 @@ async function homePractise(inst:Instrument){
       <p v-else-if="expressiveRecordFamily==='Guitar'" class="hint">Assisted compás uses standard tuning without a capo. Manual playing and chord suggestions use your setup.</p>
       <DigitalInstrumentSurface v-if="expressiveRecordFamily" :key="noteInst" ref="expressiveRecordSurface"
        :family="expressiveRecordFamily" advanced-capture :setup-locked="capturePlaying" :instrument="noteInst" :range="instrumentRange(noteInst,project)" :compact="!captureFullscreen" :harmony="recordSurfaceHarmony" :chords="recordGuitarPalette" :bowed-chords="recordingBowedChords" :current-bowed-chord="recordingBowedChord" :layout="captureBandoneonLayout??undefined" :transpose="project.transposeSemitones??0"
-       @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression" @pitch="expressiveRecordInput.pitch" @vibrato="expressiveRecordInput.vibrato" @tremolo="expressiveRecordInput.tremolo" @altered-setup="setRecordGuitarSetupAltered" @sample-hints="setRecordGuitarSampleHints" @bowed-sample-hints="warmRecordBowedChords"/>
+       @attack="expressiveRecordAttack" @release="expressiveRecordInput.release" @expression="expressiveRecordInput.expression" @pitch="expressiveRecordInput.pitch" @legato="expressiveRecordInput.legato" @vibrato="expressiveRecordInput.vibrato" @tremolo="expressiveRecordInput.tremolo" @altered-setup="setRecordGuitarSetupAltered" @sample-hints="setRecordGuitarSampleHints" @bowed-sample-hints="warmRecordBowedChords"/>
       <BandoneonCaptureKeyboard v-else-if="captureShowsBandoneon&&captureBandoneonLayout" :layout="captureBandoneonLayout"
         :direction="captureBellowsDirection" :held="captureHeldButtons" :transpose="project.transposeSemitones??0"
         @direction="setCaptureBellowsDirection" @down="captureBandoneonDown" @up="releaseCapturePianoKey" @tap="captureBandoneonTap"/>
@@ -9340,7 +9356,7 @@ async function homePractise(inst:Instrument){
     @attack="screenPianoAttack" @release="expressiveRecordInput.release" @pedal="recordScreenPianoPedal"
     @shift="shiftCapturePianoRange" @toggle="toggleCapturePianoRange"/>
   </div>
-  <div v-else-if="(capturePianoPart||captureBandoneonLayout)&&captureShowsKeys" ref="capturePianoElement" class="capture-piano-surface">
+  <div v-else-if="captureModernKeys&&captureShowsKeys" ref="capturePianoElement" class="capture-piano-surface">
     <TutorPlayableSurface instrument="Piano" :register-pitches="captureKeyboardPitches" :target-pitch="capturePitch" show-target
       :piano-capture="capturePianoConfig" :held-pitches="captureHeldDisplay"
       @down="(event,pitch)=>capturePianoKey(event,pitch)" @move="capturePianoKeyMove"
@@ -9349,7 +9365,7 @@ async function homePractise(inst:Instrument){
   </div>
   <div v-else-if="!expressiveRecordFamily" ref="capturePianoElement" v-show="captureShowsKeys" class="capture-piano" :class="{'capture-piano-auto':captureAutoFit,'capture-large-instrument':captureLargeView}" role="group" aria-label="Playable chromatic keyboard for melody entry, from selected start note to end note"><div class="capture-keybed"><button v-for="pitch in captureKeyboardPitches" :key="pitch" type="button" :class="['capture-piano-key',{'capture-piano-black':[1,3,6,8,10].includes(pitch%12),'capture-piano-selected':capturePitch===pitch,'is-held':captureHeldDisplay.includes(pitch)}]" :data-pitch="pitch" :disabled="noteInst.startsWith('Bandoneon')&&!writtenInstrumentPitchPlayable(noteInst,pitch,project)" :aria-label="`Tap ${midiName(pitch)} to record its pitch and onset`" @pointerdown.prevent="capturePianoKey($event,pitch)" @pointermove.prevent="capturePianoKeyMove($event)" @pointerup="releaseCapturePianoKey($event)" @pointercancel="releaseCapturePianoKey($event)" @lostpointercapture="releaseCapturePianoKey($event)" @click="capturePianoKeyClick($event,pitch)"><span>{{captureNoteLabels[pitch%12]}}</span><small>{{Math.floor(pitch/12)-1}}</small></button></div></div>
 
-      <button v-if="!expressiveRecordFamily&&!captureShowsBandoneon" type="button" class="capture-tap-pad" :class="{'capture-compact-piano-tap':capturePianoPart||captureBandoneonLayout}" :disabled="!captureRecording" @pointerdown.prevent="capturePointerTap($event,capturePitch)" @click="captureKeyboardClick($event,capturePitch)" :aria-label="`Tap rhythm at ${midiName(capturePitch)}`"><template v-if="capturePianoPart||captureBandoneonLayout">Tap rhythm · {{midiName(capturePitch)}}</template><template v-else>TAP RHYTHM<span>Record {{midiName(capturePitch)}} at each tap · Space / Enter when focused</span></template></button>
+      <button v-if="!expressiveRecordFamily&&!captureShowsBandoneon" type="button" class="capture-tap-pad" :class="{'capture-compact-piano-tap':captureModernKeys}" :disabled="!captureRecording" @pointerdown.prevent="capturePointerTap($event,capturePitch)" @click="captureKeyboardClick($event,capturePitch)" :aria-label="`Tap rhythm at ${midiName(capturePitch)}`"><template v-if="captureModernKeys">Tap rhythm · {{midiName(capturePitch)}}</template><template v-else>TAP RHYTHM<span>Record {{midiName(capturePitch)}} at each tap · Space / Enter when focused</span></template></button>
     </template>
       <details ref="captureReviewDetails" class="capture-draft-review" @toggle="captureReviewOpen=($event.target as HTMLDetailsElement).open">
         <summary>Review take · {{vocalCapturedNotes.length}} draft {{vocalCapturedNotes.length===1?'note':'notes'}}</summary>
