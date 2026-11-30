@@ -4,13 +4,15 @@ import {GUITAR_CLASSICAL_MAX_FRET,GUITAR_STANDARD_TUNING,guitarPitchAtFret,type 
 import {GUITAR_CAPTURE_TUNINGS,guitarLiveGrip,guitarCaptureContour,type GuitarCaptureMotion,type GuitarMotionSample} from '../../guitarPerformanceCapture';
 import {rankGuitarFingerings} from '../../guitarVoicing';
 import {isPlayableKeyActivation} from '../../playableKeyActivation';
+import GuitarChordStrips from './GuitarChordStrips.vue';
+import {guitarPlayableStrips,type GuitarChordStrip} from '../../guitarChordStrip';
 import {guitarHarmonyGrip,type GuitarInputHarmony} from '../../smartGuitarInput';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import {midiName} from '../../music';
 import {createGuitarInputOwnership,GUITAR_INPUT_GRIPS,guitarInputRightFinger,guitarInputTimestamp,guitarStrumCrossings,
  type GuitarAttackStyle,type GuitarInputAttack,type GuitarInputFinger,type GuitarInputGrip,type GuitarInputRelease,type GuitarInputStroke,type GuitarInputTechnique} from '../../guitarInputGesture';
 
-const props=defineProps<{disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;tutor?:boolean;practice?:InstrumentPracticeCue}>();
+const props=defineProps<{disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];tutor?:boolean;practice?:InstrumentPracticeCue}>();
 const emit=defineEmits<{attack:[event:GuitarInputAttack];release:[event:GuitarInputRelease];pitch:[id:string,pitch:number];'altered-setup':[value:boolean]}>();
 defineExpose({cancelGestures,finishGestures});
 
@@ -30,6 +32,14 @@ const technique=ref<GuitarInputTechnique>('pluck');
 const editingGrip=ref(false);
 const preset=ref<keyof typeof GUITAR_INPUT_GRIPS|'Custom'>('Em');
 const grip=ref<GuitarInputGrip>(GUITAR_INPUT_GRIPS.Em);
+const surfaceView=ref<'notes'|'chords'>('notes');
+const baseStrips=computed(()=>guitarPlayableStrips(props.chords??(props.harmony?[props.harmony]:[]),setup.value));
+const frozenStrips=shallowRef<GuitarChordStrip[]>();
+const chordStrips=computed(()=>frozenStrips.value??baseStrips.value);
+function setSurfaceView(view:'notes'|'chords'){
+ if(surfaceView.value===view)return;
+ cancelGestures();surfaceView.value=view;
+}
 const showHarmony=ref(false);
 const harmonyPitches=computed(()=>new Set(showHarmony.value?props.harmony?.pitchClasses??[]:[]));
 const suggestedGrip=computed(()=>showHarmony.value&&props.harmony?guitarHarmonyGrip(props.harmony,setup.value):undefined);
@@ -89,7 +99,7 @@ function toggleGripString(row:number){setGrip(row,grip.value[row]===null?0:null)
 type Timer=ReturnType<typeof setTimeout>;
 type Style={attackStyle:GuitarAttackStyle|'hybrid';finger:GuitarInputFinger|'auto';guitarTechnique:GuitarInputTechnique};
 type DirectContact={owner:string;style:Style;path?:{row:number;x:number;startPitch:number;mode:GuitarCaptureMotion;samples:GuitarMotionSample[]}};
-type StrumContact={owner:string;style:Style;grip:GuitarInputGrip;downAt:number;last:{row:number;at:number};swept:boolean};
+type StrumContact={owner:string;style:Style;grip:GuitarInputGrip;downAt:number;last:{row:number;at:number};swept:boolean;strip?:DOMRect};
 const directContacts=new Map<number,DirectContact>(),strumContacts=new Map<number,StrumContact>();
 const keyboardContacts=new Map<string,DirectContact>();
 const scheduledNotes=new Set<Timer>(),releaseTimers=new Map<string,Timer>();
@@ -189,19 +199,25 @@ function stopKey(row:number,fret:number,event:Event){
  const contact=keyboardContacts.get(id);
  if(!contact)return;keyboardContacts.delete(id);stopContact(contact,event);
 }
-function strumRow(clientY:number){
- const rect=strumPanel.value?.getBoundingClientRect();
+function strumRow(clientY:number,rect=strumPanel.value?.getBoundingClientRect()){
  return rect&&rect.height>0?Math.max(0,Math.min(5,Math.floor((clientY-rect.top)/rect.height*6))):0;
 }
-function strumDown(event:PointerEvent){
- if(props.disabled||!canStrum.value||event.button!==0||strumContacts.has(event.pointerId))return;
- const at=time(event);
- strumContacts.set(event.pointerId,{owner:'strum-'+(++sequence),style:style(),grip:playingGrip.value,downAt:at,
-  last:{row:strumRow(event.clientY),at},swept:false});
+function strumDown(event:PointerEvent,chord?:GuitarChordStrip){
+ if(props.disabled||(!chord&&!canStrum.value)||event.button!==0||strumContacts.has(event.pointerId))return;
+ const at=time(event),strip=chord?(event.currentTarget as HTMLElement).getBoundingClientRect():undefined;
+ const row=strumRow(event.clientY,strip);
+ const contact:StrumContact={owner:'strum-'+(++sequence),style:style(),grip:chord?.grip??playingGrip.value,downAt:at,last:{row,at},swept:!!chord,strip};
+ strumContacts.set(event.pointerId,contact);
+ if(chord){
+  frozenStrips.value??=baseStrips.value;
+  const fret=contact.grip[row];
+  if(fret!==null)attack(contact.owner,row,fret,at,contact.style);
+ }
  try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already lifted. */}
 }
 function strumSample(contact:StrumContact,event:PointerEvent){
- const next={row:strumRow(event.clientY),at:Math.max(contact.last.at,time(event))};
+ if(contact.strip&&(event.clientX<contact.strip.left||event.clientX>contact.strip.right))return;
+ const next={row:strumRow(event.clientY,contact.strip),at:Math.max(contact.last.at,time(event))};
  const strokes=guitarStrumCrossings(contact.last,next,!contact.swept);
  // Same-row motion still tells us where the pointer was just before the
  // next crossing. Don't interpolate back to a touch held during count-in.
@@ -222,6 +238,7 @@ function strumMove(event:PointerEvent){
 function strumUp(event:PointerEvent,cancelled=false){
  const contact=strumContacts.get(event.pointerId);if(!contact)return;
  strumContacts.delete(event.pointerId);
+ if(contact.strip&&![...strumContacts.values()].some(c=>c.strip))frozenStrips.value=undefined;
  const at=time(event);
  if(cancelled){engine.releaseOwner(contact.owner,at,{cancelled:true});return;}
  strumSample(contact,event);
@@ -231,9 +248,9 @@ function strumUp(event:PointerEvent,cancelled=false){
  }
  ringOwner(contact.owner,at,ringTime(contact.style,true));
 }
-function strumOne(event:MouseEvent,row:number){
- if(!isPlayableKeyActivation(event)||props.disabled||!canStrum.value)return;
- const fret=playingGrip.value[row];if(fret===null)return;
+function strumOne(event:MouseEvent,row:number,strip?:GuitarInputGrip){
+ if(!isPlayableKeyActivation(event)||props.disabled||(!strip&&!canStrum.value))return;
+ const fret=(strip??playingGrip.value)[row];if(fret===null)return;
  const owner='single-'+(++sequence),s=style(),at=time(event);
  attack(owner,row,fret,at,s);ringOwner(owner,at,ringTime(s,true));
 }
@@ -241,10 +258,10 @@ function clearScheduled(){
  for(const timer of scheduledNotes)clearTimeout(timer);
  scheduledNotes.clear();
 }
-function buttonStrum(direction:GuitarInputStroke){
- if(props.disabled||!canStrum.value)return;
+function buttonStrum(direction:GuitarInputStroke,strip?:GuitarInputGrip){
+ if(props.disabled||(!strip&&!canStrum.value))return;
  clearScheduled();
- const s=style(),notes=playingGrip.value,owner='strum-button-'+(++sequence);
+ const s=style(),notes=strip??playingGrip.value,owner='strum-button-'+(++sequence);
  const rows=(direction==='down'?[0,1,2,3,4,5]:[5,4,3,2,1,0]).filter(row=>notes[row]!==null);
  rows.forEach((row,index)=>{
   const fret=notes[row];if(fret===null)return;
@@ -259,7 +276,7 @@ function buttonStrum(direction:GuitarInputStroke){
 }
 function endAll(cancelled:boolean,damped=false){
  clearScheduled();
- directContacts.clear();strumContacts.clear();keyboardContacts.clear();fretContacts.value=new Map();
+ frozenStrips.value=undefined;directContacts.clear();strumContacts.clear();keyboardContacts.clear();fretContacts.value=new Map();
  for(const timer of releaseTimers.values())clearTimeout(timer);
  releaseTimers.clear();
  engine.releaseAll(performance.now(),cancelled?{cancelled:true}:damped?{damped:true}:{});
@@ -302,6 +319,10 @@ onBeforeUnmount(()=>{
 <template>
  <section class="guitar-input" :class="{'guitar-input-compact':compact,'guitar-input-tutor':tutor}" aria-label="Playable guitar">
   <slot name="practice-cue"/>
+  <div v-if="!tutor" class="guitar-input-segment guitar-surface-switch" role="group" aria-label="Guitar view">
+   <button type="button" :aria-pressed="surfaceView==='notes'" :disabled="disabled" @click="setSurfaceView('notes')">Notes</button>
+   <button type="button" :aria-pressed="surfaceView==='chords'" :disabled="disabled" @click="setSurfaceView('chords')">Chords</button>
+  </div>
   <div v-if="advancedCapture&&!tutor" class="guitar-input-controls">
    <div class="guitar-input-segment" role="group" aria-label="Attack style">
     <button type="button" :aria-pressed="attackStyle==='finger'" :disabled="disabled" @click="attackStyle='finger'">Finger</button>
@@ -317,16 +338,18 @@ onBeforeUnmount(()=>{
   <div v-if="advancedCapture&&!tutor" class="guitar-input-controls">
    <label>Guitar tuning <select v-model="tuning" :disabled="disabled||setupLocked||active.length>0"><option value="standard">Standard</option><option value="dropD">Drop D</option><option value="dadgad">DADGAD</option></select></label>
    <label>Capo <select v-model.number="capo" :disabled="disabled||setupLocked||active.length>0"><option v-for="n in 8" :key="n-1" :value="n-1">{{n-1||'None'}}</option></select></label>
-   <label v-if="!twoHand&&!editingGrip">Finger motion <select v-model="motion" :disabled="disabled||active.length>0"><option value="notes">Notes only</option><option value="slide">Slide along string</option><option value="bend">Bend up to 2 semitones</option></select></label>
+   <label v-if="surfaceView==='notes'&&!twoHand&&!editingGrip">Finger motion <select v-model="motion" :disabled="disabled||active.length>0"><option value="notes">Notes only</option><option value="slide">Slide along string</option><option value="bend">Bend up to 2 semitones</option></select></label>
   </div>
-  <div v-if="harmony||showHarmony"  class="guitar-input-controls guitar-input-harmony" role="group" aria-label="Lead-sheet harmony">
+  <div v-if="surfaceView==='notes'&&(harmony||showHarmony)" class="guitar-input-controls guitar-input-harmony" role="group" aria-label="Lead-sheet harmony">
    <button type="button" :aria-pressed="showHarmony" :disabled="disabled" @click="showHarmony=!showHarmony">Chord tones</button>
    <template v-if="showHarmony">
     <span>{{harmony?.symbol??'No chord at this position'}}</span>
     <button v-if="suggestedGrip" type="button" :disabled="disabled" @click="useSuggestedGrip">Use {{harmony?.symbol}} grip</button>
    </template>
   </div>
-  <div class="guitar-input-workspace">
+  <GuitarChordStrips v-if="surfaceView==='chords'&&!tutor" :strips="chordStrips" :setup="setup" :active="active" :current="harmony?.symbol"
+   :disabled="disabled" @down="strumDown" @move="strumMove" @up="strumUp" @pluck="strumOne" @chord="g=>buttonStrum('down',g)" @damp="dampStrings"/>
+  <div v-else class="guitar-input-workspace">
    <div ref="fretPanel" class="guitar-input-neck">
     <div class="guitar-input-neck-top">
      <div v-if="!tutor" class="guitar-input-segment" role="group" aria-label="Fretboard action">

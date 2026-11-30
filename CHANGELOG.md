@@ -1,3 +1,8 @@
+## [Feature] Playable guitar chord strips (2026-11-30)
+
+- Guitar **Record Focus** and **Free Play** now have a **Notes / Chords** switch. Pluck an individual string, swipe across a chord strip in either direction, or tap the chord name for a full strum. Recording keeps the attacks you actually played.
+- Chord strips use nearby lead-sheet harmony and your guitar tuning and capo. The usual fretboard remains under Notes.
+
 ## [Feature] Recorded violin and bass attacks and shared fingerboards (2026-11-30)
 
 - Sample playback now uses a compact local bank with recorded arco and pizzicato attacks. Long bow strokes loop a crossfaded portion of the recording; bow expression and pitch gestures stay editable. Missing samples fall back to the bowed model.

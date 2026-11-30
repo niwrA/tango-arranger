@@ -9,7 +9,7 @@ import type {PhysicalBandoneonLayout,BellowsDirection} from '../../bandoneonLayo
 import type {GuitarInputAttack} from '../../guitarInputGesture';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
-const props=defineProps<{family:'Guitar'|'Bandoneon'|'BowedStrings';instrument?:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;tutor?:boolean;practice?:InstrumentPracticeCue;initialDirection?:BellowsDirection}>();
+const props=defineProps<{family:'Guitar'|'Bandoneon'|'BowedStrings';instrument?:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;disabled?:boolean;compact?:boolean;advancedCapture?:boolean;setupLocked?:boolean;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];tutor?:boolean;practice?:InstrumentPracticeCue;initialDirection?:BellowsDirection}>();
 const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[pressure:number,at:number];pitch:[id:string,pitch:number];'altered-setup':[value:boolean]}>();
 const input=ref<{cancelGestures:()=>void;finishGestures?:()=>void}|null>(null);
 function guitarAttack(event:GuitarInputAttack){
@@ -23,7 +23,7 @@ defineExpose({cancelGestures,finishGestures});
 </script>
 <template>
  <div class="digital-instrument-surface">
-  <GuitarInput v-if="family==='Guitar'" ref="input" :disabled="disabled" :compact="compact" :advanced-capture="advancedCapture" :setup-locked="setupLocked" :harmony="harmony" :tutor="tutor" :practice="practice" @attack="guitarAttack" @release="emit('release',$event)" @altered-setup="emit('altered-setup',$event)" @pitch="(id,pitch)=>emit('pitch',id,pitch)">
+  <GuitarInput v-if="family==='Guitar'" ref="input" :disabled="disabled" :compact="compact" :advanced-capture="advancedCapture" :setup-locked="setupLocked" :harmony="harmony" :chords="chords" :tutor="tutor" :practice="practice" @attack="guitarAttack" @release="emit('release',$event)" @altered-setup="emit('altered-setup',$event)" @pitch="(id,pitch)=>emit('pitch',id,pitch)">
    <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
   </GuitarInput>
   <BowedStringInput v-else-if="family==='BowedStrings'&&instrument&&range" ref="input" :instrument="instrument" :range="range" :compact="compact" :disabled="disabled" :practice="practice"

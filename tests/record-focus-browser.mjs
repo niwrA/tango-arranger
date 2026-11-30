@@ -548,3 +548,43 @@ test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard
  assert.equal(await dialog.locator('.bowed-input').count(),0);
  assert.deepEqual(errors,[]);
 });
+
+test('Guitar Chords view plucks on contact and records real two-way swipes without autoplay',async t=>{
+ const h=await recordFocus(t,'Guitar I',{width:834,height:1194},undefined,p=>{
+  p.transposeSemitones=0;p.bars[0].chord='Em,G';
+ });
+ const guitar=h.dialog.getByRole('region',{name:'Playable guitar'});
+ await guitar.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=guitar.getByRole('region',{name:'Playable guitar chord strips'});
+ const em=deck.getByRole('group',{name:'Em chord strip',exact:true});
+ const g=deck.getByRole('group',{name:'G chord strip',exact:true});
+ await g.waitFor();
+ assert.equal(await em.locator('[data-string-number]').count(),6);
+ assert.equal(await h.dialog.getByText('Smart Play',{exact:true}).count(),0);
+ await h.button('Count-in on').click();
+ await h.button('Record and play').click();
+ await h.button('Stop recording').waitFor();
+ const strings=em.locator('.strip-string:not(.is-muted)');
+ assert.ok(await strings.count()>=3);
+ const low=await h.point(strings.first(),191), high=await h.point(strings.last(),191);
+ await h.touch('touchStart',[low]);
+ await strings.first().evaluate(e=>{if(!e.classList.contains('is-sounding'))throw Error('Pointerdown did not immediately pluck');});
+ await h.page.waitForTimeout(120);
+ await h.touch('touchMove',[high]);
+ await h.page.waitForTimeout(120);
+ await h.touch('touchEnd');
+ await h.page.waitForTimeout(420);
+ await h.touch('touchStart',[high]);
+ await h.page.waitForTimeout(120);
+ await h.touch('touchMove',[low]);
+ await h.page.waitForTimeout(120);
+ await h.touch('touchEnd');
+ await h.page.waitForTimeout(560);
+ const notes=await h.finish();
+ assert.ok(notes.filter(n=>n.guitarStroke==='down').length>=2);
+ assert.ok(notes.filter(n=>n.guitarStroke==='up').length>=2);
+ assert.ok(notes.every(n=>Number.isInteger(n.stringMidi)&&Number.isInteger(n.guitarFret)));
+ assert.ok(notes.every(n=>[4,7,11].includes(n.pitchMidi%12)));
+ const review=h.page.locator('#note-panel-capture .capture-draft-review[open]');
+ assert.ok(await review.getByRole('button',{name:'Apply to Guitar I',exact:true}).isVisible());
+});

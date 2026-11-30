@@ -16,7 +16,7 @@ import type {GuitarInputHarmony} from '../../smartGuitarInput';
 
 const props=defineProps<{
  family:'Guitar'|'Bandoneon'|'BowedStrings';instrument:string;range?:[number,number];layout?:PhysicalBandoneonLayout;transpose:number;
- mode:'tutor'|'free';initialDirection?:BellowsDirection;cue?:InstrumentPracticeCue;harmony?:GuitarInputHarmony;
+ mode:'tutor'|'free';initialDirection?:BellowsDirection;cue?:InstrumentPracticeCue;harmony?:GuitarInputHarmony;chords?:readonly GuitarInputHarmony[];
  disabled?:boolean;referenceHz?:number;gainDb?:number;audioEngine?:'samples'|'synth';
 }>();
 const emit=defineEmits<{played:[attack:RecordSurfaceAttack]}>();
@@ -81,7 +81,7 @@ defineExpose({cancelGestures});
 
 <template>
  <DigitalInstrumentSurface ref="surface" :family="family" :instrument="instrument" :range="range" :layout="layout" :transpose="transpose" :disabled="disabled"
-  compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony"
+  compact :tutor="mode==='tutor'" :practice="cue" :initial-direction="initialDirection" :harmony="harmony" :chords="chords"
   @attack="attack" @release="input.release" @expression="input.expression" @pitch="input.pitch">
   <template v-if="$slots['practice-cue']" #practice-cue><slot name="practice-cue"/></template>
  </DigitalInstrumentSurface>
