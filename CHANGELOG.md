@@ -7,6 +7,7 @@
 
 - Preview the effect of deleting and shifting before you apply it. Protected notes only move if you opt in for that edit. Use Undo to restore the previous notes or meter.
 - Meter conversion keeps saved parts and takes. If a pickup or dynamic marking cannot be represented by the chosen method, the song stays unchanged.
+- Chord suggestions and instrument chord pads follow eighth-note changes in converted 2/4 songs.
 
 ## [Feature] Rhythm-guided microphone takes (2026-12-01)
 

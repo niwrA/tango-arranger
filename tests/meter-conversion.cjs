@@ -133,3 +133,26 @@ test('unsupported notational cases fail atomically and allow the safe alternativ
  assert.throws(()=>convertFourFourToTwo(p,'double-speed'),/pickup length/);
  assert.equal(p.beats,4);assert.equal(p.bars.length,2);assert.equal(p.bars[0].pickupBeats,3);
 });
+
+test('converted eighth-note harmony drives current chords and all instrument palettes',()=>{
+ const p=convertFourFourToTwo(fixture(),'double-speed');
+ const {resolveSmartHarmony,smartHarmonyAt}=load('src/smartHarmony.ts');
+ const {guitarInputHarmony}=load('src/smartGuitarInput.ts');
+ const {guitarChordPalette}=load('src/guitarChordStrip.ts');
+ const {pianoChordPalette}=load('src/pianoChordStrips.ts');
+ const {bandoneonChordPalette}=load('src/bandoneonChordShapes.ts');
+ const {bowedHarmonyPalette}=load('src/bowedHarmony.ts');
+ const slots=[0,.5,1,1.5],expected=['C','Dm','Em','F'];
+ assert.deepEqual(slots.map(beat=>smartHarmonyAt(p,0,beat).symbol),expected);
+ assert.deepEqual(slots.map(beat=>smartHarmonyAt(p,0,beat).through),[.5,1,1.5,2]);
+ assert.deepEqual(slots.map(beat=>guitarInputHarmony(p.bars[0].chord,2,beat,'C',0).symbol),expected);
+ for(const palette of [guitarChordPalette,pianoChordPalette,bandoneonChordPalette,bowedHarmonyPalette])
+  assert.deepEqual(plain(palette(p,0,0).slice(0,4).map(h=>h.symbol)),expected);
+ assert.equal(guitarChordPalette(p,0,1.5)[0].symbol,'F','the current chord remains pinned');
+ assert.equal(resolveSmartHarmony('C,N.C.',2,.999,'C',0).symbol,'C');
+ assert.equal(resolveSmartHarmony('C,N.C.',2,1,'C',0),undefined);
+ assert.equal(resolveSmartHarmony('C,,G7/B,N.C.',2,.5,'C',0),undefined);
+ const slash=resolveSmartHarmony('C,,G7/B,N.C.',2,1,'C',2);
+ assert.deepEqual([slash.symbol,slash.bass,slash.through],['A7/C#',1,1.5]);
+ assert.equal(resolveSmartHarmony('C,Dm,Em',2,0,'C',0),undefined);
+});

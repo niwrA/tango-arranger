@@ -1,5 +1,5 @@
 import {midiName,parsePitch,sectionKey,type Project} from './music';
-import {pitchClass,resolveSmartHarmony,type SmartHarmony} from './smartHarmony';
+import {pitchClass,resolveSmartHarmony,smartHarmoniesInBar,type SmartHarmony} from './smartHarmony';
 import {fingerboardStrings} from './stringFingerboard';
 
 export type BowedPosition={pitch:number;stringMidi:number};
@@ -8,7 +8,7 @@ export function bowedHarmonyPalette(p:Project,bar:number){
  const list=new Map<string,SmartHarmony>();
  const add=(c?:SmartHarmony)=>{if(c&&!list.has(c.symbol))list.set(c.symbol,c);};
  for(const i of [bar,bar+1,bar-1]){
-  const row=p.bars[i];if(row)for(let beat=0;beat<p.beats;beat++)add(resolveSmartHarmony(row.chord,p.beats,beat,sectionKey(p,row.section),shift));
+  for(const harmony of smartHarmoniesInBar(p,i))add(harmony);
  }
  const tonic=parsePitch(key.replace(/m$/,'')+'4')??60,minor=key.endsWith('m');
  for(const [offset,quality] of [[0,minor?'m':''],[5,minor?'m':''],[7,'7'],[minor?3:9,minor?'':'m']] as const)

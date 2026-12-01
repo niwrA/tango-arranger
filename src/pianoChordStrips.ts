@@ -1,5 +1,5 @@
 import {midiName,parsePitch,sectionKey,type Project} from './music';
-import {pitchClass,resolveSmartHarmony,type SmartHarmony} from './smartHarmony';
+import {pitchClass,resolveSmartHarmony,smartHarmoniesInBar,type SmartHarmony} from './smartHarmony';
 
 export type PianoChordZone={id:string;label:string;hand:1|2;pitches:number[];register?:'higher'|'default'|'lower'};
 export type PianoChordStrip={id:string;symbol:string;upper:PianoChordZone[];lower:PianoChordZone[]};
@@ -13,8 +13,7 @@ export function pianoChordPalette(project:Project,bar:number):SmartHarmony[]{
   if(!found.has(id))found.set(id,h);
  };
  for(const i of [bar,bar+1,bar-1,bar+2,bar-2]){
-  const row=project.bars[i];
-  if(row)for(let beat=0;beat<project.beats;beat++)add(resolveSmartHarmony(row.chord,project.beats,beat,sectionKey(project,row.section),shift));
+  for(const harmony of smartHarmoniesInBar(project,i))add(harmony);
  }
  const minor=key.endsWith('m'),tonic=parsePitch(key.replace(/m$/,'')+'4')??60;
  const degrees=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11],qualities=minor?['m','dim','','m','m','','']:['','m','m','','','m','dim'];

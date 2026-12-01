@@ -676,17 +676,21 @@ export function parsePitch(s:string):number|null { const m=s.trim().match(/^([A-
  * For three entries in 4/4, starts are beats 1, 2 and 3.
  */
 export type ChordChange = {beat:number; chord:string};
+/** Shared slot clock for written harmony and playable chord suggestions. */
+export function chordSlotStarts(beats:number,slots:number):number[]{
+  if(!Number.isInteger(beats)||beats<1||!Number.isInteger(slots)||slots<1)return [];
+  const eighths=(beats===2||beats===4)&&slots===beats*2;
+  if(slots>beats&&!eighths)return [];
+  return Array.from({length:slots},(_,i)=>eighths?i/2:Math.floor(i*beats/slots));
+}
 export function parseChordSequence(input:string,beats:number):ChordChange[] {
   if(!Number.isInteger(beats)||beats<1||beats>12)throw Error('Invalid time signature');
   if(!input.trim())return [];
-  const parts=input.split(',').map(x=>x.trim());
-  // A full row of eighth-note slots can encode a compressed 4/4 bar
-  // without changing the existing subdivision of a shorter chord row.
-  const eighths=(beats===2||beats===4)&&parts.length===beats*2;
-  if(parts.length>beats&&!eighths)throw Error(`At most ${beats} ordinary chord slots in ${beats}/4${beats===2||beats===4?`, or exactly ${beats*2} eighth-note slots`:''}`);
+  const parts=input.split(',').map(x=>x.trim()),starts=chordSlotStarts(beats,parts.length);
+  if(!starts.length)throw Error(`At most ${beats} ordinary chord slots in ${beats}/4${beats===2||beats===4?`, or exactly ${beats*2} eighth-note slots`:''}`);
   if(parts.some(x=>!/^([A-Ga-g])([#b]?)([a-zA-Z0-9+#°øΔ()\/\-]*)$/.test(x)))
     throw Error('Invalid chord sequence: use symbols such as Dm, G7, F#dim, or D,G');
-  return parts.map((chord,i)=>({beat:eighths?i/2:Math.floor(i*beats/parts.length),chord:chord[0].toUpperCase()+chord.slice(1)}));
+  return parts.map((chord,i)=>({beat:starts[i],chord:chord[0].toUpperCase()+chord.slice(1)}));
 }
 /** Common chord qualities. The list is intentionally conservative: these symbols
  * are accepted by the harmony parser and the pitch-class generator. */
