@@ -362,6 +362,16 @@ const mixedBowing=executeMusicalEdit({...stringContext,project:{...brushProject,
  instrument:'Violin II',score:{'Violin II':[{pitch:69,start:0,duration:1},inheritedPizz]}},'bow','plan-down');
 assert.equal(mixedBowing.score['Violin II'][0].bowDirection,'down');
 assert.deepEqual(mixedBowing.score['Violin II'][1],inheritedPizz);
+const importedArco={pitch:69,start:4,duration:.5,source:'imported'};
+const importedPizz={...importedArco,start:5,technique:'pizzicato'};
+const generatedPizz={...importedArco,start:6,source:'generated'};
+const expressiveBow={...generatedPizz,start:7,bowExpression:.7};
+const importedBowing=executeMusicalEdit({...stringContext,
+ project:{...brushProject,measureViolinTechniques:{'Violin II:1':'pizzicato'}},
+ instrument:'Violin II',score:{'Violin II':[importedArco,importedPizz,generatedPizz,expressiveBow]}},'bow','plan-down');
+assert.deepEqual(importedBowing.score['Violin II'].map(note=>note.bowDirection),['down',undefined,undefined,'down']);
+assert.deepEqual(importedBowing.score['Violin II'].slice(1,3),[importedPizz,generatedPizz]);
+
 
 // Run the actual App handlers with Vue reactivity and a minimal editor fixture.
 const app=fs.readFileSync('src/App.vue','utf8').replaceAll('\r\n','\n');

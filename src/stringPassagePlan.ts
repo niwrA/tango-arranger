@@ -1,6 +1,6 @@
 import {instrumentRange,noteSoundingDuration,type Instrument,type Note,type Project} from './music';
 import {effectiveBassTechnique,effectiveViolinTechnique,phraseMeasureMap,plannedArticulation} from './phrasePlan';
-import {resolveStringTechnique} from './pizzicatoSamples';
+import {resolveNoteStringTechnique} from './pizzicatoSamples';
 import {passageFingerings,type PassageFingering,type PositionInstrument} from './stringPositionGuide';
 import {soundingSeconds} from './tempoExpressions';
 
@@ -122,8 +122,7 @@ export function planPassageBowing(project:Project,instrument:Instrument,notes:re
   const inherited=instrument.startsWith('Contrabass')?effectiveBassTechnique(project,instrument,bar,phrase):effectiveViolinTechnique(project,instrument,bar,phrase);
   const bassPizzicato=instrument.startsWith('Contrabass')&&['pizzicato','walking','habanera'].includes(inherited);
   const bowed=frame.notes.filter(note=>{
-   const expression=Boolean(note.gesture||note.stringGlissando||note.bowedTremolo||note.slideTo!==undefined||note.approachSlideFrom!==undefined);
-   const playing=resolveStringTechnique(instrument,note.technique,inherited,expression)??(bassPizzicato?'pizzicato':'arco');
+   const playing=resolveNoteStringTechnique(instrument,note,inherited)??(bassPizzicato?'pizzicato':'arco');
    return playing!=='pizzicato';
   });
   if(!bowed.length){previous=undefined;continue;}
