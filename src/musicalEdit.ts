@@ -5,8 +5,10 @@ import {createPhrasePlan,phraseAt} from './phrasePlan';
 import {clearRhythmSourceIfRetimed,nearestRhythmSlot,snapNoteToPreset} from './rhythmSnap';
 import {composeMusicalBrush,instrumentBrushes,type MusicalBrush} from './musicalBrush';
 import {planPassageBowing,planPassageFingering} from './stringPassagePlan';
+import {noteFieldActions,isNoteFieldAction,prepareNoteActionField} from './noteActionFields';
+import {planOneBow,clearOneBow} from './oneBow';
 import {GUITAR_POSITION_ACTION,guitarEdit,isGuitarEdit} from './guitarMusicalEdit';
-export type EditCategory='pitch'|'duration'|'rhythm'|'expression'|'dynamics'|'articulation'|'finger'|'bow'|'position'|'timing'|'structure'|'role'|'create'|'guitar-touch'|'guitar-voicing';
+export type EditCategory='pitch'|'duration'|'rhythm'|'expression'|'dynamics'|'articulation'|'finger'|'bow'|'position'|'timing'|'structure'|'role'|'create'|'guitar-touch'|'guitar-voicing'|'bellows';
 export type EditAction={value:string;label:string;title:string};
 export type EditSelection=
  |{kind:'notes';keys:readonly string[]}
@@ -17,7 +19,7 @@ export type EditSelection=
 export type NoteNotationEdit={staff?:1|2;octaveShift:number};
 export type NoteGeometryEdit={start:number;duration:number;pitchDelta:number;notation?:NoteNotationEdit};
 export type NoteEntryEdit={bar:number;beat:number;pitch:number;notation?:NoteNotationEdit;articulation?:Note['articulation'];rhythm?:{preset:RhythmPreset;originalBeat:number;accent:boolean}};
-export type MusicalEditContext={project:Project;score:Score;instrument:Instrument;selection:EditSelection;duration?:number;role?:Role;entry?:NoteEntryEdit;geometry?:NoteGeometryEdit;details?:{before:Note;after:Note};snapPreset?:RhythmPreset;brush?:MusicalBrush;includeProtected?:boolean};
+export type MusicalEditContext={project:Project;score:Score;instrument:Instrument;selection:EditSelection;duration?:number;role?:Role;entry?:NoteEntryEdit;geometry?:NoteGeometryEdit;details?:{before:Note;after:Note};snapPreset?:RhythmPreset;brush?:MusicalBrush;includeProtected?:boolean;parameters?:Readonly<Record<string,string>>};
 export type MusicalEditChanges={added:Note[];modified:{before:Note;after:Note}[];deleted:Note[]};
 export type MusicalEditResult={project:Project;score:Score;keys:string[];count:number;description:string;affectedMeasures:number[];warnings:string[];changes:MusicalEditChanges;protectedShiftMeasures?:number[]};
 const onsetPitchKey=(n:Note)=>n.start+':'+n.pitch;
@@ -46,23 +48,32 @@ export function editPartNoteKeys(notes:readonly Note[],displayed=notes):Readonly
 }
 const action=(value:string,label:string,title=label):EditAction=>({value,label,title});
 const roles:Role[]=['melody','harmony','chords','bass','fill','variation','rest'];
-export const editCategories:{id:EditCategory;label:string}[]=[{id:'pitch',label:'Pitch'},{id:'duration',label:'Note value'},{id:'rhythm',label:'Rhythm'},{id:'expression',label:'Style & expression'},{id:'dynamics',label:'Dynamics'},{id:'articulation',label:'Articulation'},{id:'finger',label:'Fingering'},{id:'bow',label:'Bowing'},{id:'guitar-touch',label:'Guitar touch'},{id:'guitar-voicing',label:'Guitar voicing'},{id:'position',label:'Position & string'},{id:'timing',label:'Timing'},{id:'structure',label:'Structure'},{id:'role',label:'Role'},{id:'create',label:'Create'}];
+export const editCategories:{id:EditCategory;label:string}[]=[{id:'pitch',label:'Pitch'},{id:'duration',label:'Note value'},{id:'rhythm',label:'Rhythm'},{id:'expression',label:'Style & expression'},{id:'dynamics',label:'Dynamics'},{id:'articulation',label:'Articulation'},{id:'finger',label:'Fingering'},{id:'bow',label:'Bowing'},{id:'bellows',label:'Bellows'},{id:'guitar-touch',label:'Guitar touch'},{id:'guitar-voicing',label:'Guitar voicing'},{id:'position',label:'Position & string'},{id:'timing',label:'Timing'},{id:'structure',label:'Structure'},{id:'role',label:'Role'},{id:'create',label:'Create'}];
 export function musicalEditActions(category:EditCategory,inst:Instrument):EditAction[]{
+ return [...standardEditActions(category,inst),...noteFieldActions(category,inst)];
+}
+function standardEditActions(category:EditCategory,inst:Instrument):EditAction[]{
  const family=instrumentFamily(inst),bowed=family==='Violin'||family==='Contrabass';
  switch(category){
  case 'pitch':return [action('-12','−8va','Octave down'),action('-1','−1','Semitone down'),action('1','+1','Semitone up'),action('12','+8va','Octave up'),action('chord','Chord','Snap to chord'),action('key','Key','Snap to key')];
  case 'duration':return [action('4','𝅝','Whole note'),action('2','𝅗𝅥','Half note'),action('1','♩','Quarter note'),action('.5','♪','Eighth note'),action('.25','♬','Sixteenth note'),action('dot','·','Dotted value'),action('triplet','3','Triplet value'),action('double','×2','Double duration'),action('half','÷2','Halve duration')];
  case 'rhythm':return RHYTHM_PRESETS.map(p=>action(p.id,p.label,p.description));
- case 'expression':return family==='Piano'?[action('clear','Clear expression')]:GESTURE_PRESETS.filter(p=>family==='Violin'||!p.value.startsWith('sirena')).map(p=>action(p.value,p.label)).concat(bowed?[action('tremolo','///','Bowed tremolo'),action('clear','Clear expression')]:[action('clear','Clear expression')]);
+ case 'expression':return [
+  ...(bowed?[action('slide-next','Slide to next note')]:[]),
+  ...(family==='Piano'?[]:GESTURE_PRESETS.filter(p=>family==='Violin'||!p.value.startsWith('sirena')).map(p=>action(p.value,p.label))),
+  ...(bowed?[action('tremolo','///','Bowed tremolo')]:[]),
+  action('clear','Clear expression')
+ ];
  case 'dynamics':return Object.keys(DYNAMIC_VELOCITIES).map(v=>action(v,v)).concat([action('crescendo','<','Crescendo'),action('diminuendo','>','Diminuendo')]);
  case 'articulation':return [action('staccato','•','Staccato'),action('marcato_staccato','>','Accent / marcato'),action('legato','—','Legato'),...(family==='Violin'?[action('vibrato','vib.','Vibrato')]:[]),action('clear','Clear')];
  case 'finger':return bowed?['0','1','2','3','4',...(family==='Contrabass'?['T']:[])].map(v=>action(v,v,'Finger '+v)).concat(action('clear','Auto')):[];
- case 'bow':return bowed?[action('plan-down','Plan down-bow opening'),action('plan-up','Plan up-bow opening'),action('down','𝆪','Down-bow'),action('up','𝆫','Up-bow'),action('alternate','↕','Alternate bows'),action('arco','arco'),action('pizzicato','pizz.'),action('clear','Clear')]:[];
+ case 'bow':return bowed?[action('one-bow','One bow'),action('clear-one-bow','Clear one bow'),action('plan-down','Plan down-bow opening'),action('plan-up','Plan up-bow opening'),action('down','𝆪','Down-bow'),action('up','𝆫','Up-bow'),action('alternate','↕','Alternate bows'),action('arco','arco'),action('pizzicato','pizz.'),action('clear','Clear')]:[];
  case 'guitar-touch':return family==='Guitar'?[action('strum-down','Down stroke','Mark a bass-to-treble guitar strum'),action('strum-up','Up stroke','Mark a treble-to-bass guitar strum'),action('pluck','Pluck'),action('damp','Damp'),action('let-ring','Let ring'),action('tremolo','Tremolo'),action('clear','Clear guitar touch')]:[];
  case 'guitar-voicing':return family==='Guitar'?[action('arpeggio-up','Arpeggiate ↑','Write a bass-to-treble arpeggio'),action('arpeggio-down','Arpeggiate ↓','Write a treble-to-bass arpeggio'),action('revoice','Revoice octaves','Revoice inner notes by octaves (preview)'),action('simplify','Drop doubles','Drop doubled inner chord tones (preview)')]:[];
  case 'position':return family==='Guitar'?[action(GUITAR_POSITION_ACTION,'Assign playable strings','Assign guitar strings and fingers without changing pitches'),...[40,45,50,55,59,64].map((m,i)=>action('string:'+m,['E2','A2','D3','G3','B3','E4'][i],'Keep pitch and assign guitar string '+(6-i))),action('clear','Auto','Clear guitar string and finger assignments')]:bowed?[action('plan-shifts','Plan fingering','Plan fingering with fewer shifts'),action('plan-crossings','Prefer fewer crossings'),...['I','II','III','IV','V','VI','VII','VIII','IX'].map(v=>action(v,v,'Hand position '+v)),...(family==='Violin'?[55,62,69,76]:[28,33,38,43]).map((v,i)=>action('string:'+v,(family==='Violin'?['G','D','A','E']:['E','A','D','G'])[i],'Assign string')),action('clear','Auto')]:[];
  case 'timing':return [action('-.25','← ¼','Earlier'),action('.25','¼ →','Later'),action('quantize','Grid','Quantize to quarter beat'),action('short','Short','Shorten sounding length'),action('full','Full','Full sounding length')];
  case 'structure':return [action('delete','Delete'),action('delete-and-shift','Delete & shift'),action('split','Split'),action('repeat','Repeat'),action('merge','Merge','Merge two selected notes'),action('untie','Untie','Remove selected incoming ties')];
+ case 'bellows':return [];
  case 'role':return roles.map(v=>action(v,v));
  case 'create':return [action('generate','Fill empty measures'),action('replace','Replace with role'),action('insert','Insert note')];
  }
@@ -156,6 +167,9 @@ export function executeMusicalEdit(ctx:MusicalEditContext,category:EditCategory,
  const brush=category==='create'&&value==='brush';
  const fingeringPlan=category==='position'&&(value==='plan-shifts'||value==='plan-crossings');
  const bowPlan=category==='bow'&&(value==='plan-down'||value==='plan-up');
+ const oneBow=category==='bow'&&(value==='one-bow'||value==='clear-one-bow');
+ const slideNext=category==='expression'&&value==='slide-next';
+ const noteField=isNoteFieldAction(value);
  const guitarCommand=instrumentFamily(inst)==='Guitar'&&isGuitarEdit(category);
  if(!geometry&&!inspector&&!clearMeasure&&!snap&&!brush&&!musicalEditActions(category,inst).some(action=>action.value===value))throw Error('Unsupported edit for this instrument');
  if(selection.kind==='range'&&(category==='role'||category==='rhythm'||category==='create'&&value!=='insert'&&!brush))
@@ -197,7 +211,7 @@ export function executeMusicalEdit(ctx:MusicalEditContext,category:EditCategory,
  const nearest=(pitch:number,pcs:number[])=>Array.from({length:range[1]-range[0]+1},(_,i)=>i+range[0]).filter(n=>pcs.includes(n%12)&&playable(n)).sort((a,b)=>Math.abs(a-pitch)-Math.abs(b-pitch)||a-b)[0]??pitch;
  const bound=(pitch:number)=>Math.max(range[0],Math.min(range[1],pitch));
  const sorted=[...chosen].sort((a,b)=>a.start-b.start||a.pitch-b.pitch);
- if(guitarCommand){
+ if(guitarCommand&&!noteField){
   const edited=guitarEdit(p,score,inst,chosen,category,value);
   for(const original of chosen){
    const updated=edited.updated.get(original);
@@ -207,6 +221,48 @@ export function executeMusicalEdit(ctx:MusicalEditContext,category:EditCategory,
   warnings.push(...edited.warnings);
   bars.clear();
   for(const note of [...edited.deleted,...result])bars.add(barOf(note));
+ }else if(noteField){
+  if(!chosen.length||!ctx.parameters)throw Error('Choose notes and enter the action settings.');
+  const applyField=prepareNoteActionField(value,{project:p,instrument:inst,notes:chosen},ctx.parameters);
+  for(const original of chosen){
+   const updated=applyField(original);
+   if(JSON.stringify(updated)===JSON.stringify(original)){kept.push(original);continue;}
+   transformed.set(original,updated);result.push(updated);
+  }
+  if(!result.length)throw Error('The selected notes already have those settings.');
+ }else if(slideNext){
+  if(selection.kind!=='notes'||chosen.length!==1)throw Error('Select one note to slide from.');
+  const original=chosen[0],epsilon=1e-6;
+  // Match a following attack in the same written voice; when the voice is
+  // polyphonic, do not pick a destination in a chord for the musician.
+  const sameVoice=(n:Note)=>(n.staffOverride??n.xmlStaff??1)===(original.staffOverride??original.xmlStaff??1)&&(n.xmlVoice??'1')===(original.xmlVoice??'1');
+  const end=original.start+original.duration;
+  const later=notes.filter(n=>sameVoice(n)&&n.start>original.start+epsilon);
+  const onset=later.reduce((first,n)=>Math.min(first,n.start),Infinity);
+  const destinations=later.filter(n=>Math.abs(n.start-onset)<epsilon);
+  if(!destinations.length)throw Error('There is no following note in this voice.');
+  if(destinations.length!==1||notes.some(n=>n!==original&&sameVoice(n)&&Math.abs(n.start-original.start)<epsilon))throw Error('The next pitch is ambiguous in this voice. Choose a glissando destination explicitly.');
+  const dest=destinations[0];
+  if(Math.abs(dest.start-end)>epsilon)throw Error('The notes must meet without a rest or overlap. Use Glissando destination to set the timing explicitly.');
+  if(dest.pitch===original.pitch||dest.xmlTieContinuation)throw Error('A slide needs a new, different pitch.');
+  if(original.technique==='pizzicato'||dest.technique==='pizzicato')throw Error('Use bowed notes for a slide.');
+  if(p.adaptiveTranspose?.enabled){
+   const displayed=adaptTransposedScore(score,p)[inst]??[];
+   const from=displayed[notes.indexOf(original)],to=displayed[notes.indexOf(dest)];
+   if(from&&to&&to.pitch-from.pitch!==dest.pitch-original.pitch)
+    throw Error('Register adaptation moves these notes by different intervals. Adjust their register before linking the slide.');
+  }
+  if(original.stringMidi!==undefined&&(dest.pitch<original.stringMidi||dest.stringMidi!==undefined&&original.stringMidi!==dest.stringMidi))
+   throw Error('A slide needs both pitches on the same string.');
+  const updated:Note={...original,technique:'arco',stringGlissando:{interval:dest.pitch-original.pitch,beats:dest.start-original.start}};
+  delete updated.gesture;delete updated.slideTo;delete updated.approachSlideFrom;
+  transformed.set(original,updated);result.push(updated);
+ }else if(oneBow){
+  const updates=value==='one-bow'?planOneBow(inst,notes,chosen):clearOneBow(notes,chosen);
+  if(!updates.size)throw Error('The selection has no one-bow marking to clear.');
+  kept=notes.filter(n=>!updates.has(n));
+  bars.clear();
+  for(const [original,updated] of updates){transformed.set(original,updated);result.push(updated);bars.add(barOf(updated));}
  }else if(fingeringPlan||bowPlan){
   if(!sorted.length)throw Error('Select a passage with notes');
   const from=sorted[0].start,to=Math.max(...sorted.map(note=>note.start+note.duration));
@@ -465,7 +521,7 @@ export function executeMusicalEdit(ctx:MusicalEditContext,category:EditCategory,
   deleted:removed.filter(note=>!transformed.has(note))
  };
  const label=geometry?'Move or resize note':inspector?'Edit note':clearMeasure?'Clear measure':deleteAndShift?`Delete & shift · ${result.length} later note(s) earlier by ${Number(chosen[0].duration.toFixed(3))} beat(s) in ${inst}`:snap?'Snap onset to rhythm preset':
-  guitarCommand?musicalEditActions(category,inst).find(candidate=>candidate.value===value)!.label:
+  (guitarCommand||oneBow||slideNext||noteField)?musicalEditActions(category,inst).find(candidate=>candidate.value===value)!.label:
   brush?(instrumentFamily(inst)==='Guitar'?instrumentBrushes(inst).find(candidate=>candidate.id===ctx.brush!.kind)!.label+' brush':'Brush '+ctx.brush!.kind):fingeringPlan?'Plan passage fingering':bowPlan?'Plan passage bows':category+' · '+value;
  return {project:next,score:current,keys:result.map(editNoteKey),count:result.length,description:label+' · '+affectedMeasures.size+' measure(s)',affectedMeasures:[...affectedMeasures].sort((a,b)=>a-b),warnings,changes,...(protectedShiftMeasures?.length?{protectedShiftMeasures}:{})};
 }

@@ -16,7 +16,7 @@ export function draftAuditionEvents(project:Project,score:Score,instrument:Instr
  const instruments=accompaniment?projectInstruments(project):[instrument];
  const events:DraftAuditionEvent[]=[];
  for(const part of instruments){
-  const attacks=playbackNotesInRange(score[part]??[],from,to,transpose,false,part,beats);
+  const attacks=playbackNotesInRange(score[part]??[],from,to,transpose,false,part,beats,bellowsClock);
   const plan=bandoneonPlaybackPlan(project,part,attacks);
   for(const note of attacks){
    const bar=Math.floor((note.start+1e-7)/beats);

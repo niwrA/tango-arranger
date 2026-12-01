@@ -1,3 +1,4 @@
+import {completeOneBowGroups} from './oneBow';
 import {instrumentRange,noteSoundingDuration,type Instrument,type Note,type Project} from './music';
 import {effectiveBassTechnique,effectiveViolinTechnique,phraseMeasureMap,plannedArticulation} from './phrasePlan';
 import {resolveNoteStringTechnique} from './pizzicatoSamples';
@@ -116,17 +117,26 @@ const opposite=(bow:Bow):Bow=>bow==='up'?'down':'up';
 export function planPassageBowing(project:Project,instrument:Instrument,notes:readonly Note[],openingBow:Bow):Plan{
  const result:Plan={assignments:new Map(),warnings:[]};
  const frames=passageFrames(notes),phrases=phraseMeasureMap(project),beats=project.beats;
+ const groups=completeOneBowGroups(notes);
+ const authoredGroup=new Map(groups.flatMap(group=>group.map(note=>[note,group] as const)));
+ if(notes.some(n=>n.bowGroup&&!authoredGroup.has(n)))
+  result.warnings.push('Select the whole existing one-bow group to plan its direction');
+
  let previous:{direction:Bow;end:number;usedSeconds:number;phrase:typeof phrases[number];notes:Note[]}|undefined;
  for(const frame of frames){
   const bar=Math.floor(frame.start/beats),phrase=phrases[bar];
   const inherited=instrument.startsWith('Contrabass')?effectiveBassTechnique(project,instrument,bar,phrase):effectiveViolinTechnique(project,instrument,bar,phrase);
   const bassPizzicato=instrument.startsWith('Contrabass')&&['pizzicato','walking','habanera'].includes(inherited);
   const bowed=frame.notes.filter(note=>{
+   if(note.bowGroup)return authoredGroup.has(note);
    const playing=resolveNoteStringTechnique(instrument,note,inherited)??(bassPizzicato?'pizzicato':'arco');
    return playing!=='pizzicato';
   });
   if(!bowed.length){previous=undefined;continue;}
+  const group=authoredGroup.get(bowed[0]);
+  const markedDirection=group?.find(n=>n.bowDirection)?.bowDirection;
   const locked=new Set(bowed.flatMap(note=>note.bowDirection?[note.bowDirection]:[]));
+  if(markedDirection)locked.add(markedDirection);
   const tied=previous&&bowed.some(note=>previous!.notes.some(prior=>followsTie(prior,note)));
   const lock=[...locked][0];
   if(locked.size>1||(tied&&lock&&lock!==previous!.direction)){
@@ -138,10 +148,11 @@ export function planPassageBowing(project:Project,instrument:Instrument,notes:re
   const limit=bowed.some(note=>(note.velocity??80)>=100)?2:3;
   const continuous=previous&&frame.start<=previous.end+.01&&previous.phrase===phrase;
   const carry=previous&&continuous&&legato&&!accent&&previous.usedSeconds+seconds<=limit;
-  const direction:Bow=lock??((tied||carry)&&previous?previous.direction:accent?'down':continuous&&previous?opposite(previous.direction):openingBow);
-  const usedSeconds=previous&&(tied||(carry&&direction===previous.direction))?previous.usedSeconds+seconds:seconds;
+  const sameAuthoredBow=previous&&group&&previous.notes.some(n=>authoredGroup.get(n)===group);
+  const direction:Bow=lock??((tied||carry||sameAuthoredBow)&&previous?previous.direction:accent?'down':continuous&&previous?opposite(previous.direction):openingBow);
+  const usedSeconds=previous&&(tied||sameAuthoredBow||(carry&&direction===previous.direction))?previous.usedSeconds+seconds:seconds;
   if(usedSeconds>limit+1e-7)result.warnings.push(`Long bow in measure ${bar+1} may need a bow change or retake`);
-  for(const note of bowed)if(!note.bowDirection)result.assignments.set(note,{bowDirection:direction});
+  for(const note of bowed)if(!note.bowDirection&&(!group||note===group[0]))result.assignments.set(note,{bowDirection:direction});
   previous={direction,end:Math.max(...bowed.map(note=>note.start+note.duration)),usedSeconds,phrase,notes:bowed};
  }
  return result;

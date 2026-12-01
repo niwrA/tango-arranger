@@ -31,7 +31,7 @@ test('compact mode category and action selectors do not execute on selection',()
  const ordered=['aria-label="Interaction mode"','aria-label="Editing target"','aria-label="Action category"','aria-label="Musical action"','aria-label="Selection options"','@click="applyQuickNote(compactQuickAction)"'];
  let previous=-1;
  for(const marker of ordered){const next=compact.indexOf(marker);assert.ok(next>previous,marker);previous=next;}
- assert.match(compact,/v-if="!tabletInlineActions&&compactQuickAction" class="musical-compact-run"/);
+ assert.match(compact,/v-if="!tabletInlineActions&&compactQuickAction&&!armedNoteField" class="musical-compact-run"/);
  assert.match(compact,/class="musical-selection-count" role="status"/);
  assert.match(css,/\.musical-selection-count\{[^}]*clip-path:inset\(50%\)/);
 });

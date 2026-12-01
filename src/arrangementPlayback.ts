@@ -1,3 +1,4 @@
+import {completeOneBowGroups,isOneBowPart,oneBowPlaybackNote} from './oneBow';
 import {clipBowedTremolo,joinBowTremoloRate,clipBowVibrato,joinBowVibratoRate,sliceBowVibratoRate} from './violinCapture';
 import {guitarPlaybackNotes,isGuitarPart} from './guitarPlayback';
 import {joinBellowsPressureCurves,sliceBellowsPressureCurve} from './bellowsPressureCurve';
@@ -125,10 +126,12 @@ export function pianoPedalWindows(notes:readonly Note[],start:number,end:number)
  }
  return merged;
 }
-export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infinity,transpose=0,nativePedal=false,instrument?:Instrument,beatsPerMeasure?:number):Note[]{
- const tied=tiedPlaybackNotes(notes,instrument);
+export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infinity,transpose=0,nativePedal=false,instrument?:Instrument,beatsPerMeasure?:number,secondsAtBeat?:(beat:number)=>number):Note[]{
+ const groups=instrument&&isOneBowPart(instrument)?completeOneBowGroups(notes):[];
+ const bound=new Set(groups.flat());
+ const tied=tiedPlaybackNotes(bound.size?notes.filter(n=>!bound.has(n)):notes,instrument);
  const sounding=instrument&&isGuitarPart(instrument)?guitarPlaybackNotes(tied,end,beatsPerMeasure,start,transpose):tied.some(n=>n.pianoGlissando||n.pianoPedalBeats)?pianoPlaybackNotes(tied,transpose,!nativePedal):tied;
- return sounding.flatMap(n=>{
+ const separate=sounding.flatMap(n=>{
   if(n.stringGlissando){if(n.start>=end-1e-7||n.start+n.stringGlissando.beats<=start+1e-7)return [];return [stringGlissandoPlayback(n,start,end)];}
   const audibleEnd=n.start+noteSoundingDuration(n);
   if(audibleEnd<=start+1e-7||n.start>=end-1e-7)return [];
@@ -141,6 +144,9 @@ export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infi
   return [{...n,start:onset,duration,...(n.bowedTremolo?.rateCurve?{bowedTremolo:clipBowedTremolo(n.bowedTremolo,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration)}:{}),...(n.bowVibratoStart!==undefined?{bowVibratoStart:vibratoStart,bowVibratoRateCurve:vibratoStart===undefined?undefined:sliceBowVibratoRate(n.bowVibratoRateCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration),vibrato:vibratoStart!==undefined}:{}),...(bowExpressionCurve?{bowExpressionCurve,bowExpression:bowExpressionCurve[0].pressure}:{}),gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
    ...(pressureCurve?{bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve[0].pressure}:{})}].filter(n=>n.gate>0);
  });
+ if(!groups.length)return separate;
+ return [...separate,...groups.flatMap(span=>{const note=oneBowPlaybackNote(span,start,end,secondsAtBeat);return note?[note]:[];})]
+  .sort((a,b)=>a.start-b.start||a.pitch-b.pitch);
 }
 
 export type BellowsPlaybackSegment={start:number;end:number;direction:BellowsDirection;button:BandoneonButton;pressure:number;quickRelease?:boolean};
