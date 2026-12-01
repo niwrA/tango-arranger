@@ -1425,6 +1425,8 @@ test('Voice Free Play uses manual sound and a section scale',async t=>{
  const input=h.dialog.getByRole('region',{name:'Playable '+inst+' melody'});
  await input.getByRole('button',{name:'Scale',exact:true}).click();
  assert.equal(await input.locator('button[data-melodic]').count(),7);
+ await input.getByRole('combobox',{name:'Voice note range width'}).selectOption('10');
+ assert.ok(await input.locator('button[data-melodic]').count()>7);
  assert.equal(await h.page.evaluate(()=>window.playableAudio.start),0);
  const note=input.locator('button[data-melodic]').nth(2);
  await note.focus();await h.page.keyboard.down('Enter');
@@ -1468,7 +1470,9 @@ test('Voice Glide holds one attack, records pitch, vibrato and level, and replay
  await h.touch('touchMove',[bp]);
  await b.and(input.locator('[aria-pressed=true]')).waitFor();
  await input.getByRole('button',{name:'Vibrato',exact:true}).dispatchEvent('click');
+ await h.page.waitForTimeout(60);
  await input.getByRole('slider',{name:'Vibrato rate'}).fill('7');
+ await h.page.waitForTimeout(60);
  await input.getByRole('slider',{name:'Vibrato depth'}).fill('45');
  await input.getByRole('slider',{name:'Voice level'}).fill('120');
  await h.page.waitForTimeout(290);await h.touch('touchEnd');
@@ -1487,4 +1491,45 @@ test('Voice Glide holds one attack, records pitch, vibrato and level, and replay
  await h.button('Play arrangement from beginning').click();
  await h.page.waitForFunction(()=>window.voiceAutomation.pitch.some(hz=>Math.abs(hz-442*2**((67-69)/12))<.5)
   &&window.voiceAutomation.rate.includes(7)&&window.voiceAutomation.mix.some(p=>p>1.3&&p<1.5));
+});
+
+test('Voice range expands on a phone and captures a slide longer than an octave as one note',async t=>{
+ const h=await recordFocus(t,'Voice',{width:390,height:844},undefined,p=>{p.transposeSemitones=2;});
+ const input=h.dialog.getByRole('region',{name:'Playable Voice melody'});
+ const width=input.getByRole('combobox',{name:'Voice note range width'});
+ const notes=input.locator('button[data-melodic]');
+ const pitches=()=>notes.evaluateAll(els=>els.map(el=>Number(el.dataset.melodic)));
+ assert.equal(await width.inputValue(),'0');
+ for(const extra of [0,5,10,15]){
+  await width.selectOption(String(extra));
+  assert.equal(await notes.count(),12+extra);
+  assert.ok(await input.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Stepped notes fit a phone');
+ }
+ assert.equal(await h.page.evaluate(()=>localStorage.getItem('tango:voice-extra-positions')),'15');
+ const centered=await pitches();
+ await input.getByRole('button',{name:'Higher register'}).click();
+ const upper=await pitches();
+ assert.ok(upper[0]>centered[0]&&upper[0]<=centered.at(-1),'Wider neighboring registers overlap');
+ await input.getByRole('button',{name:'Lower register'}).click();
+ const shown=await pitches(),from=shown[3],to=shown[21];
+ assert.ok(to-from>12);
+ await input.getByRole('button',{name:'Glide',exact:true}).click();
+ const a=input.locator(`[data-melodic="${from}"]`),b=input.locator(`[data-melodic="${to}"]`);
+ assert.ok(await input.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'The wider glide strip fits a phone');
+ await h.button('Count-in on').click();
+ await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const ap=await h.point(a,520),bp=await h.point(b,520);
+ assert.equal(ap.y,bp.y,'All pitches share one continuous glide lane');
+ await h.touch('touchStart',[ap]);await h.page.waitForTimeout(140);
+ assert.equal(await width.isDisabled(),true);
+ await h.touch('touchMove',[{...bp,x:(ap.x+bp.x)/2}]);await h.page.waitForTimeout(70);
+ await h.touch('touchMove',[bp]);
+ await b.and(input.locator('[aria-pressed=true]')).waitFor();
+ await h.page.waitForTimeout(160);await h.touch('touchEnd');
+ const captured=await h.finish();
+ assert.equal(captured.length,1);
+ assert.equal(captured[0].pitchMidi,from-2);
+ assert.equal(captured[0].gesture.points.at(-1).pitch,to-2);
+ const compact=h.page.locator('#note-panel-capture').getByRole('combobox',{name:'Voice note range width'});
+ assert.equal(await compact.inputValue(),'15');
 });

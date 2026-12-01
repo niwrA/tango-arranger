@@ -29,3 +29,15 @@ assert.equal(joined[0].duration,1);
 assert.deepEqual(joined[0].gesture.points.map(p=>p.pitch),glide.points.map(p=>p.pitch));
 assert.equal(joined[0].bowExpressionCurve.at(-1).pressure,1.3);
 console.log('PASS Voice glide holds pitch and dynamics through notation splits');
+const {voiceRegisterExtra}=load('src/melodicInput.ts');
+for(const extra of [0,5,10,15]){
+ const shown=melodicRegister([48,84],64,'C',false,0,extra);
+ assert.equal(shown.length,12+extra);
+ assert.ok(shown.includes(64)&&shown.every((p,i)=>!i||p===shown[i-1]+1));
+}
+assert.deepEqual(melodicRegister([62,64],72,'C',false,0,15),[62,63,64]);
+assert.equal(melodicRegister([48,84],83,'C',false,0,15).at(-1),84);
+assert.ok(melodicRegister([48,84],64,'C',true,2,15).every(p=>[1,2,4,6,7,9,11].includes(p%12)));
+assert.equal(voiceRegisterExtra('10'),10);
+assert.equal(voiceRegisterExtra('27'),0);
+console.log('PASS Voice range fits its part, widens around the register and keeps transposed scale notes');

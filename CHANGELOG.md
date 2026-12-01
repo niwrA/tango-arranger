@@ -1,7 +1,7 @@
 ## [Feature] Expressive voice melody input (2026-12-01)
 
 - **Voice → Record** and **Free Play** offer a dedicated one-note-at-a-time surface. In **Glide**, drag across the pitch strip to slide without starting a new note. Bring in vibrato mid-note, set its rate and depth, or change **Voice level** while singing a note on screen.
-- Recorded takes replay the pitch glide, vibrato and level changes in take review and the arrangement. Normal stepped playing, Chromatic and Scale, microphone and MIDI are still available.
+- **Range** offers Standard, +5, +10 or +15 notes without leaving the pitch strip. Recorded takes replay the pitch glide, vibrato and level changes in take review and the arrangement. Normal stepped playing, Chromatic and Scale, microphone and MIDI are still available.
 
 ## Microphone transcription and take timing (2026-12-01)
 
