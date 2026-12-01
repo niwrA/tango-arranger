@@ -8,6 +8,7 @@ export type PitchPostprocessOptions={
  pitchMode:'onset'|'median';pitchBiasCents:number;
  onsetGridBeats:number;durationGridBeats:number;
  separation:'sensitive'|'balanced'|'conservative';detectVibrato:boolean;
+ rhythmGridBeats?:number;rhythmStrength?:number;
 };
 export type ProcessedPitchNote={
  startBeat:number;durationBeats:number;pitch:number;intonationCents:number;
@@ -63,7 +64,7 @@ export function correctHarmonicFrames(frames:ReadonlyArray<PitchFrame>,range?:re
  const output=frames.map(f=>({...f}));
  const usable=(f:PitchFrame)=>f.midi!==null&&Number.isFinite(f.midi)&&f.clarity!==null&&f.clarity>=0.65;
  const inRange=(p:number)=>!range||p>=range[0]-0.5&&p<=range[1]+0.5;
- const ratios=[2,3,4,5,6,7,8].map(n=>12*Math.log2(n));
+ const ratios=[2,3,4,5,6,7,8,9,10,11,12].map(n=>12*Math.log2(n));
  for(let i=0;i<frames.length;){
   const first=frames[i];if(!usable(first)){i++;continue;}
   let end=i+1;
@@ -128,6 +129,9 @@ export function reprocessPitchFrames(
  const gapLimit=Math.max(dt*2.1,{sensitive:0.10,balanced:0.15,conservative:0.22}[options.separation]*secondsPerBeat);
  const pitchThreshold={sensitive:0.60,balanced:0.77,conservative:0.95}[options.separation];
  const dipThreshold={sensitive:7,balanced:10,conservative:15}[options.separation];
+ const priorGrid=options.rhythmGridBeats??0;
+ const strength=clamp(options.rhythmStrength??0,0,1);
+ const phase=estimateRhythmOffset(samples.filter((x,i)=>i===0||x.time-samples[i-1].time>dt*1.5||Math.abs(x.pitch-samples[i-1].pitch)>1).map(x=>x.beat),priorGrid);
  const groups:Sample[][]=[];let group:Sample[]=[];
  const close=()=>{if(group.length)groups.push(group);group=[];};
  for(let i=0;i<samples.length;i++){
@@ -181,7 +185,10 @@ export function reprocessPitchFrames(
     Math.max(...right.map(x=>x.level))-s.level>=4&&
     Math.abs(median(left.map(x=>x.pitch))-median(right.map(x=>x.pitch)))<0.5&&
     Math.abs(median(left.map(x=>x.pitch))-s.pitch)<0.5;
-   if(elapsed>gapLimit||articulation||jump||levelNotch||localDip||gapAttack)close();
+   const nearGrid=priorGrid>0&&Math.abs(s.beat-phase-snap(s.beat-phase,priorGrid))<=priorGrid*(0.12+0.18*strength);
+   const rhythmicAttack=strength>0&&nearGrid&&samePitchReturn&&group.length>=2&&s.beat-group[0].beat>=priorGrid*0.55&&
+    left.length>=2&&right.length>=2&&Math.max(...left.map(x=>x.level))-s.level>=6-2*strength&&Math.max(...right.map(x=>x.level))-s.level>=4-2*strength;
+   if(elapsed>gapLimit||articulation||jump||levelNotch||localDip||gapAttack||rhythmicAttack)close();
   }
   group.push(s);
  }
@@ -196,34 +203,61 @@ export function reprocessPitchFrames(
   detected.push({startBeat,durationBeats,pitch,intonationCents:Math.round((rawPitch-pitch)*100),
    vibrato:options.detectVibrato&&hasLikelyVibrato(g),supportFrames:g.length});
  }
- return quantizeMicrophoneNotes(detected,totalBeats,options.onsetGridBeats,options.durationGridBeats);
+ return quantizeMicrophoneNotes(detected,totalBeats,options.onsetGridBeats,options.durationGridBeats,{grid:options.rhythmGridBeats,strength:options.rhythmStrength});
 }
 
-/** Apply a score grid without changing the underlying detected attacks. A
- * microphone take is monophonic, unlike the general MIDI/instrument recorder. */
+/** Robust phase estimate, limited to a fraction of one subdivision. */
+export function estimateRhythmOffset(attacks:readonly number[],grid:number):number{
+ if(!(grid>0)||attacks.length<4)return 0;
+ const residuals=attacks.map(a=>a-snap(a,grid));
+ const offset=median(residuals);
+ const mad=median(residuals.map(x=>Math.abs(x-offset)));
+ return mad<=grid*0.18?clamp(offset,-grid*0.24,grid*0.24):0;
+}
+export type RhythmAlignment={grid?:number;strength?:number;targets?:readonly number[]};
+/** Monophonic ordered assignment. A coarse grid is relaxed, never used to delete attacks.
+ * Dynamic programming minimizes total onset displacement; skipped slots remain legal.
+ */
 export function quantizeMicrophoneNotes<T extends {startBeat:number;durationBeats?:number;supportFrames?:number}>(
- notes:readonly T[],totalBeats:number,onsetGrid:number,durationGrid:number
+ notes:readonly T[],totalBeats:number,onsetGrid:number,durationGrid:number,prior:RhythmAlignment={}
 ):Array<T&{durationBeats:number}>{
  if(!Number.isFinite(totalBeats)||totalBeats<=0)return [];
- const attacks=new Map<number,T&{durationBeats:number}>();
- const confidence=(n:T)=>n.supportFrames??n.durationBeats??0;
- for(const note of notes){
-  const rawDuration=note.durationBeats??0;
-  if(!Number.isFinite(note.startBeat)||note.startBeat<0||note.startBeat>=totalBeats||!Number.isFinite(rawDuration)||rawDuration<=0)continue;
-  const snapped=snap(note.startBeat,onsetGrid);
-  const bounded=snapped<totalBeats?snapped:onsetGrid>0?Math.max(0,(Math.ceil(totalBeats/onsetGrid)-1)*onsetGrid):note.startBeat;
-  const startBeat=Math.min(Number(bounded.toFixed(6)),totalBeats-1e-6);
-  const previous=attacks.get(startBeat);
-  // Compare before quantization so a weak, short candidate cannot replace a sustained note.
-  if(!previous||confidence(note)>confidence(previous))attacks.set(startBeat,{...note,startBeat,durationBeats:rawDuration});
+ const ordered=notes.filter(n=>Number.isFinite(n.startBeat)&&n.startBeat>=0&&n.startBeat<totalBeats&&Number.isFinite(n.durationBeats)&&n.durationBeats!>0).slice().sort((a,b)=>a.startBeat-b.startBeat);
+ if(!ordered.length)return [];
+ const strength=clamp(prior.strength??0,0,1),grid=prior.grid||onsetGrid;
+ const phase=strength>0?estimateRhythmOffset(ordered.map(n=>n.startBeat),grid)*strength:0;
+ const desired=ordered.map(n=>clamp(n.startBeat-phase,0,totalBeats-1e-6));
+ let starts=ordered.map(n=>n.startBeat);
+ const targets=(prior.targets??[]).filter(t=>Number.isFinite(t)&&t>=0&&t<totalBeats).slice().sort((a,b)=>a-b);
+ if(onsetGrid>0||strength>0&&(grid>0||targets.length)){
+  const step=onsetGrid||grid;
+  // Limit work on long takes. Local candidate slots plus monotonic assignment.
+  const candidates=desired.map((t,index)=>{
+   const values=new Set<number>();
+   if(step>0)for(let k=-2;k<=2;k++){const v=snap(t,step)+k*step;if(v>=0&&v<totalBeats)values.add(v);}
+   if(strength>0)for(const v of targets)if(Math.abs(v-t)<=Math.max(step||0.5,0.5))values.add(v);
+   values.add(ordered[index].startBeat);
+   return [...values].sort((a,b)=>a-b);
+  });
+  const costs:number[][]=[],parents:number[][]=[];
+  for(let i=0;i<ordered.length;i++){
+   costs[i]=[];parents[i]=[];
+   for(const v of candidates[i]){
+    const targetDistance=targets.length?Math.min(...targets.map(t=>Math.abs(t-v))):grid>0?Math.abs(v-snap(v,grid)):0;
+    const cost=(v-desired[i])**2+(onsetGrid>0?2*(v-snap(v,onsetGrid))**2:0)+strength*4*targetDistance**2;
+    let best=i===0?0:Infinity,parent=-1;
+    if(i>0)for(let j=0;j<candidates[i-1].length;j++)if(candidates[i-1][j]<v-1e-6&&costs[i-1][j]<best){best=costs[i-1][j];parent=j;}
+    costs[i].push(best+cost);parents[i].push(parent);
+   }
+  }
+  let j=costs.at(-1)!.reduce((best,c,k,a)=>c<a[best]?k:best,0);
+  if(Number.isFinite(costs.at(-1)![j]))for(let i=ordered.length-1;i>=0;i--){starts[i]=candidates[i][j];j=parents[i][j];}
  }
- const result=[...attacks.values()].sort((a,b)=>a.startBeat-b.startBeat);
- return result.flatMap((note,i)=>{
-  const rawDuration=note.durationBeats;
-  const next=result[i+1]?.startBeat??totalBeats;
-  // Short articulation on an adjacent grid slot need not be written as a rest.
-  const length=Math.max(durationGrid,snap(rawDuration,durationGrid));
-  const durationBeats=Number(Math.min(length,next-note.startBeat).toFixed(6));
-  return durationBeats>0?[{...note,durationBeats}]:[];
+ return ordered.map((note,i)=>{
+  const startBeat=starts[i],next=starts[i+1]??totalBeats;
+  const raw=note.durationBeats!,spacing=next-startBeat;
+  const rhythmic=durationGrid>0&&strength>0&&Math.abs(spacing-durationGrid)<=durationGrid*0.2&&raw>=spacing*0.25?spacing:raw;
+  const length=durationGrid>0?Math.max(durationGrid,snap(rhythmic,durationGrid)):raw;
+  return {...note,startBeat:Number(startBeat.toFixed(6)),durationBeats:Math.max(0.000001,Number(Math.min(length,spacing).toFixed(6)))};
  });
 }
