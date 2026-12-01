@@ -1363,7 +1363,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
       :disabled="tutorInputBlocked" @click="toggleExpressiveTutor">{{expressiveTutor?'✓ Expressive keys':'Expressive keys'}}</button>
      <PlayableInstrumentSurface v-if="expressiveTutor&&expressiveTutorFamily" ref="expressiveTutorInput" mode="tutor"
       :family="expressiveTutorFamily" :instrument="instrument" :range="instrumentRange(instrument,project)" :layout="physicalLayout??undefined" :transpose="concertTranspose"
-      :project-tempo="project.bpm" :cue="expressiveTutorCue" :initial-direction="tutorExpected?.direction??tutorDirections" :audio-engine="audioEngine"
+      :project-tempo="bpm" :cue="expressiveTutorCue" :initial-direction="tutorExpected?.direction??tutorDirections" :audio-engine="audioEngine"
       :reference-hz="referenceHz" :disabled="tutorInputBlocked" @played="playExpressiveTutorNote">
       <template #practice-cue><TutorPracticeCue :prompt="tutorPrompt" :feedback="tutorFeedback" :correct="tutorFeedbackCorrect" :disabled="demoPlaying" :can-skip="!!tutorExpected" @restart="restartTutor" @skip="skipTutorNote"/></template>
      </PlayableInstrumentSurface>

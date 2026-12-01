@@ -1,10 +1,11 @@
+import {capturedMelodicGlide,type GesturePoint} from '../tangoGestures';
 import {appendBowTremoloRate,appendBowVibratoRate,bowTremoloRate,captureBowTremoloRate,captureBowVibratoRate,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH,type BowVibratoRatePoint} from '../violinCapture';
 import {recordedPerformanceFields,type RecordSurfaceAttack,type RecordSurfaceRelease} from '../recordInstrumentEvents';
 import type {InstrumentCaptureEvent} from '../instrumentCaptureTiming';
 import {appendBellowsPressureSample,captureBellowsPressureCurve,validBellowsPressure,type BellowsPressurePoint} from '../bellowsPressureCurve';
 
 type Voice={release:(damped?:boolean)=>void;stop:()=>void;expression?:(value:number)=>void;pitch?:(pitch:number)=>void;vibrato?:(rate:number,depth:number,centerCents?:number)=>void;tremolo?:(rate:number)=>void};
-type Held={attack:RecordSurfaceAttack;start:number;pitch:number;release?:RecordSurfaceRelease;voice?:Voice;pressure?:number;pressureSamples?:BellowsPressurePoint[];vibratoAt?:number;vibratoBeat?:number;vibratoRate?:number;vibratoDepth?:number;vibratoCenter?:number;vibratoPoints?:BowVibratoRatePoint[];tremoloRate?:number;tremoloPoints?:BowVibratoRatePoint[];monitorPitch?:number};
+type Held={attack:RecordSurfaceAttack;start:number;pitch:number;release?:RecordSurfaceRelease;voice?:Voice;pressure?:number;pressureSamples?:BellowsPressurePoint[];vibratoAt?:number;vibratoBeat?:number;vibratoRate?:number;vibratoDepth?:number;vibratoCenter?:number;vibratoPoints?:BowVibratoRatePoint[];tremoloRate?:number;tremoloPoints?:BowVibratoRatePoint[];monitorPitch?:number;pitchSamples?:GesturePoint[]};
 type Sink={
  beat:(at:number)=>number;
  writePitch:(midi:number)=>number;
@@ -55,12 +56,13 @@ export function useExpressiveRecordInput(sink:Sink){
   const guitarGesture=event.guitarGesture?{...event.guitarGesture,points:event.guitarGesture.points
    .map(point=>({...point,pitch:sink.writePitch(point.pitch)}))}:undefined;
   const recordedGuitarGesture=guitarGesture?.points.every(p=>validPitch(p.pitch))?guitarGesture:undefined;
+  const gesture=recordedGuitarGesture??capturedMelodicGlide(key.pitchSamples??[],key.start,beat);
   const vibratoStart=key.vibratoBeat!==undefined&&durationBeats>1e-6&&key.vibratoBeat<beat?Math.max(0,(key.vibratoBeat-key.start)/durationBeats):undefined;
   const bowVibratoRateCurve=vibratoStart!==undefined?captureBowVibratoRate(key.vibratoPoints,key.start,beat):undefined;
   const rateCurve=captureBowTremoloRate(key.tremoloPoints,key.start,beat);
   const bowedTremolo=rateCurve&&key.attack.bowedTremolo?{...key.attack.bowedTremolo,rateCurve,rateHz:rateCurve[0].hz}:key.attack.bowedTremolo;
   const curve=captureBellowsPressureCurve(key.pressureSamples,key.start,beat);
-  sink.record({startBeat:key.start,...(durationBeats>=1e-6?{durationBeats}:{}),pitch:'approachSlideFrom' in stringExpression?end:key.pitch,...stringExpression,...(vibratoStart!==undefined?{vibrato:true,bowVibratoStart:vibratoStart}:{}),...(recordedGuitarGesture?{gesture:recordedGuitarGesture}:{}),
+  sink.record({startBeat:key.start,...(durationBeats>=1e-6?{durationBeats}:{}),pitch:'approachSlideFrom' in stringExpression?end:key.pitch,...stringExpression,...(vibratoStart!==undefined?{vibrato:true,bowVibratoStart:vibratoStart}:{}),...(gesture?{gesture}:{}),
    ...(key.attack.stringMidi!==undefined?{stringMidi:key.attack.stringMidi}:{}),
    ...(key.attack.staffOverride!==undefined?{staffOverride:key.attack.staffOverride}:{}),
    velocity:key.attack.velocity,...recordedPerformanceFields({...key.attack,bowVibratoRateCurve,bowedTremolo,bellowsPressureCurve:key.attack.bowExpression===undefined?curve:undefined,bowExpressionCurve:key.attack.bowExpression!==undefined?curve:undefined})});
@@ -74,6 +76,7 @@ export function useExpressiveRecordInput(sink:Sink){
   const start=beatAt(event.at);
   if(start>=0)sink.prepare(start);
   const key:Held={attack:event,start,pitch},current=epoch;
+  if(event.melodicSurface&&start>=0)key.pitchSamples=[{at:start,pitch}];
   const initialPressure=event.bowExpression??event.bellowsPressure;
   if(validBellowsPressure(initialPressure)&&event.bellowsAttack!=='short'){
    key.pressure=initialPressure;
@@ -121,10 +124,26 @@ export function useExpressiveRecordInput(sink:Sink){
    if(key.pressureSamples&&beat>=key.start)appendBellowsPressureSample(key.pressureSamples,beat,value);
   }
  }
- function pitch(id:string,value:number){
+ function pitch(id:string,value:number,at?:number){
   const key=held.get(id);
   if(!key||!Number.isFinite(value)||value<0||value>127)return;
   key.monitorPitch=value;key.voice?.pitch?.(value);
+  if(key.pitchSamples&&at!==undefined&&Number.isFinite(at)&&at>=key.attack.at){
+   const beat=beatAt(at),written=sink.writePitch(value),last=key.pitchSamples.at(-1)!;
+   if(beat>last.at+1e-6&&written>=0&&written<=127&&Math.abs(written-last.pitch)>.025){
+    key.pitchSamples.push({at:beat,pitch:written});
+    if(key.pitchSamples.length>96){
+     // Preserve the onset and squeeze excess intermediate samples gently.
+     let index=1,error=Infinity;
+     for(let i=1;i<key.pitchSamples.length-1;i++){
+      const [a,b,c]=key.pitchSamples.slice(i-1,i+2);
+      const delta=Math.abs(b.pitch-(a.pitch+(c.pitch-a.pitch)*(b.at-a.at)/(c.at-a.at)));
+      if(delta<error){index=i;error=delta;}
+     }
+     key.pitchSamples.splice(index,1);
+    }
+   }
+  }
  }
  function legato(id:string,at:number,value:number,stringGesture?:RecordSurfaceRelease['stringGesture']){
   const key=held.get(id);

@@ -28,7 +28,7 @@ export function violinPairPlayable(upper:number,lower:number):boolean {
 }
 export function validateGesture(note:Pick<Note,'pitch'|'technique'>,inst:string,gesture:TangoGesture,range:[number,number]):void{
  if(!['sirena','latigo','portamento'].includes(gesture.kind)||!['up','down','rise_fall','fall_rise'].includes(gesture.contour))throw Error('Unsupported tango gesture');
- if(inst.startsWith('Piano')||inst.startsWith('Voice')||note.technique==='pizzicato')throw Error('Slides require a pitched, sustained instrument (no pizzicato)');
+ if(inst.startsWith('Piano')||inst.startsWith('Voice')&&gesture.kind!=='portamento'||note.technique==='pizzicato')throw Error('Slides require a pitched, sustained instrument (no pizzicato)');
  if(gesture.kind==='sirena'&&!inst.startsWith('Violin'))throw Error('Sirenas are currently supported on violin parts');
  const inspect=(points:GesturePoint[])=>{
   if(!Array.isArray(points)||points.length<2||points.length>4)throw Error('Gesture needs 2–4 pitch points');
@@ -96,4 +96,35 @@ export function gestureSvgPoints(gesture:TangoGesture,voice:'primary'|'partner'=
  const all=[...gesture.points,...(gesture.partner??[])].map(p=>p.pitch);
  const min=Math.min(...all)-1,max=Math.max(...all)+1;
  return path.map(pt=>(pt.at*100).toFixed(2)+','+(19-(pt.pitch-min)/(max-min)*15).toFixed(2)).join(' ');
+}
+
+/** Map a continuous held note onto the editable 2–4 knot portamento format. */
+export function capturedMelodicGlide(points:readonly GesturePoint[],start:number,end:number):TangoGesture|undefined{
+ if(points.length<2||end-start<=1e-6)return;
+ const first=Math.round(points[0].pitch);
+ const raw:GesturePoint[]=[{at:0,pitch:first}];
+ for(const p of points.slice(1)){
+  if(p.at<=start||p.at>end||!Number.isFinite(p.pitch))continue;
+  const at=Math.min(1,Number(((p.at-start)/(end-start)).toFixed(6)));
+  if(at>raw.at(-1)!.at)raw.push({at,pitch:Math.round(p.pitch)});
+ }
+ if(raw.at(-1)!.at<1)raw.push({at:1,pitch:raw.at(-1)!.pitch});
+ if(!raw.some(p=>p.pitch!==first))return;
+ const indexes=[0,raw.length-1];
+ while(indexes.length<4){
+  let candidate=-1,error=.12;
+  for(let n=1;n<indexes.length;n++){
+   const left=raw[indexes[n-1]],right=raw[indexes[n]];
+   for(let i=indexes[n-1]+1;i<indexes[n];i++){
+    const p=raw[i],predicted=left.pitch+(right.pitch-left.pitch)*(p.at-left.at)/(right.at-left.at);
+    if(Math.abs(p.pitch-predicted)>error){candidate=i;error=Math.abs(p.pitch-predicted);}
+   }
+  }
+  if(candidate<0)break;
+  indexes.push(candidate);indexes.sort((a,b)=>a-b);
+ }
+ const result=indexes.map(i=>raw[i]);
+ const directions=result.slice(1).map((p,i)=>Math.sign(p.pitch-result[i].pitch)).filter(Boolean);
+ const contour=directions[0]>0?directions.some(d=>d<0)?'rise_fall':'up':directions.some(d=>d>0)?'fall_rise':'down';
+ return {kind:'portamento',contour,points:result};
 }

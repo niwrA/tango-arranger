@@ -1,0 +1,43 @@
+const assert=require('node:assert/strict');
+const load=require('./load-domain.cjs').createDomainLoader();
+const {isMelodicPart,melodicRegister,melodicVelocity}=load('src/melodicInput.ts');
+assert.ok(['Voice','Voice II'].every(isMelodicPart));
+assert.ok(['Piano','Voiceover','Flute','Clarinet','Trumpet','Trombone'].every(part=>!isMelodicPart(part)));
+assert.deepEqual(melodicRegister([60,72],60,'C',false,0),Array.from({length:12},(_,i)=>60+i));
+assert.deepEqual(melodicRegister([60,72],72,'C',false,0),Array.from({length:12},(_,i)=>61+i));
+assert.deepEqual(melodicRegister([62,73],65,'C',true,2),[62,64,66,67,69,71,73]);
+assert.deepEqual(melodicRegister([62,64],72,'C',false,0),[62,63,64]);
+assert.equal(melodicVelocity(86,.5),86);
+assert.ok(melodicVelocity(86,.25)<86&&melodicVelocity(86,.9)>86);
+console.log('PASS voice-only surface, bounded registers, transposed section scale and pressure velocity');
+const {capturedMelodicGlide,validateGesture}=load('src/tangoGestures.ts');
+const {quantizeInstrumentCapture}=load('src/instrumentCaptureTiming.ts');
+const {tiedPlaybackNotes}=load('src/arrangementPlayback.ts');
+const glide=capturedMelodicGlide([{at:0,pitch:61},{at:.19,pitch:61.04},{at:.33,pitch:63.07},{at:.45,pitch:65.01}],0,.8);
+assert.equal(glide.kind,'portamento');
+assert.equal(glide.points.length,4);
+assert.ok(glide.points[1].at>.15&&glide.points[1].pitch===61,'Keep the held attack before the slide');
+assert.ok(glide.points.at(-2).at<.65&&glide.points.at(-2).pitch===65,'Keep the held arrival after the slide');
+assert.doesNotThrow(()=>validateGesture({pitch:61},'Voice II',glide,[48,84]));
+assert.throws(()=>validateGesture({pitch:61},'Voice II',{...glide,kind:'sirena'},[48,84]));
+const pressure=[{at:0,pressure:.5},{at:1,pressure:1.3}];
+const segments=quantizeInstrumentCapture([{pitch:61,startBeat:3.75,durationBeats:1,gesture:glide,bowExpression:.5,bowExpressionCurve:pressure}],
+ {beatsPerMeasure:4,firstBar:0,lastBar:1,loop:false,instrument:'Voice',onsetGrid:()=>0,durationGrid:()=>0});
+const joined=tiedPlaybackNotes(segments.map(n=>({...n,start:n.bar*4+n.beat,gate:1})), 'Voice');
+assert.equal(joined.length,1);
+assert.equal(joined[0].duration,1);
+assert.deepEqual(joined[0].gesture.points.map(p=>p.pitch),glide.points.map(p=>p.pitch));
+assert.equal(joined[0].bowExpressionCurve.at(-1).pressure,1.3);
+console.log('PASS Voice glide holds pitch and dynamics through notation splits');
+const {voiceRegisterExtra}=load('src/melodicInput.ts');
+for(const extra of [0,5,10,15]){
+ const shown=melodicRegister([48,84],64,'C',false,0,extra);
+ assert.equal(shown.length,12+extra);
+ assert.ok(shown.includes(64)&&shown.every((p,i)=>!i||p===shown[i-1]+1));
+}
+assert.deepEqual(melodicRegister([62,64],72,'C',false,0,15),[62,63,64]);
+assert.equal(melodicRegister([48,84],83,'C',false,0,15).at(-1),84);
+assert.ok(melodicRegister([48,84],64,'C',true,2,15).every(p=>[1,2,4,6,7,9,11].includes(p%12)));
+assert.equal(voiceRegisterExtra('10'),10);
+assert.equal(voiceRegisterExtra('27'),0);
+console.log('PASS Voice range fits its part, widens around the register and keeps transposed scale notes');

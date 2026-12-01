@@ -1739,7 +1739,7 @@ export function replaceInstrumentMeasure(p:Project,current:Score,inst:Instrument
     if(n.gate!==undefined&&(!Number.isFinite(n.gate)||n.gate<=0||n.gate>1))throw Error('Note gate must be between 0 (exclusive) and 1');
     if(n.slideTo!==undefined&&(!writtenInstrumentPitchPlayable(inst,n.slideTo,p)||inst==='Piano'||n.technique==='pizzicato'))throw Error('Slide unsupported for this instrument, technique or pitch range');
     if(n.approachSlideFrom!==undefined&&(!Number.isInteger(n.approachSlideFrom)||n.approachSlideFrom<range[0]||n.approachSlideFrom>range[1]||!['Violin','Contrabass'].includes(instrumentFamily(inst))||n.technique==='pizzicato'))throw Error('Approach slide requires a valid bowed starting pitch');
-    if(n.vibrato!==undefined&&(typeof n.vibrato!=='boolean'||!['Violin','Contrabass'].includes(instrumentFamily(inst))||n.technique==='pizzicato'))throw Error('Vibrato marker requires a bowed string note');
+    if(n.vibrato!==undefined&&(typeof n.vibrato!=='boolean'||!['Violin','Contrabass','Voice'].includes(instrumentFamily(inst))||n.technique==='pizzicato'))throw Error('Vibrato requires a bowed string or voice note');
     if(n.swellTo!==undefined&&(!Number.isInteger(n.swellTo)||n.swellTo<1||n.swellTo>127||inst==='Piano'||n.technique==='pizzicato'))throw Error('Swell unsupported for this instrument, technique or velocity');
     if(n.articulation!==undefined&&!['staccato','marcato_staccato','legato'].includes(n.articulation))throw Error('Unsupported note articulation');
     if(!writtenInstrumentPitchPlayable(inst,n.pitch,p)&&!authoredGuitar||!Number.isFinite(n.start)||!Number.isFinite(n.duration)||n.duration<=0||n.start<offset-1e-8||n.start>=hi||n.start+n.duration>p.bars.length*p.beats+1e-8)

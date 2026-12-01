@@ -34,23 +34,27 @@ export function bandoneonChordShapes(layout:PhysicalBandoneonLayout,direction:Be
  const basses=rank(layout.buttons.filter(b=>b.hand==='left'&&pitchClass(pitches(b))===bassPc),48).slice(0,5);
  const right=layout.buttons.filter(b=>b.hand==='right');
  const options=targets.map(pc=>rank(right.filter(b=>pitchClass(pitches(b))===pc),66).slice(0,10));
- const candidates:{bass:BandoneonButton;reeds:BandoneonButton[];cost:number}[]=[];
+ // Collapse physically equivalent pitches as we search, prune unreachable
+ // partial shapes early, and keep enough alternatives for the seven pads.
+ const candidates=new Map<string,{bass:BandoneonButton;reeds:BandoneonButton[];cost:number}>();
  for(const bass of basses){
-  function find(reeds:BandoneonButton[],depth:number){
+  function find(reeds:BandoneonButton[],depth:number,x0:number,x1:number,y0:number,y1:number){
    if(depth===options.length){
-    const spanX=Math.max(...reeds.map(b=>b.x))-Math.min(...reeds.map(b=>b.x));
-    const spanY=Math.max(...reeds.map(b=>b.y))-Math.min(...reeds.map(b=>b.y));
-    if(spanX>3||spanY>3)return;
-    const cost=spanX+spanY+reeds.reduce((sum,b)=>sum+Math.abs(pitches(b)-66)*.1,0)+Math.abs(pitches(bass)-48)*.12;
-    candidates.push({bass,reeds,cost});
+    const cost=x1-x0+y1-y0+reeds.reduce((sum,b)=>sum+Math.abs(pitches(b)-66)*.1,0)+Math.abs(pitches(bass)-48)*.12;
+    const key=[pitches(bass),...reeds.map(pitches).sort((a,b)=>a-b)].join(',');
+    const prior=candidates.get(key);
+    if(!prior||prior.cost>cost)candidates.set(key,{bass,reeds,cost});
     return;
    }
-   for(const b of options[depth])if(pitches(b)>pitches(bass)&&!reeds.includes(b))find([...reeds,b],depth+1);
+   for(const b of options[depth]){
+    if(pitches(b)<=pitches(bass)||reeds.includes(b))continue;
+    const loX=Math.min(x0,b.x),hiX=Math.max(x1,b.x),loY=Math.min(y0,b.y),hiY=Math.max(y1,b.y);
+    if(hiX-loX<=3&&hiY-loY<=3)find([...reeds,b],depth+1,loX,hiX,loY,hiY);
+   }
   }
-  if(options.every(a=>a.length>0))find([],0);
+  if(options.length&&options.every(a=>a.length>0))find([],0,Infinity,-Infinity,Infinity,-Infinity);
  }
- const seen=new Set<string>();
- const ranked=candidates.sort((a,b)=>a.cost-b.cost).filter(c=>{const key=[c.bass[direction],...c.reeds.map(b=>b[direction]).sort((a,b)=>a-b)].join(',');if(seen.has(key))return false;seen.add(key);return true;});
+ const ranked=[...candidates.values()].sort((a,b)=>a.cost-b.cost).slice(0,40);
  if(ranked.length)return ranked.map(best=>({bass:best.bass,reeds:best.reeds,complete:true,...(reduced?{reduced:true}:{}),highlight:[best.bass.id,...best.reeds.map(b=>b.id)]}));
  return [{bass:basses[0],reeds:[],complete:false,highlight:layout.buttons
   .filter(b=>pcs.includes(pitchClass(pitches(b)))||b.hand==='left'&&pitchClass(pitches(b))===bassPc).map(b=>b.id)}];

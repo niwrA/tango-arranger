@@ -3,14 +3,14 @@ type Source='instrument'|'midi'|'microphone';
 const source=defineModel<Source>('source',{required:true});
 const speed=defineModel<number>('speed',{required:true});
 const recordingShift=defineModel<number>('recordingShift',{required:true});
-defineProps<{playing:boolean;microphoneStarting:boolean;microphoneMonitoring:boolean;midiSupported:boolean;midiConnected:boolean;bandoneon:boolean}>();
+defineProps<{playing:boolean;microphoneStarting:boolean;microphoneMonitoring:boolean;midiSupported:boolean;midiConnected:boolean;bandoneon:boolean;voice?:boolean}>();
 const emit=defineEmits<{connectMidi:[];testMicrophone:[]}>();
 </script>
 <template>
  <div class="capture-microphone-source" role="group" aria-label="Melody recording input source">
   <label class="capture-source-select">Recording input
    <select v-model="source" :disabled="playing">
-    <option value="instrument">{{bandoneon?'Keyboard / Bandoneon':'Keyboard / Strings'}}</option>
+    <option value="instrument">{{voice?'On-screen voice':bandoneon?'Keyboard / Bandoneon':'Keyboard / Strings'}}</option>
     <option v-if="midiSupported" value="midi">MIDI keyboard · polyphonic</option>
     <option value="microphone">Microphone · single-note pitch</option>
    </select>

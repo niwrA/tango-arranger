@@ -1,3 +1,13 @@
+## [Feature] Expanded Bandoneon chord and note input (2026-12-01)
+
+- Bandoneon **Record** and **Free Play** keep **Physical** as the default. **Chords** offers ranked right-hand voicings, independent bass pads, custom chords, and swipes across voicings. **Notes** offers pitch pads tied to the real buttons in the selected bellows direction.
+- Play a block chord or choose ascending or descending arpeggios. Optional rhythm, ornaments, octave doubling and expression presets are player-triggered; a held or swept input records the physical buttons it actually sounds. The bellows opening display is an estimate, not a playing constraint.
+
+## [Feature] Expressive voice melody input (2026-12-01)
+
+- **Voice → Record** and **Free Play** offer a dedicated one-note-at-a-time surface. In **Glide**, drag across the pitch strip to slide without starting a new note. Bring in vibrato mid-note, set its rate and depth, or change **Voice level** while singing a note on screen.
+- **Range** offers Standard, +5, +10 or +15 notes without leaving the pitch strip. Recorded takes replay the pitch glide, vibrato and level changes in take review and the arrangement. Normal stepped playing, Chromatic and Scale, microphone and MIDI are still available.
+
 ## Microphone transcription and take timing (2026-12-01)
 
 - Short, repeated notes are separated more reliably, including in 2/4. Recording keeps later notes if the first microphone frame arrives late.
