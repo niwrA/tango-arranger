@@ -21,10 +21,11 @@ export function usesPizzicatoBank(inst:string,technique?:'arco'|'pizzicato'):boo
  return name.includes('violin')?technique==='pizzicato':name.includes('bass')&&technique!=='arco';
 }
 
-/** Explicit note markings win; otherwise inherit the orchestration's violin style. */
-export function resolveStringTechnique(inst:string,explicit:'arco'|'pizzicato'|undefined,style?:string,hasBowGesture=false):'arco'|'pizzicato'|undefined{
+/** Explicit markings win. Unmarked imported violin notes are bowed; generated and manual notes may inherit orchestration. */
+export function resolveStringTechnique(inst:string,explicit:'arco'|'pizzicato'|undefined,style?:string,hasBowGesture=false,source?:'generated'|'imported'|'manual'):'arco'|'pizzicato'|undefined{
  if(explicit)return explicit;
  if(hasBowGesture)return 'arco';
+ if(source==='imported'&&inst.toLowerCase().includes('violin'))return 'arco';
  if(inst.toLowerCase().includes('violin')&&(style==='pizzicato'||style==='pizzicato_arpeggio'))return 'pizzicato';
  return undefined;
 }
