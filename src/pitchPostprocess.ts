@@ -203,7 +203,34 @@ export function reprocessPitchFrames(
   detected.push({startBeat,durationBeats,pitch,intonationCents:Math.round((rawPitch-pitch)*100),
    vibrato:options.detectVibrato&&hasLikelyVibrato(g),supportFrames:g.length});
  }
- return quantizeMicrophoneNotes(detected,totalBeats,options.onsetGridBeats,options.durationGridBeats,options.onsetGridBeats||options.durationGridBeats?{grid:options.rhythmGridBeats,strength:options.rhythmStrength}:{});
+ const selected=selectRhythmicCandidates(detected,priorGrid,strength,interval);
+ return quantizeMicrophoneNotes(selected,totalBeats,options.onsetGridBeats,options.durationGridBeats,options.onsetGridBeats||options.durationGridBeats?{grid:options.rhythmGridBeats,strength:options.rhythmStrength}:{});
+}
+
+/** Reject weak transitional candidates only under a sufficiently strong
+ * explicit subdivision prior. This is inference, not quantization: the original
+ * frames remain available and a free-rhythm replay retains the candidates.
+ * Support is measured relative to the sampling interval and expected note size.
+ */
+export function selectRhythmicCandidates(notes:readonly ProcessedPitchNote[],grid:number,strength:number,frameBeats:number):ProcessedPitchNote[]{
+ if(!(grid>0)||!(frameBeats>0)||strength<0.5||notes.length<3)return [...notes];
+ const expectedFrames=grid/frameBeats;
+ if(expectedFrames<4)return [...notes]; // insufficient resolution to distinguish a short attack
+ const phase=estimateRhythmOffset(notes.filter(n=>n.supportFrames>=expectedFrames*0.4).map(n=>n.startBeat),grid);
+ const strong=(n:ProcessedPitchNote)=>n.supportFrames>=Math.max(3,expectedFrames*0.4);
+ const slot=(n:ProcessedPitchNote)=>Math.round((n.startBeat-phase)/grid);
+ const harmonic=(a:number,b:number)=>[2,3,4,5,6,7,8,9,10,11,12].some(r=>Math.abs(Math.abs(a-b)-12*Math.log2(r))<=0.65);
+ return notes.filter((n,i)=>{
+  if(strong(n)||n.durationBeats>=grid*(0.30+0.12*strength))return true;
+  const neighbors=[notes[i-1],notes[i+1]].filter((x):x is ProcessedPitchNote=>!!x&&strong(x)&&Math.abs(x.startBeat-n.startBeat)<=grid*1.25);
+  if(!neighbors.length)return true;
+  const related=neighbors.some(x=>x.pitch===n.pitch||harmonic(x.pitch,n.pitch));
+  const collision=neighbors.some(x=>slot(x)===slot(n));
+  const offGrid=Math.abs(n.startBeat-phase-snap(n.startBeat-phase,grid))>grid*0.22;
+  // A weak harmonic or duplicate next to a stronger attack is not a new
+  // written note merely because it occupies a different rounded slot.
+  return !(related&&(collision||offGrid||strength>=0.85)||collision&&offGrid&&strength>=0.85);
+ });
 }
 
 /** Robust phase estimate, limited to a fraction of one subdivision. */
