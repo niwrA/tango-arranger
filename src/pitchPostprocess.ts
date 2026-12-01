@@ -203,7 +203,7 @@ export function reprocessPitchFrames(
   detected.push({startBeat,durationBeats,pitch,intonationCents:Math.round((rawPitch-pitch)*100),
    vibrato:options.detectVibrato&&hasLikelyVibrato(g),supportFrames:g.length});
  }
- return quantizeMicrophoneNotes(detected,totalBeats,options.onsetGridBeats,options.durationGridBeats,{grid:options.rhythmGridBeats,strength:options.rhythmStrength});
+ return quantizeMicrophoneNotes(detected,totalBeats,options.onsetGridBeats,options.durationGridBeats,options.onsetGridBeats||options.durationGridBeats?{grid:options.rhythmGridBeats,strength:options.rhythmStrength}:{});
 }
 
 /** Robust phase estimate, limited to a fraction of one subdivision. */
@@ -244,7 +244,7 @@ export function quantizeMicrophoneNotes<T extends {startBeat:number;durationBeat
    costs[i]=[];parents[i]=[];
    for(const v of candidates[i]){
     const targetDistance=targets.length?Math.min(...targets.map(t=>Math.abs(t-v))):grid>0?Math.abs(v-snap(v,grid)):0;
-    const cost=(v-desired[i])**2+(onsetGrid>0?2*(v-snap(v,onsetGrid))**2:0)+strength*4*targetDistance**2;
+    const cost=(v-desired[i])**2+(onsetGrid>0&&Math.abs(v-snap(v,onsetGrid))>1e-6?100*(onsetGrid**2):0)+strength*4*targetDistance**2;
     let best=i===0?0:Infinity,parent=-1;
     if(i>0)for(let j=0;j<candidates[i-1].length;j++)if(candidates[i-1][j]<v-1e-6&&costs[i-1][j]<best){best=costs[i-1][j];parent=j;}
     costs[i].push(best+cost);parents[i].push(parent);
