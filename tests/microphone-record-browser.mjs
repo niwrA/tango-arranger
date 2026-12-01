@@ -132,8 +132,58 @@ test('Note Editor microphone review retains off-grid Raw timing while Draft and 
  assert.match(draft,/, beat [123],/);
  await button('Raw').click();
  const raw=await timing();
- assert.match(raw,/, beat 1\.\d+,/);
+ // The browser scheduling phase can move the first pitch frame to a later
+ // beat under CI load. Raw must be fractional, independent of which beat.
+ const rawBeat=Number(/, beat ([0-9.]+),/.exec(raw)?.[1]);
+ assert.ok(rawBeat>1&&rawBeat<4&&!Number.isInteger(rawBeat),raw);
  assert.notEqual(raw,draft);
  await button('Snapped').click();
  assert.equal(await timing(),draft);
+});
+
+test('Imported microphone Raw is unchanged by rhythm settings; Snapped follows a 3/4 tango target',async t=>{
+ const {page,button}=await openRecord(t,false);
+ const frames=Array.from({length:6},(_,i)=>({
+  timeSeconds:i*.05,beat:.44+i*.1,midi:69,frequencyHz:440,clarity:.99,levelDbfs:-42,
+  sensitivityPercent:70,tempoBpm:120,latencyCorrectionMs:0,
+ }));
+ await page.getByLabel('Load raw microphone pitch JSON').setInputFiles({
+  name:'raw-take.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({
+   format:'tango-arranger-raw-pitch',version:1,mode:'recording',instrument:'Voice',beatsPerMeasure:3,
+   measures:{from:1,to:1},tempoBpm:120,recordingSpeed:1,soundingTransposeSemitones:0,sampleRateHz:48000,frames,
+  })),
+ });
+ await page.getByText('Loaded the raw pitch timeline locally.',{exact:false}).waitFor();
+ await page.locator('.capture-draft-review > summary').click();
+ await button('Raw').click();
+ const roll=page.getByRole('region',{name:'Scrollable recording piano roll'});
+ const timing=()=>roll.locator('.take-roll-note').first().getAttribute('aria-label');
+ const raw=await timing();
+ assert.match(raw,/, beat 1\.44,/);
+ const settings=page.locator('.capture-review-settings');
+ await settings.locator('summary').click();
+ await settings.getByRole('combobox',{name:'Rhythm target',exact:true}).selectOption('offbeat');
+ await button('Detect rhythmic pattern').click();
+ assert.match(await settings.getByRole('status').textContent(),/Closest rhythm templates:/);
+ assert.equal(await timing(),raw);
+ await button('Snapped').click();
+ assert.match(await timing(),/, beat 1\.375,/);
+ await settings.getByRole('combobox',{name:'Note start grid',exact:true}).selectOption('0');
+ await settings.getByRole('combobox',{name:'Expected subdivision',exact:true}).selectOption('0.5');
+ assert.match(await timing(),/, beat 1\.5,/);
+ await button('Raw').click();
+ assert.equal(await timing(),raw);
+});
+
+test('A silent microphone take leaves the editor ready to record again without inventing notes',async t=>{
+ const {page,button,guide}=await openRecord(t,false);
+ await button('Full-screen recording').click();
+ await button('Count-in on').click();
+ await button('Record silently').click();
+ await guide.getByText('Recording · Measure 1').waitFor();
+ await button('Record silently').waitFor();
+ assert.equal(await button('Audition take').isDisabled(),true);
+ await button('Stop and review recorded notes').click();
+ assert.match(await page.locator('.capture-draft-review > summary').textContent(),/0 draft notes/);
+ assert.equal(await button('Raw').isDisabled(),true);
 });

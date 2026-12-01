@@ -1,3 +1,8 @@
+## [Feature] Rhythm-guided microphone takes (2026-12-01)
+
+- Choose a straight subdivision or a nearby tango rhythm target and adjust alignment strength. The **Snapped** and pitch reprocessing previews can use the expected subdivision to distinguish quiet re-attacks from sustained notes while keeping distinct detected attacks through grid collisions.
+- **Raw** retains the original note timing. In **Review take → Timing settings**, compare rhythm templates without changing the melody or applying anything to the score. Very fast notes still depend on the microphone's pitch-sampling resolution.
+
 ## [Feature] Expanded Bandoneon chord and note input (2026-12-01)
 
 - Bandoneon **Record** and **Free Play** keep **Physical** as the default. **Chords** offers ranked right-hand voicings, independent bass pads, custom chords, and swipes across voicings. **Notes** offers pitch pads tied to the real buttons in the selected bellows direction.

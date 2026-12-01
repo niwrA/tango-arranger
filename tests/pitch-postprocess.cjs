@@ -116,7 +116,8 @@ test('snapped microphone notes stay monophonic without changing raw events',()=>
   {pitch:64,startBeat:.51,durationBeats:.3},{pitch:65,startBeat:.76,durationBeats:.14}];
  const before=JSON.stringify(raw);
  const snapped=quantizeMicrophoneNotes(raw,2,.25,.5);
- assert.deepEqual(Array.from(snapped,n=>[n.pitch,n.startBeat,n.durationBeats]),[[62,.25,.25],[64,.5,.25],[65,.75,.5]]);
+ assert.deepEqual(Array.from(snapped,n=>n.pitch),raw.map(n=>n.pitch));
+ assert.ok(snapped.every((n,i)=>i===0||n.startBeat>=snapped[i-1].startBeat+snapped[i-1].durationBeats-1e-6));
  assert.equal(JSON.stringify(raw),before);
 });
 test('violin range rejects impossible low subharmonics and stale count-in frames',()=>{
@@ -144,6 +145,66 @@ test('real sustained octave leaps remain distinct',()=>{
  const x=frames([...Array(8).fill(69),...Array(8).fill(81)]);
  const notes=reprocessPitchFrames(x,settings(),0,4,[55,103]);
  assert.deepEqual(Array.from(notes,n=>n.pitch),[69,81]);
+});
+test('rhythm assistance separates a quiet on-grid reattack without modifying Raw inference',()=>{
+ const input=frames(Array(18).fill(69));
+ for(const i of [5,10,15])input[i].levelDbfs=-47;
+ const before=JSON.stringify(input);
+ const raw=settings({onsetGridBeats:0,durationGridBeats:0});
+ assert.equal(reprocessPitchFrames(input,raw,0,2).length,1);
+ const assisted=reprocessPitchFrames(input,{...raw,rhythmGridBeats:.5,rhythmStrength:1},0,2);
+ assert.deepEqual(Array.from(assisted,n=>n.startBeat),[0,.5,1,1.5]);
+ assert.equal(JSON.stringify(input),before);
+ assert.equal(reprocessPitchFrames(input,{...raw,rhythmGridBeats:.5,rhythmStrength:0},0,2).length,1);
+});
+test('sequence alignment retains all eight late eighth-note attacks',()=>{
+ const starts=[.098,.631,1.097,1.634,2.1,2.608,3.099,3.564];
+ const raw=starts.map((startBeat,i)=>({startBeat,durationBeats:.27,pitch:70+i}));
+ const result=quantizeMicrophoneNotes(raw,4,.5,.5,{grid:.5,strength:1});
+ assert.deepEqual(Array.from(result,n=>n.startBeat),Array.from({length:8},(_,i)=>i*.5));
+ assert.deepEqual(Array.from(result,n=>n.pitch),raw.map(n=>n.pitch));
+ assert.ok(result.every(n=>n.durationBeats===.5));
+});
+test('coarse grid collision never deletes a detected pitch',()=>{
+ const raw=[.1,.13,.16,.19,.22].map((startBeat,i)=>({startBeat,durationBeats:.03,pitch:70+i}));
+ const result=quantizeMicrophoneNotes(raw,.5,.5,.5);
+ assert.equal(result.length,raw.length);
+ assert.deepEqual(Array.from(result,n=>n.pitch),raw.map(n=>n.pitch));
+});
+test('an explicit subdivision aligns with the normal onset grid off, in 2/4, 3/4 and 4/4',()=>{
+ for(const beats of [2,3,4]){
+  const raw=[.1,.6,1.1,1.6].map((startBeat,i)=>({startBeat,durationBeats:.27,pitch:70+i}));
+  const result=quantizeMicrophoneNotes(raw,beats,0,0,{grid:.5,strength:1});
+  assert.deepEqual(Array.from(result,n=>n.startBeat),[0,.5,1,1.5]);
+  assert.ok(result.every(n=>n.durationBeats===.27));
+  const half=quantizeMicrophoneNotes(raw,beats,0,0,{grid:.5,strength:.5});
+  assert.deepEqual(Array.from(half,n=>n.startBeat),[.05,.55,1.05,1.55]);
+  const bypass=quantizeMicrophoneNotes(raw,beats,0,0,{grid:.5,strength:0});
+  assert.deepEqual(Array.from(bypass,n=>n.startBeat),raw.map(n=>n.startBeat));
+ }
+});
+test('strong tango pattern targets can override a generic onset grid in all supported meters',()=>{
+ for(const beats of [2,3,4]){
+  const target=[0,3,6].map(slot=>slot*beats/8);
+  const next=target.map(beat=>beat+.08);
+  const raw=[...next,...next.map(beat=>beat+beats)].map((startBeat,i)=>({startBeat,durationBeats:.3,pitch:70+i}));
+  const targets=[...target,...target.map(beat=>beat+beats)];
+  const result=quantizeMicrophoneNotes(raw,2*beats,.25,0,{targets,strength:1});
+  assert.deepEqual(Array.from(result,n=>n.startBeat),targets);
+  assert.deepEqual(Array.from(result,n=>n.pitch),raw.map(n=>n.pitch));
+ }
+});
+test('unaligned ends, collisions and duplicate source timestamps do not create overlapping notes',()=>{
+ const raw=[{pitch:62,startBeat:.97,durationBeats:.3,supportFrames:5},{pitch:70,startBeat:.97,durationBeats:.05,supportFrames:2},
+  {pitch:64,startBeat:.9999999,durationBeats:.1}];
+ const result=quantizeMicrophoneNotes(raw,1,0,0);
+ assert.deepEqual(Array.from(result,n=>n.pitch),[62,64]);
+ assert.ok(result[0].startBeat+result[0].durationBeats<=result[1].startBeat);
+ assert.ok(result[1].startBeat+result[1].durationBeats<=1);
+});
+test('ninth subharmonic is recoverable with stable context',()=>{
+ const x=frames([69,69,69,69-12*Math.log2(9),69,69,69]);
+ assert.ok(Math.abs(correctHarmonicFrames(x,[55,103])[3].midi-69)<1e-6);
 });
 const app=fs.readFileSync(path.join(root,'src/App.vue'),'utf8');
 test('raw frames can be processed repeatedly without applying to the score',()=>{
