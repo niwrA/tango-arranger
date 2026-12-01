@@ -588,21 +588,20 @@ test('Bowed Free Play and expressive Tutor reuse the physical string fingerboard
  assert.deepEqual(errors,[]);
 });
 
-test('Bandoneon Chords plays separate physical bass and treble reeds with no false reversal',async t=>{
+test('Bandoneon chord strips record independent bass and treble with physical button metadata',async t=>{
  const h=await recordFocus(t,'Bandoneon I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm/F';});
  const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
- await input.getByRole('checkbox',{name:'Reattack held buttons on reversal'}).check();
  await input.getByRole('button',{name:'Chords',exact:true}).click();
- const deck=input.getByRole('region',{name:'Bandoneon chord shapes',exact:true});
- const bass=deck.getByRole('button',{name:/^Bass /}),treble=deck.getByRole('button',{name:/^Right-hand reeds /});
+ const strip=input.getByRole('region',{name:'Dm/F chord strip',exact:true});
+ const bass=strip.getByRole('button',{name:/^Bass /}).first(),treble=strip.getByRole('button',{name:/^Right-hand reeds /}).first();
  assert.ok(await bass.isEnabled());assert.ok(await treble.isEnabled());
- assert.equal(await input.locator('.is-chord-button').count(),4);
  await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ await bass.scrollIntoViewIfNeeded();
  const left=await h.point(bass,211),right=await h.point(treble,212);
  await h.touch('touchStart',[left]);assert.equal(await bass.getAttribute('aria-pressed'),'true');assert.equal(await treble.getAttribute('aria-pressed'),'false');
  await h.touch('touchStart',[left,right]);assert.equal(await treble.getAttribute('aria-pressed'),'true');
- assert.ok(await input.getByRole('button',{name:'→ Push · Close ←'}).isDisabled());
- await h.page.waitForTimeout(155);await h.touch('touchEnd');
+ assert.ok(await input.getByRole('button',{name:'Push · Close'}).isDisabled());
+ await h.page.waitForTimeout(170);await h.touch('touchEnd');
  const notes=await h.finish();
  assert.ok(notes.some(n=>n.staffOverride===2&&n.pitchMidi%12===5));
  assert.deepEqual(new Set(notes.filter(n=>n.staffOverride===1).map(n=>n.pitchMidi%12)),new Set([2,5,9]));
@@ -610,50 +609,38 @@ test('Bandoneon Chords plays separate physical bass and treble reeds with no fal
  assert.ok(notes.every(n=>n.bellowsDirection==='pull'));
 });
 
-test('Bandoneon overlapping physical and chord contacts sustain until the last release',async t=>{
+test('Bandoneon chord and note pads share held reeds; Stop cancels a queued arpeggio',async t=>{
  const h=await recordFocus(t,'Bandoneon I',{width:834,height:1194},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm/F';});
  const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
- await input.getByRole('checkbox',{name:'Reattack held buttons on reversal'}).check();
+ assert.equal(await input.getByRole('button',{name:'Physical',exact:true}).getAttribute('aria-pressed'),'true');
  await input.getByRole('button',{name:'Chords',exact:true}).click();
- const deck=input.getByRole('region',{name:'Bandoneon chord shapes'});
- const bass=deck.getByRole('button',{name:/^Bass /}),treble=deck.getByRole('button',{name:/^Right-hand reeds /});
- const reed=input.locator('.is-chord-button').and(input.getByRole('button',{name:/^Right /})).first();
- const bassKey=input.locator('.is-chord-button').and(input.getByRole('button',{name:/^Left /})).first();
- const push=input.getByRole('button',{name:'→ Push · Close ←'});
- const settings=h.dialog.locator('summary[aria-label="Recording settings"]');
+ const strip=input.getByRole('region',{name:'Dm/F chord strip',exact:true});
+ const bassPads=input.getByRole('group',{name:'Left hand note pads'}).locator('button');
+ const padIds=await bassPads.evaluateAll(els=>els.map(el=>el.dataset.buttonId));
+ const bassIds=await strip.getByRole('button',{name:/^Bass /}).evaluateAll(els=>els.map(el=>el.dataset.buttonId));
+ const shared=bassIds.find(id=>padIds.includes(id));assert.ok(shared);
+ const pad=bassPads.and(input.locator(`[data-button-id="${shared}"]`)),bass=strip.locator(`[data-button-id="${shared}"]`);
+ const treble=strip.getByRole('button',{name:/^Right-hand reeds /}).first();
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});
  await settings.click();
- for(const name of ['Note start grid','Note duration grid']){
-  await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
- }
+ for(const name of ['Note start grid','Note duration grid'])await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
  await settings.click();
  await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
- const orders=[
-  {key:reed,first:reed,second:treble,id:51,groupStillHeld:true},
-  {key:reed,first:treble,second:reed,id:53,groupStillHeld:false},
-  {key:bassKey,first:bassKey,second:bass,id:55,groupStillHeld:true},
- ];
- for(const {key,first,second,id,groupStillHeld} of orders){
-  const one=await h.point(first,id),two=await h.point(second,id+1);
-  await h.touch('touchStart',[one]);
-  await h.touch('touchStart',[one,two]);
-  assert.ok(await push.isDisabled(),'Any held chord shortcut locks the bellows direction');
-  await h.page.waitForTimeout(80);
-  await h.touch('touchEnd',[one]);
-  assert.match(await key.getAttribute('class'),/\bis-held\b/);
-  assert.equal(await push.isDisabled(),groupStillHeld,'The reversal lock follows the shortcut contact');
-  await h.page.waitForTimeout(125);
-  await h.touch('touchEnd');
-  assert.equal(await input.locator('.capture-bandoneon-key.is-held').count(),0);
- }
  const pointer=(target,type,pointerId)=>target.dispatchEvent(type,{pointerId,button:0,pointerType:'touch'});
- await pointer(bassKey,'pointerdown',61);await pointer(bass,'pointerdown',62);
- await pointer(bassKey,'pointercancel',61);
- assert.match(await bassKey.getAttribute('class'),/\bis-held\b/);
- await pointer(bass,'pointercancel',62);
- assert.equal(await input.locator('.capture-bandoneon-key.is-held').count(),0);
+ await pointer(pad,'pointerdown',61);await pointer(bass,'pointerdown',62);
+ await pointer(bass,'pointerup',62);
+ assert.equal(await pad.getAttribute('aria-pressed'),'true');
+ await h.page.waitForTimeout(130);
+ await pointer(pad,'pointerup',61);
+ assert.equal(await pad.getAttribute('aria-pressed'),'false');
+ await input.getByLabel('Arpeggio',{exact:true}).selectOption('down');
+ await input.getByRole('slider',{name:'Arpeggio spacing'}).fill('160');
+ await pointer(treble,'pointerdown',68);await h.page.waitForTimeout(85);
+ await h.button('Stop recording').dispatchEvent('click');
+ await h.page.waitForTimeout(350);
  const notes=await h.finish();
- assert.equal(notes.length,7,'An overlapping note is attacked and recorded once per gesture');
- assert.ok(notes.every(n=>n.bellowsDirection==='pull'));
+ assert.equal(notes.filter(n=>n.bandoneonButtonId===shared).length,1,'Shared pad and shortcut record only one held bass');
+ assert.equal(notes.filter(n=>n.staffOverride===1).length,1,'Only the arpeggio tone heard before Stop is recorded');
 });
 
 test('Violin Harmony sets reachable physical double stops and only plays when the player bows',async t=>{
@@ -987,15 +974,14 @@ test('Bandoneon labels a playable reduced ninth in either bellows direction',asy
  });
  const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
  await input.getByRole('button',{name:'Chords',exact:true}).click();
- const deck=input.getByRole('region',{name:'Bandoneon chord shapes'});
- const reduced=deck.getByText('Reduced voicing · some chord tones are omitted.');
+ const deck=input.getByRole('region',{name:/^C7(?:b|♭)9 chord strip$/});
+ const reduced=deck.getByText('Some chord tones are omitted');
  await reduced.waitFor();
- assert.ok(await deck.getByRole('button',{name:/^Right-hand reeds /}).isEnabled());
- await input.getByRole('button',{name:'→ Push · Close ←'}).click();
+ assert.ok(await deck.getByRole('button',{name:/^Right-hand reeds /}).first().isEnabled());
+ await input.getByRole('button',{name:'Push · Close'}).click();
  await reduced.waitFor();
- assert.ok(await deck.getByRole('button',{name:/^Right-hand reeds /}).isEnabled());
- await deck.getByRole('button',{name:/^C7(?:b|♭)5$/}).click();
- await reduced.waitFor({state:'hidden'});
+ assert.ok(await deck.getByRole('button',{name:/^Right-hand reeds /}).first().isEnabled());
+ assert.equal(await input.getByRole('region',{name:/^C7(?:b|♭)5 chord strip$/}).getByText('Some chord tones are omitted').count(),0);
 });
 
 test('Violin finger vibrato starts on a second touch and vertical bow direction is independent from pressure',async t=>{
@@ -1397,4 +1383,162 @@ test('Violin width settings fit more positions and an octave slide on a phone',a
  await h.touch('touchMove',[b]);await to.and(input.locator('.bowed-sounding')).waitFor();
  await h.page.waitForTimeout(160);await h.touch('touchEnd');
  const notes=await h.finish();assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi,n.stringMidi]),[[55,67,55]]);
+});
+
+test('Native Voice Record is monophonic and captures the two touched pitches in order',async t=>{
+ const h=await recordFocus(t,'Voice',{width:390,height:844},undefined,p=>{p.transposeSemitones=2;});
+ const input=h.dialog.getByRole('region',{name:'Playable Voice melody'});
+ const a=input.locator('[data-melodic="63"]'),b=input.locator('[data-melodic="65"]'),other=input.locator('[data-melodic="67"]');
+ assert.equal(await h.dialog.locator('details.smart-play').count(),0);
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const ap={...await h.point(a,321),force:.5},bp={...await h.point(b,321),force:.5},ignored=await h.point(other,322);
+ await h.touch('touchStart',[ap]);
+ await h.touch('touchStart',[ap,ignored]);
+ assert.equal(await other.getAttribute('aria-pressed'),'false');
+ await h.touch('touchEnd',[ignored]);
+ await h.page.waitForTimeout(140);
+ await h.touch('touchMove',[bp]);
+ await b.and(h.page.locator('[aria-pressed=true]')).waitFor();
+ await h.page.waitForTimeout(140);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>n.pitchMidi),[61,63]);
+ assert.ok(notes.every(n=>n.velocity===86));
+});
+test('Voice Free Play uses manual sound and a section scale',async t=>{
+ const inst='Voice';
+ const h=await openFocusedInstrument(t,inst,[{pitch:69,start:0,duration:1}]);
+ await h.button('Free Play').click();
+ const input=h.dialog.getByRole('region',{name:'Playable '+inst+' melody'});
+ await input.getByRole('button',{name:'Scale',exact:true}).click();
+ assert.equal(await input.locator('button[data-melodic]').count(),7);
+ await input.getByRole('combobox',{name:'Voice note range width'}).selectOption('10');
+ assert.ok(await input.locator('button[data-melodic]').count()>7);
+ assert.equal(await h.page.evaluate(()=>window.playableAudio.start),0);
+ const note=input.locator('button[data-melodic]').nth(2);
+ await note.focus();await h.page.keyboard.down('Enter');
+ assert.equal(await note.getAttribute('aria-pressed'),'true');
+ await h.page.waitForFunction(()=>window.playableAudio.start>0);
+ await h.page.keyboard.up('Enter');
+ assert.equal(await note.getAttribute('aria-pressed'),'false');
+ assert.deepEqual(h.errors,[]);
+});
+
+test('Voice Glide holds one attack, records pitch, vibrato and level, and replays all three after Apply',async t=>{
+ const h=await recordFocus(t,'Voice',{width:390,height:844},undefined,p=>{p.transposeSemitones=2;},page=>page.addInitScript(()=>{
+  window.voiceAutomation={pitch:[],amount:[],rate:[],mix:[]};
+  const tags=new WeakMap(),osc=BaseAudioContext.prototype.createOscillator;
+  BaseAudioContext.prototype.createOscillator=function(){
+   const node=osc.call(this);tags.set(node.frequency,'rate');tags.set(node.detune,'amount');return node;
+  };
+  const gain=BaseAudioContext.prototype.createGain;
+  BaseAudioContext.prototype.createGain=function(){
+   const node=gain.call(this);tags.set(node.gain,'mix');return node;
+  };
+  const linear=AudioParam.prototype.linearRampToValueAtTime,exp=AudioParam.prototype.exponentialRampToValueAtTime;
+  AudioParam.prototype.linearRampToValueAtTime=function(value,at){
+   const kind=tags.get(this);
+   if(kind)window.voiceAutomation[kind].push(value);
+   return linear.call(this,value,at);
+  };
+  AudioParam.prototype.exponentialRampToValueAtTime=function(value,at){
+   if(tags.get(this)==='rate')window.voiceAutomation.pitch.push(value);
+   return exp.call(this,value,at);
+  };
+ }));
+ const input=h.dialog.getByRole('region',{name:'Playable Voice melody'});
+ const a=input.locator('[data-melodic="63"]'),b=input.locator('[data-melodic="67"]');
+ await input.getByRole('button',{name:'Glide',exact:true}).click();
+ assert.ok(await input.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'The pitch strip fits a phone');
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const ap=await h.point(a,410),bp=await h.point(b,410);
+ await h.touch('touchStart',[ap]);await h.page.waitForTimeout(145);
+ await h.touch('touchMove',[{...bp,x:(ap.x+bp.x)/2}]);await h.page.waitForTimeout(70);
+ await h.touch('touchMove',[bp]);
+ await b.and(input.locator('[aria-pressed=true]')).waitFor();
+ await input.getByRole('button',{name:'Vibrato',exact:true}).dispatchEvent('click');
+ await h.page.waitForTimeout(60);
+ await input.getByRole('slider',{name:'Vibrato rate'}).fill('7');
+ await h.page.waitForTimeout(60);
+ await input.getByRole('slider',{name:'Vibrato depth'}).fill('45');
+ await input.getByRole('slider',{name:'Voice level'}).fill('120');
+ await h.page.waitForTimeout(290);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.equal(notes.length,1);
+ assert.equal(notes[0].pitchMidi,61,'Start in score pitch under +2 playback transpose');
+ assert.deepEqual([notes[0].gesture.points[0].pitch,notes[0].gesture.points.at(-1).pitch],[61,65]);
+ assert.ok(notes[0].bowVibratoStart>.1);
+ assert.ok(notes[0].bowVibratoRateCurve.some(p=>p.hz===7&&p.cents===45));
+ assert.ok(notes[0].bowExpressionCurve.at(-1).pressure>1.3);
+ const apply=h.page.getByRole('button',{name:'Apply to Voice',exact:true});
+ h.page.once('dialog',modal=>modal.accept());
+ await apply.click();
+ await h.page.getByRole('tab',{name:'Edit',exact:true}).and(h.page.locator('[aria-selected=true]')).waitFor();
+ await h.page.evaluate(()=>{window.voiceAutomation={pitch:[],amount:[],rate:[],mix:[]};});
+ await h.button('Play arrangement from beginning').click();
+ await h.page.waitForFunction(()=>window.voiceAutomation.pitch.some(hz=>Math.abs(hz-442*2**((67-69)/12))<.5)
+  &&window.voiceAutomation.rate.includes(7)&&window.voiceAutomation.mix.some(p=>p>1.3&&p<1.5));
+});
+
+test('Voice range expands on a phone and captures a slide longer than an octave as one note',async t=>{
+ const h=await recordFocus(t,'Voice',{width:390,height:844},undefined,p=>{p.transposeSemitones=2;});
+ const input=h.dialog.getByRole('region',{name:'Playable Voice melody'});
+ const width=input.getByRole('combobox',{name:'Voice note range width'});
+ const notes=input.locator('button[data-melodic]');
+ const pitches=()=>notes.evaluateAll(els=>els.map(el=>Number(el.dataset.melodic)));
+ assert.equal(await width.inputValue(),'0');
+ for(const extra of [0,5,10,15]){
+  await width.selectOption(String(extra));
+  assert.equal(await notes.count(),12+extra);
+  assert.ok(await input.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Stepped notes fit a phone');
+ }
+ assert.equal(await h.page.evaluate(()=>localStorage.getItem('tango:voice-extra-positions')),'15');
+ const centered=await pitches();
+ await input.getByRole('button',{name:'Higher register'}).click();
+ const upper=await pitches();
+ assert.ok(upper[0]>centered[0]&&upper[0]<=centered.at(-1),'Wider neighboring registers overlap');
+ await input.getByRole('button',{name:'Lower register'}).click();
+ const shown=await pitches(),from=shown[3],to=shown[21];
+ assert.ok(to-from>12);
+ await input.getByRole('button',{name:'Glide',exact:true}).click();
+ const a=input.locator(`[data-melodic="${from}"]`),b=input.locator(`[data-melodic="${to}"]`);
+ assert.ok(await input.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'The wider glide strip fits a phone');
+ await h.button('Count-in on').click();
+ await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const ap=await h.point(a,520),bp=await h.point(b,520);
+ assert.equal(ap.y,bp.y,'All pitches share one continuous glide lane');
+ await h.touch('touchStart',[ap]);await h.page.waitForTimeout(140);
+ assert.equal(await width.isDisabled(),true);
+ await h.touch('touchMove',[{...bp,x:(ap.x+bp.x)/2}]);await h.page.waitForTimeout(70);
+ await h.touch('touchMove',[bp]);
+ await b.and(input.locator('[aria-pressed=true]')).waitFor();
+ await h.page.waitForTimeout(160);await h.touch('touchEnd');
+ const captured=await h.finish();
+ assert.equal(captured.length,1);
+ assert.equal(captured[0].pitchMidi,from-2);
+ assert.equal(captured[0].gesture.points.at(-1).pitch,to-2);
+ const compact=h.page.locator('#note-panel-capture').getByRole('combobox',{name:'Voice note range width'});
+ assert.equal(await compact.inputValue(),'15');
+});
+
+test('Bandoneon descending arpeggio records the heard physical reeds in pitch order',async t=>{
+ const h=await recordFocus(t,'Bandoneon I',{width:390,height:844},undefined,p=>{p.transposeSemitones=0;p.bars[0].chord='Dm/F';});
+ const input=h.dialog.getByRole('region',{name:'Expressive bandoneon recording'});
+ await input.getByRole('button',{name:'Chords',exact:true}).click();
+ await input.getByRole('combobox',{name:'Arpeggio',exact:true}).selectOption('down');
+ await input.getByRole('slider',{name:'Arpeggio spacing'}).fill('100');
+ const settings=h.dialog.getByLabel('Recording settings',{exact:true});
+ await settings.click();
+ for(const name of ['Note start grid','Note duration grid'])await h.dialog.getByRole('combobox',{name,exact:true}).selectOption('0');
+ await settings.click();
+ await h.button('Count-in on').click();
+ await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const strip=input.getByRole('region',{name:'Dm/F chord strip',exact:true});
+ const treble=strip.getByRole('button',{name:/^Right-hand reeds /}).first();
+ await treble.scrollIntoViewIfNeeded();
+ await h.touch('touchStart',[await h.point(treble,412)]);
+ await treble.and(input.locator('[aria-pressed=true]')).waitFor();
+ await h.page.waitForTimeout(100);await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.equal(notes.length,3);
+ assert.ok(notes.every((n,i)=>n.staffOverride===1&&n.bellowsDirection==='pull'&&n.bandoneonButtonId&&(!i||n.beat>notes[i-1].beat&&n.pitchMidi<notes[i-1].pitchMidi)));
 });

@@ -34,6 +34,6 @@ export function recordedPerformanceFields(n:RecordedPerformanceFields):RecordedP
 }
 
 export type RecordSurfaceAttack={
- id:string; at:number; pitch:number; velocity:number; physicalKey:string; pianoSurface?:true;pianoMonitorDelay?:number;bowGestureControlled?:true;liveMotion?:true; stringMidi?:number; staffOverride?:1|2;
+ id:string; at:number; pitch:number; velocity:number; physicalKey:string; pianoSurface?:true;melodicSurface?:true;pianoMonitorDelay?:number;bowGestureControlled?:true;liveMotion?:true; stringMidi?:number; staffOverride?:1|2;
 } & RecordedPerformanceFields;
 export type RecordSurfaceRelease={id:string;at:number;cancelled?:boolean;damped?:boolean;guitarGesture?:TangoGesture;stringGesture?:import('./violinCapture').ViolinCaptureDecision};

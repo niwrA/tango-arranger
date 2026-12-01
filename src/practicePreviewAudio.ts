@@ -49,7 +49,7 @@ export async function loadPreviewBank(ctx:AudioContext,inst:string,pizzicato=fal
 }
 export function renderPracticePreview(ctx:AudioContext,event:PreviewEvent,at:number,inst:string,referenceHz:number,ordinary:Anchor[],pizzicato:Anchor[],guitarSampleBaseUrl?:string,bowedSampleBaseUrl?:string){
  if(isGuitarPart(inst)){playGuitarNote(ctx,inst,event,at,{referenceHz,sampleBaseUrl:guitarSampleBaseUrl,destination:roomInput(ctx)});return;}
- if(isVoiceGuidePart(inst)){playVoiceGuide(ctx,inst,event,at,{referenceHz,vibrato:event.vibrato===true,destination:roomInput(ctx)});return;}
+ if(isVoiceGuidePart(inst)){playVoiceGuide(ctx,inst,event,at,{referenceHz,vibrato:event.vibrato===true,destination:roomInput(ctx),expression:event.bowExpression,expressionCurve:event.bowExpressionCurve,vibratoStart:event.bowVibratoStart,vibratoRateCurve:event.bowVibratoRateCurve});return;}
  if(inst.startsWith('Bandoneon')){
   playBandoneonNote(ctx,inst,event,at,{referenceHz,destination:roomInput(ctx),direction:event.bandoneonDirection,pressure:event.bandoneonPressure,hand:event.bandoneonStaff===2?'left':event.bandoneonStaff===1?'right':undefined});
   return;

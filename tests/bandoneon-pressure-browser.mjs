@@ -35,6 +35,7 @@ test('Bandoneon pressure runs from held Record contacts through Raw review, repl
  const dialog=page.getByRole('dialog',{name:'Full-screen recording',exact:true});
  const board=dialog.getByRole('region',{name:'Expressive bandoneon recording'});
  await board.waitFor();
+ await board.getByRole('button',{name:'Physical',exact:true}).click();
  const slider=board.getByRole('slider',{name:'Bellows pressure'});
  await slider.fill('1');
  await button('Count-in on').click();

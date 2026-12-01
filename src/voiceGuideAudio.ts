@@ -1,15 +1,23 @@
 import type {ExpressiveEvent} from './expressiveAudio';
 import {isGuitarPart} from './guitarPlayback';
+import type {Note} from './music';
+import {validBellowsPressure,validBellowsPressureCurve} from './bellowsPressureCurve';
+import {bowVibratoDepth,bowVibratoRate,bowVibratoCenter,validBowVibratoRateCurve,BOW_VIBRATO_DEFAULT,BOW_VIBRATO_DEFAULT_DEPTH} from './violinCapture';
 
 type GuideOptions={
  gainDb?:number;
  referenceHz?:number;
  destination?:AudioNode;
  held?:boolean;
+ live?:boolean;
+ expression?:number;
+ expressionCurve?:Note['bowExpressionCurve'];
+ vibratoStart?:number;
+ vibratoRateCurve?:Note['bowVibratoRateCurve'];
  /** Learn can keep the tuning target straight unless vibrato was written. */
  vibrato?:boolean;
 };
-export type VoiceGuideHandle={release:(when?:number)=>void;stop:()=>void;setGainDb:(db:number)=>void};
+export type VoiceGuideHandle={release:(when?:number)=>void;stop:()=>void;setGainDb:(db:number)=>void;pitch:(pitch:number)=>void;expression:(level:number)=>void;vibrato:(rate:number,depth:number,center?:number)=>void};
 type RunningGuide={part:string;voice:VoiceGuideHandle};
 type GuideCache={wave:PeriodicWave;breath:AudioBuffer;active:Set<RunningGuide>};
 type Stage={time:number;level:number};
@@ -75,14 +83,32 @@ export function playVoiceGuide(ctx:BaseAudioContext,part:string,event:Expressive
  const mix=ctx.createGain();
  mix.gain.value=decibels(options.gainDb??0);
  mix.connect(options.destination??ctx.destination);
- const sources:AudioScheduledSourceNode[]=[],oscillators:OscillatorNode[]=[];
- const nodes:AudioNode[]=[mix];
+ const curve=validBellowsPressureCurve(options.expressionCurve)?options.expressionCurve:undefined;
+ const expression=options.live||curve||validBellowsPressure(options.expression)?ctx.createGain():undefined;
+ if(expression){
+  expression.gain.setValueAtTime(curve?.[0].pressure??(validBellowsPressure(options.expression)?options.expression:1),start);
+  if(!options.held)for(const p of curve?.slice(1)??[])expression.gain.linearRampToValueAtTime(p.pressure,start+p.at*duration);
+  expression.connect(mix);
+ }
+ const sources:AudioScheduledSourceNode[]=[],oscillators:OscillatorNode[]=[],tongues:OscillatorNode[]=[];
+ const modulation:{rate:AudioParam;depth:AudioParam;center:AudioParam}[]=[];
+ const nodes:AudioNode[]=expression?[expression,mix]:[mix];
+ const alive=()=>!disposed&&ctx.state!=='closed'&&stopAt===Infinity;
+ const heldRamp=(param:AudioParam,value:number,at:number,duration=.025)=>{
+  if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(at);
+  else{const before=param.value;param.cancelScheduledValues(at);param.setValueAtTime(before,at);}
+  param.linearRampToValueAtTime(value,at+duration);
+ };
  const envelopes:{param:AudioParam;stages:Stage[]}[]=[];
  let stopAt=options.held?Infinity:end+.096,ended=0,disposed=false;
  const voice:VoiceGuideHandle={
   release:when=>finish(Number.isFinite(when)?Math.max(ctx.currentTime,when!):ctx.currentTime,.078),
   stop:()=>finish(ctx.currentTime,.014),
-  setGainDb:db=>{if(!disposed&&Number.isFinite(db))mix.gain.setTargetAtTime(decibels(db),ctx.currentTime,.014);}
+  setGainDb:db=>{if(!disposed&&Number.isFinite(db))mix.gain.setTargetAtTime(decibels(db),ctx.currentTime,.014);},
+  pitch:p=>{if(alive()&&Number.isFinite(p)&&p>=0&&p<=127)for(const osc of tongues)heldRamp(osc.frequency,hz(p),Math.max(start,ctx.currentTime),.03);},
+  expression:level=>{if(alive()&&expression&&validBellowsPressure(level))heldRamp(expression.gain,level,Math.max(start,ctx.currentTime),.035);},
+  vibrato:(rate,depth,center=0)=>{if(!alive())return;const at=Math.max(start,ctx.currentTime);
+   for(const mod of modulation){heldRamp(mod.rate,bowVibratoRate(rate),at);heldRamp(mod.depth,bowVibratoDepth(depth),at);heldRamp(mod.center,bowVibratoCenter(center),at);}}
  };
  const entry={part,voice};
  function finish(at:number,tail:number){
@@ -119,11 +145,11 @@ export function playVoiceGuide(ctx:BaseAudioContext,part:string,event:Expressive
   if(!options.held)stages.push({time:end,level:level*final},{time:end+.087,level:0});
   vocal.gain.setValueAtTime(0,start);
   for(const s of stages.slice(1))vocal.gain.linearRampToValueAtTime(s.level,s.time);
-  envelopes.push({param:vocal.gain,stages});vocal.connect(mix);
+  envelopes.push({param:vocal.gain,stages});vocal.connect(expression??mix);tongues.push(tongue);
 
   tongue.setPeriodicWave(cache.wave);
   tongue.frequency.setValueAtTime(hz(points[0].pitch),start);
-  for(const point of points.slice(1))tongue.frequency.exponentialRampToValueAtTime(hz(point.pitch),start+duration*point.at);
+  if(event.gesture||event.slideTo!==undefined)for(const point of points.slice(1))tongue.frequency.exponentialRampToValueAtTime(hz(point.pitch),start+duration*point.at);
   const f0=hz(points[0].pitch),register=clamp((points[0].pitch-52)/34,0,1);
   // Keep resonances mostly independent of note pitch. Open the first vowel
   // resonance towards F0 in the top register so high notes do not disappear.
@@ -153,12 +179,32 @@ export function playVoiceGuide(ctx:BaseAudioContext,part:string,event:Expressive
    breath.connect(air);air.connect(airGain);airGain.connect(vocal);
    nodes.push(breath,air,airGain);sources.push(breath);
   }
-  if(options.vibrato!==false&&duration>=.68){
+  const manualVibrato=!options.held&&options.vibratoStart!==undefined;
+  const liveVibrato=options.held&&options.live;
+  const defaultVibrato=options.vibrato!==false&&!manualVibrato&&!liveVibrato&&duration>=.68;
+  if(liveVibrato||manualVibrato||defaultVibrato){
    const lfo=ctx.createOscillator(),depth=ctx.createGain();
-   const delayed=start+Math.min(.45,duration*.53);
-   lfo.frequency.value=5.35;
-   depth.gain.setValueAtTime(0,start);depth.gain.setValueAtTime(0,delayed);
-   depth.gain.linearRampToValueAtTime(12,delayed+Math.min(.22,duration*.23));
+   lfo.frequency.value=liveVibrato||manualVibrato?BOW_VIBRATO_DEFAULT:5.35;
+   depth.gain.setValueAtTime(0,start);
+   if(liveVibrato)modulation.push({rate:lfo.frequency,depth:depth.gain,center:tongue.detune});
+   else if(manualVibrato){
+    const onset=clamp(options.vibratoStart!,0,1),time=start+duration*onset;
+    const points=validBowVibratoRateCurve(options.vibratoRateCurve)?options.vibratoRateCurve:undefined;
+    const first=points?.filter(p=>p.at<=onset).at(-1)??points?.[0];
+    lfo.frequency.setValueAtTime(first?.hz??BOW_VIBRATO_DEFAULT,time);
+    tongue.detune.setValueAtTime(first?.centerCents??0,time);
+    depth.gain.setValueAtTime(0,time);
+    depth.gain.linearRampToValueAtTime(first?.cents??BOW_VIBRATO_DEFAULT_DEPTH,time+Math.min(.02,(1-onset)*duration));
+    for(const p of points??[])if(p.at>onset){
+     const t=start+duration*p.at;
+     lfo.frequency.linearRampToValueAtTime(p.hz,t);depth.gain.linearRampToValueAtTime(p.cents??BOW_VIBRATO_DEFAULT_DEPTH,t);
+     tongue.detune.linearRampToValueAtTime(p.centerCents??0,t);
+    }
+   }else{
+    const delayed=start+Math.min(.45,duration*.53);
+    depth.gain.setValueAtTime(0,delayed);
+    depth.gain.linearRampToValueAtTime(12,delayed+Math.min(.22,duration*.23));
+   }
    lfo.connect(depth);depth.connect(tongue.detune);
    nodes.push(lfo,depth);sources.push(lfo);oscillators.push(lfo);
   }

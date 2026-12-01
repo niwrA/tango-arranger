@@ -251,40 +251,90 @@ export function quantizeMicrophoneNotes<T extends {startBeat:number;durationBeat
  if(!Number.isFinite(totalBeats)||totalBeats<=0)return [];
  const ordered=notes.filter(n=>Number.isFinite(n.startBeat)&&n.startBeat>=0&&n.startBeat<totalBeats&&Number.isFinite(n.durationBeats)&&n.durationBeats!>0).slice().sort((a,b)=>a.startBeat-b.startBeat);
  if(!ordered.length)return [];
- const strength=clamp(prior.strength??0,0,1),grid=prior.grid||onsetGrid;
- const phase=strength>0&&onsetGrid>0?estimateRhythmOffset(ordered.map(n=>n.startBeat),grid)*strength:0;
- const desired=ordered.map(n=>clamp(n.startBeat-phase,0,totalBeats-1e-6));
- let starts=ordered.map(n=>n.startBeat);
- const targets=(prior.targets??[]).filter(t=>Number.isFinite(t)&&t>=0&&t<totalBeats).slice().sort((a,b)=>a-b);
- if(onsetGrid>0||strength>0&&targets.length){
-  const step=onsetGrid||grid;
-  // Limit work on long takes. Local candidate slots plus monotonic assignment.
-  const candidates=desired.map((t,index)=>{
-   const values=new Set<number>();
-   if(step>0)for(let k=-2;k<=2;k++){const v=snap(t,step)+k*step;if(v>=0&&v<totalBeats)values.add(v);}
-   if(strength>0)for(const v of targets)if(Math.abs(v-t)<=Math.max(step||0.5,0.5))values.add(v);
-   values.add(ordered[index].startBeat);
-   return [...values].sort((a,b)=>a-b);
-  });
+ const strength=clamp(prior.strength??0,0,1);
+ const meterGrid=prior.grid??0;
+ const roundBeat=(beat:number)=>Number(beat.toFixed(6));
+ const lastBeat=Math.max(0,roundBeat(totalBeats)-1e-6);
+ let starts=ordered.map(n=>Math.min(lastBeat,roundBeat(n.startBeat)));
+ const targets=strength>0?[...new Set((prior.targets??[]).filter(t=>Number.isFinite(t)&&t>=0&&t<totalBeats))].sort((a,b)=>a-b):[];
+ const guideGrid=strength>0?meterGrid:0;
+ if(onsetGrid>0||guideGrid>0||targets.length){
+  // Use one phase reference only for a regular grid, not for unequal pattern slots.
+  const phase=guideGrid>0?estimateRhythmOffset(starts,guideGrid)*strength:0;
+  const lowerBound=(n:number)=>{
+   let lo=0,hi=targets.length;
+   while(lo<hi){const mid=(lo+hi)>>1;if(targets[mid]<n)lo=mid+1;else hi=mid;}
+   return lo;
+  };
   const costs:number[][]=[],parents:number[][]=[];
+  const candidates=starts.map(raw=>{
+   const values=new Map<number,number>();
+   const add=(beat:number,cost:number)=>{
+    const at=roundBeat(beat);
+    if(at>=0&&at<=lastBeat)values.set(at,Math.min(cost,values.get(at)??Infinity));
+   };
+   const desired=Math.max(0,raw-phase);
+   const targetRadius=targets.length?0.5:guideGrid*0.65;
+   const guides:number[]=[];
+   if(guideGrid>0)for(let k=-1;k<=1;k++){
+    const v=snap(desired,guideGrid)+k*guideGrid;
+    if(v>=0&&v<=lastBeat&&Math.abs(v-desired)<=targetRadius)guides.push(v);
+   }
+   for(let j=lowerBound(raw-targetRadius);j<targets.length&&targets[j]<=raw+targetRadius;j++)guides.push(targets[j]);
+   const nearestGuide=guides.length?Math.min(...guides.map(v=>Math.abs(v-desired))):Infinity;
+   const guided=guides.length>0;
+   // Raw is always a legal fallback. Never move an attack a whole beat simply
+   // to make it fit a coarse grid. Strong explicit targets outrank a generic
+   // onset grid; at zero strength this is ordinary onset/duration quantization.
+   const genericLimit=onsetGrid>0?onsetGrid*1.001:0;
+   const genericCost=(at:number)=>guided?4*strength*Math.min((0.5)**2,Math.min(...guides.map(v=>(v-at)**2))):0;
+   add(raw,genericLimit**2+genericCost(raw)+(guided?strength*targetRadius**2:0));
+   if(onsetGrid>0){
+    const base=snap(raw,onsetGrid);
+    for(let k=-1;k<=1;k++){
+     const v=base+k*onsetGrid;
+     if(Math.abs(v-raw)<=genericLimit)add(v,(v-raw)**2+genericCost(v));
+    }
+   }
+   for(const v of guides){
+    const shifted=raw+(v-raw)*strength;
+    // A soft prior can move toward its target without forcing a subdivision.
+    const distance=Math.abs(v-desired);
+    add(shifted,distance**2+(1-strength)*Math.max(nearestGuide**2,genericLimit**2));
+   }
+   return [...values.entries()].sort((a,b)=>a[0]-b[0]);
+  });
   for(let i=0;i<ordered.length;i++){
    costs[i]=[];parents[i]=[];
-   for(const v of candidates[i]){
-    const targetDistance=targets.length?Math.min(...targets.map(t=>Math.abs(t-v))):grid>0?Math.abs(v-snap(v,grid)):0;
-    const cost=(v-desired[i])**2+(onsetGrid>0&&Math.abs(v-snap(v,onsetGrid))>1e-6?100*(onsetGrid**2):0)+strength*4*targetDistance**2;
-    let best=i===0?0:Infinity,parent=-1;
-    if(i>0)for(let j=0;j<candidates[i-1].length;j++)if(candidates[i-1][j]<v-1e-6&&costs[i-1][j]<best){best=costs[i-1][j];parent=j;}
+   let j=0,best=i===0?0:Infinity,parent=-1;
+   for(const [v,cost] of candidates[i]){
+    if(i>0)while(j<candidates[i-1].length&&candidates[i-1][j][0]<v){
+     if(costs[i-1][j]<best){best=costs[i-1][j];parent=j;}
+     j++;
+    }
     costs[i].push(best+cost);parents[i].push(parent);
    }
   }
   let j=costs.at(-1)!.reduce((best,c,k,a)=>c<a[best]?k:best,0);
-  if(Number.isFinite(costs.at(-1)![j]))for(let i=ordered.length-1;i>=0;i--){starts[i]=candidates[i][j];j=parents[i][j];}
+  if(Number.isFinite(costs.at(-1)![j]))for(let i=ordered.length-1;i>=0;i--){starts[i]=candidates[i][j][0];j=parents[i][j];}
  }
- return ordered.map((note,i)=>{
-  const startBeat=starts[i],next=starts[i+1]??totalBeats;
+ // Equal or sub-resolution source positions cannot describe distinct
+ // monophonic attacks. Keep the best supported candidate at that position.
+ const distinct:Array<{note:T;start:number}>=[];
+ const support=(n:T)=>n.supportFrames??n.durationBeats??0;
+ for(let i=0;i<ordered.length;i++){
+  const last=distinct.at(-1);
+  if(last?.start===starts[i]){
+   if(support(ordered[i])>support(last.note))last.note=ordered[i];
+  }else distinct.push({note:ordered[i],start:starts[i]});
+ }
+
+ return distinct.flatMap(({note,start:startBeat},i)=>{
+  const next=distinct[i+1]?.start??totalBeats;
   const raw=note.durationBeats!,spacing=next-startBeat;
   const rhythmic=durationGrid>0&&strength>0&&Math.abs(spacing-durationGrid)<=durationGrid*0.2&&raw>=spacing*0.25?spacing:raw;
   const length=durationGrid>0?Math.max(durationGrid,snap(rhythmic,durationGrid)):raw;
-  return {...note,startBeat:Number(startBeat.toFixed(6)),durationBeats:Math.max(0.000001,Number(Math.min(length,spacing).toFixed(6)))};
+  const durationBeats=Math.min(spacing,roundBeat(Math.min(length,spacing)));
+  return durationBeats>0?[{...note,startBeat,durationBeats}]:[];
  });
 }

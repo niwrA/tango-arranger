@@ -1,7 +1,7 @@
 import type {BandoneonHand,BandoneonModelId} from './bandoneon';
 export type BellowsDirection='pull'|'push';
 export type BandoneonButton={id:string;hand:BandoneonHand;x:number;y:number;pull:number;push:number};
-export type PhysicalBandoneonLayout={model:BandoneonModelId|string;source:string;verified?:boolean;buttons:readonly BandoneonButton[]};
+export type PhysicalBandoneonLayout={model:BandoneonModelId|string;source:string;verified?:boolean;bellowsCapacity?:BellowsCapacitySettings;buttons:readonly BandoneonButton[]};
 type Row=readonly (readonly [string,string,string])[];
 // German Helmholtz notation: C=C2, c=C3, c1=C4, h=B natural.
 // A leading underscore records the chart's underlined contra octave.

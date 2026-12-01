@@ -97,6 +97,12 @@ npm run dev
 
 Open http://localhost:8000/. `vite.config.ts` sets port **8000**, `strictPort: true` (fails rather than moving to another port). Run `npm run build` for the production type-check and build. Run `npm run test:regression` for self-contained generator/MusicXML regressions (requires system/global TypeScript; see below).
 
+### Release checks
+
+CI runs Chromium acceptance (`npm run test:record-focus-browser` after a production build) and the regression suite in parallel. The regression job also covers the release-only checks for microphone pitch and tuner, instrument badges, responsive layout, Learn focus, tuning and update detection. Keep new checks in the regression script or the release-only list, not both.
+
+Deployment waits for both jobs and uploads the exact build from Chromium after verifying its commit marker and file checksums. Pull requests still deploy previews, pushes to `main` still deploy production, and closing a PR removes its preview.
+
 ## Workflow
 
 The application opens with an **empty 80-measure song**, divided into five 16-measure sections **A–E** (4/4, 124 BPM). Use **+ New blank song** to choose a different number of sections (1–26) and a independent section lengths (1–128 measures per section, at most 512 total). The new-song dialog displays an editable A/B/C… measure count for each section, an optional Apply to all control, and the total number of measures. It creates a separate locally saved song; your previous song remains in the browser library. Blank measures export as rests until you add chords or melody.

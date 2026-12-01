@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {createDomainLoader}=require('./load-domain.cjs');
 const load=createDomainLoader(),m=load('src/music.ts'),b=load('src/bandoneon.ts');
-const {bandoneonChordShape,bandoneonChordPalette}=load('src/bandoneonChordShapes.ts');
+const {bandoneonChordShape,bandoneonChordShapes,bandoneonChordPalette}=load('src/bandoneonChordShapes.ts');
 const {smartHarmonyAt}=load('src/smartHarmony.ts');
 const p=m.blankProject({sections:1,measuresPerSection:3,beats:4});
 p.bars[0].chord='Dm/F,G7';p.transposeSemitones=0;
@@ -35,3 +35,13 @@ for(const dir of ['pull','push']){
  assert.ok(flatFifth.reeds.some(b=>b[dir]%12===6));
 }
 console.log('PASS real push/pull reeds, slash bass, complete sevenths, concert keys and truthful incomplete layouts');
+
+for(const dir of ['pull','push']){
+ const shapes=bandoneonChordShapes(layout,dir,h);
+ assert.ok(shapes.length>1,'multiple voicings available');
+ assert.deepEqual(shapes[0],bandoneonChordShape(layout,dir,h));
+ const keys=shapes.map(s=>[s.bass[dir],...s.reeds.map(b=>b[dir]).sort((a,b)=>a-b)].join(','));
+ assert.equal(new Set(keys).size,keys.length);
+ for(const s of shapes){assert.ok(s.complete);assert.ok(s.reeds.every(b=>b.hand==='right'&&b[dir]>s.bass[dir]));assert.equal(s.bass[dir]%12,5);}
+}
+console.log('PASS ranked unique physical voicings');
