@@ -300,7 +300,7 @@ defineExpose({cancelGestures,finishGestures});
     <slot name="practice-cue"/>
     <label class="bellows-expression" title="Changes playback loudness for the whole instrument. The take records pressure changes while a note sounds.">
      <span>Bellows pressure <output>{{inputPressure}}%</output></span>
-     <input type="range" min=".35" max="1.5" step=".01" :value="pressure" :disabled="disabled" @input="setPressure">
+     <input type="range" min=".35" max="1.5" step=".01" :value="pressure" :disabled="disabled" aria-label="Bellows pressure" @input="setPressure">
     </label>
    </template>
    <template #articulation>
