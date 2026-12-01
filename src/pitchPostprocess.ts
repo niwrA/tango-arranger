@@ -225,11 +225,11 @@ export function quantizeMicrophoneNotes<T extends {startBeat:number;durationBeat
  const ordered=notes.filter(n=>Number.isFinite(n.startBeat)&&n.startBeat>=0&&n.startBeat<totalBeats&&Number.isFinite(n.durationBeats)&&n.durationBeats!>0).slice().sort((a,b)=>a.startBeat-b.startBeat);
  if(!ordered.length)return [];
  const strength=clamp(prior.strength??0,0,1),grid=prior.grid||onsetGrid;
- const phase=strength>0?estimateRhythmOffset(ordered.map(n=>n.startBeat),grid)*strength:0;
+ const phase=strength>0&&onsetGrid>0?estimateRhythmOffset(ordered.map(n=>n.startBeat),grid)*strength:0;
  const desired=ordered.map(n=>clamp(n.startBeat-phase,0,totalBeats-1e-6));
  let starts=ordered.map(n=>n.startBeat);
  const targets=(prior.targets??[]).filter(t=>Number.isFinite(t)&&t>=0&&t<totalBeats).slice().sort((a,b)=>a-b);
- if(onsetGrid>0||strength>0&&(grid>0||targets.length)){
+ if(onsetGrid>0||strength>0&&targets.length){
   const step=onsetGrid||grid;
   // Limit work on long takes. Local candidate slots plus monotonic assignment.
   const candidates=desired.map((t,index)=>{
