@@ -1739,7 +1739,7 @@ function draftStudioNotes(events:readonly InstrumentCaptureEvent[],s:StudioSessi
  }):events;
  const microphone=s.source==='microphone';
  const projected=microphone?quantizeMicrophoneNotes(tuned,(s.lastBar-s.firstBar+1)*s.beatsPerMeasure,
-  pitchProcessing.value.onsetGridBeats,pitchProcessing.value.durationGridBeats):tuned;
+  pitchProcessing.value.onsetGridBeats,pitchProcessing.value.durationGridBeats,microphoneRhythmPrior(s)):tuned;
  return confineStudioDraft(quantizeInstrumentCapture(projected,{
   ...s,loop:false,onsetGrid:bar=>microphone||pattern!=='off'?0:captureGrid(bar),
   durationGrid:bar=>microphone?0:captureDurationQuantize.value==='auto'?captureGrid(bar):Number(captureDurationQuantize.value)
@@ -2321,6 +2321,25 @@ function saveMidiRhythm(){
 const midiCapturePattern=ref<'off'|RhythmPreset>('off');
 const midiCaptureStrength=ref(100);
 const midiCaptureMatch=ref('');
+// Microphone and MIDI share the existing rhythm target controls without
+// changing MIDI's established preset behaviour.
+const microphoneRhythmGrid=ref(0);
+function microphoneRhythmOptions(){
+ return {...pitchProcessing.value,rhythmGridBeats:microphoneRhythmGrid.value,
+  rhythmStrength:microphoneRhythmGrid.value>0||midiCapturePattern.value!=='off'?midiCaptureStrength.value/100:0};
+}
+function microphoneRhythmPrior(s:{firstBar:number;lastBar:number;beatsPerMeasure:number;instrument:Instrument}){
+ const pattern=midiCapturePattern.value;
+ const targets:number[]=[];
+ if(pattern!=='off'&&microphoneRhythmGrid.value===0){
+  for(let bar=s.firstBar;bar<=s.lastBar;bar++){
+   const preset=pattern==='style'?orchestraStyleRhythmForMeasure(project.value,bar):pattern;
+   for(const slot of rhythmSlots(preset,s.beatsPerMeasure,s.instrument,project.value.profile))
+    targets.push((bar-s.firstBar)*s.beatsPerMeasure+slot.beat);
+  }
+ }
+ return {grid:microphoneRhythmGrid.value,strength:microphoneRhythmGrid.value>0||pattern!=='off'?midiCaptureStrength.value/100:0,targets};
+}
 const midiStepEntry=ref(false);
 let midiStepTimer:ReturnType<typeof setTimeout>|undefined;
 let midiStepPitches=new Set<number>();
@@ -2329,12 +2348,13 @@ function analyseMidiCapture(){
  const beats=project.value.beats;
  const attacks=[...new Set(instrumentCaptureEvents.value.map(e=>Math.round((e.startBeat%beats)*16)/16))];
  if(!attacks.length)return;
+ const straight=[0.5,0.25,0.125].map(grid=>({label:grid===0.5?'Straight eighths':grid===0.25?'Straight sixteenths':'Straight thirty-seconds',score:attacks.reduce((sum,a)=>sum+Math.abs(a-Math.round(a/grid)*grid),0)/attacks.length+Math.max(0,beats/grid-attacks.length)/Math.max(1,beats/grid)*grid}));
  const candidates=RHYTHM_PRESETS.map(p=>{
   const slots=rhythmSlots(p.id==='style'?orchestraStyleRhythmForMeasure(project.value,captureFirst.value-1):p.id,beats,noteInst.value,project.value.profile);
   const distance=attacks.reduce((sum,a)=>sum+Math.min(...slots.map(s=>Math.abs(s.beat-a))),0)/attacks.length;
   const missing=slots.reduce((sum,s)=>sum+Math.min(...attacks.map(a=>Math.abs(s.beat-a))),0)/slots.length;
   return {label:p.label,score:distance+missing};
- }).sort((a,b)=>a.score-b.score);
+ }).concat(straight).sort((a,b)=>a.score-b.score);
  const groups=new Map<number,number[]>();
  for(const e of instrumentCaptureEvents.value){const at=Math.round(e.startBeat*8)/8;const pitches=groups.get(at)??[];pitches.push(e.pitch);groups.set(at,pitches);}
  const chords=[...groups.values()].filter(p=>new Set(p).size>1).length/groups.size;
@@ -2453,7 +2473,7 @@ function refreshMicrophoneDraft():void{
   pass=Math.max(p,pass);
  }
  const events:InstrumentCaptureEvent[]=[];
- const rawOptions={...pitchProcessing.value,onsetGridBeats:0,durationGridBeats:0};
+ const rawOptions={...microphoneRhythmOptions(),onsetGridBeats:0,durationGridBeats:0};
  for(const [p,frames] of framesByPass){
   if(p<pass-STUDIO_TAKE_LIMIT+1)continue;
   const notes=reprocessPitchFrames(frames,rawOptions,raw.soundingTransposeSemitones,length,microphoneSoundingRange(raw.instrument,raw.soundingTransposeSemitones));
@@ -3175,7 +3195,7 @@ const pitchRawRevision=ref(0);
 const pitchPreviewFingerprint=ref('');
 const pitchPostprocessStatus=ref('');
 const pitchPreviewKey=computed(()=>JSON.stringify({
- revision:pitchRawRevision.value,options:pitchProcessing.value,
+ revision:pitchRawRevision.value,options:microphoneRhythmOptions(),pattern:midiCapturePattern.value,strength:midiCaptureStrength.value,
  frames:rawPitchFrames.value.length,range:rawPitchSession.value?.measures
 }));
 const pitchPreviewStale=computed(()=>pitchPreviewFingerprint.value!==pitchPreviewKey.value);
@@ -3197,7 +3217,8 @@ function reprocessPitchTake():void{
  const s=rawPitchSession.value;
  if(!s||s.mode!=='recording'||!rawPitchFrames.value.length||microphoneListening.value||microphoneStarting.value)return;
  const total=(s.measures.to-s.measures.from+1)*s.beatsPerMeasure;
- pitchPreviewNotes.value=reprocessPitchFrames(rawPitchFrames.value,pitchProcessing.value,s.soundingTransposeSemitones,total,microphoneSoundingRange(s.instrument,s.soundingTransposeSemitones));
+ const detected=reprocessPitchFrames(rawPitchFrames.value,{...microphoneRhythmOptions(),onsetGridBeats:0,durationGridBeats:0},s.soundingTransposeSemitones,total,microphoneSoundingRange(s.instrument,s.soundingTransposeSemitones));
+ pitchPreviewNotes.value=quantizeMicrophoneNotes(detected,total,pitchProcessing.value.onsetGridBeats,pitchProcessing.value.durationGridBeats,microphoneRhythmPrior({firstBar:s.measures.from-1,lastBar:s.measures.to-1,beatsPerMeasure:s.beatsPerMeasure,instrument:s.instrument as Instrument}));
  pitchPreviewFingerprint.value=pitchPreviewKey.value;
  pitchPostprocessStatus.value=pitchPreviewNotes.value.length+
   ' proposed notes from '+rawPitchFrames.value.length+' raw pitch frames. Review before using this version.';
@@ -3457,7 +3478,7 @@ const captureReviewSource=computed(()=>{
  const pitchSession=rawPitchSession.value;
  if(!pitchSession||!pitchPreviewRangeMatches.value||!rawPitchFrames.value.length||microphoneListening.value||microphoneStarting.value)return null;
  const total=(captureLast.value-captureFirst.value+1)*project.value.beats;
- const events=reprocessPitchFrames(rawPitchFrames.value,{...pitchProcessing.value,onsetGridBeats:0,durationGridBeats:0},pitchSession.soundingTransposeSemitones,total,microphoneSoundingRange(pitchSession.instrument,pitchSession.soundingTransposeSemitones));
+ const events=reprocessPitchFrames(rawPitchFrames.value,{...microphoneRhythmOptions(),onsetGridBeats:0,durationGridBeats:0},pitchSession.soundingTransposeSemitones,total,microphoneSoundingRange(pitchSession.instrument,pitchSession.soundingTransposeSemitones));
  return {session:{source:'microphone' as const,firstBar:captureFirst.value,lastBar:captureLast.value,
   beatsPerMeasure:project.value.beats,loop:false,instrument:noteInst.value},events,base:[] as HeldCapture[]};
 });
@@ -3469,7 +3490,7 @@ const captureReviewProposal=computed(()=>{
  const microphone=session.source==='microphone';
  const midiTarget=session.source==='midi'?midiCapturePattern.value:'off';
  const projected=microphone&&mode==='snapped'?quantizeMicrophoneNotes<InstrumentCaptureEvent>(events,(session.lastBar-session.firstBar+1)*session.beatsPerMeasure,
-  pitchProcessing.value.onsetGridBeats,pitchProcessing.value.durationGridBeats):events;
+  pitchProcessing.value.onsetGridBeats,pitchProcessing.value.durationGridBeats,microphoneRhythmPrior(session)):events;
  const proposal=captureTimingPreview(projected,base,{
   ...session,onsetGrid:microphone?()=>0:captureGrid,
   durationGrid:microphone?()=>0:bar=>captureDurationQuantize.value==='auto'?captureGrid(bar):Number(captureDurationQuantize.value),
@@ -9318,6 +9339,9 @@ async function homePractise(inst:Instrument){
           <p class="hint">New take keeps the score unchanged. Save it as an alternative, or choose Apply to overdub it. Replace only affects the armed region.</p>
           <CaptureTimingControls v-if="captureInputSource!=='microphone'" v-model:onset="captureQuantize" v-model:duration="captureDurationQuantize" auto :disabled="capturePlaying"/>
           <CaptureTimingControls v-else v-model:onset="pitchProcessing.onsetGridBeats" v-model:duration="pitchProcessing.durationGridBeats" :disabled="capturePlaying||microphoneListening||microphoneStarting"/>
+          <template v-if="captureInputSource==='microphone'"><label>Expected subdivision<select v-model.number="microphoneRhythmGrid" :disabled="capturePlaying"><option :value="0">Off · use rhythm target / grid</option><option :value="0.5">Straight eighth notes</option><option :value="0.25">Straight sixteenth notes</option><option :value="0.125">Straight thirty-second notes</option></select></label>
+          <label>Rhythm target<select v-model="midiCapturePattern" :disabled="capturePlaying||microphoneRhythmGrid>0"><option value="off">Off · free rhythm</option><option v-for="preset in rhythmPresets" :key="preset.id" :value="preset.id">{{preset.label}}</option></select></label>
+          <label>Rhythmic alignment strength {{midiCaptureStrength}}%<input type="range" min="0" max="100" step="5" v-model.number="midiCaptureStrength" :disabled="capturePlaying"/></label></template>
           <label>Latency correction (ms)<input type="number" min="0" max="300" step="10" v-model.number="captureLatency"/></label>
           <label v-if="captureInputSource==='microphone'" for="capture-mic-sensitivity">Sensitivity · {{microphoneSensitivity}}%<input id="capture-mic-sensitivity" type="range" min="0" max="100" step="5" v-model.number="microphoneSensitivity" aria-label="Microphone sensitivity"/></label>
          </div>
@@ -9513,6 +9537,9 @@ async function homePractise(inst:Instrument){
               <p class="capture-review-hint">{{midiPedalEvents.length}} pedal changes stay with the MIDI take.</p>
             </template>
             <div class="capture-settings-grid">
+              <template v-if="captureReviewSource.session.source==='microphone'"><label>Expected subdivision<select v-model.number="microphoneRhythmGrid" :disabled="capturePlaying"><option :value="0">Off · use rhythm target / grid</option><option :value="0.5">Straight eighth notes</option><option :value="0.25">Straight sixteenth notes</option><option :value="0.125">Straight thirty-second notes</option></select></label>
+          <label>Rhythm target<select v-model="midiCapturePattern" :disabled="capturePlaying||microphoneRhythmGrid>0"><option value="off">Off · free rhythm</option><option v-for="preset in rhythmPresets" :key="preset.id" :value="preset.id">{{preset.label}}</option></select></label>
+          <label>Rhythmic alignment strength {{midiCaptureStrength}}%<input type="range" min="0" max="100" step="5" v-model.number="midiCaptureStrength" :disabled="capturePlaying"/></label><button type="button" class="secondary" :disabled="capturePlaying" @click="analyseMidiCapture">Detect rhythmic pattern</button><p v-if="midiCaptureMatch">{{midiCaptureMatch}}</p></template>
               <CaptureTimingControls v-if="captureReviewSource.session.source==='microphone'" v-model:onset="pitchProcessing.onsetGridBeats" v-model:duration="pitchProcessing.durationGridBeats" :disabled="capturePlaying"/>
               <CaptureTimingControls v-else v-model:onset="captureQuantize" v-model:duration="captureDurationQuantize" auto :disabled="capturePlaying"/>
             </div>
