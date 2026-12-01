@@ -11,7 +11,7 @@ export type InstrumentCaptureEvent=RecordedPerformanceFields&{
  approachSlideFrom?:number;vibrato?:boolean;gesture?:TangoGesture;
 };
 export type InstrumentCaptureTimingOptions={
- beatsPerMeasure:number;firstBar:number;lastBar:number;loop:boolean;
+ beatsPerMeasure:number;firstBar:number;lastBar:number;loop:boolean;instrument?:string;
  onsetGrid:(bar:number)=>number;durationGrid:(bar:number)=>number;
  /** Optional rhythm target in the same measure. No matching target uses the onset grid. */
  onsetTarget?:(bar:number,beat:number)=>number|undefined;
@@ -88,7 +88,7 @@ export function quantizeInstrumentCapture(
    const rateCurve=vibratoStart!==undefined?sliceBowVibratoRate(event.bowVibratoRateCurve,elapsed/fullDuration,(elapsed+segment)/fullDuration):undefined;
    const note:TimedInstrumentCapture={bar,beat,pitch:event.pitch,duration:segment,...recordedPerformanceFields({
     ...event,bowedTremolo:clipBowedTremolo(event.bowedTremolo,elapsed/fullDuration,(elapsed+segment)/fullDuration),bowVibratoStart:vibratoStart,bowVibratoRateCurve:rateCurve,bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve?.[0].pressure??event.bellowsPressure,bowExpressionCurve:bowCurve,bowExpression:bowCurve?.[0].pressure??event.bowExpression}),
-    ...(!firstSegment&&beat===0&&position>0&&event.technique==='arco'&&event.bowExpression!==undefined?{xmlTieContinuation:true as const}:{}),
+    ...(!firstSegment&&beat===0&&position>0&&(event.technique==='arco'||options.instrument?.startsWith('Voice'))&&event.bowExpression!==undefined?{xmlTieContinuation:true as const}:{}),
     ...(event.velocity!==undefined?{velocity:event.velocity}:{}),
     ...(event.durationBeats===undefined?{provisional:true as const}:{}),
     ...(event.stringMidi!==undefined?{stringMidi:event.stringMidi}:{}),
