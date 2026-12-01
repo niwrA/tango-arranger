@@ -5,7 +5,7 @@ const {ref,shallowRef,computed,watch}=require('vue');
 const {DOMParser}=require('@xmldom/xmldom');
 const {createDomainLoader}=require('./load-domain.cjs');
 const load=createDomainLoader();
-const {blankProject,adaptTransposedScore,chordAt,chordTones,keyPitchClasses,instrumentFamily}=load('src/music.ts');
+const {blankProject,adaptTransposedScore,chordAt,chordTones,keyPitchClasses,instrumentFamily,generate,mergeScores}=load('src/music.ts');
 const {executeMusicalEdit,editPartNoteKeys,editNoteKey,musicalEditActions,resolveEditSelection}=load('src/musicalEdit.ts');
 const {guitarScoreEdit,isGuitarEdit}=load('src/guitarMusicalEdit.ts');
 const {dragAbsoluteNoteLeftEdge,dragAbsoluteNotePosition}=load('src/noteEditing.ts');
@@ -29,6 +29,59 @@ assert.equal(role.project.measureRoles['Violin I:0'],'bass');
 assert.throws(()=>executeMusicalEdit({...context,selection:{kind:'measures',from:0,to:1}},'create','generate'),/already contain notes/);
 assert.equal(role.score,score);
 assert.deepEqual(role.project.protectedBars,p.protectedBars);
+
+{
+ const project=blankProject({sections:1,measuresPerSection:3,beats:4});
+ project.bars.forEach(bar=>bar.chord='Am');
+ const before={pitch:55,start:1,duration:.5};
+ const cut={pitch:60,start:3,duration:1.5,gate:.25,lyric:'remove'};
+ const later=[
+  {pitch:62,start:4.5,duration:1,lyric:'keep',velocity:83,editId:'preserved'},
+  {pitch:67,start:4.5,duration:1},
+  {pitch:69,start:6.25,duration:.5,accent:true},
+  {pitch:71,start:8.5,duration:2}
+ ];
+ const score={Piano:[before,cut,...later],'Violin I':[{pitch:72,start:5,duration:2}]};
+ const input={project,score,instrument:'Piano',selection:{kind:'notes',keys:['3:60']}};
+ const snapshot=JSON.stringify(input);
+ const ordinary=executeMusicalEdit(input,'structure','delete');
+ assert.deepEqual(ordinary.score.Piano.map(n=>n.start),[1,4.5,4.5,6.25,8.5]);
+ const ripple=executeMusicalEdit(input,'structure','delete-and-shift');
+ assert.equal(JSON.stringify(input),snapshot,'the command builds an isolated preview');
+ assert.deepEqual(ripple.score.Piano.map(n=>[n.start,n.duration]),[[1,.5],[3,1],[3,1],[4.75,.5],[7,2]]);
+ assert.deepEqual(ripple.score['Violin I'],score['Violin I']);
+ assert.deepEqual(ripple.project.bars,project.bars);
+ assert.deepEqual(ripple.changes.deleted,[cut]);
+ assert.equal(ripple.changes.modified.length,4);
+ assert.deepEqual(ripple.changes.modified[0].after,{...later[0],start:3,source:'manual'});
+ assert.deepEqual(ripple.affectedMeasures,[0,1,2]);
+ const afterGenerate=mergeScores(ripple.project,generate(ripple.project));
+ assert.deepEqual(afterGenerate.Piano,ripple.score.Piano,'regeneration must not restore removed or shifted notes');
+ assert.throws(()=>executeMusicalEdit({...input,selection:{kind:'notes',keys:['3:60','6.25:69']}},'structure','delete-and-shift'),/Select one note/);
+
+ // Destination protection matters even when the moved attack originated
+ // in an unprotected measure. A manually authored later note needs opt-in too.
+ const manual={...later[3],source:'manual'};
+ const protectedInput={...input,project:{...project,protectedBars:{'Piano:0':true,'Violin I:1':true}},score:{...score,Piano:[before,cut,...later.slice(0,3),manual]}};
+ assert.throws(()=>executeMusicalEdit(protectedInput,'structure','delete-and-shift'),/protected notes or measures/);
+ const allowed=executeMusicalEdit({...protectedInput,includeProtected:true},'structure','delete-and-shift');
+ assert.deepEqual(allowed.protectedShiftMeasures,[0,2]);
+ assert.deepEqual(allowed.score['Violin I'],score['Violin I']);
+ const protectedEmptyDestination={...input,project:{...project,protectedBars:{'Piano:1':true}},
+  score:{Piano:[{pitch:60,start:0,duration:4},{pitch:65,start:8,duration:1}]},selection:{kind:'notes',keys:['0:60']}};
+ assert.throws(()=>executeMusicalEdit(protectedEmptyDestination,'structure','delete-and-shift'),/protected notes or measures/);
+ assert.deepEqual(executeMusicalEdit({...protectedEmptyDestination,includeProtected:true},'structure','delete-and-shift').protectedShiftMeasures,[1]);
+
+ const action=(notes,selection=input.selection)=>executeMusicalEdit({...input,score:{Piano:notes},selection},'structure','delete-and-shift');
+ assert.throws(()=>action([cut,{pitch:65,start:3,duration:1},...later]),/Another note overlaps/);
+ assert.throws(()=>action([cut,{pitch:65,start:4,duration:.5},...later]),/Another note overlaps/);
+ assert.throws(()=>action([{pitch:65,start:2,duration:2},cut,...later]),/Another note overlaps/);
+ assert.throws(()=>action([cut,{pitch:60,start:4.5,duration:.5,xmlTieContinuation:true},...later]),/selected note is tied/);
+ assert.throws(()=>action([cut]),/no later notes/);
+ const tied=action([cut,{pitch:65,start:5,duration:1},{pitch:65,start:6,duration:1,xmlTieContinuation:true}]);
+ assert.deepEqual(tied.score.Piano.map(n=>[n.start,!!n.xmlTieContinuation]),[[3.5,false],[4.5,true]]);
+}
+console.log('PASS Delete & shift is isolated, protected by default, undoable as one transaction, and preserves later rhythms across measures');
 
 const fixture=blankProject({sections:1,measuresPerSection:3,beats:4});
 fixture.bars.forEach(bar=>bar.chord='Dm');

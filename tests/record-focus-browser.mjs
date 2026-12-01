@@ -527,6 +527,80 @@ test('Recording Studio keeps independent loop takes and clips a held punch note 
  assert.equal(written.recordingStudio.takes[0].name,'Piano punch A');
 });
 
+test('Note Editor Delete & shift previews a part-only change, protects its destination, and undoes in one step',async t=>{
+ const context=await browser.newContext({hasTouch:true,viewport:{width:390,height:844},serviceWorkers:'block'});
+ t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const page=await context.newPage(),errors=[];
+ page.setDefaultTimeout(9000);
+ page.on('pageerror',error=>errors.push(error.message));
+ const button=name=>page.getByRole('button',{name,exact:true});
+ const piano=[{pitch:60,start:2,duration:1.5,gate:.25},{pitch:64,start:4,duration:.5,source:'imported'},
+  {pitch:67,start:5.25,duration:.5},{pitch:69,start:8,duration:1}];
+ const violin=[{pitch:72,start:4,duration:1}];
+ const project={version:1,title:'Ripple Delete test',bpm:96,beats:4,profile:'traditional',
+  instruments:['Piano','Violin I'],bars:Array.from({length:3},()=>({section:'A',melody:[],chord:'Am'})),
+  roles:{A:{Piano:'chords','Violin I':'melody'}},protectedBars:{'Piano:0':true},
+  generatedScore:{Piano:piano,'Violin I':violin}};
+ await page.goto(origin);
+ await button('Open project file').click();
+ await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
+  name:'ripple-delete.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))
+ });
+ await page.getByRole('navigation',{name:'Main work areas'}).getByRole('button',{name:'Note editor',exact:true}).click();
+ const editor=page.getByRole('toolbar',{name:'Note editing workspace'});
+ await editor.locator('.note-toolbar-part select').first().selectOption('Piano');
+ const cut=page.locator('.note-event-button').filter({hasText:/C4.*beat 3.*1.5 beats/});
+ const props=page.getByRole('region',{name:'Selected note properties'});
+ const preview=page.locator('.musical-preview-row');
+ async function exportProject(){
+  const menu=page.locator('summary[aria-label="File operations"]');
+  if(!(await menu.evaluate(el=>el.parentElement.open)))await menu.click();
+  const [download]=await Promise.all([page.waitForEvent('download'),button('Save as JSON (.tango.json)').click()]);
+  return JSON.parse(await readFile(await download.path(),'utf8'));
+ }
+ const timing=part=>part.map(n=>[n.pitch,n.start,n.duration]);
+ await cut.click();
+ await props.getByRole('button',{name:'Delete & shift',exact:true}).click();
+ await preview.getByText('Preview · Delete & shift · 3 later note(s) earlier by 1.5 beat(s) in Piano · 3 measure(s)',{exact:true}).waitFor();
+ const allow=preview.getByRole('checkbox',{name:/Include protected notes and measures/});
+ const apply=preview.getByRole('button',{name:'Apply',exact:true});
+ assert.equal(await allow.isChecked(),false);
+ assert.equal(await apply.isDisabled(),true);
+ assert.equal(await page.locator('[data-edit-preview="deleted"]').count(),1);
+ await preview.getByRole('button',{name:'Cancel',exact:true}).click();
+ assert.deepEqual(timing((await exportProject()).generatedScore.Piano),timing(piano),'Canceled ripple leaves original timing');
+
+ // The same explicit preview is available from the focused note controls.
+ await button('Expand note editor to full screen').click();
+ const focus=page.getByRole('region',{name:'Selected note quick editing'});
+ await focus.getByRole('button',{name:'Delete & shift',exact:true}).click();
+ assert.equal(await allow.isChecked(),false);
+ await allow.check();
+ await apply.click();
+ await preview.waitFor({state:'hidden'});
+ await button('Exit focused note editor').click();
+ const written=await exportProject();
+ assert.deepEqual(timing(written.generatedScore.Piano),[[64,2.5,.5],[67,3.75,.5],[69,6.5,1]]);
+ assert.deepEqual(timing(written.generatedScore['Violin I']),timing(violin));
+ assert.deepEqual(written.bars.map(b=>b.chord),['Am','Am','Am']);
+ assert.equal(written.protectedBars['Piano:2'],true,'the former last note must remain removed from measure three');
+ await editor.getByRole('button',{name:'Undo',exact:true}).click();
+ assert.deepEqual(timing((await exportProject()).generatedScore.Piano),timing(piano));
+
+ await cut.click();
+ await props.getByRole('button',{name:'Delete note',exact:true}).click();
+ assert.deepEqual(timing((await exportProject()).generatedScore.Piano),timing(piano.slice(1)),'plain Delete does not move notes');
+ await page.locator('.note-grid-scroll').evaluateAll(grids=>{for(const grid of grids)grid.scrollLeft=grid.scrollWidth;});
+ await page.locator('.note-bar[title^="A4 ·"]').click();
+ await button('Expand note editor to full screen').click();
+ await focus.getByRole('button',{name:'Delete & shift',exact:true}).click();
+ const reason=focus.getByRole('alert').filter({hasText:'There are no later notes in this part. Use Delete.'});
+ await reason.waitFor();
+ assert.equal(await preview.count(),0);
+ assert.deepEqual(errors,[]);
+});
+
 test('Smart Play follows mid-measure chord changes, plays without writing, and records only the sounded pattern',async t=>{
  const h=await recordFocus(t,'Flute',{width:834,height:1194},undefined,p=>{
   p.bars[0].chord='Dm/F,A7/C#';

@@ -1,3 +1,13 @@
+## [Feature] Ripple note editing and 2/4 conversion (2026-12-01)
+
+- **Delete & shift** closes the gap left by a selected note in the current part. Ordinary Delete still removes only the note.
+- Convert an existing arrangement from **4/4 to 2/4**: split each bar in two to keep playback speed, or keep the same bar count and fit the music into half the time at the same quarter-note BPM.
+
+## Note editing and time signatures (2026-12-01)
+
+- Preview the effect of deleting and shifting before you apply it. Protected notes only move if you opt in for that edit. Use Undo to restore the previous notes or meter.
+- Meter conversion keeps saved parts and takes. If a pickup or dynamic marking cannot be represented by the chosen method, the song stays unchanged.
+
 ## [Feature] Rhythm-guided microphone takes (2026-12-01)
 
 - Choose a straight subdivision or a nearby tango rhythm target and adjust alignment strength. The **Snapped** and pitch reprocessing previews can use the expected subdivision to distinguish quiet re-attacks from sustained notes while keeping distinct detected attacks through grid collisions.

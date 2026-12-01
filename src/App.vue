@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {fillBlankMeasureChords,fillChordsBeforeGenerate,chordSuggestionSummary} from './measureChordInference';
+import {convertFourFourToTwo,isEmptyForMeterChange,type FourToTwoMode} from './meterConversion';
 import {canRefineArrangementFinding,diagnoseArrangement,dismissedReviewIds,refineArrangement,type Diagnostic} from "./arrangementDiagnostics";
 import {isOrchestraStyle,phraseStyleKey,styleStrength} from './orchestraStyle';
 import {enableMidi,midiSupported,midiInputId,midiStatus,subscribeMidi,midiOutput,midiOutputEnabled,sendMidiNote,sendMidiPedal,panicMidi} from "./midiSession";
@@ -3954,7 +3955,61 @@ function setInstrumentTarget(inst:Instrument,e:Event){ensureInstrumentSettings()
 function toggleExpression(field:'enabled'|'crescendo',e:Event){project.value.expression??=defaultExpression();project.value.expression[field]=(e.target as HTMLInputElement).checked;}
 function sectionDynamic():DynamicMark{return project.value.expression?.sections[chosenSection.value]??'mf';}
 function setSectionDynamic(e:Event){project.value.expression??=defaultExpression();project.value.expression.sections[chosenSection.value]=(e.target as HTMLSelectElement).value as DynamicMark;}
-function convertMeter(){try{project.value=convertTwoFourToFour(project.value);selectedBar.value=0;message.value='Converted paired 2/4 measures to 4/4; onset and durations preserved.';}catch(error){message.value=String(error);}}
+const meterConversionMode=ref<FourToTwoMode>('double-speed');
+const meterConversionStatus=ref('');
+const meterConversionError=ref(false);
+const emptyForMeterChange=computed(()=>isEmptyForMeterChange(project.value));
+function meterCaptureBlock():string{
+ if(studioDraftTakes.value.length)return 'Save or discard the unsaved Recording Studio takes before changing the time signature.';
+ if(rhythmCaptureTaps.value.length||Object.keys(captureEditedRhythms.value).length)return 'Clear the rhythm draft before changing the time signature. Apply it first if you want to keep it.';
+ return '';
+}
+function convertMeter(){
+ if(capturePlaying.value)return;
+ try{
+  const block=meterCaptureBlock();if(block)throw Error(block);
+  const next=convertTwoFourToFour(project.value);
+  stopPlayback();
+  project.value=next;selectedBar.value=0;
+  meterConversionError.value=false;
+  meterConversionStatus.value='Converted paired 2/4 measures to 4/4; onset and durations preserved.';
+ }catch(error){meterConversionError.value=true;meterConversionStatus.value=error instanceof Error?error.message:String(error);}
+}
+function setEmptySongMeter(event:Event){
+ const select=event.target as HTMLSelectElement,beats=Number(select.value);
+ if(!emptyForMeterChange.value||capturePlaying.value||![2,3,4].includes(beats)){
+  select.value=String(project.value.beats);return;
+ }
+ const block=meterCaptureBlock();
+ meterConversionStatus.value=block;meterConversionError.value=!!block;
+ if(block){select.value=String(project.value.beats);return;}
+ stopPlayback();
+ project.value={...project.value,beats};
+}
+function applyFourFourConversion(){
+ if(capturePlaying.value||project.value.beats!==4)return;
+ const mode=meterConversionMode.value,split=mode==='preserve-speed',before=project.value,bars=before.bars.length;
+ meterConversionStatus.value='';meterConversionError.value=false;
+ try{
+  const block=meterCaptureBlock();if(block)throw Error(block);
+  const next=convertFourFourToTwo(before,mode);
+  const effect=split?`Split ${bars} bars into ${next.bars.length} bars and keep the playback speed.`:
+   `Keep ${bars} bars and the same quarter-note BPM, so the arrangement plays twice as fast.`;
+  if(!window.confirm(`Convert this song from 4/4 to 2/4?\n\n${effect}\n\nYou can undo this as one edit.`))return;
+  stopPlayback();
+  project.value=next;
+  if(split){
+   selectedBar.value*=2;overviewFocus.value*=2;
+   overviewStart.value=(overviewStart.value-1)*2+1;overviewEnd.value*=2;
+  }
+  noteSelected.value=-1;noteDetailsPopup.value=false;multiNoteMode.value=false;multiNoteKeys.value=[];
+  meterConversionStatus.value=split?'Converted to 2/4 at the same playback speed.':'Converted to 2/4 at twice the playback speed.';
+  message.value=meterConversionStatus.value;
+ }catch(error){
+  meterConversionError.value=true;
+  meterConversionStatus.value=error instanceof Error?error.message:String(error);
+ }
+}
 function activitySummary(inst:Instrument){return Math.round(instrumentActivity(score.value,inst,project.value.bars.length,project.value.beats)*100);}
 const articulationModes:Articulation[]=['auto','marcato_staccato','staccato','legato'];
 function barArticulation(inst:Instrument):Articulation{return project.value.articulation?.overrides?.[`${inst}:${selectedBar.value}`]??'auto';}
@@ -4490,15 +4545,17 @@ function editTempoExpressions(fn:(e:TempoExpressions)=>void){
 }
 function addRitardando(){
  editTempoExpressions(e=>{
+  const beatUnit=e.ritardandos.find(r=>r.startMeasure===expressiveOriginal.value)?.beatUnit;
   e.ritardandos=e.ritardandos.filter(r=>r.startMeasure!==expressiveOriginal.value);
-  e.ritardandos.push({startMeasure:Number(expressiveRitFrom.value)-1,endMeasure:Number(expressiveRitTo.value)-1,toPercent:Number(expressiveRitPercent.value)});
+  e.ritardandos.push({startMeasure:Number(expressiveRitFrom.value)-1,endMeasure:Number(expressiveRitTo.value)-1,toPercent:Number(expressiveRitPercent.value),beatUnit});
  });
 }
 function removeRitardando(index:number){editTempoExpressions(e=>{e.ritardandos.splice(index,1);});}
 function setFermataCue(){
  editTempoExpressions(e=>{
+  const beatUnit=e.fermatas.find(f=>f.measure===expressiveOriginal.value)?.beatUnit;
   e.fermatas=e.fermatas.filter(f=>f.measure!==expressiveOriginal.value);
-  e.fermatas.push({measure:Number(expressiveFermataMeasure.value)-1,instrument:expressiveFermataInstrument.value,stretch:Number(expressiveFermataStretch.value),waitForCue:expressiveWaitForCue.value});
+  e.fermatas.push({measure:Number(expressiveFermataMeasure.value)-1,instrument:expressiveFermataInstrument.value,stretch:Number(expressiveFermataStretch.value),waitForCue:expressiveWaitForCue.value,beatUnit});
  });
 }
 function removeFermataCue(index:number){editTempoExpressions(e=>{e.fermatas.splice(index,1);});}
@@ -4844,7 +4901,12 @@ function selectLeadMeasure(i:number){
   overviewFocus.value=i;
 }
 function chordBeatLabels(chord:string):string{
-  try{return chord.trim()?Array.from({length:project.value.beats},(_,beat)=>chordAt(chord,project.value.beats,beat)).join(' · '):'No harmony yet';}catch{return 'Invalid harmony';}
+  try{
+   const beats=project.value.beats,changes=parseChordSequence(chord,beats);
+   if(!changes.length)return 'No harmony yet';
+   if(changes.some(change=>change.beat%1!==0))return changes.map(change=>change.chord).join(' · ');
+   return Array.from({length:beats},(_,beat)=>chordAt(chord,beats,beat)).join(' · ');
+  }catch{return 'Invalid harmony';}
 }
 
 const structureOpen=ref(false);
@@ -5355,7 +5417,7 @@ function revertMusicXmlMerge(){
   message.value='Restored the song from the MusicXML merge backup.';
  }catch(error){message.value='Unable to restore merge backup: '+String(error);}
 }
-function closeSongSettings(){projectDrawerOpen.value=false;}
+function closeSongSettings(){projectDrawerOpen.value=false;meterConversionStatus.value='';meterConversionError.value=false;}
 const importContext=ref<'project'|'lead'|'arrange'|'instrument'>('arrange');
 const importDestination=ref<Instrument>();
 function openContextImport(context:typeof importContext.value,destination?:Instrument){closeImportDialog();importContext.value=context;importDestination.value=destination;importMode.value=context==='lead'?'melody':'merge';selectedTrack.value=0;importDialogOpen.value=true;}
@@ -6746,7 +6808,11 @@ watch([noteEditorTab,quickSplit],()=>{void nextTick(()=>refreshNoteGridViewport(
 watch(noteWorkspaceViewport,viewport=>{if(viewport?.source!=='grid')void nextTick(()=>refreshNoteGridViewport(true));});
 const quickPreview=ref((()=>{try{return localStorage.getItem('tango-musical-edit-preview')!=='false';}catch{return true;}})());
 watch(quickPreview,v=>{try{localStorage.setItem('tango-musical-edit-preview',String(v));}catch{}});
-const quickDraft=shallowRef<{base:Project;result:MusicalEditResult;selectMovedNote?:boolean}|null>(null);
+const quickDraft=shallowRef<{base:Project;result:MusicalEditResult;selectMovedNote?:boolean;deleteAndShift?:boolean}|null>(null);
+const quickRippleApproval=ref(false);
+const quickPreviewRegion=ref<HTMLElement>();
+const quickRippleError=ref<{message:string;surface:'toolbar'|'selection'}>();
+watch([selectedEvent,noteEditorTab,noteInst,active],()=>{quickRippleError.value=undefined;});
 const quickBrushActive=computed(()=>quickMode.value==='create'&&quickBrush.value!==''&&!quickDraft.value);
 const quickDisplayScore=computed(()=>{
  const result=quickDraft.value?.result;
@@ -6819,6 +6885,8 @@ const quickCategories=computed(()=>editCategories.filter(c=>musicalEditActions(c
 const quickActionSelectionCount=computed(()=>(quickNoteCategory.value==='bow'||quickGuitarCommands.value)?resolvedQuickSelection.value.notes.length:quickSelectionCount.value);
 const quickNoteActions=computed(()=>{
  const actions=musicalEditActions(quickNoteCategory.value,noteInst.value);
+ if(quickNoteCategory.value==='structure'&&(quickSelection.value.kind!=='notes'||resolvedQuickSelection.value.notes.length!==1))
+  return actions.filter(action=>action.value!=='delete-and-shift');
  if(quickNoteCategory.value!=='bow')return actions;
  // One pair of notation marks: assign a single note, or plan a selected passage.
  const planning=quickActionSelectionCount.value>1;
@@ -6910,10 +6978,16 @@ async function auditionQuickDraft(){
 function commitQuickDraft(){
  if(draggingNote.value)return;
  const draft=quickDraft.value;if(!draft)return;
+ if(draft.result.protectedShiftMeasures?.length&&!quickRippleApproval.value)return;
  stopQuickAudition();
  if(draft.base!==project.value){quickDraft.value=null;message.value='Project changed; create a new preview.';return;}
+ if(draft.deleteAndShift)stopPlayback();
  quickDraft.value=null;project.value=draft.result.project;
- if(draft.selectMovedNote){
+ if(draft.deleteAndShift){
+  noteSelected.value=-1;multiNoteMode.value=false;multiNoteKeys.value=[];
+  noteDetailsPopup.value=false;
+  void nextTick(()=>noteEditorRegion.value?.focus({preventScroll:true}));
+ }else if(draft.selectMovedNote){
   const note=(score.value[noteInst.value]??[]).find(note=>quickSourceKeys.value.get(note)===draft.result.keys[0]);
   if(note){
    multiNoteMode.value=false;multiNoteKeys.value=[];
@@ -6925,6 +6999,7 @@ function commitQuickDraft(){
  message.value=[draft.result.description,...draft.result.warnings].join('. ');
 }
 function applyQuickNote(value:string,entry?:NoteEntryEdit,override?:EditSelection,category=quickNoteCategory.value,brush?:MusicalBrush){
+ if(category==='structure'&&value==='delete-and-shift')return proposeDeleteAndShift(override??quickSelection.value);
  try{
   if(quickDraft.value)throw Error('Apply or cancel the current preview first');
   const base=project.value;
@@ -7815,6 +7890,34 @@ function deleteSelectedNote(){
    focusSelectedNoteButton();
   }catch(error){message.value=`Cannot delete note: ${String(error)}`;}
 }
+function proposeDeleteAndShift(selection?:EditSelection){
+ const surface=selection?'toolbar':'selection';
+ quickRippleError.value=undefined;
+ try{
+  if(noteDrag||quickDraft.value)throw Error('Apply or cancel the current preview first.');
+  if(!selection){
+   if(multiNoteMode.value)throw Error('Finish selecting notes and choose just one note.');
+   const note=selectedEvent.value,key=note?quickSourceKeys.value.get(note):undefined;
+   if(!key)throw Error('The selected note changed.');
+   selection={kind:'notes',keys:[key]};
+  }
+  const base=project.value;
+  // Preview may inspect protected notes but cannot be applied without the
+  // separate, per-preview opt-in to actually shift those notes.
+  const result=executeMusicalEdit({project:base,score:sourceScore.value,instrument:noteInst.value,selection,includeProtected:true},'structure','delete-and-shift');
+  quickRippleApproval.value=false;
+  quickDraft.value={base,result,deleteAndShift:true};
+  noteDetailsPopup.value=false;noteFocusMore.value=false;
+  void nextTick(()=>{
+   quickPreviewRegion.value?.scrollIntoView({block:'nearest'});
+   quickPreviewRegion.value?.focus({preventScroll:true});
+  });
+  return true;
+ }catch(error){
+  quickRippleError.value={surface,message:'Cannot delete and shift: '+(error instanceof Error?error.message:String(error))};
+  return false;
+ }
+}
 function clearNoteMeasure(){
  try{
   commitInspectorCommand('clear-measure',{kind:'measures',from:selectedBar.value,to:selectedBar.value});
@@ -8210,7 +8313,20 @@ async function homePractise(inst:Instrument){
   <section id="song-settings-modal" class="app-modal" role="dialog" aria-modal="true" aria-labelledby="song-settings-title">
     <div class="app-modal-heading"><div><h2 id="song-settings-title">Song settings</h2><p>{{project.title||'Untitled tango'}}</p></div><button class="secondary icon-action modal-close" type="button" title="Close song settings" aria-label="Close song settings" @click="closeSongSettings"><AppIcon name="x"/></button></div>
     <div class="app-modal-content"><label>Title<input v-model="project.title"/></label>
-      <div class="two"><label>Tempo (BPM)<input v-model.number="project.bpm" type="number" min="40" max="240"/></label><label>Beats per measure<input v-model.number="project.beats" type="number" min="2" max="4"/></label></div>
+      <div class="two"><label>Tempo (BPM)<input v-model.number="project.bpm" type="number" min="40" max="240"/></label>
+       <label v-if="emptyForMeterChange">Time signature<select :value="project.beats" :disabled="capturePlaying" @change="setEmptySongMeter"><option :value="2">2/4</option><option :value="3">3/4</option><option :value="4">4/4</option></select></label>
+       <div v-else>Time signature <output aria-label="Current time signature">{{project.beats}}/4</output></div>
+      </div>
+      <div v-if="project.beats===4 && !emptyForMeterChange" class="meter-conversion-controls">
+       <label>4/4 to 2/4 conversion<select v-model="meterConversionMode" :disabled="capturePlaying" @change="meterConversionStatus='';meterConversionError=false">
+        <option value="double-speed">Twice as fast · same bar count</option>
+        <option value="preserve-speed">Split bars · same playback speed</option>
+       </select></label>
+       <small class="hint">{{meterConversionMode==='double-speed'?'Halves written note lengths and keeps the same quarter-note BPM.':'Each 4/4 bar becomes two 2/4 bars. Note timing and tempo stay the same.'}}</small>
+       <button type="button" class="secondary" :disabled="capturePlaying" @click="applyFourFourConversion">Convert to 2/4</button>
+      </div>
+      <small v-else-if="project.beats===3&&!emptyForMeterChange" class="hint">A populated 3/4 song cannot change meter here. Set the time signature when creating a song.</small>
+      <p v-if="meterConversionStatus" :role="meterConversionError?'alert':'status'">{{meterConversionStatus}}</p>
       <label><span><input type="checkbox" v-model="arrangementCountIn"/> One-measure count-in before playback</span><small class="hint">Clicks continue through any rests before the first pickup note.</small></label>
       <label>Transpose arrangement (semitones)<input type="number" min="-24" max="24" step="1" :value="project.transposeSemitones??0" @change="setTranspose"/><small class="hint">Non-destructive transposition of playback, review, chords and MusicXML.</small></label>
       <label>Orchestra profile<select v-model="project.profile"><option v-for="[id,name] in profiles" :key="id" :value="id">{{name}}</option></select></label>
@@ -8231,7 +8347,7 @@ async function homePractise(inst:Instrument){
       <button type="button" class="secondary" @click="regenerate">Regenerate unprotected arrangement</button>
       <button type="button" class="secondary" @click="openArrangementReview">Review arrangement</button>
       <label>Overall difficulty<select v-model="project.difficulty"><option v-for="d in difficulties" :key="d" :value="d">{{d}}</option></select></label>
-      <button type="button" class="secondary" @click="convertMeter" :disabled="project.beats!==2">Convert paired 2/4 measures to 4/4</button>
+      <button v-if="project.beats===2&&!emptyForMeterChange" type="button" class="secondary" @click="convertMeter" :disabled="capturePlaying">Convert paired 2/4 measures to 4/4</button>
     </div>
     <div class="app-modal-actions"><span class="hint">Changes are autosaved to this song.</span><button type="button" class="primary" @click="closeSongSettings">Done</button></div>
   </section>
@@ -8637,7 +8753,7 @@ async function homePractise(inst:Instrument){
 </Teleport>
 <div v-if="chordEditorOpen && active!=='about'" class="editor chord-editor" role="region" aria-label="Measure harmony editor">
   <div class="section-heading"><h2>Harmony · measure {{selectedBar+1}}</h2><button class="secondary" type="button" @click="chordEditorOpen=false">Close</button></div>
-  <p class="muted">Chords belong to the measure and apply to all instruments. Leave the field empty to clear the harmony. Commas divide the measure into slots: in 4/4, <code>D,G</code> changes to G on beat 3; <code>D,D,D,G</code> changes on beat 4. Repeated symbols hold the chord.</p>
+  <p class="muted">Chords belong to the measure and apply to all instruments. Leave the field empty to clear the harmony. Commas divide the measure into slots: in 4/4, <code>D,G</code> changes to G on beat 3; <code>D,D,D,G</code> changes on beat 4. In 2/4, four slots allow eighth-note changes. Repeated symbols hold the chord.</p>
   <div class="two"><label>Chord sequence<input v-model="chordDraft" spellcheck="false" @keydown.enter.prevent="applyChordEditor" placeholder="D,D,D,G"/></label><label>Beat-by-beat preview<div class="chord-beat-preview">{{chordBeatLabels(chordDraft)}}</div></label></div>
   <div class="overview-actions"><button class="primary" @click="applyChordEditor">Apply harmony</button><button class="secondary" @click="chordEditorOpen=false">Cancel</button></div>
 </div>
@@ -9335,7 +9451,7 @@ async function homePractise(inst:Instrument){
     <span class="musical-selection-count" role="status">{{quickSelectionCount}} {{quickScope==='notes'?'notes':'measures'}} selected</span>
     <div v-if="!tabletInlineActions&&compactQuickAction" class="musical-compact-run">
      <button v-if="quickNoteCategory==='create'" type="button" class="secondary" :aria-expanded="quickParametersOpen" @click="quickParametersOpen=!quickParametersOpen">Params</button>
-     <button ref="compactRunButton" type="button" class="primary" :disabled="!!quickDraft||!quickNoteActions.some(a=>a.value===compactQuickAction)||(!quickActionSelectionCount&&!(quickNoteCategory==='create'&&compactQuickAction==='insert'))" @click="applyQuickNote(compactQuickAction)">{{quickPreview||guitarScoreEdit(quickNoteCategory,compactQuickAction)?'Preview':'Run'}}</button>
+     <button ref="compactRunButton" type="button" class="primary" :disabled="!!quickDraft||!quickNoteActions.some(a=>a.value===compactQuickAction)||(!quickActionSelectionCount&&!(quickNoteCategory==='create'&&compactQuickAction==='insert'))" @click="applyQuickNote(compactQuickAction)">{{quickPreview||compactQuickAction==='delete-and-shift'||guitarScoreEdit(quickNoteCategory,compactQuickAction)?'Preview':'Run'}}</button>
     </div>
     <div v-if="quickParametersOpen&&quickNoteCategory==='create'&&compactQuickAction" class="musical-edit-row">
      <select v-if="compactQuickAction!=='insert'" v-model="quickRole" aria-label="Creation role"><option value="inherit">Current role</option><option v-for="role in roles" :key="role" :value="role">{{role}}</option></select>
@@ -9350,13 +9466,16 @@ async function homePractise(inst:Instrument){
      <small>Drag across the grid or score to draw a phrase.</small>
     </template>
    </div>
-   <div v-if="quickDraft&&!draggingNote" class="musical-edit-row musical-preview-row" role="status">
+   <p v-if="quickRippleError?.surface==='toolbar'" class="note-ripple-error" role="alert">{{quickRippleError.message}}</p>
+   <div v-if="quickDraft&&!draggingNote" ref="quickPreviewRegion" tabindex="-1" class="musical-edit-row musical-preview-row" role="status">
     <strong>Preview · {{quickDraft.result.description}}</strong>
     <small v-if="quickPreviewMarks?.before.length||quickPreviewMarks?.after.size" class="musical-preview-legend">+ Added · ~ Changed · ◌ Original · × Removed</small>
     <small v-if="quickDraft.result.warnings.length">{{quickDraft.result.warnings.join('. ')}}</small>
+    <small v-if="quickDraft.deleteAndShift">Later notes and their lyrics move in this part only. Chord symbols and other parts stay unchanged.</small>
+    <label v-if="quickDraft.result.protectedShiftMeasures?.length"><input v-model="quickRippleApproval" type="checkbox"/> Include protected notes and measures ({{quickDraft.result.protectedShiftMeasures.length}})</label>
     <label><input v-model="quickAuditionAccompaniment" type="checkbox"/> With accompaniment</label>
     <button type="button" class="secondary" @click="auditionQuickDraft">{{quickAuditionPlaying?'Stop':'▶ Audition'}}</button>
-    <button type="button" class="secondary" @click="quickDraft=null">Cancel</button><button type="button" class="primary" @click="commitQuickDraft">Apply</button>
+    <button type="button" class="secondary" @click="quickDraft=null">Cancel</button><button type="button" class="primary" :disabled="!!quickDraft.result.protectedShiftMeasures?.length&&!quickRippleApproval" @click="commitQuickDraft">Apply</button>
    </div>
   </div>
   <div class="note-subtabs" role="tablist" aria-label="Instrument note editor tools" @keydown="handleNoteTabKey">
@@ -9838,7 +9957,7 @@ async function homePractise(inst:Instrument){
       <div class="lyric-batch-editor"><label>Verse<select v-model.number="lyricVerse"><option :value="1">Verse 1</option><option :value="2">Verse 2</option></select></label><label><input type="checkbox" v-model="lyricAcrossMeasures"/> Continue into following measures</label><label class="lyric-batch-text">Paste lyrics (hyphens split syllables; underscores reserve melisma notes)<textarea v-model="lyricBatch" rows="4" placeholder="Don-de el rí-o se que-da…"/></label><button type="button" class="secondary" @click="applyLyricBatch">Align lyrics to note onsets</button></div>
     </section>
     <h3>Notes in this measure</h3><div class="note-event-list"><button v-for="(n,i) in noteMeasure" :key="`${n.start}:${n.pitch}:${i}`" :class="['note-event-button',{selected:noteSelected===i,'note-merge-selected':mergeAnchor===n||mergeTarget===n}]" :aria-pressed="mergeAnchor?mergeAnchor===n||mergeTarget===n:noteSelected===i" @click="selectNoteForEdit(n,i)">{{displayPitch(n.pitch)}} · beat {{Number((n.start-selectedBar*project.beats+1).toFixed(2))}} · {{n.duration}} beats · {{n.articulation==='staccato'?'· Stacc.':n.articulation==='marcato_staccato'?'^ Marc.':n.articulation==='legato'?'Legato':'Plain'}}{{gestureText(n)?' · '+gestureText(n):''}}{{n.swellTo!==undefined?' · swell → '+n.swellTo:''}}{{rhythmCue(n)?' · ◆ '+rhythmCue(n):''}}</button><span v-if="!noteMeasure.length" class="muted">No notes. Tap a cell to add one.</span></div>
-    <div v-if="noteDetailsPopup" class="note-properties-backdrop" @click.self="noteDetailsPopup=false"></div><div v-if="selectedEvent" :class="['note-properties',{'note-properties-popup':noteDetailsPopup}]" role="region" aria-label="Selected note properties"><div v-if="noteDetailsPopup" class="note-properties-popup-header"><strong>Note properties · {{displayPitch(selectedEvent.pitch)}}</strong><button type="button" class="secondary note-delete-action" @click="deleteSelectedNote">Delete note</button><button type="button" class="secondary" @click="noteDetailsPopup=false">✕ Close</button></div><div v-if="!noteFocusMode&&!noteDetailsPopup" class="inspector-heading"><strong>Note inspector</strong><button type="button" class="secondary note-delete-action" @click="deleteSelectedNote">Delete note</button></div><details class="control-fold selected-note-fold" open><summary>Essentials · {{displayPitch(selectedEvent.pitch)}} · {{selectedEvent.duration}} beats</summary><div class="note-editor-controls">
+    <div v-if="noteDetailsPopup" class="note-properties-backdrop" @click.self="noteDetailsPopup=false"></div><div v-if="selectedEvent" :class="['note-properties',{'note-properties-popup':noteDetailsPopup}]" role="region" aria-label="Selected note properties"><div v-if="noteDetailsPopup" class="note-properties-popup-header"><strong>Note properties · {{displayPitch(selectedEvent.pitch)}}</strong><button type="button" class="secondary note-delete-action" @click="deleteSelectedNote">Delete note</button><button type="button" class="secondary note-delete-action" :disabled="!!quickDraft||multiNoteMode" title="Delete the note and move later notes in this part earlier by its written duration" @click="proposeDeleteAndShift()">Delete &amp; shift</button><button type="button" class="secondary" @click="noteDetailsPopup=false">✕ Close</button></div><div v-if="!noteFocusMode&&!noteDetailsPopup" class="inspector-heading"><strong>Note inspector</strong><button type="button" class="secondary note-delete-action" @click="deleteSelectedNote">Delete note</button><button type="button" class="secondary note-delete-action" :disabled="!!quickDraft||multiNoteMode" title="Delete the note and move later notes in this part earlier by its written duration" @click="proposeDeleteAndShift()">Delete &amp; shift</button></div><p v-if="!noteFocusMode&&quickRippleError?.surface==='selection'" class="note-ripple-error" role="alert">{{quickRippleError.message}}</p><details class="control-fold selected-note-fold" open><summary>Essentials · {{displayPitch(selectedEvent.pitch)}} · {{selectedEvent.duration}} beats</summary><div class="note-editor-controls">
       <div class="note-rhythm-inspector" role="group" aria-label="Selected note rhythm source">
         <span v-if="rhythmCue(selectedEvent)">◆ {{rhythmCue(selectedEvent)}} · preset beat {{Number((selectedEvent.rhythmSource!.targetBeat+1).toFixed(2))}}</span>
         <span v-else>Free timing · no recorded rhythm source</span>
@@ -9955,6 +10074,8 @@ async function homePractise(inst:Instrument){
       <label class="note-focus-articulation">Gesture<select :value="gesturePresetForNote(selectedEvent)" @change="setSelectedGesturePreset(($event.target as HTMLSelectElement).value)"><option value="">None</option><option v-for="preset in GESTURE_PRESETS.filter(g=>noteInst.startsWith('Violin')||!g.value.startsWith('sirena'))" :key="preset.value" :value="preset.value">{{preset.label}}</option></select></label>
       <button type="button" class="secondary" @click="noteFocusMore=!noteFocusMore;noteDetailsPopup=false">{{noteFocusMore?'Close details':'All note properties'}}</button>
       <button type="button" class="secondary" @click="deleteSelectedNote">Delete</button>
+      <button type="button" class="secondary" :disabled="!!quickDraft||multiNoteMode" title="Delete the note and move later notes in this part earlier by its written duration" @click="proposeDeleteAndShift()">Delete &amp; shift</button>
+      <small v-if="quickRippleError?.surface==='selection'" class="note-ripple-error" role="alert">{{quickRippleError.message}}</small>
     </template>
     <span v-else class="hint">Select a note in the grid to edit its timing, articulation and duration here.</span>
   </div>
@@ -9964,6 +10085,9 @@ async function homePractise(inst:Instrument){
 </template>
 
 <style>
+.meter-conversion-controls{display:grid;gap:.45rem;justify-items:start}
+.meter-conversion-controls label{width:100%}
+.note-ripple-error{flex-basis:100%;margin:.2rem 0;color:#ffcdc0;font-size:.86rem}
 /* About and release notes: responsive editorial layout, aligned with the DAW shell. */
 .about-page{width:100%;max-width:1180px;margin:0 auto;padding:clamp(8px,1.5vw,20px) 0 32px;min-width:0}
 .about-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:clamp(22px,3.5vw,42px);border:1px solid #3b4d5b;border-radius:16px;background:radial-gradient(ellipse at 90% 0%,rgba(202,166,111,.13),transparent 58%),linear-gradient(125deg,#263645,#192630);box-shadow:0 10px 28px rgba(0,0,0,.13)}
