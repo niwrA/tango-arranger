@@ -1,3 +1,5 @@
+import type {Note} from './music';
+
 /** CC0 sample sources; original pitch anchors, no synthetic pitch assumptions.
  * VSCO 2 CE: Sam Gossner & Simon Dalzell, editing Elan Hickler.
  * Meatbass: Drogomir Smolken, recorded by Ludwik Zamenhof.
@@ -28,6 +30,13 @@ export function resolveStringTechnique(inst:string,explicit:'arco'|'pizzicato'|u
  if(source==='imported'&&inst.toLowerCase().includes('violin'))return 'arco';
  if(inst.toLowerCase().includes('violin')&&(style==='pizzicato'||style==='pizzicato_arpeggio'))return 'pizzicato';
  return undefined;
+}
+
+/** Use the same note-level technique for playback, practice and bow planning. */
+export function resolveNoteStringTechnique(inst:string,note:Note,style?:string):Note['technique']{
+ const hasBowGesture=Boolean(note.bowExpression!==undefined||note.stringGlissando||note.bowedTremolo||
+  note.gesture||note.slideTo!==undefined||note.approachSlideFrom!==undefined||note.vibrato);
+ return resolveStringTechnique(inst,note.technique,style,hasBowGesture,note.source);
 }
 
 /** Optional alternate banks retain every primary anchor; missing soft recordings

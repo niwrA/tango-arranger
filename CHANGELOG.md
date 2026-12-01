@@ -1,3 +1,7 @@
+## Imported violin technique (2026-12-01)
+
+- Unmarked imported violin notes default to arco in playback, Tutor and **Plan Bowing**, even when generated accompaniment in the same bar uses pizzicato. Explicit note-level pizzicato and arco are preserved.
+
 ## [Feature] Ripple note editing and 2/4 conversion (2026-12-01)
 
 - **Delete & shift** closes the gap left by a selected note in the current part. Ordinary Delete still removes only the note.
