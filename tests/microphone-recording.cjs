@@ -9,9 +9,9 @@ const ast=ts.createSourceFile('App.ts',script,ts.ScriptTarget.ES2022,true,ts.Scr
 
 // Execute the production functions, not copies of their control flow. Only
 // browser/audio boundaries and Vue's ref/watch scheduling are simulated here.
-const functionNames=['stopPlayback','startCaptureTransport','recordFromMicrophone',
+const functionNames=['microphoneRhythmOptions','microphoneRhythmPrior','stopPlayback','startCaptureTransport','recordFromMicrophone',
  'stopMicrophoneCapture','refreshMicrophoneDraft','microphoneSoundingRange','chainedStudioTakes','currentStudioKey','captureStudioWindow','armStudioCapture','draftStudioNotes','finalizeStudioCapture','prepareInstrumentCapture','recordInstrumentCapture','updateInstrumentCaptureDraft','capturedMelodyForBar','captureGrid','captureElapsedBeats','reprocessPitchTake'];
-const stateNames=['capturePlaying','captureRecording','captureLoopEnabled','melodyCaptureTaps',
+const stateNames=['microphoneRhythmGrid','midiCapturePattern','midiCaptureStrength','capturePlaying','captureRecording','captureLoopEnabled','melodyCaptureTaps',
  'captureFrom','captureTo','captureLatency','captureMetronome','captureCountIn','captureCountingIn',
  'captureSpeed','captureTranspose','captureQuantize','captureTakeMode','studioDraftTakes','studioSelected','studioSerial','studioStored','studioSelectedTake','studioPass','studioTransportPass','studioPunch','studioPunchStart','studioPunchEnd','studioMuteBacking','studioPassEvents',
  'heldCaptureKeys','captureMonitorPitches','captureHeldDisplay','captureViolinTraces',
