@@ -5561,7 +5561,7 @@ async function prepareSamples(instruments:string[],guitarFromBeat=-Infinity){
   const requests=bowed.filter(other=>localBowedFamily(other)===localBowedFamily(inst)).flatMap(part=>
    (score.value[part]??[]).filter(n=>n.start+n.duration>guitarFromBeat).slice(0,32).map(n=>{
     const technique=resolveStringTechnique(part,n.technique,violinTechnique(part as Instrument,Math.floor(n.start/project.value.beats)),
-     Boolean(n.bowExpression!==undefined||n.stringGlissando||n.gesture||n.bowedTremolo));
+     Boolean(n.bowExpression!==undefined||n.stringGlissando||n.gesture||n.bowedTremolo||n.slideTo!==undefined||n.approachSlideFrom!==undefined||n.vibrato),n.source);
     return {pitch:n.pitch+shift,stringMidi:n.stringMidi,technique:usesPizzicatoBank(part,technique)?'pizzicato' as const:'arco' as const};
    }));
   return prepareLocalBowed(Tone.getContext().rawContext as AudioContext,import.meta.env.BASE_URL,inst,requests);
@@ -5642,7 +5642,7 @@ function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measur
  if(typeof localBowedFamily==='function'&&localBowedFamily(inst)&&(audioEngine.value==='samples'||n.bowExpression!==undefined||n.bowVibratoStart!==undefined||event.bowedApproachFrom!==undefined)){
   const p=preview?.project??project.value,bar=Math.floor(n.start/p.beats),part=inst as Instrument;
   const planned=preview?plannedViolinTechnique(p,part,bar):violinTechnique(part,bar);
-  const technique=resolveStringTechnique(inst,n.technique,planned,Boolean(n.bowExpression!==undefined||n.stringGlissando||n.bowedTremolo||n.gesture||n.slideTo!==undefined||n.approachSlideFrom!==undefined));
+  const technique=resolveStringTechnique(inst,n.technique,planned,Boolean(n.bowExpression!==undefined||n.stringGlissando||n.bowedTremolo||n.gesture||n.slideTo!==undefined||n.approachSlideFrom!==undefined||n.vibrato),n.source);
   const gesture=event.gesture??(event.slideTo!==undefined&&event.slideTo!==event.pitch?{
    kind:'portamento' as const,contour:event.slideTo>event.pitch?'up' as const:'down' as const,points:[{at:0,pitch:event.pitch},{at:1,pitch:event.slideTo}]
   }:undefined);
@@ -5670,7 +5670,7 @@ function renderArrangementNote(inst:string,n:Note,event:ReturnType<typeof measur
  }
  const bar=Math.floor(n.start/(preview?.project??project.value).beats);
  const planned=preview?plannedViolinTechnique(preview.project,inst as Instrument,bar):violinTechnique(inst as Instrument,bar);
- const technique=resolveStringTechnique(inst,n.technique,planned,Boolean(n.stringGlissando||n.bowedTremolo||n.gesture||n.slideTo!==undefined||n.approachSlideFrom!==undefined));
+ const technique=resolveStringTechnique(inst,n.technique,planned,Boolean(n.bowExpression!==undefined||n.stringGlissando||n.bowedTremolo||n.gesture||n.slideTo!==undefined||n.approachSlideFrom!==undefined||n.vibrato),n.source);
  if(audioEngine.value==='samples'&&arcoBank(inst)&&!usesPizzicatoBank(inst,technique)&&event.endVelocity!==undefined&&!event.gesture&&event.slideTo===undefined&&!event.bowedTremolo&&playArcoSustain(Tone.getContext().rawContext as AudioContext,inst,event.pitch,duration,time,velocity/127,-5+instrumentGainDb(inst),Math.max(1,Math.min(127,Math.round(event.endVelocity*focusGain)))/127,preview?.output??arrangementRoom()))return;
  // Piano dynamics affect the attack; a held piano string cannot crescendo.
  // Never substitute a triangle oscillator for a piano merely due to a wedge.
@@ -8568,7 +8568,7 @@ async function homePractise(inst:Instrument){
          <div class="instrument-focus-harmony"><small>Current chord</small><strong>{{performanceHarmony.chord||'–'}}</strong><span v-if="roleCueHarmony.chord&&roleCueHarmony.chord!=='—'">Next {{roleCueHarmony.chord}}</span></div>
        </div>
        <div class="instrument-focus-content" :class="{'instrument-focus-learn-content':instrumentLearnMode,'instrument-focus-score-content':!instrumentLearnMode&&focusShowsScore}">
-         <InstrumentLearnView v-if="instrumentLearnMode" :instrument="part.inst" :notes="practiceScore[part.inst]??[]" :backing-score="practiceScore" :project="project" :audio-engine="audioEngine" :resolve-technique="(note)=>resolveStringTechnique(part.inst,note.technique,violinTechnique(part.inst,Math.floor(note.start/project.beats)),Boolean(note.stringGlissando||note.bowedTremolo||note.gesture||note.slideTo!==undefined||note.approachSlideFrom!==undefined||note.vibrato))" :song-title="project.title" :beats-per-measure="project.beats" :total-measures="project.bars.length" :initial-measure="resumedPracticeMeasure??performanceBar+1" :initial-practice-range="resumedPracticeRange" :initial-practice-measure="resumedPracticeMeasure" :measures="project.bars" :reference-hz="tuningReferenceFor(project,part.inst)" :concert-transpose="project.transposeSemitones??0" :bpm="effectivePlaybackBpm" :display="practiceDisplay" :grand-staff="partUsesGrandStaff(project,part.inst,score[part.inst]??[])" :staff-split="pianoSplit" @update:display="practiceDisplay=$event;rememberActivity()" @update:context="rememberPracticeContext" @exit="exitInstrumentLearn">
+         <InstrumentLearnView v-if="instrumentLearnMode" :instrument="part.inst" :notes="practiceScore[part.inst]??[]" :backing-score="practiceScore" :project="project" :audio-engine="audioEngine" :resolve-technique="(note)=>resolveStringTechnique(part.inst,note.technique,violinTechnique(part.inst,Math.floor(note.start/project.beats)),Boolean(note.bowExpression!==undefined||note.stringGlissando||note.bowedTremolo||note.gesture||note.slideTo!==undefined||note.approachSlideFrom!==undefined||note.vibrato),note.source)" :song-title="project.title" :beats-per-measure="project.beats" :total-measures="project.bars.length" :initial-measure="resumedPracticeMeasure??performanceBar+1" :initial-practice-range="resumedPracticeRange" :initial-practice-measure="resumedPracticeMeasure" :measures="project.bars" :reference-hz="tuningReferenceFor(project,part.inst)" :concert-transpose="project.transposeSemitones??0" :bpm="effectivePlaybackBpm" :display="practiceDisplay" :grand-staff="partUsesGrandStaff(project,part.inst,score[part.inst]??[])" :staff-split="pianoSplit" @update:display="practiceDisplay=$event;rememberActivity()" @update:context="rememberPracticeContext" @exit="exitInstrumentLearn">
            <template #score="{from,to,measure,expected,completed,playing,feedbackProgress,feedbackState,setRange}">
              <ScorePreview :project="project" :score="practiceScore" :instrument="part.inst" :from-measure="from" :to-measure="to" :active-measure="measure" :selected-note="expected" :completed-notes="completed" :playing-notes="playing" :feedback-progress="feedbackProgress" :feedback-state="feedbackState" expanded follow-measure :interactive="false" @range="setRange" @edit-range="(first,last)=>editScoreRange(part.inst,first,last,[from,to],measure)" />
            </template>
