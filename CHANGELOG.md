@@ -1,3 +1,7 @@
+## Violin touch slides (2026-12-01)
+
+- Short slides are easier to start on wider fingerboards on phones. Quick releases keep the final slide pitch in the take, and live playback updates once per touch event.
+
 ## Arrangement grid shortcuts (2026-12-01)
 
 - Tap a section header to expand or collapse it. Hold it, right-click, or use the Map Tools menu to open **Section defaults**. Local measure overrides stay intact.

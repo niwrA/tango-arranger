@@ -16,7 +16,7 @@ const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:Record
 type Direction='up'|'down';
 type Style='arco'|'pizzicato'|'marcato'|'tremolo';
 type Position={stringMidi:number;pitch:number};
-type FingerMotion={markers:FingerboardPitchMarker[];anchorX:number;width:number;gliding:boolean;slid:boolean};
+type FingerMotion={markers:FingerboardPitchMarker[];anchorX:number;width:number;gliding:boolean;leftStep:number;rightStep:number};
 type FingerContact={id:number;stringMidi:number;pitch:number;x:number;motion?:FingerMotion};
 type InputVoice=Position&{id:string;style:Style;gesture:ViolinCaptureMode;samples:ViolinCaptureSample[];finger?:FingerMotion;livePitch?:number;continuousPitch?:number;rock?:BowFingerRock;rockTimer?:ReturnType<typeof setTimeout>;vibrating?:boolean;stacked?:boolean};
 const strings=computed(()=>fingerboardStrings(props.instrument));
@@ -111,7 +111,7 @@ function rockFinger(v:InputVoice,x:number,now:number){
   if(!lastTurn||!turn||Math.abs(turn.x-lastTurn.x)>finger.width*.64)return false;
   finger.gliding=false;finger.anchorX=(turn.x+lastTurn.x)/2;
   const base=v.livePitch??v.pitch;
-  if(v.continuousPitch!==undefined&&v.continuousPitch!==base){v.continuousPitch=base;emit('pitch',v.id,base);}
+  if(v.continuousPitch!==undefined)v.continuousPitch=base;
  }
  const band=finger&&lastTurn&&turn?fingerVibratoBand(finger.markers,lastTurn.x,turn.x,v.continuousPitch??v.pitch):undefined;
  if(band?.cents===0)return false;
@@ -292,7 +292,9 @@ function fingerMotion(e:PointerEvent):FingerMotion|undefined{
   const left=markers[targetIndex-1]?.x??-Infinity,right=markers[targetIndex+1]?.x??Infinity;
   markers[targetIndex].x=Math.max(left+1,Math.min(right-1,e.clientX));
  }
- return {markers,anchorX:e.clientX,width:box.width,gliding:false,slid:false};
+ const left=markers[targetIndex-1],right=markers[targetIndex+1];
+ return {markers,anchorX:e.clientX,width:box.width,gliding:false,
+  leftStep:left?e.clientX-left.x:Infinity,rightStep:right?right.x-e.clientX:Infinity};
 }
 function bindFinger(v:InputVoice,contact:FingerContact,now:number){
  clearRock(v);v.finger=contact.motion;
@@ -303,10 +305,7 @@ function cellAt(e:PointerEvent,stringMidi:number){
  return hit&&!hit.disabled&&Number(hit.dataset.stringMidi)===stringMidi?hit:undefined;
 }
 function followPitch(v:InputVoice,pitch:number,x:number,now:number){
- if(Math.abs(pitch-(v.continuousPitch??v.pitch))>=.004){
-  v.continuousPitch=pitch;
-  emit('pitch',v.id,pitch);
- }
+ if(Math.abs(pitch-(v.continuousPitch??v.pitch))>=.004)v.continuousPitch=pitch;
  // Written pitch and visual guide remain discrete; the sounding voice never
  // uses this rounded value and is not retriggered when a marker is crossed.
  const guide=Math.round(pitch);
@@ -317,21 +316,25 @@ function followPitch(v:InputVoice,pitch:number,x:number,now:number){
   presetStrings.delete(v.stringMidi);
   selected.value=selected.value.map(p=>p.stringMidi===v.stringMidi?{...p,pitch:guide}:p);
  }
- sync();
 }
-function moveFinger(v:InputVoice,e:PointerEvent,floor:number){
- const finger=v.finger;if(!finger||e.type!=='pointermove')return;
+function moveFinger(v:InputVoice,e:PointerEvent,floor:number,lifting:boolean){
+ const finger=v.finger;if(!finger)return;
  const x=e.clientX,now=at(e),manual=v.gesture==='slide';
  if(!finger.gliding){
-  const threshold=manual?1:Math.max(14,finger.width*(v.gesture==='vibrato'?.75:.45));
+  // On a wide phone layout, an entire step may be smaller than the old
+  // 14px minimum. Scale the trigger to the available marker spacing.
+  const step=x<finger.anchorX?finger.leftStep:finger.rightStep;
+  const threshold=manual?1:Math.max(4,Math.min(
+   Math.max(14,finger.width*(v.gesture==='vibrato'?.75:.45)),step*.55));
   if(Math.abs(x-finger.anchorX)<threshold){
-   if(!manual)rockFinger(v,x,now);
+   if(!manual&&!lifting)rockFinger(v,x,now);
    return;
   }
+  if(lifting&&!manual&&(v.vibrating||Math.abs((fingerboardPitchAt(finger.markers,x)??v.pitch)-(v.livePitch??v.pitch))<.5))return;
   clearRock(v);applyVibrato(v,now,vibratoSpeed.value,0);
-  finger.gliding=true;finger.slid=true;
+  finger.gliding=true;
  }
- if(!manual&&rockFinger(v,x,now))return;
+ if(!manual&&!lifting&&rockFinger(v,x,now))return;
  const pitch=fingerboardPitchAt(finger.markers,x);
  if(pitch!==undefined)followPitch(v,Math.max(floor,pitch),x,now);
 }
@@ -346,12 +349,20 @@ function fingerMove(e:PointerEvent,stringMidi:number){
  const c=fingerContacts.get(e.pointerId),v=activeString(stringMidi);
  if(!c||!v||v.style==='pizzicato'||highestFinger(stringMidi)!==c)return;
  if(gesturesEnabled.value&&['notes','vibrato','slide'].includes(v.gesture)){
-  if(e.type==='pointermove'){
-   const floor=Math.max(-Infinity,...[...fingerContacts.values()].filter(x=>x.stringMidi===stringMidi&&x!==c).map(x=>x.pitch));
-   for(const p of e.getCoalescedEvents?.()??[])moveFinger(v,p,floor);
-   moveFinger(v,e,floor);
-   c.x=e.clientX;c.pitch=v.continuousPitch??v.pitch;
+  const lifting=e.type==='pointerup';
+  if(lifting&&e.clientX===c.x)return;
+  let floor=-Infinity;
+  for(const other of fingerContacts.values())if(other.stringMidi===stringMidi&&other!==c)floor=Math.max(floor,other.pitch);
+  const oldPitch=v.continuousPitch??v.pitch,oldGuide=v.livePitch??v.pitch;
+  // Retain the full trajectory for gesture recognition, but send only the
+  // latest pitch to the audio engine and update the UI once per input event.
+  if(!lifting)for(const p of e.getCoalescedEvents?.()??[]){
+   if(p.timeStamp<e.timeStamp)moveFinger(v,p,floor,false);
   }
+  moveFinger(v,e,floor,lifting);
+  c.x=e.clientX;c.pitch=v.continuousPitch??v.pitch;
+  if(c.pitch!==oldPitch)emit('pitch',v.id,c.pitch);
+  if(!lifting&&(v.livePitch??v.pitch)!==oldGuide)sync();
   return;
  }
  const hit=cellAt(e,stringMidi);
@@ -613,7 +624,8 @@ function isSounding(pitch:number|null,stringMidi:number){return sounding.value.s
 .bowed-tools input[type=range]{width:min(9rem,28vw)}
 .bowed-row{display:grid;grid-template-columns:minmax(2rem,.65fr) repeat(var(--positions),minmax(0,1fr));gap:2px;align-items:center}
 .bowed-row strong{text-align:center;font-size:.8rem}
-.bowed-position,.bow-pad{touch-action:none;user-select:none;-webkit-user-select:none;min-height:44px}
+.bowed-grid,.bowed-position,.bow-pad{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.bowed-position,.bow-pad{min-height:44px}
 .bowed-span{margin:0;max-width:9ch;min-height:44px;font-size:.81rem;padding:.25rem .22rem}
 .bowed-grid.is-expanded .bowed-position{font-size:clamp(.52rem,1.75vw,.8rem);letter-spacing:-.03em;overflow:hidden}
 .bowed-position{min-width:0;padding:3px 0;font-size:clamp(.62rem,2vw,.9rem)}
