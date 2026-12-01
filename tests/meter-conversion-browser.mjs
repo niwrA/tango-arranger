@@ -20,7 +20,7 @@ const fixture={
  generatedScore:{Voice:[],Piano:[{pitch:48,start:1,duration:2,velocity:95}]},
  importedScore:{Voice:[{pitch:62,start:2.5,duration:1,lyric:'go',editId:'preserved'}],Piano:[]}
 };
-async function openSettings(t){
+async function openSettings(t,project=fixture){
  const context=await browser.newContext({hasTouch:true,viewport:{width:834,height:1194},serviceWorkers:'block',acceptDownloads:true});
  t.after(()=>context.close());
  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
@@ -29,7 +29,7 @@ async function openSettings(t){
  await page.goto(origin);
  await button('Open project file').click();
  await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
-  name:'meter-conversion.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))
+  name:'meter-conversion.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))
  });
  async function settings(){
   const shortcut=page.locator('button.header-settings');
@@ -93,4 +93,23 @@ test('Song settings can split each 4/4 bar into two without retiming notes or lo
  assert.deepEqual([next.importedScore.Voice[0].start,next.importedScore.Voice[0].duration],[2.5,1]);
  assert.deepEqual(next.protectedBars,{'Voice:0':true,'Voice:1':true});
  assert.equal(next.tempoExpressions.fermatas[0].measure,1);
+});
+
+test('recording chord strips show the eighth-note harmony of a converted song',async t=>{
+ const project={...fixture,instruments:['Piano','Voice'],bars:[{...fixture.bars[0],chord:'C,Dbm,Em,F#7/A#'},fixture.bars[1]]};
+ const {page,settings}=await openSettings(t,project);
+ const modal=await settings();
+ const confirm=page.waitForEvent('dialog').then(dialog=>dialog.accept());
+ await modal.getByRole('button',{name:'Convert to 2/4',exact:true}).click();
+ await confirm;
+ await modal.getByText('Converted to 2/4 at twice the playback speed.').waitFor();
+ await modal.getByRole('button',{name:'Done',exact:true}).click();
+ await page.getByRole('navigation',{name:'Main work areas'}).getByRole('button',{name:'Note editor',exact:true}).click();
+ await page.getByRole('tab',{name:'Record',exact:true}).click();
+ const piano=page.getByRole('region',{name:'Expressive piano recording'});
+ await piano.getByRole('button',{name:'Chords',exact:true}).click();
+ const deck=piano.getByRole('region',{name:'Playable piano chord strips'});
+ await deck.getByRole('group',{name:'F#7/Bb piano strip',exact:true}).waitFor();
+ assert.deepEqual((await deck.getByRole('group').evaluateAll(groups=>groups.slice(0,4).map(g=>g.getAttribute('aria-label')))),
+  ['C piano strip','C#m piano strip','Em piano strip','F#7/Bb piano strip']);
 });

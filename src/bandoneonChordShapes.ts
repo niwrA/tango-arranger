@@ -1,5 +1,5 @@
 import {midiName,parsePitch,sectionKey,type Project} from './music';
-import {pitchClass,resolveSmartHarmony,type SmartHarmony} from './smartHarmony';
+import {pitchClass,resolveSmartHarmony,smartHarmoniesInBar,type SmartHarmony} from './smartHarmony';
 import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from './bandoneonLayout';
 export type BandoneonChordShape={bass?:BandoneonButton;reeds:BandoneonButton[];complete:boolean;reduced?:boolean;highlight:string[]};
 export function bandoneonChordPalette(p:Project,bar:number){
@@ -7,8 +7,7 @@ export function bandoneonChordPalette(p:Project,bar:number){
  const map=new Map<string,SmartHarmony>();
  const add=(c?:SmartHarmony)=>{if(c&&!map.has(c.symbol))map.set(c.symbol,c);};
  for(const i of [bar,bar+1,bar-1,bar+2,bar-2]){
-  const row=p.bars[i];if(!row)continue;
-  for(let beat=0;beat<p.beats;beat++)add(resolveSmartHarmony(row.chord,p.beats,beat,sectionKey(p,row.section),shift));
+  for(const harmony of smartHarmoniesInBar(p,i))add(harmony);
  }
  const minor=key.endsWith('m'),root=parsePitch(key.replace(/m$/,'')+'4')??60;
  for(const [interval,quality] of [[0,minor?'m':''],[5,minor?'m':''],[7,'7'],[minor?3:9,minor?'':'m']] as const){

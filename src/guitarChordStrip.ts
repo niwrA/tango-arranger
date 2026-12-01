@@ -1,4 +1,5 @@
 import {midiName,parsePitch,sectionKey,type Project} from './music';
+import {smartHarmoniesInBar} from './smartHarmony';
 import {guitarInputHarmony,guitarHarmonyGrip,type GuitarInputHarmony} from './smartGuitarInput';
 import {GUITAR_CLASSICAL_MAX_FRET,GUITAR_STANDARD_TUNING,guitarPitchAtFret,type GuitarSetup} from './guitarFretboard';
 import {solveGuitarVoicing} from './guitarVoicing';
@@ -19,12 +20,9 @@ export function guitarChordPalette(p:Project,bar:number,beat:number):GuitarInput
   const id=h.pitchClasses.join(',')+'/'+(h.bass??'');
   if(!result.has(id))result.set(id,h);
  }
- const from=(index:number,at:number)=>{
-  const row=p.bars[index];if(row)add(guitarInputHarmony(row.chord,p.beats,at,sectionKey(p,row.section),transpose));
- };
- from(bar,beat);
- for(let i=0;i<p.beats;i++)from(bar,i);
- for(const offset of [1,-1,2,-2])for(let i=0;i<p.beats;i++)from(bar+offset,i);
+ if(row)add(guitarInputHarmony(row.chord,p.beats,beat,key,transpose));
+ for(const index of [bar,bar+1,bar-1,bar+2,bar-2])
+  for(const {through:_,...harmony} of smartHarmoniesInBar(p,index))add(harmony);
  const m=/^([A-G][#b]?)(m)?$/.exec(key),tonic=m?parsePitch(m[1]+'4'):60;
  const intervals=m?.[2]?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11];
  const quality=m?.[2]?['m','dim','','m','m','','']:['','m','m','','','m','dim'];
