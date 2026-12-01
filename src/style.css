@@ -2031,3 +2031,7 @@ button:not(.song-cell):not(.note-grid-cell):not(.note-beat-swipe-header):not(.pe
  #capture-focus-panel .capture-bandoneon-scroll{container-type:inline-size}
  #capture-focus-panel .capture-bandoneon-board{--button-pitch:clamp(29px,calc(100cqw / var(--board-cols)),62px)}
 }
+
+.arrangement-review-tools{display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
+.arrangement-review-report{display:block;width:100%;margin-block:8px;font-family:monospace}
+.review-editor-context{margin:4px 0;font-size:.875rem}

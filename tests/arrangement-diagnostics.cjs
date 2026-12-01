@@ -60,3 +60,42 @@ assert.ok(app.includes('@click="openArrangementReview">Review arrangement</butto
 assert.ok(app.includes('if(arrangementDraft.value)return;\n reviewFromToolbar=true;'));
 assert.ok(app.includes('arrangementReviewButton.value.focus()'));
 console.log('PASS direct arrangement review toolbar action, draft guard and focus restoration');
+
+const issueReportProject={...p,title:'Test report',instruments:['Contrabass']};
+const issueReportScore={Contrabass:[n(60,0,1)]};
+const issueReportFindings=d.diagnoseArrangement(issueReportProject,issueReportScore,{includeStyle:false});
+assert.equal(issueReportFindings.filter(x=>x.category==='pitch').length,1);
+const pitchReport=d.arrangementReviewReport(issueReportProject,issueReportScore,issueReportFindings.filter(x=>x.category==='pitch'),'Entire arrangement · pitch');
+assert.match(pitchReport,/1 findings · pitch: 1/);
+assert.match(pitchReport,/M1 · Contrabass · pitch · error/);
+assert.match(pitchReport,/Beat 1 · sounding C4 · configured range E1–G3/);
+assert.ok(!pitchReport.includes('Proposed:'));
+const harmonyReport=d.arrangementReviewReport(p,score,[{...issue,category:'harmony',message:'Review sustained tone'}],'Piano');
+assert.match(harmonyReport,/Beat 1 · [A-G][#b]?\d · chord Dm · Proposed: velocity: 63/);
+console.log('PASS report includes only supplied findings and gives note, chord, range and proposal context');
+
+const ensemble={...p,instruments:['Contrabass','Piano'],roles:{A:{Contrabass:'bass',Piano:'chords'}}};
+const harmony=(symbol,part,accompaniment=[],settings={})=>{
+ const q={...ensemble,...settings,bars:ensemble.bars.map(b=>({...b,chord:symbol}))},s={Contrabass:part,Piano:accompaniment};
+ return {q,s,findings:d.diagnoseArrangement(q,s,{includeStructural:true,includeStyle:false}).filter(x=>x.category==='harmony'&&x.instrument==='Contrabass')};
+};
+for(const [chord,pitch] of [['Gsus4',48],['C7b9',49],['G9',57],['C/D',50],['Cweird',49]])
+ assert.deepEqual(harmony(chord,[n(pitch,0,2)]).findings,[],chord);
+const independent=[n(60,0,2),n(63,0,2),n(67,0,2)];
+const retune=harmony('Cm',[n(52,0,2)],independent,{protectedBars:{'Contrabass:0':true}});
+assert.equal(retune.findings[0].certainty,'likely');
+assert.equal(retune.findings[0].patch.pitch,51);
+assert.equal(d.canRefineArrangementFinding(retune.q,retune.s,retune.findings[0]),false);
+const preview=d.previewArrangementFinding(retune.q,retune.s,retune.findings[0]);
+assert.deepEqual(preview.protectedShiftMeasures,[0]);
+assert.deepEqual(preview.changes.modified.map(x=>[x.before.pitch,x.after.pitch]),[[52,51]]);
+assert.equal(retune.s.Contrabass[0].pitch,52);
+assert.equal(harmony('Cm',[n(52,0,2)]).findings[0].patch,undefined,'chord label alone is insufficient');
+assert.equal(harmony('Cm',[n(52,0,2),n(51,2,1)],independent).findings[0].patch,undefined,'chromatic continuation stays advisory');
+assert.equal(harmony('Cm,G7',[n(52,0,3)],independent).findings[0].patch,undefined,'harmony changes during the note');
+const tied=harmony('Cm',[n(52,1,1),n(52,2,2,{xmlTieContinuation:true}),n(52,4,2,{xmlTieContinuation:true}),n(52,4,2,{xmlVoice:'other'})],independent);
+assert.equal(tied.findings[0].patch,undefined);
+assert.deepEqual(d.reviewTargetNoteIndices(tied.s.Contrabass,tied.findings[0]),[0,1,2]);
+const attack=harmony('Cm',[n(52,0,2),n(52,2,2,{xmlTieContinuation:true})],independent);
+assert.ok(attack.findings.every(x=>!x.patch),'attack of a tie is not independently retuned');
+console.log('PASS supported extensions and slash bass, independent corroboration, chromatic and tied safety, read-only review preview');

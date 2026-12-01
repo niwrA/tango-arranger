@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {fillBlankMeasureChords,fillChordsBeforeGenerate,chordSuggestionSummary} from './measureChordInference';
 import {convertFourFourToTwo,isEmptyForMeterChange,type FourToTwoMode} from './meterConversion';
-import {canRefineArrangementFinding,diagnoseArrangement,dismissedReviewIds,refineArrangement,type Diagnostic} from "./arrangementDiagnostics";
+import {arrangementFindingContext,arrangementReviewReport,previewArrangementFinding,REVIEW_CERTAINTY_LABELS,reviewTargetNoteIndices,type DiagnosticCertainty,canRefineArrangementFinding,diagnoseArrangement,dismissedReviewIds,refineArrangement,type Diagnostic} from "./arrangementDiagnostics";
 import {isOrchestraStyle,phraseStyleKey,styleStrength} from './orchestraStyle';
 import {enableMidi,midiSupported,midiInputId,midiStatus,subscribeMidi,midiOutput,midiOutputEnabled,sendMidiNote,sendMidiPedal,panicMidi} from "./midiSession";
 import MidiDiagnostics from './MidiDiagnostics.vue';
@@ -5210,17 +5210,28 @@ function startReviewMeter(context:AudioContext,parts:Instrument[],output:GainNod
 }
 const reviewScope=ref<'all'|'part'|'range'>('all');
 const reviewCategory=ref('all');
+const reviewCertainty=ref<DiagnosticCertainty|'all'>('all');
 const reviewStyle=ref(true);
 const reviewStructural=ref(false);
 const reviewShowDismissed=ref(false);
 const reviewProtected=ref(false);
 const reviewFindings=shallowRef<Diagnostic[]>([]);
 const reviewSelected=ref<string[]>([]);
+const reviewManualReport=ref('');
+const reviewEditorContext=ref<string>();
+function reviewTarget():{instrument?:Instrument;from?:number;to?:number}{
+ if(reviewScope.value==='part')return {instrument:reviewFromToolbar?overviewInstrument.value:noteInst.value};
+ if(reviewScope.value==='range'){
+  const [from,to]=reviewFromToolbar?arrangementBounds.value??[0,project.value.bars.length-1]:[noteLoopFrom.value-1,noteLoopTo.value-1];
+  return {from,to};
+ }
+ return {};
+}
 let reviewSnapshot='';
 function scanArrangementReview(){
  reviewSnapshot=JSON.stringify(project.value);
- reviewFindings.value=diagnoseArrangement(project.value,sourceScore.value,{includeStyle:reviewStyle.value,includeStructural:reviewStructural.value,showDismissed:reviewShowDismissed.value,...(reviewScope.value==='part'?{instrument:noteInst.value}:reviewScope.value==='range'?{from:noteLoopFrom.value-1,to:noteLoopTo.value-1}:{})});
- reviewSelected.value=[];reviewFeedback.value='';
+ reviewFindings.value=diagnoseArrangement(project.value,sourceScore.value,{includeStyle:reviewStyle.value,includeStructural:reviewStructural.value,showDismissed:reviewShowDismissed.value,...reviewTarget()});
+ clearReviewSelection();
 }
 function openArrangementReviewFromToolbar(){
  if(arrangementDraft.value)return;
@@ -5237,7 +5248,7 @@ function closeArrangementReview(restoreFocus=true){
  if(restoreFocus)void nextTick(()=>{if(fromToolbar&&arrangementReviewButton.value)arrangementReviewButton.value.focus();else document.querySelector<HTMLElement>('.header-settings')?.focus();});
 }
 const reviewFeedback=ref('');
-const reviewVisible=computed(()=>reviewFindings.value.filter(issue=>reviewCategory.value==='all'||issue.category===reviewCategory.value));
+const reviewVisible=computed(()=>reviewFindings.value.filter(issue=>(reviewCategory.value==='all'||issue.category===reviewCategory.value)&&(reviewCertainty.value==='all'||issue.certainty===reviewCertainty.value)));
 function reviewCanApply(issue:Diagnostic){return canRefineArrangementFinding(project.value,sourceScore.value,issue,reviewProtected.value);}
 function dismissReviewIssue(issue:Diagnostic){
  project.value={...project.value,dismissedArrangementFindings:[...new Set([...(dismissedReviewIds(project.value)),issue.id])]};scanArrangementReview();
@@ -5245,11 +5256,38 @@ function dismissReviewIssue(issue:Diagnostic){
 function restoreReviewIssue(issue:Diagnostic){
  project.value={...project.value,dismissedArrangementFindings:(dismissedReviewIds(project.value)).filter(id=>id!==issue.id)};scanArrangementReview();
 }
-function selectReviewSuggestions(){reviewSelected.value=reviewVisible.value.filter(reviewCanApply).map(issue=>issue.id);}
+const reviewEligible=computed(()=>reviewVisible.value.filter(reviewCanApply));
+const reviewEligibleIds=computed(()=>new Set(reviewEligible.value.map(issue=>issue.id)));
+const reviewSelectable=computed(()=>{const dismissed=new Set(dismissedReviewIds(project.value));return reviewVisible.value.filter(issue=>!dismissed.has(issue.id));});
+const reviewSelection=computed(()=>{const ids=new Set(reviewSelected.value);return reviewSelectable.value.filter(issue=>ids.has(issue.id));});
+const reviewApplicableSelection=computed(()=>reviewSelection.value.filter(issue=>reviewEligibleIds.value.has(issue.id)));
+const reviewBlockedCount=computed(()=>reviewProtected.value?0:reviewVisible.value.filter(issue=>!reviewEligibleIds.value.has(issue.id)&&canRefineArrangementFinding(project.value,sourceScore.value,issue,true)).length);
+const reviewSoundingScore=computed(()=>adaptTransposedScore(sourceScore.value,project.value));
+function reviewContext(issue:Diagnostic){return arrangementFindingContext(project.value,sourceScore.value,issue,reviewSoundingScore.value);}
+function clearReviewSelection(){reviewSelected.value=[];reviewFeedback.value='';reviewManualReport.value='';}
+function selectReviewSuggestions(){reviewSelected.value=[...new Set(reviewSelectable.value.map(issue=>issue.id))];}
+function dismissSelectedReviewFindings(){
+ const ids=reviewSelection.value.map(issue=>issue.id);
+ if(!ids.length)return;
+ if(JSON.stringify(project.value)!==reviewSnapshot){scanArrangementReview();reviewFeedback.value='Arrangement changed. Select findings from the new scan.';return;}
+ project.value={...project.value,dismissedArrangementFindings:[...new Set([...dismissedReviewIds(project.value),...ids])]};
+ scanArrangementReview();reviewFeedback.value='Dismissed '+new Set(ids).size+' findings. Notes were not changed.';
+}
+function makeReviewReport(){
+ const target=reviewTarget();
+ const scope=target.instrument?target.instrument:target.from!==undefined&&target.to!==undefined?'Measures '+(target.from+1)+'–'+(target.to+1):'Entire arrangement';
+ return arrangementReviewReport(project.value,sourceScore.value,reviewVisible.value,
+  scope+' · '+(reviewCategory.value==='all'?'All categories':reviewCategory.value)+' · Style '+(reviewStyle.value?'included':'excluded')+(reviewCertainty.value==='all'?'':' · '+REVIEW_CERTAINTY_LABELS[reviewCertainty.value])+(reviewShowDismissed.value?' · Includes dismissed':''));
+}
+function exportReviewReport(){
+ const filename=project.value.title.replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase()||'arrangement';
+ download(makeReviewReport(),filename+'-review.txt','text/plain; charset=utf-8');
+}
+
 async function auditionArrangementReview(after:boolean){
  if(quickAuditionPlaying.value){stopQuickAudition();return;}
  if(JSON.stringify(project.value)!==reviewSnapshot){scanArrangementReview();reviewFeedback.value='Arrangement changed. Select findings from the new scan.';return;}
- const selected=reviewFindings.value.filter(issue=>reviewSelected.value.includes(issue.id)&&reviewCanApply(issue));
+ const selected=after?reviewApplicableSelection.value:reviewSelection.value;
  if(!selected.length)return;
  stopPlayback();const session=++quickAuditionSession;
  try{
@@ -5275,7 +5313,7 @@ async function auditionArrangementReview(after:boolean){
 }
 function applyArrangementReview(){
  if(JSON.stringify(project.value)!==reviewSnapshot){scanArrangementReview();reviewFeedback.value='Arrangement changed. Select findings from the new scan.';return;}
- const selected=reviewFindings.value.filter(issue=>reviewSelected.value.includes(issue.id)&&reviewCanApply(issue));
+ const selected=reviewApplicableSelection.value;
  if(!selected.length)return;
  try{
   stopPlayback();
@@ -5285,7 +5323,39 @@ function applyArrangementReview(){
   reviewFeedback.value=selected.some(issue=>issue.voicing||issue.patch?.pitch!==undefined||issue.patch?.start!==undefined)?'Applied selected structural and expression refinements.':'Applied selected expression refinements; pitches and written rhythm preserved.';
  }catch(error){reviewFeedback.value=error instanceof Error?error.message:String(error);}
 }
-function visitReviewIssue(issue:Diagnostic){closeArrangementReview(false);openNoteEditor(issue.instrument,issue.measure);}
+async function visitReviewIssue(issue:Diagnostic){
+ if(JSON.stringify(project.value)!==reviewSnapshot){scanArrangementReview();reviewFeedback.value='Arrangement changed. Open a finding from the new scan.';return;}
+ const base=project.value,written=sourceScore.value;
+ const part=written[issue.instrument]??[],indices=reviewTargetNoteIndices(part,issue);
+ const keys=editPartNoteKeys(part);
+ const targets=indices.map(i=>part[i]);
+ const isDismissed=dismissedReviewIds(base).includes(issue.id);
+ let draft:MusicalEditResult|undefined,detail='';
+ try{if(!isDismissed)draft=previewArrangementFinding(base,written,issue);}
+ catch(error){detail=' Preview unavailable: '+(error instanceof Error?error.message:String(error));}
+ closeArrangementReview(false);
+ stopPlayback();
+ openNoteEditor(issue.instrument,issue.measure);
+ noteEditorTab.value='notes';
+ const first=Math.min(issue.measure,...targets.map(n=>Math.floor((n.start+1e-7)/base.beats)));
+ const last=Math.max(issue.measure,...targets.map(n=>Math.floor((n.start+n.duration-1e-7)/base.beats)));
+ setNoteEditorMeasureRange(first+1,last+1);
+ await nextTick(); // Let navigation/range watchers clear the previous selection and preview.
+ if(base!==project.value||active.value!=='notes'||noteInst.value!==issue.instrument||selectedBar.value!==issue.measure)return;
+ quickMode.value='select';quickScope.value='notes';
+ multiNoteMode.value=!!targets.length;multiNoteKeys.value=targets.flatMap(note=>keys.has(note)?[keys.get(note)!]:[]);
+ reviewEditorContext.value='Review · M'+(issue.measure+1)+' · '+issue.message+(draft?'':' · No proposed change.')+detail;
+ const display=score.value[issue.instrument]??[];
+ const targetPitches=indices.flatMap(i=>display[i]?[display[i].pitch]:[]);
+ if(draft)for(const {after} of draft.changes.modified)targetPitches.push(after.pitch);
+ if(targetPitches.length){noteViewStart.value=Math.min(noteViewStart.value,...targetPitches);noteViewEnd.value=Math.max(noteViewEnd.value,...targetPitches);}
+ if(draft){
+  quickPreview.value=true;quickRippleApproval.value=false;
+  quickDraft.value={base,result:draft,reviewFinding:true};
+  void nextTick(()=>{quickPreviewRegion.value?.scrollIntoView({block:'nearest'});quickPreviewRegion.value?.focus({preventScroll:true});});
+ }
+ void nextTick(()=>refreshNoteGridViewport(true));
+}
 function regenerate(){
  stopPlayback();
  const harmony=fillChordsBeforeGenerate(project.value);
@@ -6807,11 +6877,12 @@ watch([noteEditorTab,quickSplit],()=>{void nextTick(()=>refreshNoteGridViewport(
 watch(noteWorkspaceViewport,viewport=>{if(viewport?.source!=='grid')void nextTick(()=>refreshNoteGridViewport(true));});
 const quickPreview=ref((()=>{try{return localStorage.getItem('tango-musical-edit-preview')!=='false';}catch{return true;}})());
 watch(quickPreview,v=>{try{localStorage.setItem('tango-musical-edit-preview',String(v));}catch{}});
-const quickDraft=shallowRef<{base:Project;result:MusicalEditResult;selectMovedNote?:boolean;deleteAndShift?:boolean}|null>(null);
+const quickDraft=shallowRef<{base:Project;result:MusicalEditResult;selectMovedNote?:boolean;deleteAndShift?:boolean;reviewFinding?:boolean}|null>(null);
 const quickRippleApproval=ref(false);
 const quickPreviewRegion=ref<HTMLElement>();
 const quickRippleError=ref<{message:string;surface:'toolbar'|'selection'}>();
 watch([selectedEvent,noteEditorTab,noteInst,active],()=>{quickRippleError.value=undefined;});
+watch(selectedBar,()=>{reviewEditorContext.value=undefined;});
 const quickBrushActive=computed(()=>quickMode.value==='create'&&quickBrush.value!==''&&!quickDraft.value);
 const quickDisplayScore=computed(()=>{
  const result=quickDraft.value?.result;
@@ -6929,7 +7000,7 @@ function closeCompactSelectionOptions(event:KeyboardEvent){
  event.stopPropagation();details.open=false;details.querySelector('summary')?.focus();
 }
 function setQuickMode(mode:'select'|'create'|'erase'){quickDraft.value=null;quickMode.value=mode;if(mode==='create')quickNoteCategory.value='create';}
-watch([noteInst,active,localSongId],()=>{quickGuitarIncludeProtected.value=false;independentNoteLoop.value=false;compactQuickAction.value='';quickParametersOpen.value=false;multiNoteMode.value=false;multiNoteKeys.value=[];quickDraft.value=null;quickScope.value='notes';quickMode.value='select';quickRole.value='inherit';quickBrush.value='';quickBrushReplace.value=false;if(!quickCategories.value.some(c=>c.id===quickNoteCategory.value))quickNoteCategory.value='pitch';});
+watch([noteInst,active,localSongId],()=>{reviewEditorContext.value=undefined;quickGuitarIncludeProtected.value=false;independentNoteLoop.value=false;compactQuickAction.value='';quickParametersOpen.value=false;multiNoteMode.value=false;multiNoteKeys.value=[];quickDraft.value=null;quickScope.value='notes';quickMode.value='select';quickRole.value='inherit';quickBrush.value='';quickBrushReplace.value=false;if(!quickCategories.value.some(c=>c.id===quickNoteCategory.value))quickNoteCategory.value='pitch';});
 watch([noteLoopFrom,noteLoopTo],()=>{quickDraft.value=null;});
 watch(project,()=>{quickDraft.value=null;cancelNoteDrag();},{deep:true,flush:'sync'});
 watch([noteInst,active,noteEditorTab],cancelNoteDrag,{flush:'sync'});
@@ -6945,15 +7016,15 @@ function stopQuickAudition(){
 watch(quickDraft,stopQuickAudition,{flush:'sync'});
 watch([rehearsalSpeed,quickAuditionAccompaniment],stopQuickAudition,{flush:'sync'});
 watch(noteEditorTab,tab=>{if(tab!=='notes'&&tab!=='score')stopQuickAudition();});
-async function auditionQuickDraft(){
+async function auditionQuickDraft(before=false){
  if(quickAuditionPlaying.value){stopQuickAudition();return;}
  const draft=quickDraft.value;if(!draft)return;
  stopPlayback();const session=++quickAuditionSession;
  try{
   Tone=await startAudioFromGesture();
   if(session!==quickAuditionSession||quickDraft.value!==draft)return;
-  const p=draft.result.project;
-  const playback=draftAuditionEvents(p,quickDisplayScore.value,noteInst.value,noteLoopFrom.value-1,noteLoopTo.value-1,rehearsalSpeed.value,quickAuditionAccompaniment.value);
+  const p=before?draft.base:draft.result.project;
+  const playback=draftAuditionEvents(p,before?score.value:quickDisplayScore.value,noteInst.value,noteLoopFrom.value-1,noteLoopTo.value-1,rehearsalSpeed.value,quickAuditionAccompaniment.value);
   if(!playback.events.length){message.value='The proposed range is silent.';return;}
   await prepareSamples([...new Set(playback.events.map(event=>event.instrument))]);
   if(session!==quickAuditionSession||quickDraft.value!==draft)return;
@@ -8359,23 +8430,33 @@ async function homePractise(inst:Instrument){
    <label><input type="checkbox" v-model="reviewStyle" @change="scanArrangementReview"/> Include orchestra style</label>
    <label><input type="checkbox" v-model="reviewStructural" @change="scanArrangementReview"/> Also propose pitch and onset changes</label>
    <label><input type="checkbox" v-model="reviewShowDismissed" @change="scanArrangementReview"/> Show dismissed findings</label>
-   <label><input type="checkbox" v-model="reviewProtected" @change="reviewSelected=[]"/> Allow edits to protected measures</label>
-   <label>Category<select v-model="reviewCategory"><option value="all">All findings</option><option v-for="category in ['pitch','harmony','dynamics','balance','playability','style']" :key="category" :value="category">{{category}}</option></select></label>
+   <label><input type="checkbox" v-model="reviewProtected" @change="clearReviewSelection"/> Allow edits to protected measures</label>
+   <label>Category<select v-model="reviewCategory" @change="clearReviewSelection"><option value="all">All findings</option><option v-for="category in ['pitch','harmony','dynamics','balance','playability','style']" :key="category" :value="category">{{category}}</option></select></label>
+   <label>Certainty<select v-model="reviewCertainty" @change="clearReviewSelection"><option value="all">All certainty levels</option><option v-for="(label,level) in REVIEW_CERTAINTY_LABELS" :key="level" :value="level">{{label}}</option></select></label>
    <p v-if="reviewFeedback" role="status">{{reviewFeedback}}</p>
-   <p>{{reviewVisible.length}} findings · {{reviewSelected.length}} selected. Balance is a score-based estimate, not measured audio loudness.</p>
-   <button type="button" class="secondary" @click="selectReviewSuggestions">Select visible proposed fixes</button>
-   <div class="two"><button type="button" class="secondary" :disabled="!reviewSelected.length" @click="auditionArrangementReview(false)">Listen original</button><button type="button" class="secondary" :disabled="!reviewSelected.length" @click="auditionArrangementReview(true)">Listen proposed</button></div><small>Audition covers up to eight measures from the first selected finding.</small><button v-if="quickAuditionPlaying" type="button" class="secondary" @click="stopQuickAudition">Stop audition</button>
+   <p>{{reviewVisible.length}} findings · {{reviewSelection.length}} selected · {{reviewApplicableSelection.length}} ready to apply. Balance is a score-based estimate, not measured audio loudness.</p>
+   <div class="arrangement-review-tools">
+    <button type="button" class="secondary" :disabled="!reviewSelectable.length" @click="selectReviewSuggestions">Select visible ({{reviewSelectable.length}})</button>
+    <button type="button" class="secondary" :disabled="!reviewVisible.length" @click="exportReviewReport">Export visible findings (.txt)</button>
+    <button type="button" class="secondary" :disabled="!reviewVisible.length" @click="reviewManualReport=reviewManualReport?'':makeReviewReport()" :aria-expanded="!!reviewManualReport">Show report text</button>
+   </div>
+   <small v-if="reviewBlockedCount">{{reviewBlockedCount}} proposed fixes are blocked by protected measures. Export does not change the arrangement.</small>
+   <small v-else-if="reviewVisible.length&&!reviewEligibleIds.size">No applicable fixes in this view. You can still select findings to listen or dismiss them.</small>
+   <textarea v-if="reviewManualReport" class="arrangement-review-report" readonly rows="8" :value="reviewManualReport" aria-label="Arrangement review report text"></textarea>
+   <div class="two"><button type="button" class="secondary" :disabled="!reviewSelection.length" @click="auditionArrangementReview(false)">Listen original</button><button type="button" class="secondary" :disabled="!reviewApplicableSelection.length" @click="auditionArrangementReview(true)">Listen proposed</button></div><small>Audition covers up to eight measures from the first selected finding.</small><button v-if="quickAuditionPlaying" type="button" class="secondary" @click="stopQuickAudition">Stop audition</button>
    <div v-if="Object.keys(reviewAudioResults).length" class="review-audio-results"><strong>Latest audition: measured digital signal</strong><p>Sampled RMS and sample peak in dBFS, not LUFS or room sound. External MIDI is excluded.</p><div v-for="(level,inst) in reviewAudioResults" :key="inst">{{inst}}: RMS {{level.rms.toFixed(1)}} dBFS · peak {{level.peak.toFixed(1)}} dBFS</div></div>
    <div v-for="issue in reviewVisible" :key="issue.id" class="arrangement-review-issue">
-    <label><input type="checkbox" :value="issue.id" v-model="reviewSelected" :disabled="!reviewCanApply(issue)"/> {{issue.severity}} · {{issue.category}} · {{issue.instrument}} · M{{issue.measure+1}}</label>
-    <p>{{issue.message}}</p>
+    <label v-if="!dismissedReviewIds(project).includes(issue.id)"><input type="checkbox" :value="issue.id" v-model="reviewSelected"/> {{issue.severity}} · {{issue.category}} · {{issue.instrument}} · M{{issue.measure+1}}</label>
+    <div v-else>{{issue.severity}} · {{issue.category}} · {{issue.instrument}} · M{{issue.measure+1}}</div>
+    <p>{{issue.message}} <small v-if="issue.noteIndex!==undefined">· {{reviewContext(issue)}}</small></p>
+    <p v-if="issue.certainty"><strong>{{REVIEW_CERTAINTY_LABELS[issue.certainty]}}</strong> <small>· {{issue.reason}}</small></p>
     <small v-if="issue.voicing">Proposed chord pitches (MIDI): {{issue.voicing.pitches.join(", ")}}</small><small v-if="issue.patch">Proposed: {{Object.entries(issue.patch).map(([key,value])=>key+': '+(typeof value==='number'?Number(value.toFixed(2)):value)).join(' · ')}}</small>
     <button type="button" class="secondary" @click="visitReviewIssue(issue)">Open measure</button>
     <button v-if="dismissedReviewIds(project).includes(issue.id)" type="button" class="secondary" @click="restoreReviewIssue(issue)">Restore finding</button><button v-else type="button" class="secondary" @click="dismissReviewIssue(issue)">Dismiss finding</button>
    </div>
    <p v-if="!reviewVisible.length">No findings in this scope.</p>
   </div>
-  <div class="app-modal-actions"><button type="button" class="secondary" @click="scanArrangementReview">Rescan</button><button type="button" class="primary" :disabled="!reviewSelected.length" @click="applyArrangementReview">Apply selected fixes</button></div>
+  <div class="app-modal-actions"><button type="button" class="secondary" @click="scanArrangementReview">Rescan</button><button type="button" class="secondary" :disabled="!reviewSelection.length" @click="dismissSelectedReviewFindings">Dismiss selected</button><button type="button" class="primary" :disabled="!reviewApplicableSelection.length" @click="applyArrangementReview">Apply selected fixes</button></div>
  </section>
 </div>
 <div v-if="importDialogOpen" class="app-modal-backdrop" @click.self="closeImportDialog" @keydown.esc.stop.prevent="closeImportDialog" @keydown.tab="trapModalTab">
@@ -9466,6 +9547,7 @@ async function homePractise(inst:Instrument){
     </template>
    </div>
    <p v-if="quickRippleError?.surface==='toolbar'" class="note-ripple-error" role="alert">{{quickRippleError.message}}</p>
+   <p v-if="reviewEditorContext" class="review-editor-context" role="status">{{reviewEditorContext}}</p>
    <div v-if="quickDraft&&!draggingNote" ref="quickPreviewRegion" tabindex="-1" class="musical-edit-row musical-preview-row" role="status">
     <strong>Preview · {{quickDraft.result.description}}</strong>
     <small v-if="quickPreviewMarks?.before.length||quickPreviewMarks?.after.size" class="musical-preview-legend">+ Added · ~ Changed · ◌ Original · × Removed</small>
@@ -9473,7 +9555,8 @@ async function homePractise(inst:Instrument){
     <small v-if="quickDraft.deleteAndShift">Later notes and their lyrics move in this part only. Chord symbols and other parts stay unchanged.</small>
     <label v-if="quickDraft.result.protectedShiftMeasures?.length"><input v-model="quickRippleApproval" type="checkbox"/> Include protected notes and measures ({{quickDraft.result.protectedShiftMeasures.length}})</label>
     <label><input v-model="quickAuditionAccompaniment" type="checkbox"/> With accompaniment</label>
-    <button type="button" class="secondary" @click="auditionQuickDraft">{{quickAuditionPlaying?'Stop':'▶ Audition'}}</button>
+    <button v-if="quickDraft.reviewFinding" type="button" class="secondary" @click="auditionQuickDraft(true)">{{quickAuditionPlaying?'Stop':'▶ Original'}}</button>
+    <button type="button" class="secondary" @click="auditionQuickDraft()">{{quickAuditionPlaying?'Stop':quickDraft.reviewFinding?'▶ Proposed':'▶ Audition'}}</button>
     <button type="button" class="secondary" @click="quickDraft=null">Cancel</button><button type="button" class="primary" :disabled="!!quickDraft.result.protectedShiftMeasures?.length&&!quickRippleApproval" @click="commitQuickDraft">Apply</button>
    </div>
   </div>
