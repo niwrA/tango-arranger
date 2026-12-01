@@ -4,7 +4,7 @@ import {bellowsPressureFromText,validBellowsPressure} from './bellowsPressureCur
  * Time and divisions persist between measures. All note times are quarter-beat
  * units, independent of MusicXML's divisions, voices, staves and backups. */
 import {GUITAR_TECHNIQUE_LABELS,GUITAR_NOTATION_MAX_FRET,STANDARD_GUITAR_TUNING,isGuitarTechnique,soundingGuitarFret,standardStringMidi,guitarWrittenPosition,type GuitarNotationFields,type NotatedGuitarNote} from './guitarNotation';
-import type {Note} from './music';
+import {chordSequenceFromBeats,type Note} from './music';
 
 export type XmlMeasure={
   number:number;offset:number;beats:number;beatType:number;keyFifths:number|null;
@@ -79,6 +79,11 @@ const chordSequence=(changes:{beat:number;symbol:string}[],beats:number):string=
  if(!changes.length)return '';
  const ordered=[...changes].sort((a,b)=>a.beat-b.beat);
  if(ordered[0].beat>0.001)return '';
+ // The project's full eighth-note chord rows round-trip converted 2/4.
+ // Keep the older approximation for other meters and off-grid harmony.
+ if((beats===2||beats===4)&&ordered.some(c=>Math.abs(c.beat-Math.round(c.beat))>1e-7)&&
+    ordered.every(c=>Math.abs(c.beat*2-Math.round(c.beat*2))<1e-7))
+  return chordSequenceFromBeats(ordered.map(c=>({beat:Math.round(c.beat*2)/2,chord:c.symbol})),beats);
  const labels=Array.from({length:Math.max(1,Math.ceil(beats))},(_,beat)=>{
   let active=ordered[0].symbol;
   for(const change of ordered)if(change.beat<=beat+1e-7)active=change.symbol;

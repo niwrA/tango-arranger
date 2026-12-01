@@ -804,7 +804,7 @@ export function exportMusicXml(p:Project,score:Score,options?:{onlyInstrument?:I
     return `<direction placement="above"><direction-type><words${point.label?'':' print-object="no"'}>${esc(name)}</words></direction-type>${offset?`<offset>${offset}</offset>`:''}<sound tempo="${point.bpm}"/></direction>`;
   }).join('');
   const fermataDirection=(inst:Instrument,measure:number)=>timing.fermatas.filter(f=>f.measure===measure&&f.instrument===inst&&f.waitForCue)
-    .map(()=>`<direction placement="above"><direction-type><words>colla voce · wait for cue</words></direction-type><offset>${(p.beats-1-barShift(measure))*DIV}</offset></direction>`).join('');
+    .map(f=>`<direction placement="above"><direction-type><words>colla voce · wait for cue</words></direction-type><offset>${(p.beats-(f.beatUnit??1)-barShift(measure))*DIV}</offset></direction>`).join('');
   const dynamics=p.expression?.enabled!==false?(p.expression?.sections??{A1:'mp',B1:'mf',A2:'mp',B2:'f',C:'f'}):null;
   const dynamicDirection=(inst:Instrument,b:number)=>{
     if(!dynamics)return '';

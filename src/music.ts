@@ -680,10 +680,13 @@ export function parseChordSequence(input:string,beats:number):ChordChange[] {
   if(!Number.isInteger(beats)||beats<1||beats>12)throw Error('Invalid time signature');
   if(!input.trim())return [];
   const parts=input.split(',').map(x=>x.trim());
-  if(parts.length>beats)throw Error(`At most ${beats} chord slots in ${beats}/4; one slot per beat`);
+  // A full row of eighth-note slots can encode a compressed 4/4 bar
+  // without changing the existing subdivision of a shorter chord row.
+  const eighths=(beats===2||beats===4)&&parts.length===beats*2;
+  if(parts.length>beats&&!eighths)throw Error(`At most ${beats} ordinary chord slots in ${beats}/4${beats===2||beats===4?`, or exactly ${beats*2} eighth-note slots`:''}`);
   if(parts.some(x=>!/^([A-Ga-g])([#b]?)([a-zA-Z0-9+#°øΔ()\/\-]*)$/.test(x)))
     throw Error('Invalid chord sequence: use symbols such as Dm, G7, F#dim, or D,G');
-  return parts.map((chord,i)=>({beat:Math.floor(i*beats/parts.length),chord:chord[0].toUpperCase()+chord.slice(1)}));
+  return parts.map((chord,i)=>({beat:eighths?i/2:Math.floor(i*beats/parts.length),chord:chord[0].toUpperCase()+chord.slice(1)}));
 }
 /** Common chord qualities. The list is intentionally conservative: these symbols
  * are accepted by the harmony parser and the pitch-class generator. */
@@ -721,11 +724,15 @@ export function chordSequenceFromBeats(changes:ChordChange[],beats:number):strin
   if(!changes.length)return 'Dm';
   const sorted=[...changes].sort((a,b)=>a.beat-b.beat);
   const first=sorted[0].chord;
-  const slots=Array.from({length:beats},(_,beat)=>{
+  const hasEighthChanges=(beats===2||beats===4)&&sorted.some(c=>Math.abs(c.beat-Math.round(c.beat))>1e-8)&&
+    sorted.every(c=>Math.abs(c.beat*2-Math.round(c.beat*2))<1e-8);
+  const slots=Array.from({length:beats*(hasEighthChanges?2:1)},(_,i)=>{
+    const beat=hasEighthChanges?i/2:i;
     let chord=first;
     for(const change of sorted)if(change.beat<=beat+1e-8)chord=change.chord;
     return chord;
   });
+  if(hasEighthChanges)return slots.every(x=>x===slots[0])?slots[0]:slots.join(',');
   // Prefer the compact half-bar form when its onset times are identical.
   if(beats%2===0 && slots.slice(0,beats/2).every(x=>x===slots[0]) && slots.slice(beats/2).every(x=>x===slots[beats/2]))
     return slots[0]===slots[beats/2]?slots[0]:`${slots[0]},${slots[beats/2]}`;

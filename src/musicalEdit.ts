@@ -19,7 +19,7 @@ export type NoteGeometryEdit={start:number;duration:number;pitchDelta:number;not
 export type NoteEntryEdit={bar:number;beat:number;pitch:number;notation?:NoteNotationEdit;articulation?:Note['articulation'];rhythm?:{preset:RhythmPreset;originalBeat:number;accent:boolean}};
 export type MusicalEditContext={project:Project;score:Score;instrument:Instrument;selection:EditSelection;duration?:number;role?:Role;entry?:NoteEntryEdit;geometry?:NoteGeometryEdit;details?:{before:Note;after:Note};snapPreset?:RhythmPreset;brush?:MusicalBrush;includeProtected?:boolean};
 export type MusicalEditChanges={added:Note[];modified:{before:Note;after:Note}[];deleted:Note[]};
-export type MusicalEditResult={project:Project;score:Score;keys:string[];count:number;description:string;affectedMeasures:number[];warnings:string[];changes:MusicalEditChanges};
+export type MusicalEditResult={project:Project;score:Score;keys:string[];count:number;description:string;affectedMeasures:number[];warnings:string[];changes:MusicalEditChanges;protectedShiftMeasures?:number[]};
 const onsetPitchKey=(n:Note)=>n.start+':'+n.pitch;
 export const editNoteKey=(n:Note)=>n.editId?`id:${n.editId}`:onsetPitchKey(n);
 
@@ -62,7 +62,7 @@ export function musicalEditActions(category:EditCategory,inst:Instrument):EditAc
  case 'guitar-voicing':return family==='Guitar'?[action('arpeggio-up','Arpeggiate ↑','Write a bass-to-treble arpeggio'),action('arpeggio-down','Arpeggiate ↓','Write a treble-to-bass arpeggio'),action('revoice','Revoice octaves','Revoice inner notes by octaves (preview)'),action('simplify','Drop doubles','Drop doubled inner chord tones (preview)')]:[];
  case 'position':return family==='Guitar'?[action(GUITAR_POSITION_ACTION,'Assign playable strings','Assign guitar strings and fingers without changing pitches'),...[40,45,50,55,59,64].map((m,i)=>action('string:'+m,['E2','A2','D3','G3','B3','E4'][i],'Keep pitch and assign guitar string '+(6-i))),action('clear','Auto','Clear guitar string and finger assignments')]:bowed?[action('plan-shifts','Plan fingering','Plan fingering with fewer shifts'),action('plan-crossings','Prefer fewer crossings'),...['I','II','III','IV','V','VI','VII','VIII','IX'].map(v=>action(v,v,'Hand position '+v)),...(family==='Violin'?[55,62,69,76]:[28,33,38,43]).map((v,i)=>action('string:'+v,(family==='Violin'?['G','D','A','E']:['E','A','D','G'])[i],'Assign string')),action('clear','Auto')]:[];
  case 'timing':return [action('-.25','← ¼','Earlier'),action('.25','¼ →','Later'),action('quantize','Grid','Quantize to quarter beat'),action('short','Short','Shorten sounding length'),action('full','Full','Full sounding length')];
- case 'structure':return [action('delete','Delete'),action('split','Split'),action('repeat','Repeat'),action('merge','Merge','Merge two selected notes'),action('untie','Untie','Remove selected incoming ties')];
+ case 'structure':return [action('delete','Delete'),action('delete-and-shift','Delete & shift'),action('split','Split'),action('repeat','Repeat'),action('merge','Merge','Merge two selected notes'),action('untie','Untie','Remove selected incoming ties')];
  case 'role':return roles.map(v=>action(v,v));
  case 'create':return [action('generate','Fill empty measures'),action('replace','Replace with role'),action('insert','Insert note')];
  }
@@ -151,6 +151,7 @@ export function executeMusicalEdit(ctx:MusicalEditContext,category:EditCategory,
  const geometry=category==='timing'&&value==='geometry';
  const inspector=category==='structure'&&value==='inspector';
  const clearMeasure=category==='structure'&&value==='clear-measure';
+ const deleteAndShift=category==='structure'&&value==='delete-and-shift';
  const snap=category==='rhythm'&&value==='snap-onset';
  const brush=category==='create'&&value==='brush';
  const fingeringPlan=category==='position'&&(value==='plan-shifts'||value==='plan-crossings');
@@ -189,6 +190,7 @@ export function executeMusicalEdit(ctx:MusicalEditContext,category:EditCategory,
  }
  const transformed=new Map<Note,Note>();
  const replacementEnds=new Map<Note,Note>();
+ let protectedShiftMeasures:number[]|undefined;
  let next:Project={...p},result:Note[]=[],kept:Note[]=notes.filter(n=>!selected.has(n));
  const range=writtenInstrumentRange(inst,p);
  const playable=(pitch:number)=>writtenInstrumentPitchPlayable(inst,pitch,p);
@@ -308,6 +310,40 @@ export function executeMusicalEdit(ctx:MusicalEditContext,category:EditCategory,
   const updated=clearRhythmSourceIfRetimed(original,edited,beats);
   transformed.set(original,updated);
   result.push(updated);
+ }else if(deleteAndShift){
+  if(selection.kind!=='notes'||chosen.length!==1)throw Error('Select one note to delete and shift.');
+  const removed=chosen[0],end=removed.start+removed.duration;
+  const epsilon=1e-8;
+  if(!Number.isFinite(end)||!Number.isFinite(removed.start)||removed.start<0||removed.duration<=0||end>total+epsilon)
+   throw Error('The selected note has invalid timing.');
+  // This is a cut of one written span. Do not silently shorten other notes
+  // sounding in that span, split a chord, or detach a tied continuation.
+  if(removed.xmlTieContinuation||kept.some(n=>n.xmlTieContinuation&&tiePosition(n,n.start)===tiePosition(removed,end)))
+   throw Error('The selected note is tied. Untie it first, or use ordinary Delete if it will not break the tie.');
+  if(kept.some(n=>n.start<end-epsilon&&n.start+n.duration>removed.start+epsilon))
+   throw Error('Another note overlaps this note. Use Delete to remove it without shifting.');
+  const subsequent=kept.filter(n=>n.start>=end-epsilon);
+  if(!subsequent.length)throw Error('There are no later notes in this part. Use Delete.');
+  const moving=new Set(subsequent),protectedMoves=new Set<number>();
+  kept=kept.filter(n=>!moving.has(n));
+  // Save all touched measures, including a bar spanned by a note entering
+  // from a previous measure. Regenerating must not resurrect its old attacks.
+  for(const bar of occupiedMeasures(removed))bars.add(bar);
+  for(const original of subsequent){
+   const start=Math.max(removed.start,Number((original.start-removed.duration).toFixed(9)));
+   const updated=clearRhythmSourceIfRetimed(original,{...original,start},beats);
+   const oldMeasures=occupiedMeasures(original),newMeasures=occupiedMeasures(updated);
+   for(const bar of [...oldMeasures,...newMeasures]){
+    bars.add(bar);
+    if(p.protectedBars?.[`${inst}:${bar}`])protectedMoves.add(bar);
+   }
+   if(original.source==='manual'||original.source==='imported')for(const bar of oldMeasures)protectedMoves.add(bar);
+   transformed.set(original,updated);
+   result.push(updated);
+  }
+  protectedShiftMeasures=[...protectedMoves].sort((a,b)=>a-b);
+  if(protectedShiftMeasures.length&&!ctx.includeProtected)
+   throw Error('This shift touches protected notes or measures. Include protected notes explicitly to proceed.');
  }else if(category==='structure'&&value==='merge'){
   if(sorted.length!==2)throw Error('Select exactly two notes to merge');
   const merged=combineNoteAttacks(sorted[0],sorted[1]);
@@ -391,7 +427,9 @@ export function executeMusicalEdit(ctx:MusicalEditContext,category:EditCategory,
   return counts;
  };
  const originalCounts=countByKey(notes);
- for(const [key,count] of countByKey(combined))
+ // Every later onset in a ripple moves by exactly the same interval. Existing
+ // unisons remain unisons and cannot intersect retained earlier attacks.
+ if(!deleteAndShift)for(const [key,count] of countByKey(combined))
   if(count>Math.max(1,originalCounts.get(key)??0))throw Error('Edit would place multiple notes at the same onset and pitch');
  // Allocate locally and deterministically so direct and preview agree.
  const existingIds=new Set(notes.flatMap(note=>note.editId?[note.editId]:[]));
@@ -426,8 +464,8 @@ export function executeMusicalEdit(ctx:MusicalEditContext,category:EditCategory,
   modified:[...transformed].map(([before,after])=>({before,after:storedResult(after)})),
   deleted:removed.filter(note=>!transformed.has(note))
  };
- const label=geometry?'Move or resize note':inspector?'Edit note':clearMeasure?'Clear measure':snap?'Snap onset to rhythm preset':
+ const label=geometry?'Move or resize note':inspector?'Edit note':clearMeasure?'Clear measure':deleteAndShift?`Delete & shift · ${result.length} later note(s) earlier by ${Number(chosen[0].duration.toFixed(3))} beat(s) in ${inst}`:snap?'Snap onset to rhythm preset':
   guitarCommand?musicalEditActions(category,inst).find(candidate=>candidate.value===value)!.label:
   brush?(instrumentFamily(inst)==='Guitar'?instrumentBrushes(inst).find(candidate=>candidate.id===ctx.brush!.kind)!.label+' brush':'Brush '+ctx.brush!.kind):fingeringPlan?'Plan passage fingering':bowPlan?'Plan passage bows':category+' · '+value;
- return {project:next,score:current,keys:result.map(editNoteKey),count:result.length,description:label+' · '+affectedMeasures.size+' measure(s)',affectedMeasures:[...affectedMeasures].sort((a,b)=>a-b),warnings,changes};
+ return {project:next,score:current,keys:result.map(editNoteKey),count:result.length,description:label+' · '+affectedMeasures.size+' measure(s)',affectedMeasures:[...affectedMeasures].sort((a,b)=>a-b),warnings,changes,...(protectedShiftMeasures?.length?{protectedShiftMeasures}:{})};
 }

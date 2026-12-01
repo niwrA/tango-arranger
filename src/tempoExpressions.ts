@@ -1,8 +1,9 @@
 import type {Instrument, Project} from './music';
 
 /** Absolute measure indices are zero-based; all changes are score-wide, not per staff. */
-export type Ritardando={startMeasure:number;endMeasure:number;toPercent:number};
-export type FermataCue={measure:number;instrument:Instrument;stretch:number;waitForCue:boolean};
+// A compressed meter keeps the original tempo timing on an eighth note.
+export type Ritardando={startMeasure:number;endMeasure:number;toPercent:number;beatUnit?:.5};
+export type FermataCue={measure:number;instrument:Instrument;stretch:number;waitForCue:boolean;beatUnit?:.5};
 export type TempoExpressions={ritardandos:Ritardando[];fermatas:FermataCue[];aTempoMeasures:number[]};
 export type TempoPoint={beat:number;bpm:number;label?:'rit.'|'a tempo'};
 type TimingProject=Pick<Project,'beats'|'bpm'|'bars'|'tempoExpressions'|'instruments'>;
@@ -16,6 +17,7 @@ export function validateTempoExpressions(p:TimingProject,expressions:TempoExpres
   if(!Number.isInteger(r.startMeasure)||!Number.isInteger(r.endMeasure)||r.startMeasure<0||r.endMeasure<r.startMeasure||r.endMeasure>=total)
    throw Error('Ritardando measures must be within the song');
   if(!Number.isFinite(r.toPercent)||r.toPercent<35||r.toPercent>=100)throw Error('Ritardando target must be 35–99% of the song tempo');
+  if(r.beatUnit!==undefined&&r.beatUnit!==.5)throw Error('Invalid ritardando beat unit');
   if(i&&r.startMeasure<=ramps[i-1].endMeasure)throw Error('Ritardando ranges cannot overlap');
  }
  const cueMeasures=new Set<number>();
@@ -23,6 +25,7 @@ export function validateTempoExpressions(p:TimingProject,expressions:TempoExpres
   if(!Number.isInteger(mark.measure)||mark.measure<0||mark.measure>=total)throw Error('Fermata measure is outside the song');
   if(!Number.isFinite(mark.stretch)||mark.stretch<1.25||mark.stretch>5)throw Error('Fermata stretch must be 1.25–5');
   if(typeof mark.waitForCue!=='boolean')throw Error('Invalid singer-cue mode');
+  if(mark.beatUnit!==undefined&&mark.beatUnit!==.5)throw Error('Invalid fermata beat unit');
   if(p.instruments?.length&&!p.instruments.includes(mark.instrument))throw Error('Select an active instrument for the fermata');
   if(cueMeasures.has(mark.measure))throw Error('Only one score-wide fermata is allowed per measure');
   cueMeasures.add(mark.measure);
@@ -56,8 +59,8 @@ export function writtenTempoAtBeat(p:TimingProject,beat:number):number{
   if(beat<event.at)break;
   if(event.type==='return'){tempo=p.bpm;continue;}
   const r=event.r!;
-  const lastBeat=(r.endMeasure+1)*p.beats-1;
-  const fraction=Math.max(0,Math.min(1,(beat-event.at)/Math.max(1,lastBeat-event.at)));
+  const unit=r.beatUnit??1,lastBeat=(r.endMeasure+1)*p.beats-unit;
+  const fraction=Math.max(0,Math.min(1,(beat-event.at)/Math.max(unit,lastBeat-event.at)));
   tempo=tempo+(p.bpm*r.toPercent/100-tempo)*fraction;
  }
  return tempo;
@@ -67,21 +70,21 @@ export function performanceTempoAtBeat(p:TimingProject,beat:number):number{
  let tempo=writtenTempoAtBeat(p,beat);
  for(const f of p.tempoExpressions?.fermatas??[]){
   const end=(f.measure+1)*p.beats;
-  if(beat>=end-1-1e-7&&beat<end-1e-7){tempo/=f.stretch;break;}
+  if(beat>=end-(f.beatUnit??1)-1e-7&&beat<end-1e-7){tempo/=f.stretch;break;}
  }
  return tempo;
 }
 export function tempoAutomationPoints(p:TimingProject,forNotation=false):TempoPoint[]{
  const e=normalizedTempoExpressions(p),times=new Set<number>();
  for(const r of e.ritardandos){
-  const start=r.startMeasure*p.beats,end=(r.endMeasure+1)*p.beats-1;
-  for(let b=start;b<=end+1e-7;b+=0.5)times.add(Number(Math.min(b,end).toFixed(6)));
+  const unit=r.beatUnit??1,start=r.startMeasure*p.beats,end=(r.endMeasure+1)*p.beats-unit;
+  for(let b=start;b<=end+1e-7;b+=unit/2)times.add(Number(Math.min(b,end).toFixed(6)));
  }
  for(const b of e.aTempoMeasures)times.add(b*p.beats);
  // MusicXML/MSCX also need timed fermata playback: the visible symbol alone
  // does not reliably encode a chosen stretch factor in MuseScore.
  for(const f of e.fermatas){
-  times.add((f.measure+1)*p.beats-1);
+  times.add((f.measure+1)*p.beats-(f.beatUnit??1));
   const end=(f.measure+1)*p.beats;
   if(end<p.bars.length*p.beats)times.add(end);
  }
@@ -122,13 +125,14 @@ export function indexedScoreClock(points:readonly TempoPoint[],initialBpm:number
  }
  return (start,end)=>end<=start?0:Math.max(0,timeAt(end)-timeAt(start));
 }
-/** Approximate the changing beat duration by integrating 1/4-beat slices, including fermata stretch. */
+/** Approximate the changing beat duration in small slices, including fermata stretch. */
 export function soundingSeconds(p:TimingProject,startBeat:number,durationBeats:number,speed=1):number{
  if(!Number.isFinite(durationBeats)||durationBeats<0||!Number.isFinite(speed)||speed<=0)throw Error('Invalid playback duration');
  if(!p.tempoExpressions||(!p.tempoExpressions.ritardandos?.length&&!p.tempoExpressions.fermatas?.length))return durationBeats*60/(p.bpm*speed);
+ const stepSize=p.tempoExpressions.ritardandos?.some(r=>r.beatUnit)||p.tempoExpressions.fermatas?.some(f=>f.beatUnit)?0.125:0.25;
  let result=0;
  for(let b=startBeat;b<startBeat+durationBeats-1e-8;){
-  const step=Math.min(0.25,startBeat+durationBeats-b);
+  const step=Math.min(stepSize,startBeat+durationBeats-b);
   result+=step*60/(performanceTempoAtBeat(p,b+step/2)*speed);
   b+=step;
  }
