@@ -6,11 +6,11 @@ import {bandoneonChordShapes} from '../../bandoneonChordShapes';
 import {midiName} from '../../music';
 import {resolveSmartHarmony,type SmartHarmony} from '../../smartHarmony';
 import {isPlayableKeyActivation} from '../../playableKeyActivation';
-import type {BandoneonButton,BellowsDirection,PhysicalBandoneonLayout} from '../../bandoneonLayout';
+import {DEFAULT_BELLOWS_CAPACITY,type BandoneonButton,type BellowsDirection,type PhysicalBandoneonLayout} from '../../bandoneonLayout';
 import type {InstrumentPracticeCue} from '../../interactiveInstrument';
 import type {RecordSurfaceAttack,RecordSurfaceRelease} from '../../recordInstrumentEvents';
 
-const props=defineProps<{layout:PhysicalBandoneonLayout;transpose:number;chords?:readonly SmartHarmony[];currentChord?:string;disabled?:boolean;practice?:InstrumentPracticeCue;initialDirection?:BellowsDirection}>();
+const props=defineProps<{layout:PhysicalBandoneonLayout;transpose:number;chords?:readonly SmartHarmony[];currentChord?:string;disabled?:boolean;practice?:InstrumentPracticeCue;initialDirection?:BellowsDirection;projectTempo?:number}>();
 const emit=defineEmits<{attack:[event:RecordSurfaceAttack];release:[event:RecordSurfaceRelease];expression:[pressure:number,at:number]}>();
 const attackOptions=[
  ['normal','Natural','Natural','bellows-natural'],['short','Short tap','Short tap · staccato','bellows-short'],['knee','Knee bounce','Knee bounce · marcato','bellows-knee'],
@@ -24,17 +24,20 @@ const voicingCount=ref(5),arp=ref<'off'|'up'|'down'>('off'),spread=ref(45),veloc
 const autoDirection=ref(false),doubleOctave=ref(false);
 const manualSymbol=ref('');
 const smooth=ref(true),previous=ref<number[]>([]);
+let nextPrevious:number[]|undefined;
 const sweepEnabled=ref(true);
-const rhythm=ref<'off'|'four'|'two'|'syncopated'|'tremolo'>('off'),bpm=ref(120);
+const rhythm=ref<'off'|'four'|'two'|'syncopated'|'tremolo'>('off'),bpm=ref(120),manualTempo=ref(false);
+const effectiveTempo=computed(()=>Math.max(40,Math.min(240,Number(manualTempo.value?bpm.value:props.projectTempo)||120)));
 const ornament=ref<'off'|'upper'|'lower'|'mordent'>('off');
 const rhythmTimers=new Map<number,ReturnType<typeof setTimeout>>();
-const sweepContacts=new Map<number,{key:string;hand:string}>();
+const sweepContacts=new Map<number,{key:string;hand:string;x:number;y:number;at:number}>();
 const expressionPreset=ref<'steady'|'crescendo'|'diminuendo'|'swell'>('steady');
-const extension=ref(.5),capacityExceeded=ref(false);
+const capacity=computed(()=>props.layout.bellowsCapacity??DEFAULT_BELLOWS_CAPACITY);
+const extension=ref(capacity.value.initialExtension),capacityExceeded=ref(false);
 let airAt=0,expressionAt=0,expressionStart=1;
 function advanceAir(at:number){
  if(airAt&&sounding.size){
-  const raw=extension.value+(direction.value==='pull'?1:-1)*Math.max(0,at-airAt)/1000*sounding.size*pressure.value/20;
+  const raw=extension.value+(direction.value==='pull'?1:-1)*Math.max(0,at-airAt)/1000*sounding.size*pressure.value/capacity.value.capacitySeconds;
   capacityExceeded.value=raw>1||raw<0;extension.value=Math.max(0,Math.min(1,raw));
  }
  airAt=Math.max(airAt,at);
@@ -84,6 +87,7 @@ const held=ref<string[]>([]);
 const inputPressure=computed(()=>Math.round(100*pressure.value));
 let sequence=0;
 function update(){
+ if(!pointers.size&&nextPrevious){previous.value=nextPrevious;nextPrevious=undefined;}
  held.value=[...sounding.keys()];
  heldGroups.value=[...pointers.values()].filter(contact=>contact.group).length;
 }
@@ -108,12 +112,12 @@ function action(id:string,at:number,button:BandoneonButton):RecordSurfaceAttack{
   ...(attackStyle.value==='shake'?{bellowsShake:7}:attackStyle.value!=='normal'?{bellowsAttack:attackStyle.value}:{}),
   staffOverride:button.hand==='right'?1:2,bandoneonButtonId:button.id,bellowsDirection:direction.value,bellowsPressure:pressure.value};
 }
-function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolean){
- if(props.disabled||event.button!==0||!buttons.length||buttons.some(b=>!valid(b))||pointers.has(event.pointerId))return;
- const at=stamp(event);advanceAir(at);
+function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolean,at=stamp(event),capture=true){
+ if(props.disabled||(capture&&event.button!==0)||!buttons.length||buttons.some(b=>!valid(b))||pointers.has(event.pointerId))return;
+ advanceAir(at);
  if(!sounding.size){expressionAt=at;expressionStart=pressure.value;}
  pointers.set(event.pointerId,{buttons:[],group});
- try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already released. */}
+ if(capture)try{(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);}catch{/* Pointer already released. */}
  const ordered=group&&arp.value!=='off'?[...buttons].sort((a,b)=>(a[direction.value]-b[direction.value])*(arp.value==='up'?1:-1)):buttons;
  const timers:ReturnType<typeof setTimeout>[]=[];
  pending.set(event.pointerId,timers);
@@ -138,7 +142,7 @@ function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolea
   ordered.forEach((button,i)=>{if(group&&arp.value!=='off'&&i)timers.push(setTimeout(()=>start(button,performance.now()),i*spread.value));else start(button,time);});
  }
  if(group&&mode.value!=='buttons'&&rhythm.value!=='off'){
-  const beat=60000/Math.max(40,Math.min(240,Number(bpm.value)||120)),pattern=rhythm.value==='four'?[1]:rhythm.value==='two'?[2]:rhythm.value==='syncopated'?[1.5,.5,1,1]:[.25];
+  const beat=60000/effectiveTempo.value,pattern=rhythm.value==='four'?[1]:rhythm.value==='two'?[2]:rhythm.value==='syncopated'?[1.5,.5,1,1]:[.25];
   let step=0;
   function pulse(time:number){
    if(!pointers.has(pointer))return;
@@ -162,7 +166,7 @@ function hold(event:PointerEvent,buttons:readonly BandoneonButton[],group:boolea
 function noteGroup(button:BandoneonButton){const other=mode.value!=='buttons'&&doubleOctave.value?props.layout.buttons.find(b=>b.hand===button.hand&&valid(b)&&b[direction.value]===button[direction.value]+12):undefined;return other?[button,other]:[button];}
 function down(event:PointerEvent,button:BandoneonButton){hold(event,noteGroup(button),false);}
 function up(event:PointerEvent){sweepContacts.delete(event.pointerId);releasePointer(event.pointerId,stamp(event),event.type!=='pointerup');}
-function releasePointer(pointer:number,at:number,cancelled=false){
+function releasePointer(pointer:number,at:number,cancelled=false,keepVoicings=false){
  const repeat=rhythmTimers.get(pointer);if(repeat!==undefined)clearTimeout(repeat);rhythmTimers.delete(pointer);
  for(const timer of pending.get(pointer)??[])clearTimeout(timer);pending.delete(pointer);
  const contact=pointers.get(pointer);
@@ -174,7 +178,7 @@ function releasePointer(pointer:number,at:number,cancelled=false){
   sounding.delete(button.id);
   emit('release',{id:key.id,at,cancelled});
  }
- update();
+ if(!keepVoicings)update();
 }
 function tap(event:MouseEvent,button:BandoneonButton){
  if(props.disabled)return;
@@ -183,7 +187,7 @@ function tap(event:MouseEvent,button:BandoneonButton){
  emit('release',{id,at});
 }
 
-function groupDown(event:PointerEvent,buttons:readonly BandoneonButton[],dir=direction.value){if(dir!==direction.value){if(pointers.size)return;setDirection(dir);}hold(event,buttons,true);if(pointers.has(event.pointerId)){if(buttons.every(b=>b.hand==='right'))previous.value=buttons.map(b=>b[dir]);const target=event.currentTarget as HTMLElement;if(target.dataset.sweep)sweepContacts.set(event.pointerId,{key:target.dataset.sweep,hand:buttons[0].hand});}}
+function groupDown(event:PointerEvent,buttons:readonly BandoneonButton[],dir=direction.value){if(dir!==direction.value){if(pointers.size)return;setDirection(dir);}hold(event,buttons,true);if(pointers.has(event.pointerId)){if(buttons.every(b=>b.hand==='right'))nextPrevious=buttons.map(b=>b[dir]);const target=event.currentTarget as HTMLElement;if(target.dataset.sweep)sweepContacts.set(event.pointerId,{key:target.dataset.sweep,hand:buttons[0].hand,x:event.clientX,y:event.clientY,at:stamp(event)});}}
 function groupTap(event:MouseEvent,buttons:readonly BandoneonButton[],dir=direction.value){
  if(props.disabled||!isPlayableKeyActivation(event))return;
  if(dir!==direction.value){if(pointers.size)return;setDirection(dir);}
@@ -191,13 +195,32 @@ function groupTap(event:MouseEvent,buttons:readonly BandoneonButton[],dir=direct
 }
 function sweep(event:PointerEvent){
  const active=sweepContacts.get(event.pointerId);if(!active||!sweepEnabled.value)return;
- const target=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLButtonElement>('[data-sweep]');
- const key=target?.dataset.sweep;if(!key||key===active.key||target?.disabled)return;
- const [symbol,kind,index]=key.split('|'),strip=strips.value.find(s=>s.chord.symbol===symbol);
- if(!strip||strip.dir!==direction.value)return;
- const notes=kind==='v'?strip.voices[Number(index)]:[strip.basses[Number(index)]];
- if(!notes?.length||notes.some(b=>!b||b.hand!==active.hand))return;
- releasePointer(event.pointerId,stamp(event));hold(event,notes,true);active.key=key;
+ const x=event.clientX,y=event.clientY,at=stamp(event),rail=event.currentTarget as HTMLElement;
+ const viewport=rail.getBoundingClientRect();
+ const crossed=Array.from(rail.querySelectorAll<HTMLButtonElement>('[data-sweep]')).flatMap(target=>{
+  if(target.disabled)return [];
+  const key=target.dataset.sweep!,[symbol,kind,index]=key.split('|'),strip=strips.value.find(s=>s.chord.symbol===symbol);
+  if(!strip||strip.dir!==direction.value)return [];
+  const notes=kind==='v'?strip.voices[Number(index)]:[strip.basses[Number(index)]];
+  if(!notes?.length||notes.some(b=>!b||b.hand!==active.hand))return [];
+  const r=target.getBoundingClientRect();
+  let first=0,last=1;
+  for(const [a,d,min,max] of [[active.x,x-active.x,Math.max(0,viewport.left,r.left),Math.min(window.innerWidth,viewport.right,r.right)],[active.y,y-active.y,Math.max(0,viewport.top,r.top),Math.min(window.innerHeight,viewport.bottom,r.bottom)]]){
+   if(min>=max)return [];
+   if(!d){if(a<min||a>max)return [];continue;}
+   const l=(min-a)/d,h=(max-a)/d;first=Math.max(first,Math.min(l,h));last=Math.min(last,Math.max(l,h));if(first>=last)return [];
+  }
+  return [{key,notes,t:first}];
+ }).sort((a,b)=>a.t-b.t);
+ for(const hit of crossed){
+  if(hit.key===active.key)continue;
+  const time=active.at+Math.max(0,at-active.at)*hit.t;
+  releasePointer(event.pointerId,time,false,true);
+  hold(event,hit.notes,true,time,false);
+  if(active.hand==='right')nextPrevious=hit.notes.map(b=>b[direction.value]);
+  active.key=hit.key;
+ }
+ active.x=x;active.y=y;active.at=at;
 }
 function setPressure(event:Event){
  const p=Number((event.target as HTMLInputElement).value);
@@ -212,38 +235,38 @@ function cancelGestures(){
 }
 watch(()=>props.practice,cue=>{if(cue){cancelGestures();mode.value='buttons';}});
 watch(()=>props.disabled,blocked=>{if(blocked)cancelGestures();});
-watch(()=>props.layout,()=>cancelGestures());
+watch(()=>props.layout,()=>{cancelGestures();extension.value=capacity.value.initialExtension;capacityExceeded.value=false;previous.value=[];});
 const pageHidden=()=>{if(document.hidden)cancelGestures();};
 onMounted(()=>{clock=setInterval(tick,40);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);window.addEventListener('pagehide',cancelGestures);window.addEventListener('blur',cancelGestures);window.addEventListener('orientationchange',cancelGestures);document.addEventListener('visibilitychange',pageHidden);});
 onBeforeUnmount(()=>{if(clock!==undefined)clearInterval(clock);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('pagehide',cancelGestures);window.removeEventListener('blur',cancelGestures);window.removeEventListener('orientationchange',cancelGestures);document.removeEventListener('visibilitychange',pageHidden);cancelGestures();});
 defineExpose({cancelGestures});
 </script>
 <template>
- <section class="focus-bandoneon" aria-label="Expressive bandoneon recording">
+ <section class="focus-bandoneon" role="region" aria-label="Expressive bandoneon recording">
   <div v-if="!practice" class="bandoneon-view-switch" role="group" aria-label="Bandoneon view">
    <button type="button" class="secondary" :aria-pressed="mode==='buttons'" :disabled="disabled||held.length>0||heldGroups>0" @click="mode='buttons'">Physical</button>
-   <button type="button" class="secondary" :aria-pressed="mode==='notes'" :disabled="disabled||held.length>0" @click="mode='notes'">Notes</button>
-   <button type="button" class="secondary" :aria-pressed="mode==='chords'" :disabled="disabled||held.length>0" @click="mode='chords'">Chords</button>
+   <button type="button" class="secondary" :aria-pressed="mode==='notes'" :disabled="disabled||held.length>0||heldGroups>0" @click="mode='notes'">Notes</button>
+   <button type="button" class="secondary" :aria-pressed="mode==='chords'" :disabled="disabled||held.length>0||heldGroups>0" @click="mode='chords'">Chords</button>
   </div>
   <div v-if="mode!=='buttons'" class="smart-bandoneon">
    <div class="bandoneon-view-switch">
-    <button v-for="dir in (['pull','push'] as const)" :key="dir" type="button" class="secondary" :aria-pressed="direction===dir&&!autoDirection" :disabled="disabled||held.length>0" @click="autoDirection=false;setDirection(dir)">{{dir}}</button>
-    <button type="button" class="secondary" :aria-pressed="autoDirection" :disabled="disabled||held.length>0" @click="autoDirection=!autoDirection">Auto (chords)</button>
-    <label>Pressure <input type="range" min=".35" max="1.5" step=".01" :value="pressure" :disabled="disabled" @input="setPressure"/> {{inputPressure}}%</label>
+    <button v-for="dir in (['pull','push'] as const)" :key="dir" type="button" class="secondary" :aria-pressed="direction===dir&&!autoDirection" :disabled="disabled||held.length>0||heldGroups>0" @click="autoDirection=false;setDirection(dir)">{{dir}}</button>
+    <button type="button" class="secondary" :aria-pressed="autoDirection" :disabled="disabled||held.length>0||heldGroups>0" @click="autoDirection=!autoDirection">Auto (chords)</button>
+    <label>Pressure <input type="range" aria-label="Bellows pressure" min=".35" max="1.5" step=".01" :value="pressure" :disabled="disabled" @input="setPressure"/> {{inputPressure}}%</label>
     <label>Expression <select v-model="expressionPreset"><option value="steady">Manual</option><option value="crescendo">Crescendo</option><option value="diminuendo">Diminuendo</option><option value="swell">Swell</option></select></label>
     <label>Velocity <input type="range" min="1" max="127" v-model.number="velocity"/></label>
-    <label>Articulation <select v-model="attackStyle" :disabled="disabled||held.length>0"><option v-for="[id,_,label] in attackOptions" :key="id" :value="id">{{label}}</option></select></label>
+    <label>Articulation <select v-model="attackStyle" :disabled="disabled||held.length>0||heldGroups>0"><option v-for="[id,_,label] in attackOptions" :key="id" :value="id">{{label}}</option></select></label>
     <label>Rhythm <select v-model="rhythm" :disabled="held.length>0||heldGroups>0"><option value="off">Manual</option><option value="four">Marcato en cuatro</option><option value="two">Marcato en dos</option><option value="syncopated">Syncopated 3-1-2-2</option><option value="tremolo">Repeated notes</option></select></label>
-    <label v-if="rhythm!=='off'">Tempo <input type="number" min="40" max="240" v-model.number="bpm" :disabled="held.length>0||heldGroups>0"/></label>
-    <label>Arpeggio <select v-model="arp" :disabled="held.length>0"><option value="off">Block</option><option value="up">Ascending</option><option value="down">Descending</option></select></label>
-    <label v-if="arp!=='off'">Spacing <input type="range" min="15" max="160" v-model.number="spread" :disabled="held.length>0"/> {{spread}} ms</label>
+    <template v-if="rhythm!=='off'"><label><input type="checkbox" v-model="manualTempo" :disabled="held.length>0||heldGroups>0"/> Manual tempo</label><label v-if="manualTempo">Tempo <input type="number" min="40" max="240" v-model.number="bpm" :disabled="held.length>0||heldGroups>0"/></label><output v-else>{{effectiveTempo}} BPM · project</output></template>
+    <label>Arpeggio <select v-model="arp" :disabled="disabled||held.length>0||heldGroups>0"><option value="off">Block</option><option value="up">Ascending</option><option value="down">Descending</option></select></label>
+    <label v-if="arp!=='off'">Spacing <input type="range" min="15" max="160" v-model.number="spread" :disabled="disabled||held.length>0||heldGroups>0"/> {{spread}} ms</label>
    </div>
-   <div class="bandoneon-view-switch"><label title="Experimental estimate: 20 single-button seconds at reference pressure">Estimated bellows opening <meter min="0" max="1" :value="extension"/> {{Math.round(extension*100)}}%</label><button type="button" class="secondary" :disabled="disabled||held.length>0" @click="extension=.5;capacityExceeded=false">Air valve / reset</button><small v-if="capacityExceeded">Estimated limit reached; reverse direction or reset while silent.</small></div>
+   <div class="bandoneon-view-switch"><label title="Experimental estimate using the selected layout capacity">Estimated bellows opening <meter min="0" max="1" :value="extension"/> {{Math.round(extension*100)}}%</label><button type="button" class="secondary" :disabled="disabled||held.length>0||heldGroups>0" @click="extension=capacity.initialExtension;capacityExceeded=false">Air valve / reset</button><small v-if="capacityExceeded">Estimated limit reached; reverse direction or reset while silent.</small></div>
    <template v-if="mode==='chords'">
-    <label><input type="checkbox" v-model="smooth"/> Smooth voice leading</label>
-    <label><input type="checkbox" v-model="sweepEnabled"/> Sweep chords</label>
-    <label>Custom chord <input v-model="manualSymbol" placeholder="e.g. Dm7/F" :disabled="held.length>0"/></label>
-    <label>Voicings <select v-model.number="voicingCount" :disabled="held.length>0"><option v-for="n in [1,3,5,7]" :key="n">{{n}}</option></select></label>
+    <label><input type="checkbox" v-model="smooth" :disabled="held.length>0||heldGroups>0"/> Smooth voice leading</label>
+    <label><input type="checkbox" v-model="sweepEnabled" :disabled="held.length>0||heldGroups>0"/> Sweep chords</label>
+    <label>Custom chord <input v-model="manualSymbol" placeholder="e.g. Dm7/F" :disabled="disabled||held.length>0||heldGroups>0"/></label>
+    <label>Voicings <select v-model.number="voicingCount" :disabled="disabled||held.length>0||heldGroups>0"><option v-for="n in [1,3,5,7]" :key="n">{{n}}</option></select></label>
     <div class="bandoneon-strips" @pointermove.prevent="sweep" aria-label="Playable bandoneon chord strips">
      <section v-for="strip in strips" :key="strip.chord.symbol" class="bandoneon-strip" :class="{'current':strip.chord.symbol===currentChord}">
       <strong>{{strip.chord.symbol}} <small>{{strip.dir}}</small></strong>
@@ -254,8 +277,8 @@ defineExpose({cancelGestures});
     </div>
    </template>
    <label>Note ornament <select v-model="ornament" :disabled="held.length>0||heldGroups>0"><option value="off">None</option><option value="upper">Upper grace</option><option value="lower">Lower grace</option><option value="mordent">Lower mordent</option></select></label>
-   <label><input type="checkbox" v-model="doubleOctave" :disabled="held.length>0"/> Octave doubling (where playable)</label>
-   <label>Treble octave <select v-model.number="octave" :disabled="held.length>0"><option v-for="n in [2,3,4,5,6,7]" :key="n">{{n}}</option></select></label>
+   <label><input type="checkbox" v-model="doubleOctave" :disabled="disabled||held.length>0||heldGroups>0"/> Octave doubling (where playable)</label>
+   <label>Treble octave <select v-model.number="octave" :disabled="disabled||held.length>0||heldGroups>0"><option v-for="n in [2,3,4,5,6,7]" :key="n">{{n}}</option></select></label>
    <div v-for="bank in noteBanks" :key="bank.hand" class="bandoneon-note-bank">
     <strong>{{bank.hand==='left'?'Left hand':'Right hand'}}</strong>
     <button v-for="b in bank.notes" :key="b.id" type="button" class="secondary" :aria-pressed="held.includes(b.id)" :disabled="disabled" @pointerdown.prevent="down($event,b)" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="isPlayableKeyActivation($event)&&groupTap($event,noteGroup(b))">{{midiName(b[direction])}}</button>
@@ -268,27 +291,27 @@ defineExpose({cancelGestures});
     <slot name="practice-cue"/>
     <label class="bellows-expression" title="Changes playback loudness for the whole instrument. The take records pressure changes while a note sounds.">
      <span>Bellows pressure <output>{{inputPressure}}%</output></span>
-     <input type="range" min=".35" max="1.5" step=".01" :value="pressure" :disabled="disabled" aria-label="Bellows pressure" @input="setPressure">
+     <input type="range" min=".35" max="1.5" step=".01" :value="pressure" :disabled="disabled" @input="setPressure">
     </label>
    </template>
    <template #articulation>
     <div class="bellows-attack">
      <label class="bellows-attack-compact">
       <AppIcon name="bellows-knee"/><span class="bellows-attack-label">Articulation</span>
-      <select v-model="attackStyle" :disabled="disabled||held.length>0" aria-label="Bandoneon articulation">
+      <select v-model="attackStyle" :disabled="disabled||held.length>0||heldGroups>0" aria-label="Bandoneon articulation">
        <option v-for="[id,_,label] in attackOptions" :key="id" :value="id">{{label}}</option>
       </select>
      </label>
      <div class="bellows-attack-buttons" role="group" aria-label="Bandoneon articulation">
       <button v-for="[id,shortLabel,label,icon] in attackOptions" :key="id" type="button" class="secondary"
-       :aria-label="label" :aria-pressed="attackStyle===id" :disabled="disabled||held.length>0" :title="label" @click="attackStyle=id">
+       :aria-label="label" :aria-pressed="attackStyle===id" :disabled="disabled||held.length>0||heldGroups>0" :title="label" @click="attackStyle=id">
        <AppIcon :name="icon"/><span v-if="id!=='short'">{{shortLabel}}</span>
       </button>
      </div>
     </div>
    </template>
   </BandoneonCaptureKeyboard>
-  <label v-if="!practice" class="bellows-reversal-option"><input type="checkbox" v-model="rearticulate" :disabled="disabled||held.length>0"/> Reattack held buttons on reversal</label>
+  <label v-if="!practice" class="bellows-reversal-option"><input type="checkbox" v-model="rearticulate" :disabled="disabled||held.length>0||heldGroups>0"/> Reattack held buttons on reversal</label>
   <small v-if="attackStyle==='arrastre'" class="bellows-attack-hint">Press just before the beat. The sound leans into the accent without changing pitch.</small>
  </section>
 </template>
