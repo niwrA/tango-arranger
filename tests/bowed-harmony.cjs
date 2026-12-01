@@ -42,3 +42,19 @@ for(const pressure of [.35,1,1.5]){
  assert.ok(fast/slow>1.95,"Playing speed should remain audible across the pressure range");
  assert.ok(fast>bowStrokePressure(pressure,bowStrokeGain(350)));
 }
+
+// Imported notation must not inherit generated pizzicato accompaniment defaults.
+{
+ const {resolveStringTechnique,usesPizzicatoBank}=load('src/pizzicatoSamples.ts');
+ for(const style of ['pizzicato','pizzicato_arpeggio']){
+  assert.equal(resolveStringTechnique('Violin II',undefined,style,false,'imported'),'arco');
+  assert.equal(resolveStringTechnique('Violin II','pizzicato',style,false,'imported'),'pizzicato');
+  assert.equal(resolveStringTechnique('Violin II','arco',style,false,'generated'),'arco');
+  assert.equal(resolveStringTechnique('Violin II',undefined,style,false,'generated'),'pizzicato');
+  assert.equal(resolveStringTechnique('Violin II',undefined,style,false,'manual'),'pizzicato');
+  assert.equal(resolveStringTechnique('Violin II',undefined,style,true,'generated'),'arco');
+  assert.equal(usesPizzicatoBank('Violin II',resolveStringTechnique('Violin II',undefined,style,false,'imported')),false);
+ }
+ assert.equal(resolveStringTechnique('Contrabass',undefined,'pizzicato',false,'imported'),undefined,'Preserve bass defaults');
+ assert.equal(resolveStringTechnique('Violin I',undefined,'pizzicato'), 'pizzicato','Preserve callers without provenance');
+}
