@@ -11,7 +11,7 @@ check('package and lockfile agree',()=>assert.equal(pkg.version,require('../pack
 check('no dedicated Score Review tab',()=>assert.doesNotMatch(app,/<button :class="\{active:active===\'score\'/));
 check('score notes preserved under orchestration',()=>{assert.match(arrange,/class="control-fold score-review-details"/);assert.match(arrange,/class="notes score-notes-shortcut"/);});
 check('score details closed by default',()=>assert.doesNotMatch(arrange,/<details class="control-fold score-review-details" open/));
-check('score details preserve protection',()=>assert.match(arrange,/@change="setProtected\(entry.inst,selectedBar/));
+check('grid measure settings retain protection controls',()=>{assert.match(arrange,/@click="protectOverviewRange\(true\)"/);assert.match(arrange,/@click="protectOverviewRange\(false\)"/);});
 check('score details preserve instrument note editor',()=>assert.match(arrange,/@click="openNoteEditor\(entry.inst,selectedBar\)"/));
 check('MusicXML export in File',()=>{const file=app.split('class="topbar-menu song-menu"')[1].split('class="topbar-group topbar-arrange"')[0];assert.match(file,/@click="exportXml"/);});
 check('no distant selected measure form',()=>assert.doesNotMatch(lead,/Selected measure controls/));

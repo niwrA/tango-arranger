@@ -43,3 +43,19 @@ assert.equal(orchestrationMeasureRange(5,NaN,4),null);
 assert.match(vue,/v-model="overviewMapInstrument" aria-label="Instrument shown in orchestration map"/);
 assert.doesNotMatch(vue,/focusOverview\(members\[0\]/);
 console.log('PASS filters are view-only; range settings preserve untouched/mixed values and apply edits only to the selected part');
+
+const {setOrchestrationRangeProtection}=load('src/orchestrationRangeSettings.ts');
+const protectProject={beats:4,bars:[{}, {}, {}],protectedBars:{'Piano:0':true,'Violin I:1':true},
+ generatedScore:{Piano:[{pitch:62,start:0,duration:1},{pitch:63,start:4,duration:1},{pitch:64,start:8,duration:1}]},
+ importedScore:{Piano:[{pitch:72,start:0,duration:1},{pitch:73,start:4,duration:1},{pitch:74,start:8,duration:1}]}};
+const current={Piano:[protectProject.importedScore.Piano[0],...protectProject.generatedScore.Piano.slice(1)]};
+const preserved=setOrchestrationRangeProtection(protectProject,current,'Piano',0,1,true);
+assert.deepEqual(preserved.importedScore.Piano.map(n=>n.pitch),[72,63,74]);
+assert.deepEqual(preserved.protectedBars,{'Piano:0':true,'Piano:1':true,'Violin I:1':true});
+assert.equal(protectProject.importedScore.Piano[1].pitch,73);
+assert.equal(setOrchestrationRangeProtection(preserved,current,'Piano',0,1,true),preserved);
+const cleared=setOrchestrationRangeProtection(preserved,current,'Piano',0,1,false);
+assert.deepEqual(cleared.generatedScore.Piano.map(n=>n.pitch),[72,63,64]);
+assert.deepEqual(cleared.protectedBars,{'Violin I:1':true});
+assert.equal(cleared.importedScore,preserved.importedScore);
+console.log('PASS measure-range protection retains active notes and unrelated project data');

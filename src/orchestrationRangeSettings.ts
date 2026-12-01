@@ -1,4 +1,4 @@
-import {defaultArticulation,type Articulation,type BassTechnique,type Instrument,type Project,type Role,type ViolinTechnique} from './music';
+import {defaultArticulation,type Articulation,type BassTechnique,type Instrument,type Note,type Score,type Project,type Role,type ViolinTechnique} from './music';
 
 export type RangeSettings={
  role:Role|'inherit';
@@ -54,4 +54,25 @@ export function applyOrchestrationRangeSettings(p:Project,inst:Instrument,start:
    write(p.measureBassTechniques,key,values.bass==='inherit'?undefined:values.bass,()=>p.measureBassTechniques??={});
  }
  return changed;
+}
+
+/** Change only future regeneration protection. Snapshot the currently audible
+ * written notes so toggling protection cannot swap in a stale score layer. */
+export function setOrchestrationRangeProtection(p:Project,current:Score,inst:Instrument,start:number,end:number,protect:boolean):Project{
+ const changed=new Set<number>();
+ for(let i=Math.max(0,start);i<=Math.min(end,p.bars.length-1);i++){
+  if(!!p.protectedBars[inst+':'+i]!==protect)changed.add(i);
+ }
+ if(!changed.size)return p;
+ const protectedBars={...p.protectedBars};
+ for(const i of changed){
+  const key=inst+':'+i;
+  if(protect)protectedBars[key]=true;
+  else delete protectedBars[key];
+ }
+ const inScope=(note:Note)=>changed.has(Math.floor((note.start+1e-7)/p.beats));
+ const preserve=(layer:Score):Score=>({...layer,[inst]:[...(layer[inst]??[]).filter(n=>!inScope(n)),
+  ...(current[inst]??[]).filter(inScope).map(n=>({...n}))].sort((a,b)=>a.start-b.start||a.pitch-b.pitch)});
+ return protect?{...p,protectedBars,importedScore:preserve(p.importedScore??current)}:
+  {...p,protectedBars,generatedScore:preserve(p.generatedScore??current)};
 }
