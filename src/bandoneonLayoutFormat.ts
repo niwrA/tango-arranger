@@ -34,7 +34,7 @@ export function validateBandoneonLayout(value:unknown):PortableBandoneonLayout{
 }
 export function importBandoneonLayout(json:string){if(json.length>256000)throw Error('Layout file too large');return validateBandoneonLayout(JSON.parse(json));}
 export function exportBandoneonLayout(layout:PortableBandoneonLayout){return JSON.stringify(validateBandoneonLayout(layout),null,2);}
-export function asPhysicalLayout(layout:PortableBandoneonLayout):PhysicalBandoneonLayout{return {model:layout.id,source:layout.source,buttons:layout.buttons};}
+export function asPhysicalLayout(layout:PortableBandoneonLayout):PhysicalBandoneonLayout{return {model:layout.id,source:layout.source,buttons:layout.buttons,...(layout.bellowsCapacity?{bellowsCapacity:layout.bellowsCapacity}:{})};}
 export function layoutIsUnisonoric(layout:PortableBandoneonLayout){return layout.buttons.every(b=>b.pull===b.push);}
 export function layoutPitchSet(layout:{buttons:readonly BandoneonButton[]},hand?:'left'|'right'){return [...new Set(layout.buttons.filter(b=>!hand||b.hand===hand).flatMap(b=>[b.pull,b.push]))].sort((a,b)=>a-b);}
 
