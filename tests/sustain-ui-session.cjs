@@ -2,7 +2,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const ts=require('typescript');
 const {createDomainLoader}=require('./load-domain.cjs');
-const music=createDomainLoader()('src/music.ts');
+const load=createDomainLoader();
+const music=load('src/music.ts');
+const {resolveNoteStringTechnique}=load('src/pizzicatoSamples.ts');
 const root=path.resolve(__dirname,'..');
 const app=fs.readFileSync(path.join(root,'src/App.vue'),'utf8');
 const diagram=fs.readFileSync(path.join(root,'src/PerformanceChordDiagram.vue'),'utf8');
@@ -28,17 +30,19 @@ check('normal score playback does not clip sustained note duration at the measur
  const calls=[];
  const executable=ts.transpileModule('function testRenderer(){'+body.replaceAll('import.meta.env.BASE_URL','"/"')+'}',
   {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
- const render=new Function('inst','n','event','duration','time','focusGain','preview','focusInstrumentAudible','usesPizzicatoBank','resolveStringTechnique','violinTechnique','plannedViolinTechnique','project','playExpressiveEvent','triggerInstrument','Tone','audioEngine','arcoBank','playSampleGesture','instrumentGainDb','usesModeledAudio','renderModeledPart','arrangementRoom','sampleLookup','localBowedFamily','playBowedInputAudio','tuningReferenceFor','isVoiceGuidePart','playVoiceGuide',executable+'\nreturn testRenderer();');
+ const render=new Function('inst','n','event','duration','time','focusGain','preview','focusInstrumentAudible','usesPizzicatoBank','resolveNoteStringTechnique','violinTechnique','plannedViolinTechnique','project','playExpressiveEvent','triggerInstrument','Tone','audioEngine','arcoBank','playSampleGesture','instrumentGainDb','usesModeledAudio','renderModeledPart','arrangementRoom','sampleLookup','localBowedFamily','playBowedInputAudio','tuningReferenceFor','isVoiceGuidePart','playVoiceGuide',executable+'\nreturn testRenderer();');
  const output={},roomOutput={};
  const previewProject={beats:4,technique:'pizzicato'};
- const run=(inst,n,event,preview)=>render(inst,n,event,3.25,10,1,preview,()=>true,(_inst,technique)=>technique==='pizzicato',(_inst,explicit,planned)=>explicit??planned,()=>undefined,p=>p.technique,{value:{beats:4}},(_ctx,e,_time,destination)=>calls.push(['expressive',e.durationSeconds,destination]),(_inst,_pitch,duration,_time,_velocity,technique)=>calls.push(['instrument',duration,technique]),{getContext:()=>({rawContext:{}})},{value:'samples'},name=>name==='Violin I'?{}:undefined,()=>false,()=>0,inst=>inst.startsWith('Voice')||inst.startsWith('Bandoneon'),(inst,event,_time,_staff,destination)=>calls.push(['modeled',inst,event.durationSeconds,event.endVelocity,destination]),()=>roomOutput,undefined,inst=>inst.startsWith('Violin')?'violin':undefined,(_ctx,n,_time,destination)=>calls.push(['bowed',n.durationSeconds,n.technique,n.gesture?.points?.at(-1)?.pitch,destination]),()=>440,inst=>inst.startsWith('Voice'),(_ctx,inst,event,_time,opts)=>calls.push(['voice expression',inst,event.durationSeconds,opts.expression,opts.vibratoStart,opts.destination]));
+ const run=(inst,n,event,preview)=>render(inst,n,event,3.25,10,1,preview,()=>true,(_inst,technique)=>technique==='pizzicato',resolveNoteStringTechnique,()=>undefined,p=>p.technique,{value:{beats:4}},(_ctx,e,_time,destination)=>calls.push(['expressive',e.durationSeconds,destination]),(_inst,_pitch,duration,_time,_velocity,technique)=>calls.push(['instrument',duration,technique]),{getContext:()=>({rawContext:{}})},{value:'samples'},name=>name==='Violin I'?{}:undefined,()=>false,()=>0,inst=>inst.startsWith('Voice')||inst.startsWith('Bandoneon'),(inst,event,_time,_staff,destination)=>calls.push(['modeled',inst,event.durationSeconds,event.endVelocity,destination]),()=>roomOutput,undefined,inst=>inst.startsWith('Violin')?'violin':undefined,(_ctx,n,_time,destination)=>calls.push(['bowed',n.durationSeconds,n.technique,n.gesture?.points?.at(-1)?.pitch,destination]),()=>440,inst=>inst.startsWith('Voice'),(_ctx,inst,event,_time,opts)=>calls.push(['voice expression',inst,event.durationSeconds,opts.expression,opts.vibratoStart,opts.destination]));
  run('Violin I',{technique:'arco'},{pitch:76,velocity:80,slideTo:79});
  run('Piano',{}, {pitch:60,velocity:80,endVelocity:100});
  run('Violin I',{technique:'arco'},{pitch:76,velocity:80,slideTo:79},{project:previewProject,output});
  run('Violin I',{start:0},{pitch:76,velocity:80},{project:previewProject,output});
+ run('Violin II',{start:0,source:'imported',articulation:'staccato'},{pitch:76,velocity:80},{project:previewProject,output});
+ run('Violin II',{start:0,source:'imported',technique:'pizzicato'},{pitch:76,velocity:80},{project:previewProject,output});
  run('Voice II',{start:0},{pitch:60,velocity:80,endVelocity:109},{project:previewProject,output});
  run('Voice II',{start:0,bowExpression:.7,bowVibratoStart:.35},{pitch:60,velocity:80},{project:previewProject,output});
- assert.deepEqual(calls,[['bowed',3.25,'arco',79,roomOutput],['instrument',3.25,undefined],['bowed',3.25,'arco',79,output],['bowed',3.25,'pizzicato',undefined,output],['modeled','Voice II',3.25,109,output],['voice expression','Voice II',3.25,.7,.35,output]]);
+ assert.deepEqual(calls,[['bowed',3.25,'arco',79,roomOutput],['instrument',3.25,undefined],['bowed',3.25,'arco',79,output],['bowed',3.25,'pizzicato',undefined,output],['bowed',3.25,'arco',undefined,output],['bowed',3.25,'pizzicato',undefined,output],['modeled','Voice II',3.25,109,output],['voice expression','Voice II',3.25,.7,.35,output]]);
 });
 check('bowed strings without a usable sample retain the sustaining synth fallback',()=>{
  const trigger=app.slice(app.indexOf('function triggerInstrument('),app.indexOf('function renderArrangementNote('));
@@ -115,13 +119,15 @@ check('dedicated pizzicato sample banks are routed independently of arco',()=>{
  assert.ok(app.includes('!usesPizzicatoBank(inst,technique)'));
 });
 
-check('imported violin notes inherit pizzicato unless explicitly bowed',()=>{
- const bank=createDomainLoader()('src/pizzicatoSamples.ts');
- assert.equal(bank.resolveStringTechnique('Violin II',undefined,'pizzicato'), 'pizzicato');
- assert.equal(bank.resolveStringTechnique('Violin II',undefined,'pizzicato_arpeggio'), 'pizzicato');
- assert.equal(bank.resolveStringTechnique('Violin II','arco','pizzicato'), 'arco');
- assert.equal(bank.resolveStringTechnique('Violin II',undefined,'pizzicato',true), 'arco');
- assert.equal(bank.resolveStringTechnique('Violin II',undefined,'sustained'), undefined);
+check('generated violin notes can inherit pizzicato; imported notes default to arco',()=>{
+ const violin='Violin II', generated={source:'generated'}, imported={source:'imported'};
+ assert.equal(resolveNoteStringTechnique(violin,generated,'pizzicato'), 'pizzicato');
+ assert.equal(resolveNoteStringTechnique(violin,generated,'pizzicato_arpeggio'), 'pizzicato');
+ assert.equal(resolveNoteStringTechnique(violin,{...generated,technique:'arco'},'pizzicato'), 'arco');
+ assert.equal(resolveNoteStringTechnique(violin,{...generated,vibrato:true},'pizzicato'), 'arco');
+ assert.equal(resolveNoteStringTechnique(violin,generated,'sustained'), undefined);
+ assert.equal(resolveNoteStringTechnique(violin,imported,'pizzicato'), 'arco');
+ assert.equal(resolveNoteStringTechnique(violin,{...imported,technique:'pizzicato'},'pizzicato'), 'pizzicato');
 });
 
 console.log(count+' sustain, piano, session and toolbar checks passed');
