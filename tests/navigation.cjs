@@ -102,7 +102,7 @@ test('section and key editing is separate from the orchestration map',()=>{
   assert.match(src,/<button[^>]+@click="[^"]*active='arrange'">Arrangement<\/button>/);
   assert.match(orchestration,/<div class="song-map-scroll">/);
   assert.match(orchestration,/<div class="editor overview-edit">/);
-  assert.match(orchestration,/Configure the selected A\/B\/C song part/);
+  assert.match(orchestration,/These defaults apply to the selected song section/);
   assert.doesNotMatch(orchestration,/class="overview-section-strip"/);
 });
 test('Structure opens by default, saved tabs restore, and tabs have descriptive labels',()=>{

@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');const fs=require('node:fs');const pat
 ['no song-part measure filtering',()=>assert.doesNotMatch(vue,/bar.section===chosenSection.value\)\)/)],
 ['all measures retain original indexes',()=>assert.match(vue,/mapVisibleMeasures=computed\(\(\)=>project.value.bars.flatMap\(\(bar,index\)=>\{[\s\S]*?return section\?\.collapsed&&index!==section.start\?\[\]:\[\{bar,index\}\]/)],
 ['all map rows use selected group',()=>assert.match(vue,/instrumentsForGroup\(project.value,selectedInstrumentGroup.value,overviewInstruments.value\)/)],
-['A B C settings reachable from every filter',()=>assert.match(vue,/<details class="control-fold orchestration-song-part-settings"/)],
+['A B C settings reachable from every filter',()=>assert.match(vue,/class="app-modal section-defaults-dialog" role="dialog"/)],
 ['mobile membership controls',()=>assert.match(css,/@media\(max-width:520px\)\{\.orchestration-group-checks/)],
 ['version',()=>assert.equal(require('../package.json').version,require('../package-lock.json').version)]
 ];for(const [name,fn] of checks){fn();console.log('PASS',name)}console.log(checks.length,'instrumental section group checks passed');

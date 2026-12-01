@@ -2035,3 +2035,8 @@ button:not(.song-cell):not(.note-grid-cell):not(.note-beat-swipe-header):not(.pe
 .arrangement-review-tools{display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
 .arrangement-review-report{display:block;width:100%;margin-block:8px;font-family:monospace}
 .review-editor-context{margin:4px 0;font-size:.875rem}
+
+.song-map .song-map-section-toggle{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.section-defaults-dialog .orchestration-section-scope{min-width:0}
+.measure-range-protection{border:1px solid #3c4b59;border-radius:8px;margin:10px 0;padding:7px 10px;min-width:0}
+.measure-range-protection .expressive-actions{margin-top:5px}

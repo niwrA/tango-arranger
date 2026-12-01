@@ -1,3 +1,8 @@
+## Arrangement grid shortcuts (2026-12-01)
+
+- Tap a section header to expand or collapse it. Hold it, right-click, or use the Map Tools menu to open **Section defaults**. Local measure overrides stay intact.
+- Hold an instrument cell to edit its measure or selected range, including regeneration protection. Protection changes leave the current notes unchanged. The raw note list is now under **Score**, not the chord grid.
+
 ## [Feature] Arrangement review previews (2026-12-01)
 
 - Filter findings by certainty, open the exact notes (including ties), and hear the original and proposed change in the Note Editor preview. Nothing changes until Apply.
