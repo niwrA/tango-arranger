@@ -145,6 +145,24 @@ test('real sustained octave leaps remain distinct',()=>{
  const notes=reprocessPitchFrames(x,settings(),0,4,[55,103]);
  assert.deepEqual(Array.from(notes,n=>n.pitch),[69,81]);
 });
+test('sequence alignment retains all eight late eighth-note attacks',()=>{
+ const starts=[.098,.631,1.097,1.634,2.1,2.608,3.099,3.564];
+ const raw=starts.map((startBeat,i)=>({startBeat,durationBeats:.27,pitch:70+i}));
+ const result=quantizeMicrophoneNotes(raw,4,.5,.5,{grid:.5,strength:1});
+ assert.deepEqual(Array.from(result,n=>n.startBeat),Array.from({length:8},(_,i)=>i*.5));
+ assert.deepEqual(Array.from(result,n=>n.pitch),raw.map(n=>n.pitch));
+ assert.ok(result.every(n=>n.durationBeats===.5));
+});
+test('coarse grid collision never deletes a detected pitch',()=>{
+ const raw=[.1,.13,.16,.19,.22].map((startBeat,i)=>({startBeat,durationBeats:.03,pitch:70+i}));
+ const result=quantizeMicrophoneNotes(raw,.5,.5,.5);
+ assert.equal(result.length,raw.length);
+ assert.deepEqual(Array.from(result,n=>n.pitch),raw.map(n=>n.pitch));
+});
+test('ninth subharmonic is recoverable with stable context',()=>{
+ const x=frames([69,69,69,69-12*Math.log2(9),69,69,69]);
+ assert.ok(Math.abs(correctHarmonicFrames(x,[55,103])[3].midi-69)<1e-6);
+});
 const app=fs.readFileSync(path.join(root,'src/App.vue'),'utf8');
 test('raw frames can be processed repeatedly without applying to the score',()=>{
  assert.match(app,/function reprocessPitchTake\(/);assert.match(app,/function usePitchPreviewAsDraft\(/);
