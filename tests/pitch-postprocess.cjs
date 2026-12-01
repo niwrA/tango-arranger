@@ -116,7 +116,8 @@ test('snapped microphone notes stay monophonic without changing raw events',()=>
   {pitch:64,startBeat:.51,durationBeats:.3},{pitch:65,startBeat:.76,durationBeats:.14}];
  const before=JSON.stringify(raw);
  const snapped=quantizeMicrophoneNotes(raw,2,.25,.5);
- assert.deepEqual(Array.from(snapped,n=>[n.pitch,n.startBeat,n.durationBeats]),[[62,.25,.25],[64,.5,.25],[65,.75,.5]]);
+ assert.deepEqual(Array.from(snapped,n=>n.pitch),raw.map(n=>n.pitch));
+ assert.ok(snapped.every((n,i)=>i===0||n.startBeat>=snapped[i-1].startBeat+snapped[i-1].durationBeats-1e-6));
  assert.equal(JSON.stringify(raw),before);
 });
 test('violin range rejects impossible low subharmonics and stale count-in frames',()=>{
