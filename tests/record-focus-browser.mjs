@@ -1459,6 +1459,33 @@ test('Violin width settings fit more positions and an octave slide on a phone',a
  const notes=await h.finish();assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi,n.stringMidi]),[[55,67,55]]);
 });
 
+test('A wide violin fingerboard catches short phone slides and their final touch position',async t=>{
+ const h=await recordFocus(t,'Violin I',{width:390,height:844},undefined,p=>{p.transposeSemitones=0;});
+ const input=h.dialog.getByRole('region',{name:'Playable violin input'});
+ await input.getByRole('combobox',{name:'Violin fingerboard width'}).selectOption('15');
+ await input.getByRole('checkbox',{name:'Enable finger gestures'}).check();
+ const position=pitch=>input.locator(`button[data-string-midi="62"][data-pitch="${pitch}"]`);
+ const from=position(64),adjacent=position(65),to=position(68);
+ await from.scrollIntoViewIfNeeded();
+ await h.button('Count-in on').click();await h.button('Record and play').click();await h.button('Stop recording').waitFor();
+ const a=await h.point(from,449),b=await h.point(adjacent,449),c=await h.point(to,450);
+ // Starting near the inside edge makes a full semitone a sub-14px drag.
+ const start={...a,x:a.x+(await from.boundingBox()).width*.42};
+ assert.ok(b.x-start.x<14,'This drag would not clear the old minimum');
+ await h.touch('touchStart',[start]);await h.touch('touchMove',[b]);
+ await adjacent.and(input.locator('.bowed-sounding')).waitFor();
+ await h.page.waitForTimeout(140);await h.touch('touchEnd');
+ // Simulate a quick release whose endpoint has not received a pointermove.
+ await from.evaluate(el=>el.addEventListener('pointerdown',e=>el.dataset.testPointer=e.pointerId,{once:true}));
+ await h.touch('touchStart',[{...a,id:450}]);await h.page.waitForTimeout(140);
+ await from.evaluate((el,end)=>el.dispatchEvent(new PointerEvent('pointerup',{
+  bubbles:true,pointerType:'touch',pointerId:Number(el.dataset.testPointer),clientX:end.x,clientY:end.y,
+ })),c);
+ await h.touch('touchEnd');
+ const notes=await h.finish();
+ assert.deepEqual(notes.map(n=>[n.approachSlideFrom,n.pitchMidi]),[[64,65],[64,68]]);
+});
+
 test('Native Voice Record is monophonic and captures the two touched pitches in order',async t=>{
  const h=await recordFocus(t,'Voice',{width:390,height:844},undefined,p=>{p.transposeSemitones=2;});
  const input=h.dialog.getByRole('region',{name:'Playable Voice melody'});
