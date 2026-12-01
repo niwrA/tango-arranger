@@ -1,35 +1,103 @@
+import {editPartNoteKeys,type MusicalEditChanges,type MusicalEditResult} from './musicalEdit';
 import {bandoneonPlaybackPlan,tiedPlaybackNotes} from './arrangementPlayback';
 import {planGuitarPassage} from './guitarPassagePlan';
 import {guitarNaturalHarmonicPosition} from './guitarFretboard';
 import {bandoneonProfileForPart,isBandoneonPitchPlayable} from './bandoneon';
-import {choosePlayablePianoVoicing,bassTechniqueFor,partStaffForNote,writtenInstrumentPitchPlayable,writtenInstrumentRange,assessPianoPlayability,adaptTransposedScore,projectInstruments,instrumentPitchPlayable,instrumentFamily,chordAt,chordTones,noteSoundingVelocity,noteSoundingDuration,measureDynamicVelocity,melodyDuckingFactor,replaceInstrumentMeasure,type Project,type Score,type Instrument,type Note} from './music';
+import {choosePlayablePianoVoicing,bassTechniqueFor,partStaffForNote,writtenInstrumentPitchPlayable,writtenInstrumentRange,assessPianoPlayability,adaptTransposedScore,projectInstruments,instrumentRange,midiName,instrumentPitchPlayable,instrumentFamily,chordAt,parsePitch,guitarHarmonies,noteSoundingVelocity,noteSoundingDuration,measureDynamicVelocity,melodyDuckingFactor,replaceInstrumentMeasure,type Project,type Score,type Instrument,type Note} from './music';
 import {effectiveRole,phraseMeasureMap} from './phrasePlan';
 import {orchestraStyle,orchestraPulses,styleForMeasure,phraseStyleKey,styleStrength,isOrchestraStyle} from './orchestraStyle';
 
 export type DiagnosticCategory='pitch'|'harmony'|'dynamics'|'balance'|'playability'|'style';
-export type Diagnostic={id:string;category:DiagnosticCategory;severity:'error'|'warning'|'suggestion';instrument:Instrument;measure:number;message:string;noteIndex?:number;voicing?:{indices:number[];pitches:number[]};patch?:Partial<Pick<Note,'velocity'|'gate'|'accent'|'articulation'|'pitch'|'start'>>};
+export type DiagnosticCertainty='constraint'|'likely'|'judgment';
+export const REVIEW_CERTAINTY_LABELS:Record<DiagnosticCertainty,string>={constraint:'Confirmed constraint',likely:'Likely issue',judgment:'Musical judgment'};
+export type Diagnostic={id:string;category:DiagnosticCategory;severity:'error'|'warning'|'suggestion';instrument:Instrument;measure:number;message:string;certainty?:DiagnosticCertainty;reason?:string;noteIndices?:number[];noteIndex?:number;voicing?:{indices:number[];pitches:number[]};patch?:Partial<Pick<Note,'velocity'|'gate'|'accent'|'articulation'|'pitch'|'start'>>};
 export const dismissedReviewIds=(p:Project):readonly string[]=>Array.isArray(p.dismissedArrangementFindings)?p.dismissedArrangementFindings.filter(id=>typeof id==='string'):[];
 export type ReviewScope={from?:number;to?:number;instrument?:Instrument;includeStyle?:boolean;includeStructural?:boolean;showDismissed?:boolean};
 const clamp=(n:number)=>Math.max(1,Math.min(127,Math.round(n)));
 const median=(values:number[])=>{const sorted=[...values].sort((a,b)=>a-b);return sorted.length?sorted[Math.floor(sorted.length/2)]:80;};
+const near=(a:number,b:number)=>Math.abs(a-b)<1e-5;
+const pc=(n:number)=>(n%12+12)%12;
+function sameTieVoice(a:Note,b:Note){
+ return a.pitch===b.pitch&&(a.xmlStaff??1)===(b.xmlStaff??1)&&(a.xmlVoice??'')===(b.xmlVoice??'')&&a.stringMidi===b.stringMidi;
+}
+export function reviewTargetNoteIndices(notes:readonly Note[],issue:Diagnostic):number[]{
+ const indices=new Set([...(issue.noteIndices??[]),...(issue.voicing?.indices??[]),...(issue.noteIndex===undefined?[]:[issue.noteIndex])].filter(i=>!!notes[i]));
+ for(const i of indices){
+  const n=notes[i];
+  for(let j=0;j<notes.length;j++){
+   const other=notes[j];if(j===i||!sameTieVoice(n,other))continue;
+   if(n.xmlTieContinuation&&near(other.start+other.duration,n.start)||other.xmlTieContinuation&&near(n.start+n.duration,other.start))indices.add(j);
+  }
+ }
+ return [...indices].sort((a,b)=>a-b);
+}
+function reviewHarmony(symbol:string){
+ // An unknown quality must not be interpreted as a major triad or retuned.
+ const parsed=/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/.exec(symbol);
+ if(!parsed||! /^(?:m|min|-|dim|dim7|°|°7|o7|m7b5|ø|aug|\+|6|m6|7|maj7|M7|ma7|Δ|m7|9|maj9|m9|7b9|7#9|sus2|sus4|sus|11|13)?$/.test(parsed[2]))return;
+ const [h]=guitarHarmonies(parsed[2]==='o7'?symbol.replace('o7','dim7'):symbol,4),root=pc(parsePitch(parsed[1]+'4')!);
+ const tones=new Set(h.pitchClasses);
+ if(parsed[2]==='m6')tones.add(pc(root+9));
+ if(h.bass!==undefined)tones.add(h.bass);
+ return {root,tones};
+}
+function retuneCandidate(p:Project,score:Score,roster:Instrument[],inst:Instrument,bar:number,i:number,chord:string,h:NonNullable<ReturnType<typeof reviewHarmony>>){
+ const part=score[inst]??[],n=part[i],family=instrumentFamily(inst);
+ if(p.adaptiveTranspose?.enabled||family==='Piano'||family==='Guitar'||
+    n.gesture||n.stringGlissando||n.pianoGlissando||n.slideTo!==undefined||n.approachSlideFrom!==undefined||
+    n.pianoPedalBeats||n.bowedTremolo||n.stringMidi!==undefined||n.finger||n.handPosition||
+    n.bandoneonButtonId||n.bellowsDirection||n.xmlTieContinuation||
+    part.some(other=>other.xmlTieContinuation&&sameTieVoice(other,n)&&near(other.start,n.start+n.duration)))return;
+ const end=n.start+n.duration;
+ if(end>(bar+1)*p.beats+1e-7)return;
+ const local=n.start-bar*p.beats;
+ if(guitarHarmonies(p.bars[bar].chord,p.beats).some(c=>c.beat>local+1e-7&&bar*p.beats+c.beat<end-1e-7&&c.symbol!==chord))return;
+ const overlap=(other:Note)=>other.start<end-1e-7&&other.start+noteSoundingDuration(other)>n.start+1e-7;
+ if(part.some((other,j)=>j!==i&&overlap(other)))return;
+ // A nearby step out of or into this note may be a deliberate chromatic line.
+ if(part.some((other,j)=>j!==i&&Math.abs(other.pitch-n.pitch)===1&&
+   (near(other.start+other.duration,n.start)||near(other.start,end))))return;
+ const evidence=new Set<number>();
+ for(const otherPart of roster)if(otherPart!==inst){
+  for(const other of score[otherPart]??[])if(other.source!=='generated'&&other.start<=n.start+1e-7&&other.start+noteSoundingDuration(other)>=n.start+Math.min(.5,n.duration/2))
+   evidence.add(pc(other.pitch));
+ }
+ if(!evidence.has(h.root)||evidence.has(pc(n.pitch)))return;
+ const transpose=p.transposeSemitones??0,hand=(n.staffOverride??n.xmlStaff)===1?'right':(n.staffOverride??n.xmlStaff)===2?'left':undefined;
+ const candidates=[n.pitch-1,n.pitch+1].filter(pitch=>h.tones.has(pc(pitch))&&evidence.has(pc(pitch))&&
+   writtenInstrumentPitchPlayable(inst,pitch,p)&&instrumentPitchPlayable(inst,pitch+transpose,p)&&
+   (family!=='Bandoneon'||!hand||isBandoneonPitchPlayable(pitch+transpose,bandoneonProfileForPart(p,inst),hand)));
+ return candidates.length===1?candidates[0]:undefined;
+}
 /** Read-only analysis. Balance is a score proxy, not measured acoustic loudness. */
 export function diagnoseArrangement(p:Project,score:Score,scope:ReviewScope={}):Diagnostic[]{
  const issues:Diagnostic[]=[],phrases=phraseMeasureMap(p),roster=projectInstruments(p),dismissed=new Set(dismissedReviewIds(p));
  const from=Math.max(0,scope.from??0),to=Math.min(p.bars.length-1,scope.to??p.bars.length-1);
- const add=(instrument:Instrument,measure:number,category:DiagnosticCategory,severity:Diagnostic['severity'],message:string,noteIndex?:number,patch?:Diagnostic['patch'])=>{
+ const add=(instrument:Instrument,measure:number,category:DiagnosticCategory,severity:Diagnostic['severity'],message:string,noteIndex?:number,patch?:Diagnostic['patch'],detail:Pick<Diagnostic,'certainty'|'reason'|'noteIndices'>={})=>{
   if(measure<from||measure>to||scope.instrument&&scope.instrument!==instrument)return;
   const note=noteIndex===undefined?undefined:score[instrument]?.[noteIndex];
   const id=JSON.stringify([instrument,measure,category,message,note?[note.editId??null,note.pitch,note.start,note.duration,note.velocity??80,note.gate??null,note.articulation??null]:null]);
   if(!scope.showDismissed&&dismissed.has(id))return;
-  issues.push({id,instrument,measure,category,severity,message,noteIndex,patch});
+  const certainty=detail.certainty??(category==='pitch'?'constraint':category==='dynamics'||category==='playability'?'likely':'judgment');
+  const reason=detail.reason??(category==='pitch'?'Compared with the configured instrument or layout, not the player’s full range.':category==='dynamics'?'An outlier compared with neighboring notes; it may be intentional.':category==='balance'?'Based on score energy, not measured loudness.':category==='style'?'Compared with a style template; the written rhythm or phrasing may be intentional.':'Depends on the layout, playing technique or model assumptions.');
+  issues.push({id,instrument,measure,category,severity,message,noteIndex,patch,...detail,certainty,reason});
  };
  const soundingScore=adaptTransposedScore(score,p),transpose=p.transposeSemitones??0;
  const soundingPitch=(inst:Instrument,i:number,n:Note)=>(soundingScore[inst]?.[i]?.pitch??n.pitch)+transpose;
  const byMeasure=new Map<string,{n:Note;i:number}[]>();
+ const harmonies=new Map<string,ReturnType<typeof reviewHarmony>>();
+ const parsedHarmony=(symbol:string)=>{
+  if(!harmonies.has(symbol))harmonies.set(symbol,reviewHarmony(symbol));
+  return harmonies.get(symbol);
+ };
  for(const inst of roster){
   const notes=score[inst]??[];
-  if(instrumentFamily(inst)==='Piano')for(const issue of assessPianoPlayability(notes,p,inst,'human'))
-   add(inst,issue.measure,'playability','warning',issue.message+' · beat '+(Math.round((issue.beat+1)*100)/100));
+  if(instrumentFamily(inst)==='Piano')for(const issue of assessPianoPlayability(notes,p,inst,'human')){
+   const beat=issue.measure*p.beats+issue.beat,staff=issue.hand==='left'?2:1;
+   const noteIndices=notes.flatMap((note,i)=>partStaffForNote(note,inst,p.pianoSplitPitch??60)===staff&&
+    note.start<=beat+1e-7&&note.start+note.duration>beat+1e-7?[i]:[]);
+   add(inst,issue.measure,'playability','warning',issue.message+' · beat '+(Math.round((issue.beat+1)*100)/100),undefined,undefined,{noteIndices});
+  }
   if(instrumentFamily(inst)==='Guitar'&&(!scope.instrument||scope.instrument===inst)){
    const plan=planGuitarPassage(soundingScore[inst]??notes,{
     transpose,difficulty:p.instrumentSettings?.[inst]?.difficulty??p.difficulty??'advanced',bpm:p.bpm
@@ -61,7 +129,7 @@ export function diagnoseArrangement(p:Project,score:Score,scope:ReviewScope={}):
     const hand=staff===1?'right':staff===2?'left':undefined;
     const pitch=n.pitch+transpose;
     if(hand&&!isBandoneonPitchPlayable(pitch,model,hand)&&isBandoneonPitchPlayable(pitch,model))
-     add(inst,Math.floor((n.start+1e-7)/p.beats),'playability','warning',layout.label+': pitch unavailable on assigned '+hand+' hand (both bellows directions combined)',i);
+     add(inst,Math.floor((n.start+1e-7)/p.beats),'playability','warning',layout.label+': pitch unavailable on assigned '+hand+' hand (both bellows directions combined)',i,undefined,{certainty:'constraint',reason:'The configured layout has no button for this pitch on the assigned hand.'});
    });
   }
   notes.forEach((n,i)=>{
@@ -86,10 +154,13 @@ export function diagnoseArrangement(p:Project,score:Score,scope:ReviewScope={}):
    for(const {n,i} of entries){
     const local=n.start-bar*p.beats,v=n.velocity??80;
     const chord=chordAt(measure.chord,p.beats,local);
-    if(chord.trim()&&n.duration>=1.5&&(role==='chords'||role==='bass')&&!chordTones(chord).includes(((n.pitch%12)+12)%12)){
-     const candidate=[n.pitch-1,n.pitch+1,n.pitch-2,n.pitch+2].find(pitch=>chordTones(chord).includes(((pitch%12)+12)%12)&&writtenInstrumentPitchPlayable(inst,pitch,p)&&instrumentPitchPlayable(inst,pitch+transpose,p)&&!entries.some(x=>x.i!==i&&x.n.pitch===pitch&&Math.abs(x.n.start-n.start)<1e-7));
-     const safe=scope.includeStructural&&candidate!==undefined&&!n.gesture&&!n.stringGlissando&&!n.pianoGlissando&&!n.slideTo&&!n.approachSlideFrom&&!n.xmlTieContinuation&&!n.pianoPedalBeats&&!['Piano','Bandoneon','Guitar'].includes(instrumentFamily(inst));
-     add(inst,bar,'harmony','suggestion','Sustained accompaniment note outside the current chord; review resolution',i,safe?{pitch:candidate}:undefined);
+    const harmony=n.duration>=1.5&&(role==='chords'||role==='bass')&&chord?parsedHarmony(chord):undefined;
+    if(harmony&&!harmony.tones.has(pc(n.pitch))){
+     const correction=scope.includeStructural?retuneCandidate(p,score,roster,inst,bar,i,chord,harmony):undefined;
+     add(inst,bar,'harmony','suggestion','Sustained accompaniment note outside the current chord; review resolution',i,
+      correction===undefined?undefined:{pitch:correction},{certainty:correction===undefined?'judgment':'likely',
+       reason:correction===undefined?'The chord may be inferred; a suspension, chromatic line or deliberate dissonance can be valid.':
+        'One neighboring chord tone is supported by other written parts. Audition it; it may still be intentional.'});
     }
     const previous=entries.filter(x=>x.n.start<n.start&&n.start-x.n.start<=1.5).sort((a,b)=>b.n.start-a.n.start)[0];
     const following=entries.filter(x=>x.n.start>n.start&&x.n.start-n.start<=1.5).sort((a,b)=>a.n.start-b.n.start)[0];
@@ -149,6 +220,43 @@ export function diagnoseArrangement(p:Project,score:Score,scope:ReviewScope={}):
  }
  return issues;
 }
+/** Context for a finding without changing its stable dismissal ID. */
+export function arrangementFindingContext(p:Project,score:Score,issue:Diagnostic,soundingScore:Score){
+ const note=issue.noteIndex===undefined?undefined:score[issue.instrument]?.[issue.noteIndex];
+ if(!note)return '';
+ const sounding=issue.noteIndex===undefined?note:soundingScore[issue.instrument]?.[issue.noteIndex]??note;
+ const transpose=p.transposeSemitones??0;
+ const beat=note.start-issue.measure*p.beats;
+ const timing='Beat '+Number((beat+1).toFixed(3));
+ if(issue.category==='pitch'){
+  const [lo,hi]=instrumentRange(issue.instrument,p);
+  return timing+' · sounding '+midiName(sounding.pitch+transpose)+' · configured range '+midiName(lo)+'–'+midiName(hi);
+ }
+ const chord=issue.category==='harmony'?chordAt(p.bars[issue.measure]?.chord??'',p.beats,beat):'';
+ return timing+' · '+midiName(note.pitch)+(chord?' · chord '+chord:'');
+}
+
+export function arrangementReviewReport(p:Project,score:Score,findings:readonly Diagnostic[],filterSummary:string){
+ const soundingScore=adaptTransposedScore(score,p);
+ const counts=new Map<string,number>();
+ for(const issue of findings)counts.set(issue.category,(counts.get(issue.category)??0)+1);
+ return [
+  'Arrangement review: '+p.title.replace(/\s+/g,' ').trim(),
+  filterSummary,
+  findings.length+' findings'+(counts.size?' · '+[...counts].map(([category,count])=>category+': '+count).join(', '):''),
+  'Findings are diagnostic hints. Style and balance are estimates, not measured audio or proof of a musical error.',
+  '',
+  ...findings.map(issue=>{
+   const note=arrangementFindingContext(p,score,issue,soundingScore);
+   const patch=issue.patch?' · Proposed: '+Object.entries(issue.patch).map(([key,value])=>key+': '+(typeof value==='number'?Number(value.toFixed(3)):value)).join(', '):'';
+   const voicing=issue.voicing?' · Proposed pitches (MIDI): '+issue.voicing.pitches.join(', '):'';
+   const certainty=issue.certainty?' · '+REVIEW_CERTAINTY_LABELS[issue.certainty]+(issue.reason?' ('+issue.reason+')':''):'';
+   return 'M'+(issue.measure+1)+' · '+issue.instrument+' · '+issue.category+' · '+issue.severity+' · '+issue.message+(note?' · '+note:'')+certainty+patch+voicing;
+  }),
+  ''
+ ].join('\n');
+}
+
 /** Use the same protection rule in the dialog and at the mutation boundary. */
 export function canRefineArrangementFinding(p:Project,score:Score,issue:Diagnostic,allowProtected=false):boolean{
  if((!issue.patch&&!issue.voicing)||issue.noteIndex===undefined||dismissedReviewIds(p).includes(issue.id))return false;
@@ -169,7 +277,7 @@ export function canRefineArrangementFinding(p:Project,score:Score,issue:Diagnost
 
 /** Apply only explicitly selected patches; positions are from the analyzed source,
  * not from the sorted score returned after the first measure edit. */
-export function refineArrangement(p:Project,score:Score,findings:readonly Diagnostic[],allowProtected=false):Project{
+export function refineArrangement(p:Project,score:Score,findings:readonly Diagnostic[],allowProtected=false,changes?:MusicalEditChanges):Project{
  let next=p,current=score;
  const groups=new Map<string,Diagnostic[]>();
  for(const issue of findings){
@@ -202,6 +310,25 @@ export function refineArrangement(p:Project,score:Score,findings:readonly Diagno
    throw Error('Selected fixes would create a duplicate attack. Apply fewer fixes and rescan.');
   next=replaceInstrumentMeasure(next,current,instrument,measure,notes,unchanged);
   current=next.generatedScore!;
+  if(changes){
+   const after=(current[instrument]??[]).filter(n=>Math.floor((n.start+1e-7)/p.beats)===measure);
+   notes.map((n,i)=>({n,before:original[i]})).sort((a,b)=>a.n.start-b.n.start||a.n.pitch-b.n.pitch)
+    .forEach(({n,before},i)=>{if(!unchanged.has(n)&&after[i])changes.modified.push({before,after:after[i]});});
+  }
  }
  return next;
+}
+
+/** Stage exactly one checked finding in the existing musical-edit transaction. */
+export function previewArrangementFinding(p:Project,score:Score,issue:Diagnostic):MusicalEditResult|undefined{
+ const changes:MusicalEditChanges={added:[],modified:[],deleted:[]};
+ const after=refineArrangement(p,score,[issue],true,changes);
+ if(after===p||!changes.modified.length)return;
+ const resultScore=after.generatedScore!;
+ const keys=editPartNoteKeys(resultScore[issue.instrument]??[]);
+ return {project:after,score:resultScore,keys:changes.modified.flatMap(({after})=>keys.has(after)?[keys.get(after)!]:[]),
+  count:changes.modified.length,affectedMeasures:[issue.measure],
+  description:issue.category==='harmony'&&issue.patch?.pitch!==undefined?'Retune to '+midiName(issue.patch.pitch):'Arrangement review · '+issue.category,
+  warnings:issue.reason?[issue.reason]:[],changes,
+  ...(!canRefineArrangementFinding(p,score,issue)?{protectedShiftMeasures:[issue.measure]}:{})};
 }

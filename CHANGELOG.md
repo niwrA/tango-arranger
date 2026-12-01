@@ -1,3 +1,13 @@
+## [Feature] Arrangement review previews (2026-12-01)
+
+- Filter findings by certainty, open the exact notes (including ties), and hear the original and proposed change in the Note Editor preview. Nothing changes until Apply.
+- Export visible findings as a text report, or show the text for manual copying. Dismiss selected works on protected and advisory findings without editing their notes.
+
+## Arrangement review accuracy (2026-12-01)
+
+- Harmony checks recognize supported suspended, extended and slash chords. With pitch changes enabled, a retune preview requires a unique neighboring chord tone supported by other written parts. Ties, chromatic movement and uncertain cases remain advisory.
+- Pitch findings show the affected note and configured range. The toolbar review uses the Arrangement selection for its instrument and measure scope. Changing the filters clears selections so hidden fixes are not applied.
+
 ## Imported violin technique (2026-12-01)
 
 - Unmarked imported violin notes default to arco in playback, Tutor and **Plan Bowing**, even when generated accompaniment in the same bar uses pizzicato. Explicit note-level pizzicato and arco are preserved.
