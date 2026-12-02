@@ -1,3 +1,7 @@
+## Bow volume reset options (2026-12-02)
+
+- Clear only Bow volume presets, or explicitly clear all bow expression, including recorded or imported expression. Both can be previewed and undone.
+
 ## [Feature] Bow volume for selected notes (2026-12-02)
 
 - In Note Editor, choose **Dynamics → Bow volume**. Shape a held note with independent Bow speed and Bow pressure controls. Try **Cry** for a late swell and a soft release, or choose Swell, Fade or Even.

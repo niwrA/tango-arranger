@@ -23,7 +23,7 @@ test('Phone note actions preview a slide, bind notes in one bow and set dynamics
  const project={version:1,title:'Violin edits',bpm:110,beats:4,profile:'traditional',
   instruments:['Violin I'],bars:[{section:'A',chord:'Am',melody:[]}],
   roles:{A:{'Violin I':'melody'}},protectedBars:{},transposeSemitones:0,
-  generatedScore:{'Violin I':[{pitch:69,start:0,duration:1,technique:'arco'},{pitch:72,start:1,duration:1,technique:'arco'},{pitch:74,start:2,duration:1,technique:'arco'}]}};
+  generatedScore:{'Violin I':[{pitch:69,start:0,duration:1,technique:'arco'},{pitch:72,start:1,duration:1,technique:'arco'},{pitch:74,start:2,duration:1,technique:'arco',bowExpression:.67}]}};
  await page.goto(origin);
  await button('Open project file').click();
  await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
@@ -84,11 +84,16 @@ test('Phone note actions preview a slide, bind notes in one bow and set dynamics
  await edit.getByRole('button',{name:'Apply',exact:true}).click();
  assert.equal(await speed.inputValue(),'94');
  assert.equal(await pressure.inputValue(),'66');
- await page.locator('summary[aria-label="File operations"]').click();
- const download=page.waitForEvent('download');
- await button('Save as JSON (.tango.json)').click();
- const saved=JSON.parse(await readFile(await (await download).path(),'utf8'));
- const written=saved.generatedScore['Violin I'];
+ const saveNotes=async()=>{
+  const menu=page.locator('summary[aria-label="File operations"]');
+  if(!await menu.evaluate(el=>el.parentElement.open))await menu.click();
+  const download=page.waitForEvent('download');
+  await button('Save as JSON (.tango.json)').click();
+  const saved=JSON.parse(await readFile(await (await download).path(),'utf8'));
+  if(await menu.evaluate(el=>el.parentElement.open))await menu.click();
+  return saved.generatedScore['Violin I'];
+ };
+ const written=await saveNotes();
  assert.deepEqual(written.map(n=>[n.pitch,n.start,n.duration]),[[69,0,1],[72,1,1],[74,2,1]]);
  assert.deepEqual(written[0].stringGlissando,{interval:3,beats:1});
  assert.deepEqual(written.slice(0,2).map(n=>n.bowGroup?.role),['start','stop']);
@@ -98,5 +103,22 @@ test('Phone note actions preview a slide, bind notes in one bow and set dynamics
  assert.deepEqual(written.slice(0,2).map(n=>n.bowedNoteVolume),Array(2).fill({shape:'cry',speed:94,pressure:66}));
  assert.ok(written[0].bowExpressionCurve[2].pressure>2*written[0].bowExpressionCurve[0].pressure);
  assert.equal(written[2].bowExpressionCurve,undefined);
+ assert.equal(written[2].bowExpression,.67);
+ await edit.getByRole('combobox',{name:'Editing target'}).selectOption('measures');
+ const shape=bowVolume.getByRole('combobox',{name:'Volume shape'});
+ const applyReset=async label=>{
+  await shape.selectOption({label});
+  assert.equal(await bowVolume.getByRole('slider').count(),0);
+  await bowVolume.getByRole('button',{name:'Preview',exact:true}).click();
+  await edit.getByRole('button',{name:'Apply',exact:true}).click();
+ };
+ await applyReset('Clear Bow volume preset');
+ const afterPreset=await saveNotes();
+ assert.ok(afterPreset.slice(0,2).every(n=>n.bowExpressionCurve===undefined&&n.bowedNoteVolume===undefined));
+ assert.equal(afterPreset[2].bowExpression,.67);
+ await applyReset('Clear all bow expression');
+ assert.equal((await saveNotes())[2].bowExpression,undefined);
+ await button('Undo').click();
+ assert.equal((await saveNotes())[2].bowExpression,.67);
  assert.deepEqual(errors,[]);
 });

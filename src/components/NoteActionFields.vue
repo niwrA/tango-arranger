@@ -43,7 +43,8 @@ function change(name:string,event:Event){
     <path d="M2 3v34h120" stroke="currentColor" opacity=".35" fill="none"/>
     <polyline :points="volumeCurve" transform="translate(2 1)" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
    </svg>
-   <small v-if="modelValue.shape==='none'">Remove bow volume automation from the selected notes. Written dynamics stay.</small>
+   <small v-if="modelValue.shape==='none'">Remove Bow volume presets only. Recorded, imported or otherwise edited expression stays.</small>
+   <small v-else-if="modelValue.shape==='clear-all'">Remove all bow volume automation, including recorded and imported expression. Written dynamics stay. You can undo this.</small>
    <small v-else>Speed shapes each note; pressure sets the overall intensity. Playback only.<template v-if="customBowCurve"> Replaces existing bow automation.</template></small>
   </div>
   <small v-if="showWrittenPitchHint" class="hint note-action-pitch-hint">Pitches here are written pitches, before register adjustments.</small>

@@ -54,7 +54,7 @@ export const noteFieldActions=(category:EditCategory,inst:Instrument):EditAction
  .map(d=>({value:prefix+d.id,label:d.label,title:d.label}));
 export function noteFieldActionRequiresSingle(value:string){return definition(value)?.single===true;}
 
-const none='none';
+const none='none', clearAllBowExpression='clear-all';
 const option=(value:string,label=value)=>({value,label});
 const choices=(values:readonly (string|number)[])=>values.map(v=>option(String(v)));
 const optional=(values:Field['choices'],label='None')=>[option(none,label),...(values??[])];
@@ -121,8 +121,9 @@ export function noteActionInputs(value:string,c:NoteFieldContext,p:NoteActionPar
  const noteTime=()=>numeric('beats','Time to destination (quarter beats)',.125,remaining(c),.125,'Use written note length');
  switch(d.id){
  case 'bow-volume':return [
-  field('shape','Volume shape',[...BOWED_VOLUME_SHAPES,option(none,'Clear bow volume')]),
-  ...(p.shape&&p.shape!==none?[
+  field('shape','Volume shape',[...BOWED_VOLUME_SHAPES,option(none,'Clear Bow volume preset'),
+   option(clearAllBowExpression,'Clear all bow expression')]),
+  ...(BOWED_VOLUME_SHAPES.some(shape=>shape.value===p.shape)?[
    {...numeric('speed','Bow speed',0,100),slider:true},
    {...numeric('pressure','Bow pressure',0,100),slider:true}
   ]:[])
@@ -229,8 +230,13 @@ export function prepareNoteActionField(value:string,c:NoteFieldContext,p:NoteAct
  switch(d.id){
  case 'bow-volume':{
   const shape=choice('shape');
-  if(shape===none){
-   delete next.bowedNoteVolume;delete next.bowExpression;delete next.bowExpressionCurve;
+  if(shape===none||shape===clearAllBowExpression){
+   // A curve without matching settings may have come from recording, import
+   // or a subsequent edit. Clear it only when the musician chooses "all".
+   if(shape===clearAllBowExpression||matchingBowedNoteVolume(n.bowedNoteVolume,n.bowExpressionCurve)){
+    delete next.bowExpression;delete next.bowExpressionCurve;
+   }
+   delete next.bowedNoteVolume;
    break;
   }
   const style=family(c)==='Violin'?effectiveViolinTechnique(c.project,c.instrument,Math.floor(n.start/c.project.beats)):undefined;
