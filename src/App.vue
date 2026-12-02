@@ -6973,7 +6973,7 @@ watch([noteEditorTab,quickSplit],()=>{void nextTick(()=>refreshNoteGridViewport(
 watch(noteWorkspaceViewport,viewport=>{if(viewport?.source!=='grid')void nextTick(()=>refreshNoteGridViewport(true));});
 const quickPreview=ref((()=>{try{return localStorage.getItem('tango-musical-edit-preview')!=='false';}catch{return true;}})());
 watch(quickPreview,v=>{try{localStorage.setItem('tango-musical-edit-preview',String(v));}catch{}});
-const quickDraft=shallowRef<{base:Project;result:MusicalEditResult;selectMovedNote?:boolean;deleteAndShift?:boolean;reviewFinding?:boolean}|null>(null);
+const quickDraft=shallowRef<{base:Project;result:MusicalEditResult;selectMovedNote?:boolean;deleteAndShift?:boolean;reviewFinding?:boolean;compareAudition?:boolean}|null>(null);
 const quickRippleApproval=ref(false);
 const quickPreviewRegion=ref<HTMLElement>();
 const quickRippleError=ref<{message:string;surface:'toolbar'|'selection'}>();
@@ -7191,7 +7191,7 @@ function applyQuickNote(value:string,entry?:NoteEntryEdit,override?:EditSelectio
   const selection=override??quickSelection.value;
   if(category==='create'&&(value==='replace'||brush?.replace)&&!quickPreview.value&&!window.confirm('Replace editable notes in the selected range?'))return;
   const result=executeMusicalEdit({project:base,score:sourceScore.value,instrument:noteInst.value,selection,role:quickRole.value==='inherit'?undefined:quickRole.value,duration:noteLength.value==='auto'?undefined:noteLength.value,entry:category==='create'&&value==='insert'?snapEditorEntry(entry??{bar:selectedBar.value,beat:quickBeat.value-1,pitch:quickPitch.value}):entry,brush,includeProtected:quickGuitarIncludeProtected.value,parameters:isNoteFieldAction(value)?quickNoteFieldParameters.value:undefined},category,value);
-  quickDraft.value={base,result};
+  quickDraft.value={base,result,compareAudition:value==='set-field:bow-volume'};
   if(!quickPreview.value&&!guitarScoreEdit(category,value))commitQuickDraft();
   return true;
  }catch(error){quickCommandError.value=error instanceof Error?error.message:String(error);message.value='Musical edit rejected: '+quickCommandError.value;return false;}
@@ -9679,8 +9679,11 @@ async function homePractise(inst:Instrument){
     <small v-if="quickDraft.deleteAndShift">Later notes and their lyrics move in this part only. Chord symbols and other parts stay unchanged.</small>
     <label v-if="quickDraft.result.protectedShiftMeasures?.length"><input v-model="quickRippleApproval" type="checkbox"/> Include protected notes and measures ({{quickDraft.result.protectedShiftMeasures.length}})</label>
     <label><input v-model="quickAuditionAccompaniment" type="checkbox"/> With accompaniment</label>
-    <button v-if="quickDraft.reviewFinding" type="button" class="secondary" @click="auditionQuickDraft(true)">{{quickAuditionPlaying?'Stop':'▶ Original'}}</button>
-    <button type="button" class="secondary" @click="auditionQuickDraft()">{{quickAuditionPlaying?'Stop':quickDraft.reviewFinding?'▶ Proposed':'▶ Audition'}}</button>
+    <button v-if="quickAuditionPlaying" type="button" class="secondary" @click="stopQuickAudition">Stop</button>
+    <template v-else>
+     <button v-if="quickDraft.reviewFinding||quickDraft.compareAudition" type="button" class="secondary" @click="auditionQuickDraft(true)">▶ Original</button>
+     <button type="button" class="secondary" @click="auditionQuickDraft()">{{quickDraft.reviewFinding||quickDraft.compareAudition?'▶ Proposed':'▶ Audition'}}</button>
+    </template>
     <button type="button" class="secondary" @click="quickDraft=null">Cancel</button><button type="button" class="primary" :disabled="!!quickDraft.result.protectedShiftMeasures?.length&&!quickRippleApproval" @click="commitQuickDraft">Apply</button>
    </div>
   </div>

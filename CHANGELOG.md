@@ -1,3 +1,8 @@
+## [Feature] Bow volume for selected notes (2026-12-02)
+
+- In Note Editor, choose **Dynamics → Bow volume**. Shape a held note with independent Bow speed and Bow pressure controls. Try **Cry** for a late swell and a soft release, or choose Swell, Fade or Even.
+- Preview the sound before applying it to the selection. This is playback shaping; it does not add markings to the printed score.
+
 ## [Feature] Violin slides and one-bow phrasing (2026-12-02)
 
 - Select a bowed note and choose **Style & expression → Slide to next note** to reach the next adjacent pitch without rewriting either note.
