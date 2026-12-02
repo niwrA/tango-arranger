@@ -54,6 +54,36 @@ test('Phone note actions preview a slide, bind notes in one bow and set dynamics
  await edit.getByRole('checkbox',{name:'Preview',exact:true}).filter({visible:true}).uncheck();
  await edit.getByLabel('Selection options').click();
  await settings.getByRole('button',{name:'Run',exact:true}).click();
+ // Compare the held-note shape through the same renderer as arrangement playback.
+ await page.evaluate(()=>{
+  globalThis.bowAutomationProbe=[];
+  const ramp=AudioParam.prototype.linearRampToValueAtTime;
+  AudioParam.prototype.linearRampToValueAtTime=function(value,at){
+   if(value>=.25&&value<=1.5)globalThis.bowAutomationProbe.push({value,at});
+   return ramp.call(this,value,at);
+  };
+ });
+ await category.selectOption('dynamics');await action.selectOption({label:'Bow volume'});
+ const bowVolume=edit.getByRole('group',{name:'Bow volume'});
+ const speed=bowVolume.getByRole('slider',{name:'Bow speed'});
+ const pressure=bowVolume.getByRole('slider',{name:'Bow pressure'});
+ for(const [slider,value] of [[speed,'94'],[pressure,'66']]){
+  await slider.evaluate((input,v)=>{input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}));},value);
+ }
+ assert.equal(await speed.getAttribute('aria-valuetext'),'94 percent');
+ assert.equal(await pressure.getAttribute('aria-valuetext'),'66 percent');
+ await edit.getByLabel('Selection options').click();
+ await edit.getByRole('checkbox',{name:'Preview',exact:true}).filter({visible:true}).check();
+ await edit.getByLabel('Selection options').click();
+ await bowVolume.getByRole('button',{name:'Preview',exact:true}).click();
+ await edit.getByText(/^Preview · Bow volume/).waitFor();
+ assert.equal(await edit.getByRole('button',{name:'▶ Original',exact:true}).count(),1);
+ await edit.getByRole('button',{name:'▶ Proposed',exact:true}).click();
+ await page.waitForFunction(()=>globalThis.bowAutomationProbe.some(event=>event.value>1.16&&event.value<1.3));
+ await edit.getByRole('button',{name:'Stop',exact:true}).click();
+ await edit.getByRole('button',{name:'Apply',exact:true}).click();
+ assert.equal(await speed.inputValue(),'94');
+ assert.equal(await pressure.inputValue(),'66');
  await page.locator('summary[aria-label="File operations"]').click();
  const download=page.waitForEvent('download');
  await button('Save as JSON (.tango.json)').click();
@@ -65,5 +95,8 @@ test('Phone note actions preview a slide, bind notes in one bow and set dynamics
  assert.equal(written[0].bowGroup.id,written[1].bowGroup.id);
  assert.deepEqual(written.slice(0,2).map(n=>n.velocity),[103,103]);
  assert.equal(written[2].bowGroup,undefined);
+ assert.deepEqual(written.slice(0,2).map(n=>n.bowedNoteVolume),Array(2).fill({shape:'cry',speed:94,pressure:66}));
+ assert.ok(written[0].bowExpressionCurve[2].pressure>2*written[0].bowExpressionCurve[0].pressure);
+ assert.equal(written[2].bowExpressionCurve,undefined);
  assert.deepEqual(errors,[]);
 });

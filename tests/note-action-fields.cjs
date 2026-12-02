@@ -75,3 +75,33 @@ test('piano gestures and bellows pressure do not overwrite unrelated score data'
  assert.equal(flattened.bellowsDirection,'push');
  assert.equal(noteActionInputs('set-field:shake',b,{mode:'explicit'})[1].min,3);
 });
+test('bow volume independently shapes speed and pressure, without editing written dynamics',()=>{
+ const {bowedNoteVolumeCurve,matchingBowedNoteVolume}=load('src/bowedNoteVolume.ts');
+ const {bellowsPressureFromText,bellowsPressureText,validBellowsPressureCurve}=load('src/bellowsPressureCurve.ts');
+ const {draftAuditionEvents}=load('src/editAudition.ts');
+ const notes=[{...violin[0],subito:'p',vibrato:true,velocity:85},violin[1],violin[2]];
+ const selected=notes.slice(0,2);
+ const params={shape:'cry',speed:'94',pressure:'66'};
+ const r=transaction('Violin I',notes,'dynamics','bow-volume',params,selected);
+ const edited=r.score['Violin I'];
+ for(const [i,n] of edited.slice(0,2).entries()){
+  const curve=n.bowExpressionCurve;
+  assert.ok(validBellowsPressureCurve(curve));
+  assert.ok(curve[2].pressure>curve[0].pressure*2);
+  assert.ok(curve[2].pressure>curve.at(-1).pressure*2);
+  assert.deepEqual([n.pitch,n.duration,n.start,n.velocity,n.subito,n.vibrato],['pitch','duration','start','velocity','subito','vibrato'].map(k=>selected[i][k]));
+  assert.deepEqual(matchingBowedNoteVolume(n.bowedNoteVolume,bellowsPressureFromText(bellowsPressureText(curve))),n.bowedNoteVolume);
+ }
+ assert.deepEqual(defaultNoteActionParameters('set-field:bow-volume',ctx('Violin I',edited.slice(0,2))),params);
+ assert.deepEqual(edited[2],notes[2]);
+ const full=bowedNoteVolumeCurve({shape:'cry',speed:94,pressure:66});
+ const slower=bowedNoteVolumeCurve({shape:'cry',speed:40,pressure:66});
+ const lighter=bowedNoteVolumeCurve({shape:'cry',speed:94,pressure:20});
+ assert.ok(full[2].pressure-slower[2].pressure>full[0].pressure-slower[0].pressure,'Speed chiefly drives the swell');
+ assert.ok(full.every((p,i)=>p.pressure>lighter[i].pressure),'Pressure changes the level throughout');
+ assert.deepEqual(draftAuditionEvents(project,r.score,'Violin I',0,0,1).events[0].note.bowExpressionCurve,full);
+ assert.throws(()=>transaction('Violin I',notes,'dynamics','bow-volume',params),/Leave pizzicato/);
+ assert.throws(()=>transaction('Violin I',notes,'dynamics','bow-volume',{...params,speed:'120'},selected),/valid bow speed/i);
+ const clear=transaction('Violin I',edited,'dynamics','bow-volume',{shape:'none'},edited.slice(0,2));
+ assert.ok(clear.score['Violin I'].slice(0,2).every(n=>!n.bowExpressionCurve&&!n.bowedNoteVolume));
+});

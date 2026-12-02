@@ -1,3 +1,6 @@
+import {BOWED_VOLUME_DEFAULT,BOWED_VOLUME_SHAPES,bowedNoteVolumeCurve,isBowedNoteVolume,matchingBowedNoteVolume} from './bowedNoteVolume';
+import {effectiveViolinTechnique} from './phrasePlan';
+import {resolveNoteStringTechnique,usesPizzicatoBank} from './pizzicatoSamples';
 import {authoritativeBandoneonLayoutForPart} from './bandoneon';
 import {validBellowsPressureCurve} from './bellowsPressureCurve';
 import {ARTICULATION_GATES,DYNAMIC_MARKS,editablePitchRange,instrumentFamily,midiName,writtenInstrumentPitchPlayable,type Instrument,type Note,type Project} from './music';
@@ -7,13 +10,14 @@ import {GESTURE_PRESETS,createTangoGesture,validateGesture,type GesturePreset} f
 
 export type NoteActionParameters=Record<string,string>;
 export type NoteFieldContext={project:Project;instrument:Instrument;notes:readonly Note[]};
-type Field={name:string;label:string;choices?:{value:string;label:string}[];min?:number;max?:number;step?:number;placeholder?:string};
+type Field={slider?:boolean;name:string;label:string;choices?:{value:string;label:string}[];min?:number;max?:number;step?:number;placeholder?:string};
 type Family=ReturnType<typeof instrumentFamily>;
 type Definition={id:string;category:EditCategory;label:string;families?:readonly Family[];except?:readonly Family[];single?:boolean};
 
 const bowed=['Violin','Contrabass'] as const;
 const strings=[...bowed,'Guitar'] as const;
 const definitions:readonly Definition[]=[
+ {id:'bow-volume',category:'dynamics',label:'Bow volume',families:bowed},
  {id:'base-velocity',category:'dynamics',label:'Base velocity'},
  {id:'subito',category:'dynamics',label:'Subito dynamic'},
  {id:'swell',category:'dynamics',label:'Swell to velocity',except:['Piano']},
@@ -116,6 +120,13 @@ export function noteActionInputs(value:string,c:NoteFieldContext,p:NoteActionPar
  if(!d||!permits(d,c.instrument)||d.single&&c.notes.length!==1)return [];
  const noteTime=()=>numeric('beats','Time to destination (quarter beats)',.125,remaining(c),.125,'Use written note length');
  switch(d.id){
+ case 'bow-volume':return [
+  field('shape','Volume shape',[...BOWED_VOLUME_SHAPES,option(none,'Clear bow volume')]),
+  ...(p.shape&&p.shape!==none?[
+   {...numeric('speed','Bow speed',0,100),slider:true},
+   {...numeric('pressure','Bow pressure',0,100),slider:true}
+  ]:[])
+ ];
  case 'base-velocity':return [numeric('value','Base velocity (1–127)',1,127)];
  case 'gate':return [numeric('value','Sounding length (%)',1,100)];
  case 'subito':return [field('value','Subito dynamic',optional(choices(DYNAMIC_MARKS)))];
@@ -152,6 +163,12 @@ export function noteActionInputs(value:string,c:NoteFieldContext,p:NoteActionPar
 export function defaultNoteActionParameters(value:string,c:NoteFieldContext):NoteActionParameters{
  const read=(value:(n:Note)=>number|string|undefined)=>uniform(c.notes,value);
  switch(definition(value)?.id){
+ case 'bow-volume':{
+  const prior=c.notes.map(n=>matchingBowedNoteVolume(n.bowedNoteVolume,n.bowExpressionCurve));
+  const first=prior[0];
+  const settings=first&&prior.every(v=>v?.shape===first.shape&&v.speed===first.speed&&v.pressure===first.pressure)?first:BOWED_VOLUME_DEFAULT;
+  return {shape:settings.shape,speed:String(settings.speed),pressure:String(settings.pressure)};
+ }
  case 'base-velocity':return {value:read(n=>n.velocity??80)};
  case 'gate':return {value:read(n=>Math.round((n.gate??(n.articulation?ARTICULATION_GATES[n.articulation]:.9))*100))};
  case 'subito':return {value:read(n=>n.subito)};
@@ -210,6 +227,21 @@ export function prepareNoteActionField(value:string,c:NoteFieldContext,p:NoteAct
  const next={...n};
  const setOptional=<K extends keyof Note>(key:K,v:Note[K]|undefined)=>{if(v===undefined)delete next[key];else next[key]=v;};
  switch(d.id){
+ case 'bow-volume':{
+  const shape=choice('shape');
+  if(shape===none){
+   delete next.bowedNoteVolume;delete next.bowExpression;delete next.bowExpressionCurve;
+   break;
+  }
+  const style=family(c)==='Violin'?effectiveViolinTechnique(c.project,c.instrument,Math.floor(n.start/c.project.beats)):undefined;
+  if(n.technique==='pizzicato'||!n.bowGroup&&usesPizzicatoBank(c.instrument,resolveNoteStringTechnique(c.instrument,n,style)))throw Error('Bow volume needs bowed notes. Leave pizzicato notes out of the selection.');
+  const settings={shape,speed:number('speed',true,true),pressure:number('pressure',true,true)};
+  if(!isBowedNoteVolume(settings))throw Error('Choose a valid bow volume shape.');
+  next.bowedNoteVolume=settings;
+  next.bowExpressionCurve=bowedNoteVolumeCurve(settings);
+  next.bowExpression=next.bowExpressionCurve[0].pressure;
+  break;
+ }
  case 'base-velocity':next.velocity=number('value',true,true);break;
  case 'gate':next.gate=number('value',true,true)!/100;break;
  case 'subito':{const v=choice();setOptional('subito',v===none?undefined:v as Note['subito']);break;}
@@ -220,7 +252,9 @@ export function prepareNoteActionField(value:string,c:NoteFieldContext,p:NoteAct
  case 'piano-finger':{const v=choice();setOptional('pianoFinger',v===none?undefined:Number(v) as Note['pianoFinger']);break;}
  case 'technique':{
   const v=choice();setOptional('technique',v===none?undefined:v as Note['technique']);
-  if(v==='pizzicato'){delete next.stringGlissando;delete next.bowedTremolo;delete next.gesture;delete next.slideTo;delete next.approachSlideFrom;delete next.bowDirection;}
+  if(v==='pizzicato'){
+   if(matchingBowedNoteVolume(next.bowedNoteVolume,next.bowExpressionCurve)){delete next.bowedNoteVolume;delete next.bowExpression;delete next.bowExpressionCurve;}
+   delete next.stringGlissando;delete next.bowedTremolo;delete next.gesture;delete next.slideTo;delete next.approachSlideFrom;delete next.bowDirection;}
   break;
  }
  case 'vibrato':
