@@ -122,3 +122,35 @@ test('Phone note actions preview a slide, bind notes in one bow and set dynamics
  assert.equal((await saveNotes())[2].bowExpression,.67);
  assert.deepEqual(errors,[]);
 });
+
+test('Contrabass low E sits by the staff and selects sounding E1 in Score',async t=>{
+ const context=await browser.newContext({hasTouch:true,viewport:{width:390,height:844},serviceWorkers:'block'});
+ t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const page=await context.newPage();
+ const project={version:1,title:'Low bass',bpm:110,beats:4,profile:'traditional',
+  instruments:['Contrabass'],bars:[{section:'A',chord:'Em',melody:[]}],
+  roles:{A:{Contrabass:'bass'}},protectedBars:{},transposeSemitones:0,
+  generatedScore:{Contrabass:[{pitch:31,start:0,duration:1},{pitch:28,start:1,duration:1}]}};
+ await page.goto(origin);
+ await page.getByRole('button',{name:'Open project file',exact:true}).click();
+ await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
+  name:'low-bass.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))
+ });
+ await page.getByRole('navigation',{name:'Main work areas'}).getByRole('button',{name:'Note editor',exact:true}).click();
+ await page.getByRole('tab',{name:'Score',exact:true}).click();
+ const panel=page.locator('#note-panel-score');
+ const head=panel.locator('.vf-notehead').nth(1);
+ await head.waitFor();
+ const {distance,spacing}=await head.evaluate(element=>{
+  const svg=element.closest('svg');
+  const lines=[...svg.querySelectorAll('.vf-stave path')].slice(0,5).map(line=>line.getBoundingClientRect().y);
+  const box=element.getBoundingClientRect();
+  return {distance:box.y+box.height/2-lines.at(-1),spacing:lines[1]-lines[0]};
+ });
+ assert.ok(distance>0&&Math.abs(distance/spacing-1)<0.2,'E1 uses the first ledger line, not the concert-pitch stack');
+ await head.click();
+ await page.getByRole('tab',{name:'Edit',exact:true}).click();
+ const selected=page.locator('.note-event-button[aria-pressed=true]');
+ assert.match(await selected.innerText(),/E1/);
+});

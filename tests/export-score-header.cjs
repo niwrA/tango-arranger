@@ -8,7 +8,8 @@ class TestZip{
   file(name,content){this.files[name]=content;return this;}
   async generateAsync(){return {files:this.files};}
 }
-const load=createDomainLoader({imports:{jszip:{default:TestZip}}});
+const {DOMParser}=require('@xmldom/xmldom');
+const load=createDomainLoader({imports:{jszip:{default:TestZip}},globals:{DOMParser}});
 const music=load('src/music.ts');
 const io=load('src/io.ts',{'./tempoExpressions':load('src/tempoExpressions.ts'),'./music':music});
 (async()=>{
@@ -47,5 +48,32 @@ const io=load('src/io.ts',{'./tempoExpressions':load('src/tempoExpressions.ts'),
   assert.match(bundle.files['README.txt'],/Song: Vals & <Tango>\nTempo: 108 quarter notes per minute/);
   const untitled=music.blankProject({title:'',bpm:92,beats:4,measures:2});
   assert.match(io.exportMusicXml(untitled,music.generate(untitled)),/<work-title>Untitled Tango<\/work-title>/);
+  const bass='Contrabass';
+  const low=music.blankProject({title:'Low bass',bpm:108,beats:4,measures:2});
+  low.instruments=[bass,'Piano'];
+  const notes=[{pitch:28,start:0,duration:1},{pitch:31,start:3,duration:2},{pitch:55,start:6,duration:1}];
+  const bassScore={[bass]:notes,Piano:[{pitch:40,start:0,duration:1}]};
+  const {parseMusicXmlDetailed}=load('src/musicXmlImport.ts');
+  const {readScoreEntryNotation,scoreStaffSteps,scoreEntryPitch}=load('src/scoreEntry.ts');
+  const bassPreview=io.exportMusicXml(low,bassScore,{onlyInstrument:bass,engravingPreview:true});
+  assert.match(bassPreview,/<clef><sign>F<\/sign><line>4<\/line><clef-octave-change>-1<\/clef-octave-change><\/clef>/);
+  assert.doesNotMatch(bassPreview,/<transpose>/,'the preview octave clef already shifts the display');
+  assert.match(bassPreview,/<pitch><step>E<\/step><octave>1<\/octave><\/pitch>/);
+  const combinedPreview=io.exportMusicXml(low,bassScore,{engravingPreview:true});
+  assert.equal((combinedPreview.match(/<clef-octave-change>/g)||[]).length,1,'piano bass clef remains unchanged');
+  const parsedPreview=readScoreEntryNotation(new DOMParser().parseFromString(bassPreview,'application/xml'));
+  assert.equal(scoreStaffSteps(parsedPreview[0],1,'E',1,0),-2,'the low E sits on the first ledger line below the staff');
+  assert.equal(scoreEntryPitch(parsedPreview[0],1,-2,0,0),28,'a click at the octave-clef E enters sounding E1');
+  assert.equal(scoreEntryPitch(parsedPreview[1],1,-2,0,0),28,'the clef remains active across measures');
+  const exportedBass=io.exportMusicXml(low,bassScore,{onlyInstrument:bass});
+  assert.match(exportedBass,/<pitch><step>E<\/step><octave>2<\/octave><\/pitch>/);
+  assert.match(exportedBass,/<octave-change>-1<\/octave-change>/);
+  assert.doesNotMatch(exportedBass,/<clef-octave-change>/,'MusicXML uses the normal written transposition, not both octave mechanisms');
+  const imported=parseMusicXmlDetailed(exportedBass).parts[0].notes;
+  assert.deepEqual(imported.map(n=>[n.pitch,n.start,n.duration,Boolean(n.xmlTieContinuation)]),
+    [[28,0,1,false],[31,3,1,false],[31,4,1,true],[55,6,1,false]],'MusicXML round trip keeps concert pitches and the cross-bar tie');
+  const nativeBass=(await io.exportMuseScoreMscz(low,bassScore,bass)).files['score.mscx'];
+  assert.match(nativeBass,/<concertClefType>F8vb<\/concertClefType><transposingClefType>F8vb<\/transposingClefType>/);
+  assert.match(nativeBass,/<pitch>28<\/pitch>/,'native MuseScore stores the concert MIDI pitch');
   console.log('PASS score title and BPM in visible MusicXML, MXL, native MSCZ, part MSCZ, ABC and MobileSheets bundle');
 })().catch(error=>{console.error(error);process.exitCode=1;});

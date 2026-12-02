@@ -1,3 +1,7 @@
+## Contrabass score octave (2026-12-02)
+
+- Score previews and native MuseScore files use an octave bass clef, so low notes sit closer to the staff without changing playback.
+
 ## Bow volume reset options (2026-12-02)
 
 - Clear only Bow volume presets, or explicitly clear all bow expression, including recorded or imported expression. Both can be previewed and undone.
