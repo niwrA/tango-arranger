@@ -105,3 +105,27 @@ test('bow volume independently shapes speed and pressure, without editing writte
  const clear=transaction('Violin I',edited,'dynamics','bow-volume',{shape:'none'},edited.slice(0,2));
  assert.ok(clear.score['Violin I'].slice(0,2).every(n=>!n.bowExpressionCurve&&!n.bowedNoteVolume));
 });
+test('bow volume reset preserves existing expression unless clear all is chosen',()=>{
+ const {bowedNoteVolumeCurve}=load('src/bowedNoteVolume.ts');
+ const settings={shape:'cry',speed:85,pressure:55};
+ const ownedCurve=bowedNoteVolumeCurve(settings);
+ const recordedCurve=[{at:0,pressure:.48},{at:.35,pressure:1.02},{at:1,pressure:.7}];
+ const core=i=>({editId:String(i),source:'manual',pitch:67+i,start:i,duration:1,technique:'arco',velocity:81,subito:'p',vibrato:true});
+ const records=[
+  {...core(0),bowedNoteVolume:settings,bowExpressionCurve:ownedCurve,bowExpression:ownedCurve[0].pressure},
+  {...core(1),bowExpressionCurve:recordedCurve,bowExpression:.48},
+  {...core(2),bowedNoteVolume:settings,bowExpressionCurve:recordedCurve,bowExpression:.48},
+  {...core(3),bowExpression:.62},
+  {...core(4),bowExpression:.71}
+ ];
+ const original=JSON.stringify(records);
+ const safe=transaction('Violin I',records,'dynamics','bow-volume',{shape:'none'},records.slice(0,4));
+ assert.deepEqual(safe.score['Violin I'],[core(0),records[1],{...core(2),bowExpressionCurve:recordedCurve,bowExpression:.48},records[3],records[4]]);
+ assert.equal(safe.changes.modified.length,2);
+ const all=transaction('Violin I',records,'dynamics','bow-volume',{shape:'clear-all'},records.slice(0,4));
+ assert.deepEqual(all.score['Violin I'],[core(0),core(1),core(2),core(3),records[4]]);
+ assert.equal(all.changes.modified.length,4);
+ assert.equal(JSON.stringify(records),original,'Preview transaction does not mutate the source notes');
+ assert.throws(()=>transaction('Violin I',records,'dynamics','bow-volume',{shape:'none'},[records[1],records[3]]),/already have those settings/);
+ assert.equal(noteActionInputs('set-field:bow-volume',ctx('Violin I',records),{shape:'clear-all'}).length,1);
+});
