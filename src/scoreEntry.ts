@@ -39,7 +39,7 @@ export function readScoreEntryNotation(xml:Document):MeasureNotation[]{
      const sign=content(clef,'sign')??'G';
      const line=Number(content(clef,'line')??2);
      const octave=(sign==='F'?3:4)+Number(content(clef,'clef-octave-change')??0);
-     clefs.set(Number(clef.getAttribute('number')??1),{line,position:diatonic(sign,octave)});
+     clefs.set(Number(clef.getAttribute('number'))||1,{line,position:diatonic(sign,octave)});
     }
    }
    const duration=Number(content(event,'duration')??0)/divisions;
