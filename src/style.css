@@ -2040,3 +2040,8 @@ button:not(.song-cell):not(.note-grid-cell):not(.note-beat-swipe-header):not(.pe
 .section-defaults-dialog .orchestration-section-scope{min-width:0}
 .measure-range-protection{border:1px solid #3c4b59;border-radius:8px;margin:10px 0;padding:7px 10px;min-width:0}
 .measure-range-protection .expressive-actions{margin-top:5px}
+
+.musical-action-fields{display:flex;flex-wrap:wrap;align-items:end;gap:6px;min-width:0;padding:6px;border:1px solid #405665;border-radius:7px}
+.musical-action-fields label{min-width:0}
+.musical-action-fields select,.musical-action-fields input{max-width:100%;margin:0}
+.note-editor-section .musical-action-fields button{min-height:44px}

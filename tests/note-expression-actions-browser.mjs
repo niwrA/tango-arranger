@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {after,before,test} from 'node:test';
+import {chromium} from 'playwright';
+import {preview} from 'vite';
+
+let server,browser,origin;
+before(async()=>{
+ server=await preview({preview:{host:'127.0.0.1',port:0,strictPort:true}});
+ origin=`http://127.0.0.1:${server.httpServer.address().port}`;
+ browser=await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?
+  {executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{});
+});
+after(async()=>{try{await browser?.close();}finally{await server?.close();}});
+
+test('Phone note actions preview a slide, bind notes in one bow and set dynamics without the inspector',async t=>{
+ const context=await browser.newContext({hasTouch:true,viewport:{width:390,height:844},serviceWorkers:'block',acceptDownloads:true});
+ t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ const button=name=>page.getByRole('button',{name,exact:true});
+ const project={version:1,title:'Violin edits',bpm:110,beats:4,profile:'traditional',
+  instruments:['Violin I'],bars:[{section:'A',chord:'Am',melody:[]}],
+  roles:{A:{'Violin I':'melody'}},protectedBars:{},transposeSemitones:0,
+  generatedScore:{'Violin I':[{pitch:69,start:0,duration:1,technique:'arco'},{pitch:72,start:1,duration:1,technique:'arco'},{pitch:74,start:2,duration:1,technique:'arco'}]}};
+ await page.goto(origin);
+ await button('Open project file').click();
+ await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
+  name:'violin-edits.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))
+ });
+ await page.getByRole('navigation',{name:'Main work areas'}).getByRole('button',{name:'Note editor',exact:true}).click();
+ const edit=page.getByRole('group',{name:'Musical editing commands'});
+ const category=edit.getByRole('combobox',{name:'Action category'}),action=edit.getByRole('combobox',{name:'Musical action'});
+ const notes=page.locator('.note-event-button');
+ await notes.first().click();
+ await category.selectOption('expression');await action.selectOption({label:'Slide to next note'});
+ await button('Preview').filter({visible:true}).click();
+ await edit.getByText(/^Preview · Slide to next note/).waitFor();
+ await button('Cancel').filter({visible:true}).click();
+ assert.equal(await page.locator('.note-event-button').filter({hasText:'gliss.'}).count(),0);
+ await button('Preview').filter({visible:true}).click();await edit.getByRole('button',{name:'Apply',exact:true}).click();
+ assert.equal(await page.locator('.note-event-button').filter({hasText:'gliss.'}).count(),1);
+ // Applying an edit leaves its result selected in Notes mode.
+ await notes.nth(1).click();
+ await category.selectOption('bow');await action.selectOption({label:'One bow'});
+ await button('Preview').filter({visible:true}).click();
+ await edit.getByText(/^Preview · One bow/).waitFor();
+ await edit.getByRole('button',{name:'Apply',exact:true}).click();
+ await category.selectOption('dynamics');await action.selectOption({label:'Base velocity'});
+ const settings=edit.getByRole('group',{name:'Base velocity'});
+ await settings.getByRole('spinbutton',{name:'Base velocity (1–127)'}).fill('103');
+ await edit.getByLabel('Selection options').click();
+ await edit.getByRole('checkbox',{name:'Preview',exact:true}).filter({visible:true}).uncheck();
+ await edit.getByLabel('Selection options').click();
+ await settings.getByRole('button',{name:'Run',exact:true}).click();
+ await page.locator('summary[aria-label="File operations"]').click();
+ const download=page.waitForEvent('download');
+ await button('Save as JSON (.tango.json)').click();
+ const saved=JSON.parse(await readFile(await (await download).path(),'utf8'));
+ const written=saved.generatedScore['Violin I'];
+ assert.deepEqual(written.map(n=>[n.pitch,n.start,n.duration]),[[69,0,1],[72,1,1],[74,2,1]]);
+ assert.deepEqual(written[0].stringGlissando,{interval:3,beats:1});
+ assert.deepEqual(written.slice(0,2).map(n=>n.bowGroup?.role),['start','stop']);
+ assert.equal(written[0].bowGroup.id,written[1].bowGroup.id);
+ assert.deepEqual(written.slice(0,2).map(n=>n.velocity),[103,103]);
+ assert.equal(written[2].bowGroup,undefined);
+ assert.deepEqual(errors,[]);
+});

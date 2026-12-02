@@ -7,6 +7,7 @@ const {createDomainLoader}=require('./load-domain.cjs');
 const load=createDomainLoader();
 const {blankProject,adaptTransposedScore,chordAt,chordTones,keyPitchClasses,instrumentFamily,generate,mergeScores}=load('src/music.ts');
 const {executeMusicalEdit,editPartNoteKeys,editNoteKey,musicalEditActions,resolveEditSelection}=load('src/musicalEdit.ts');
+const {isNoteFieldAction}=load('src/noteActionFields.ts');
 const {guitarScoreEdit,isGuitarEdit}=load('src/guitarMusicalEdit.ts');
 const {dragAbsoluteNoteLeftEdge,dragAbsoluteNotePosition}=load('src/noteEditing.ts');
 const {exportProjectZip,exportMusicXml,loadProject}=load('src/io.ts');
@@ -23,6 +24,23 @@ const changed=executeMusicalEdit(context,'pitch','1');
 assert.equal(changed.score['Violin I'][0].pitch,70);
 assert.equal(changed.score['Violin I'][1].pitch,72);
 assert.equal(JSON.stringify(p),before);
+{
+ const opening={pitch:69,start:3,duration:1,technique:'arco',velocity:77};
+ const landing={pitch:72,start:4,duration:.5,technique:'arco'};
+ const later={pitch:74,start:4.5,duration:1};
+ const score={'Violin I':[opening,landing,later]};
+ const ctx={...context,score,selection:{kind:'notes',keys:['3:69']}};
+ assert.ok(musicalEditActions('expression','Violin I').some(a=>a.value==='slide-next'));
+ assert.ok(!musicalEditActions('expression','Piano').some(a=>a.value==='slide-next'));
+ const slide=executeMusicalEdit(ctx,'expression','slide-next');
+ assert.deepEqual(slide.score['Violin I'][0].stringGlissando,{interval:3,beats:1});
+ assert.deepEqual(slide.score['Violin I'].slice(1),[landing,later]);
+ assert.equal(slide.score['Violin I'][0].velocity,77);
+ assert.equal(opening.stringGlissando,undefined);
+ assert.throws(()=>executeMusicalEdit({...ctx,score:{'Violin I':[opening,{...landing,start:4.25}]}},'expression','slide-next'),/rest or overlap/);
+ assert.throws(()=>executeMusicalEdit({...ctx,score:{'Violin I':[opening,landing,{...landing,pitch:76}]}},'expression','slide-next'),/ambiguous/);
+ assert.throws(()=>executeMusicalEdit({...ctx,score:{'Violin I':[opening,{...landing,technique:'pizzicato'}]}},'expression','slide-next'),/bowed notes/);
+}
 const role=executeMusicalEdit({...context,selection:{kind:'measures',from:0,to:0}},'role','bass');
 assert.equal(role.score['Violin I'][0].pitch,69);
 assert.equal(role.project.measureRoles['Violin I:0'],'bass');
@@ -393,11 +411,11 @@ const bowToolbar=new Function('project','score','ref','computed','resolveEditSel
 const bowButtons=()=>bowToolbar.quickNoteActions.value.map(a=>a.value);
 assert.equal(bowToolbar.quickSelectionCount.value,1);
 assert.equal(bowToolbar.quickActionSelectionCount.value,2);
-assert.deepEqual(bowButtons(),['plan-down','plan-up','alternate','arco','pizzicato','clear']);
+assert.deepEqual(bowButtons(),['one-bow','clear-one-bow','plan-down','plan-up','alternate','arco','pizzicato','clear','set-field:technique']);
 bowToolbar.selection.value={kind:'measures',from:1,to:2};
 assert.equal(bowToolbar.quickSelectionCount.value,2);
 assert.equal(bowToolbar.quickActionSelectionCount.value,1);
-assert.deepEqual(bowButtons(),['down','up','alternate','arco','pizzicato','clear']);
+assert.deepEqual(bowButtons(),['one-bow','clear-one-bow','down','up','alternate','arco','pizzicato','clear','set-field:technique']);
 bowToolbar.selection.value={kind:'measures',from:1,to:1};
 assert.equal(bowToolbar.quickActionSelectionCount.value,0);
 bowToolbar.quickNoteCategory.value='pitch';
@@ -413,6 +431,7 @@ const harness=`
  const multiNoteMode=ref(false), multiNoteKeys=ref([]);
  const noteMeasure=computed(()=>score.value[noteInst.value].filter(n=>Math.floor(n.start/4)===selectedBar.value));
  const quickScope=ref('notes'), quickPreview=ref(true), quickRole=ref('inherit');
+ const quickCommandError=ref(''),quickNoteFieldParameters=ref({});
  const quickMode=ref('select'), quickNoteCategory=ref('pitch'), noteLength=ref('auto');
  const quickBrushActive=ref(false);
  ${appSlice('const quickGuitarIncludeProtected=', 'const quickScope=')}
@@ -442,8 +461,8 @@ const harness=`
  return {project,score,quickDisplayScore,quickDraft,quickPreview,selectedEvent,applyQuickNote,commitQuickDraft,restoreHistory,selectGridNote,selectScoreNote,undoHistory,redoHistory,beginNoteDrag,moveNoteDrag,endNoteDrag,moveScoreNote,commitInspectedNote,deleteSelectedNote,clearNoteMeasure};
 `;
 const seed={...fixture,generatedScore:fullScore};
-const runtime=new Function('seed','ref','shallowRef','computed','watch','executeMusicalEdit','editNoteKey','editPartNoteKeys','adaptTransposedScore','dragAbsoluteNoteLeftEdge','dragAbsoluteNotePosition','guitarScoreEdit','isGuitarEdit','instrumentFamily',ts.transpile(harness));
-const launch=project=>runtime(project,ref,shallowRef,computed,watch,executeMusicalEdit,editNoteKey,editPartNoteKeys,adaptTransposedScore,dragAbsoluteNoteLeftEdge,dragAbsoluteNotePosition,guitarScoreEdit,isGuitarEdit,instrumentFamily);
+const runtime=new Function('seed','ref','shallowRef','computed','watch','executeMusicalEdit','editNoteKey','editPartNoteKeys','adaptTransposedScore','dragAbsoluteNoteLeftEdge','dragAbsoluteNotePosition','guitarScoreEdit','isGuitarEdit','instrumentFamily','isNoteFieldAction',ts.transpile(harness));
+const launch=project=>runtime(project,ref,shallowRef,computed,watch,executeMusicalEdit,editNoteKey,editPartNoteKeys,adaptTransposedScore,dragAbsoluteNoteLeftEdge,dragAbsoluteNotePosition,guitarScoreEdit,isGuitarEdit,instrumentFamily,isNoteFieldAction);
 const scoreDrag=launch(seed);
 const sourceNote=scoreDrag.score.value['Violin I'][0];
 scoreDrag.moveScoreNote(sourceNote,1.5,2);

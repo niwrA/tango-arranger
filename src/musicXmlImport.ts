@@ -1,3 +1,4 @@
+import {completeOneBowGroups,oneBowMarkFromText} from './oneBow';
 import {bowTremoloRateFromText,bowVibratoRateFromText} from './violinCapture';
 import {bellowsPressureFromText,validBellowsPressure} from './bellowsPressureCurve';
 /** Robust MusicXML score-partwise reader for OMR imports and merge previews.
@@ -129,7 +130,8 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
   const glissStarts=new Map<string,Note>();
   const octaveMarks:{beat:number;staff:number;number:string;shift:number|null}[]=[];
   const pedalMarks:{beat:number;type:string}[]=[];
-  const isBowed=/violin|viola|cello|violoncello|contrabass|double bass/i.test(name);
+  const bowedName=(value:string)=>/violin|viola|cello|violoncello|contrabass|double bass/i.test(value);
+  const isBowed=!isGuitar&&(bowedName(name)||descendants(partInfo,'instrument-name').some(el=>bowedName(el.textContent??'')));
   const isPiano=!isGuitar&&(pianoName(name)||!isBowed&&(
    descendants(partInfo,'instrument-name').some(el=>pianoName(el.textContent??''))||
    descendants(partInfo,'midi-program').some(el=>/^[1-8]$/.test(el.textContent?.trim()??''))
@@ -252,7 +254,8 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
       };
       for(const technical of descendants(child,'other-technical')){
        const text=technical.textContent??'';
-       if(text==='tango-bellows:pull')note.bellowsDirection='pull';
+       if(isBowed&&text.startsWith('tango-one-bow:')){const mark=oneBowMarkFromText(text);if(mark)note.bowGroup=mark;}
+       else if(text==='tango-bellows:pull')note.bellowsDirection='pull';
        else if(text==='tango-bellows:push')note.bellowsDirection='push';
        else if(text==='tango-bellows-attack:short'||text==='tango-bellows-attack:knee'||text==='tango-bellows-attack:arrastre')
         note.bellowsAttack=text.slice('tango-bellows-attack:'.length) as Note['bellowsAttack'];
@@ -359,6 +362,10 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
    if(hadPitch)pitchedMeasures++;
    if(partIndex===0)reference.push({number:mIndex+1,offset,beats:length,beatType,keyFifths:fifths,mode,keyChanged,rehearsal,chords:harmonies});
    offset+=length;
+  }
+  if(isBowed&&notes.some(n=>n.bowGroup)){
+   const active=new Set(completeOneBowGroups(notes).flat());
+   for(const note of notes)if(note.bowGroup&&!active.has(note))delete note.bowGroup;
   }
   let duplicateStaffCount=0;
   if(isGuitar&&staves>1&&tabStaves.size<staves){

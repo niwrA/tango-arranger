@@ -1,3 +1,12 @@
+## [Feature] Violin slides and one-bow phrasing (2026-12-02)
+
+- Select a bowed note and choose **Style & expression → Slide to next note** to reach the next adjacent pitch without rewriting either note.
+- Select a connected line and choose **Bowing → One bow** to mark it with a slur. **Clear one bow** removes the group without merging or deleting notes.
+
+## Note Editor action settings (2026-12-02)
+
+- Open expression, dynamics, fingering and other note settings from the action toolbar in Edit or Score. Enter the settings once for the selection, then preview or apply the change directly. The Note Inspector remains available for single-note editing.
+
 ## Violin touch slides (2026-12-01)
 
 - Short slides are easier to start on wider fingerboards on phones. Quick releases keep the final slide pitch in the take, and live playback updates once per touch event.

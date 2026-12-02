@@ -10,6 +10,8 @@ import {shallowReactive,computed,ref,shallowRef,watch,onMounted,onBeforeUnmount,
 import {applyOrchestrationRangeSettings,orchestrationMeasureRange,readOrchestrationRangeSettings,setOrchestrationRangeProtection,type RangeSettingField} from './orchestrationRangeSettings';
 import AppIcon from './AppIcon.vue';
 import {useDisplayFeatures} from './displayFeatures';
+import NoteActionFields from './components/NoteActionFields.vue';
+import {isNoteFieldAction,noteFieldActionRequiresSingle,defaultNoteActionParameters} from './noteActionFields';
 import {editCategories,musicalEditActions,executeMusicalEdit,editNoteKey,editPartNoteKeys,resolveEditSelection,type EditCategory,type MusicalEditContext,type MusicalEditResult,type EditSelection,type NoteEntryEdit,type NoteGeometryEdit,type NoteNotationEdit} from './musicalEdit';
 import {guitarScoreEdit,isGuitarEdit} from './guitarMusicalEdit';
 import {projectEditPreview,type PreviewOriginal} from './editPreview';
@@ -23,7 +25,7 @@ import LeadMelodyGrid from './LeadMelodyGrid.vue';
 const ScorePreview=defineAsyncComponent(()=>import('./ScorePreview.vue'));
 const ArrangementScore=defineAsyncComponent(()=>import('./ArrangementScore.vue'));
 import {duplicateProjectSection} from './sectionDuplication';
-import {normalizedTempoExpressions,validateTempoExpressions,tempoAutomationPoints,performanceTempoAtBeat,scoreClockSeconds,soundingSeconds,type TempoExpressions} from './tempoExpressions';
+import {normalizedTempoExpressions,validateTempoExpressions,tempoAutomationPoints,performanceTempoAtBeat,scoreClockSeconds,indexedScoreClock,soundingSeconds,type TempoExpressions} from './tempoExpressions';
 import {copyMeasureRange,pasteMeasureRange,clearMeasureRange,insertBlankMeasures,deleteMeasureRange,previewMeasurePaste,previewMeasureMove,moveMeasureRange,ALL_MEASURE_FIELDS,type MeasureRange,type MeasureFields,type MeasureClipboard,type PasteMode} from './measureClipboard';
 import {deleteProjectSection} from './sectionDeletion';
 import LiveCaptureTransport from './LiveCaptureTransport.vue';
@@ -5889,6 +5891,7 @@ async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
     transport.bpm.value=startBpm*rehearsalSpeed.value;
     if(countInBeats)transport.bpm.value=effectivePlaybackBpm.value;
     const tempoMarks=tempoAutomationPoints(project.value).filter(point=>point.beat>window.startBeat&&point.beat<project.value.bars.length*project.value.beats);
+    const arrangementClock=indexedScoreClock(tempoMarks,startBpm);
     for(const point of tempoMarks)transport.schedule(time=>{
       if(session!==noteLoopSession)return;
       transport.bpm.setValueAtTime(point.bpm*rehearsalSpeed.value,time);
@@ -5915,7 +5918,7 @@ async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
         sendMidiPedal(soundingSeconds(project.value,span.start,span.end-span.start,rehearsalSpeed.value),midiTransportDelay(time));
       },beatOffsetTicks(span.start-transportStartBeat,transport.PPQ));
      }
-     const attacks=playbackNotesInRange(notes,window.startBeat,endBeat,project.value.transposeSemitones??0,nativePedal,inst,project.value.beats);
+     const attacks=playbackNotesInRange(notes,window.startBeat,endBeat,project.value.transposeSemitones??0,nativePedal,inst,project.value.beats,beat=>arrangementClock(window.startBeat,beat));
      const bellows=bandoneonPlaybackPlan(project.value,inst,attacks);
      if(bellows.decisions.length)performanceBellowsPlans.value.set(inst,bellows);
      for(const n of attacks){
@@ -6955,6 +6958,9 @@ const quickGuitarCommands=computed(()=>instrumentFamily(noteInst.value)==='Guita
 const quickScope=ref<'notes'|'measures'>('notes');
 const compactQuickAction=ref('');
 const quickParametersOpen=ref(false);
+const quickNoteFieldParameters=ref<Record<string,string>>({});
+const quickCommandError=ref('');
+const armedNoteField=computed(()=>isNoteFieldAction(compactQuickAction.value)?compactQuickAction.value:'');
 const quickMode=ref<'select'|'create'|'erase'>('select');
 const quickBrush=ref<BrushKind|''>('');
 const quickBrushReplace=ref(false);
@@ -7056,6 +7062,24 @@ function quickNoteSelected(n:Note){return quickSelectedDisplayNotes.value.has(n)
 function toggleQuickNote(n:Note){
  const key=quickNoteKey(n);multiNoteKeys.value=multiNoteKeys.value.includes(key)?multiNoteKeys.value.filter(k=>k!==key):[...multiNoteKeys.value,key];
 }
+function quickActionUnavailable(value:string){
+ if(value==='slide-next'||noteFieldActionRequiresSingle(value))return quickScope.value!=='notes'||resolvedQuickSelection.value.notes.length!==1;
+ if(value==='one-bow')return resolvedQuickSelection.value.notes.length<2;
+ return false;
+}
+function chooseQuickAction(value:string){
+ quickCommandError.value='';
+ if(isNoteFieldAction(value)){
+  compactQuickAction.value=value;
+  return;
+ }
+ if(armedNoteField.value)compactQuickAction.value='';
+ applyQuickNote(value);
+}
+watch([armedNoteField,quickSelection,project,noteInst],([field])=>{
+ quickCommandError.value='';
+ quickNoteFieldParameters.value=field?defaultNoteActionParameters(field,{project:project.value,instrument:noteInst.value,notes:resolvedQuickSelection.value.notes}):{};
+});
 // The compact dropdown is the fallback. Measure the rendered labels instead
 // of guessing how many actions will fit on a tablet or in split view.
 const tabletActionSlot=ref<HTMLElement>();
@@ -7162,14 +7186,15 @@ function applyQuickNote(value:string,entry?:NoteEntryEdit,override?:EditSelectio
  if(category==='structure'&&value==='delete-and-shift')return proposeDeleteAndShift(override??quickSelection.value);
  try{
   if(quickDraft.value)throw Error('Apply or cancel the current preview first');
+  quickCommandError.value='';
   const base=project.value;
   const selection=override??quickSelection.value;
   if(category==='create'&&(value==='replace'||brush?.replace)&&!quickPreview.value&&!window.confirm('Replace editable notes in the selected range?'))return;
-  const result=executeMusicalEdit({project:base,score:sourceScore.value,instrument:noteInst.value,selection,role:quickRole.value==='inherit'?undefined:quickRole.value,duration:noteLength.value==='auto'?undefined:noteLength.value,entry:category==='create'&&value==='insert'?snapEditorEntry(entry??{bar:selectedBar.value,beat:quickBeat.value-1,pitch:quickPitch.value}):entry,brush,includeProtected:quickGuitarIncludeProtected.value},category,value);
+  const result=executeMusicalEdit({project:base,score:sourceScore.value,instrument:noteInst.value,selection,role:quickRole.value==='inherit'?undefined:quickRole.value,duration:noteLength.value==='auto'?undefined:noteLength.value,entry:category==='create'&&value==='insert'?snapEditorEntry(entry??{bar:selectedBar.value,beat:quickBeat.value-1,pitch:quickPitch.value}):entry,brush,includeProtected:quickGuitarIncludeProtected.value,parameters:isNoteFieldAction(value)?quickNoteFieldParameters.value:undefined},category,value);
   quickDraft.value={base,result};
   if(!quickPreview.value&&!guitarScoreEdit(category,value))commitQuickDraft();
   return true;
- }catch(error){message.value='Musical edit rejected: '+String(error);return false;}
+ }catch(error){quickCommandError.value=error instanceof Error?error.message:String(error);message.value='Musical edit rejected: '+quickCommandError.value;return false;}
 }
 function proposeMusicalBrush(stroke:BrushStroke){
  const kind=quickBrush.value;
@@ -9598,7 +9623,7 @@ async function homePractise(inst:Instrument){
      <label>Pitch <input type="number" v-model.number="quickPitch" :min="noteCtx.range[0]" :max="noteCtx.range[1]"/></label>
      <label>Beat <input type="number" v-model.number="quickBeat" min="1" :max="project.beats" :step="noteStep"/></label>
     </template>
-    <button v-for="action in quickNoteActions" :key="action.value" type="button" class="secondary quick-note-action" :title="action.title" :aria-label="action.title" :disabled="!!quickDraft||(!quickActionSelectionCount&&!(quickNoteCategory==='create'&&action.value==='insert'))" @click="applyQuickNote(action.value)"><svg v-if="quickNoteCategory==='bow'&&['down','up','plan-down','plan-up'].includes(action.value)" class="bow-mark-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path v-if="action.value==='down'||action.value==='plan-down'" d="M5 5h14v4H5z M5 9h2v10H5z M17 9h2v10h-2z" fill="currentColor"/><path v-else d="M5 5l7 14 7-14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter" stroke-linecap="square"/></svg><template v-else>{{action.label}}</template></button>
+    <button v-for="action in quickNoteActions" :key="action.value" type="button" class="secondary quick-note-action" :title="action.title" :aria-label="action.title" :aria-expanded="isNoteFieldAction(action.value)?armedNoteField===action.value:undefined" :disabled="!!quickDraft||(!quickActionSelectionCount&&!(quickNoteCategory==='create'&&action.value==='insert'))||quickActionUnavailable(action.value)" @click="chooseQuickAction(action.value)"><svg v-if="quickNoteCategory==='bow'&&['down','up','plan-down','plan-up'].includes(action.value)" class="bow-mark-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path v-if="action.value==='down'||action.value==='plan-down'" d="M5 5h14v4H5z M5 9h2v10H5z M17 9h2v10h-2z" fill="currentColor"/><path v-else d="M5 5l7 14 7-14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter" stroke-linecap="square"/></svg><template v-else>{{action.label}}</template></button>
     <button v-if="quickMode==='erase'" type="button" class="secondary" :disabled="!quickSelectionCount||!!quickDraft" @click="applyQuickNote('delete',undefined,undefined,'structure')">Erase selection</button>
    </div>
    <div class="musical-compact-controls">
@@ -9607,9 +9632,9 @@ async function homePractise(inst:Instrument){
      <select v-model="quickScope" aria-label="Editing target" title="Notes or measures in the working range" :disabled="!!quickDraft"><option value="notes">Notes</option><option value="measures">Measures</option></select>
      <select v-model="quickNoteCategory" aria-label="Action category" :disabled="!!quickDraft"><option v-for="category in quickCategories" :key="category.id" :value="category.id">{{category.label}}</option></select>
      <div ref="tabletActionSlot" class="musical-tablet-action-slot">
-      <select v-show="!tabletInlineActions" ref="tabletActionSelect" v-model="compactQuickAction" aria-label="Musical action" :disabled="!!quickDraft" @change="quickParametersOpen=quickNoteCategory==='create'"><option value="" disabled>Action…</option><option v-for="action in quickNoteActions" :key="action.value" :value="action.value">{{action.label}}</option></select>
+      <select v-show="!tabletInlineActions" ref="tabletActionSelect" v-model="compactQuickAction" aria-label="Musical action" :disabled="!!quickDraft" @change="quickParametersOpen=quickNoteCategory==='create'"><option value="" disabled>Action…</option><option v-for="action in quickNoteActions" :key="action.value" :value="action.value" :disabled="quickActionUnavailable(action.value)">{{action.label}}</option></select>
       <div ref="tabletActionButtons" class="musical-inline-actions" :class="{'actions-fit':tabletInlineActions}" :inert="!tabletInlineActions" :aria-hidden="!tabletInlineActions" role="group" aria-label="Actions for category">
-       <button v-for="action in quickNoteActions" :key="action.value" type="button" class="secondary quick-note-action" :title="action.title" :aria-label="action.title" :disabled="!!quickDraft||!quickActionSelectionCount" @click="applyQuickNote(action.value)"><svg v-if="quickNoteCategory==='bow'&&['down','up','plan-down','plan-up'].includes(action.value)" class="bow-mark-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path v-if="action.value==='down'||action.value==='plan-down'" d="M5 5h14v4H5z M5 9h2v10H5z M17 9h2v10h-2z" fill="currentColor"/><path v-else d="M5 5l7 14 7-14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter" stroke-linecap="square"/></svg><template v-else>{{action.label}}</template></button>
+       <button v-for="action in quickNoteActions" :key="action.value" type="button" class="secondary quick-note-action" :title="action.title" :aria-label="action.title" :aria-expanded="isNoteFieldAction(action.value)?armedNoteField===action.value:undefined" :disabled="!!quickDraft||!quickActionSelectionCount||quickActionUnavailable(action.value)" @click="chooseQuickAction(action.value)"><svg v-if="quickNoteCategory==='bow'&&['down','up','plan-down','plan-up'].includes(action.value)" class="bow-mark-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path v-if="action.value==='down'||action.value==='plan-down'" d="M5 5h14v4H5z M5 9h2v10H5z M17 9h2v10h-2z" fill="currentColor"/><path v-else d="M5 5l7 14 7-14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter" stroke-linecap="square"/></svg><template v-else>{{action.label}}</template></button>
       </div>
      </div>
      <details class="musical-compact-options" @keydown.esc="closeCompactSelectionOptions"><summary aria-label="Selection options" title="Selection options"><AppIcon name="ellipsis"/></summary><div class="musical-edit-row">
@@ -9622,15 +9647,21 @@ async function homePractise(inst:Instrument){
      </div></details>
     </div>
     <span class="musical-selection-count" role="status">{{quickSelectionCount}} {{quickScope==='notes'?'notes':'measures'}} selected</span>
-    <div v-if="!tabletInlineActions&&compactQuickAction" class="musical-compact-run">
+    <div v-if="!tabletInlineActions&&compactQuickAction&&!armedNoteField" class="musical-compact-run">
      <button v-if="quickNoteCategory==='create'" type="button" class="secondary" :aria-expanded="quickParametersOpen" @click="quickParametersOpen=!quickParametersOpen">Params</button>
-     <button ref="compactRunButton" type="button" class="primary" :disabled="!!quickDraft||!quickNoteActions.some(a=>a.value===compactQuickAction)||(!quickActionSelectionCount&&!(quickNoteCategory==='create'&&compactQuickAction==='insert'))" @click="applyQuickNote(compactQuickAction)">{{quickPreview||compactQuickAction==='delete-and-shift'||guitarScoreEdit(quickNoteCategory,compactQuickAction)?'Preview':'Run'}}</button>
+     <button ref="compactRunButton" type="button" class="primary" :disabled="!!quickDraft||!quickNoteActions.some(a=>a.value===compactQuickAction)||quickActionUnavailable(compactQuickAction)||(!quickActionSelectionCount&&!(quickNoteCategory==='create'&&compactQuickAction==='insert'))" @click="applyQuickNote(compactQuickAction)">{{quickPreview||compactQuickAction==='delete-and-shift'||guitarScoreEdit(quickNoteCategory,compactQuickAction)?'Preview':'Run'}}</button>
     </div>
     <div v-if="quickParametersOpen&&quickNoteCategory==='create'&&compactQuickAction" class="musical-edit-row">
      <select v-if="compactQuickAction!=='insert'" v-model="quickRole" aria-label="Creation role"><option value="inherit">Current role</option><option v-for="role in roles" :key="role" :value="role">{{role}}</option></select>
      <template v-else><label>Pitch <input type="number" v-model.number="quickPitch" :min="noteCtx.range[0]" :max="noteCtx.range[1]"/></label><label>Beat <input type="number" v-model.number="quickBeat" min="1" :max="project.beats" :step="noteStep"/></label></template>
     </div>
    </div>
+   <div v-if="armedNoteField&&!quickDraft" class="musical-edit-row musical-action-fields" role="group" :aria-label="quickNoteActions.find(a=>a.value===armedNoteField)?.title||'Action settings'">
+    <NoteActionFields :action="armedNoteField" :project="project" :instrument="noteInst" :notes="resolvedQuickSelection.notes" v-model="quickNoteFieldParameters"/>
+    <button type="button" class="secondary" @click="compactQuickAction=''">Cancel settings</button>
+    <button type="button" class="primary" :disabled="!resolvedQuickSelection.notes.length||quickActionUnavailable(armedNoteField)" @click="applyQuickNote(armedNoteField)">{{quickPreview?'Preview':'Run'}}</button>
+   </div>
+   <p v-if="quickCommandError&&!quickDraft" class="note-ripple-error" role="alert">{{quickCommandError}}</p>
    <div v-if="quickMode==='create'" class="musical-edit-row">
     <label>Brush <select v-model="quickBrush" aria-label="Musical brush" :disabled="!!quickDraft"><option value="">Single notes</option><option v-for="brush in quickBrushOptions" :key="brush.id" :value="brush.id">{{brush.label}}</option></select></label>
     <template v-if="quickBrush">
