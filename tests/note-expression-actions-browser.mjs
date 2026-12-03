@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {after,before,test} from 'node:test';
 import {chromium} from 'playwright';
 import {preview} from 'vite';
+import JSZip from 'jszip';
 
 let server,browser,origin;
 before(async()=>{
@@ -153,4 +154,25 @@ test('Contrabass low E sits by the staff and selects sounding E1 in Score',async
  await page.getByRole('tab',{name:'Edit',exact:true}).click();
  const selected=page.locator('.note-event-button[aria-pressed=true]');
  assert.match(await selected.innerText(),/E1/);
+});
+
+test('Open Project accepts a valid ZIP with a duplicate-download suffix',async t=>{
+ const context=await browser.newContext({hasTouch:true,viewport:{width:390,height:844},serviceWorkers:'block'});
+ t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const page=await context.newPage();
+ const project={version:1,title:'Renamed archive',bpm:110,beats:4,profile:'traditional',
+  instruments:['Violin I'],bars:[{section:'A',chord:'Am',melody:[]}],
+  roles:{A:{'Violin I':'melody'}},protectedBars:{},transposeSemitones:0,
+  generatedScore:{'Violin I':[{pitch:69,start:0,duration:1}]}};
+ const zip=new JSZip();
+ zip.file('project.json',JSON.stringify(project));
+ await page.goto(origin);
+ await page.getByRole('button',{name:'Open project file',exact:true}).click();
+ await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
+  name:'renamed-study.tango(1).zip',mimeType:'application/octet-stream',
+  buffer:await zip.generateAsync({type:'nodebuffer'})
+ });
+ await page.locator('#header-song-picker').getByRole('option',{name:/Renamed archive/}).waitFor({state:'attached'});
+ assert.equal(await page.locator('#import-workflow-modal').count(),0);
 });

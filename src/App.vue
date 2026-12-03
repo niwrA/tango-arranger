@@ -77,6 +77,7 @@ import {createLeadAlignment,alignmentBars,applyAlignmentVoice,importAlignmentCho
 import {stageDynamicAlpha,stageDynamicMeter} from './stageDynamics';
 import PianoFocusView from './PianoFocusView.vue';
 import {guitarExampleProject,guitarExamples} from './guitarExamples';
+import {correctBundledExample} from './bundledExampleCorrections';
 import InstrumentLearnView,{type PracticeDisplay} from './InstrumentLearnView.vue';
 import {DEFAULT_A4_HZ,MIN_A4_HZ,MAX_A4_HZ,validReferenceHz,tuningReferenceFor} from './instrumentTuning';
 import MeasureRangeControl from './MeasureRangeControl.vue';
@@ -98,7 +99,7 @@ const appDisplayBuild=appBuildId||'unknown build';
 import changelogMarkdown from '../CHANGELOG.md?raw';
 import {demoProject,blankProject,generate,mergeScores,INSTRUMENTS,FACTORY_INSTRUMENTS,projectInstruments,syncActiveInstruments,setProjectRoster,INSTRUMENT_GROUPS,instrumentsForGroup,type InstrumentGroup,pianoStaffForPitch,partUsesGrandStaff,midiName,editorPitchName,parsePitch,scoreStats,type Project,type Note,type Instrument,type Role,defaultOrchestration,type ViolinTechnique,type BassTechnique,BASS_TECHNIQUES,bassTechniqueFor,type ArpeggioDirection,violinMarcatoBeatsFor,type FollowTarget,type FollowMethod,type Difficulty,type DynamicMark,DYNAMIC_MARKS,defaultInstrumentSettings,defaultExpression,convertTwoFourToFour,parseChordSequence,chordSequenceFromBeats,chordAt,chordTones,chordCompletions,completeChordToken,changeSectionKey,type SectionKeyChangeMode,instrumentActivity,transposeScore,defaultArticulation,measureArticulation,type Articulation,MAJOR_KEYS,MINOR_KEYS,sectionKey,soundingChord,stageHarmonyAt,transposeKeySignature,parseKeySignature,inferSectionKeys,sectionSpans,openingPickupBeats,sectionLetter,resizeSections,copySectionChords,noteEditorContext,noteEditorPitchClass,newNoteWrittenDuration,suggestedEditorNote,replaceInstrumentMeasure,resetInstrumentMeasure,instrumentRange,instrumentPitchPlayable,writtenInstrumentRange,writtenInstrumentPitchPlayable,editablePitchRange,adaptTransposedScore,planAdaptiveTransposition,planRegisterTransposition,instrumentFamily,noteSoundingDuration,noteSoundingVelocity,stringGlissandoPlayback,stringPitchAtBeat,ARTICULATION_GATES,figureMeasure,FIGURE_KINDS,assessPianoPlayability,type FigureKind} from './music';
 import {listRosterPresets,saveRosterPreset,removeRosterPreset,getDefaultRoster,setDefaultRoster,type RosterPreset} from './rosterPresets';
-import {download,exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,exportAbc,exportMobileSheetsBundle,validateMusicXmlDurations,saveProject,loadProject,importMusicXml,importMidi,scoreFromParts,exportEditionPrintPack} from './io';
+import {download,exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,exportAbc,exportMobileSheetsBundle,validateMusicXmlDurations,saveProject,loadProject,isPortableProjectFileName,importMusicXml,importMidi,scoreFromParts,exportEditionPrintPack} from './io';
 import {newLocalSongId,saveLocalSong,listLocalSongs,readLocalSong,deleteLocalSong,lastOpenedSongId,rememberOpenedSongId,type LocalSongSummary} from './localProjects';
 import {measureLoopEvents} from './measureLoop';
 import {noteGridSpan,noteGridViewport,NOTE_GRID_CELL_PX,NOTE_GRID_LABEL_PX,type NoteGridViewport} from './noteGridWindow';
@@ -316,6 +317,7 @@ async function openSongById(id:string){
       if(!response.ok)throw Error('Example archive unavailable ('+response.status+')');
       const study=await loadProject(new File([await response.blob()],'tigre-viejo.tango.zip',{type:'application/zip'}));
       simplifyTangoStudyHarmony(study);
+      correctBundledExample(study,id);
       await adoptLocalSong(study);
       active.value='arrange';
       message.value=`Opened a new editable copy of ${study.title} (${study.bars.length} measures).`;
@@ -331,6 +333,7 @@ async function openSongById(id:string){
           ?await import('./presets/hasta-siempre-amor.json?raw')
           :await import('./presets/la-melodia-de-nuestros-adios.json?raw');
       const study=JSON.parse(source) as Project;
+      correctBundledExample(study,id);
       await adoptLocalSong(study);
       active.value='arrange';
       message.value=`Opened a new editable copy of ${study.title} (${study.bars.length} measures).`;
@@ -5503,14 +5506,15 @@ async function importFile(e:Event){
     pendingEnsemble.value=[];
     pending.value=[];pendingChords.value=[];pendingKeys.value=[];
     pendingParsed.value=null;pendingSourceName.value='';pendingSourceXml.value='';
-    if(importContext.value==='project'&&!/\.tango(?:\.json|\.zip)?$/i.test(file.name))throw Error('Choose a portable Tango project');
-    if(importContext.value!=='project'&&/\.tango(?:\.json|\.zip)?$/i.test(file.name))throw Error('Open portable projects from File');
+    const portable=isPortableProjectFileName(file.name);
+    if(importContext.value==='project'&&!portable)throw Error('Choose a portable Tango project');
+    if(importContext.value!=='project'&&portable)throw Error('Open portable projects from File');
     if(files.length>1){
-      if(files.some(f=>/\.tango(?:\.json|\.zip)?$/i.test(f.name)))throw Error('Choose score files only for ensemble import');
+      if(files.some(f=>isPortableProjectFileName(f.name)))throw Error('Choose score files only for ensemble import');
       pendingEnsemble.value=await Promise.all(files.map(async f=>({name:f.name,parsed:(await readScoreImport(f)).parsed})));
       importDialogOpen.value=true;return;
     }
-    if(/\.tango(?:\.json|\.zip)?$/i.test(file.name)){
+    if(portable){
       await flushAutosave();const imported=await loadProject(file);await adoptLocalSong(imported);
       structureOpen.value=false;active.value='arrange';message.value='Portable project imported as a separate local song.';closeImportDialog();
     }else{

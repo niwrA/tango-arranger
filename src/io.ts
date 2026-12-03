@@ -1117,6 +1117,10 @@ export async function saveProject(p:Project,compressed=false){
   // The project object already includes its generated and imported scores.
   download(JSON.stringify(snapshotActiveEditions(p),null,2),p.title.replace(/[^a-z0-9-]+/gi,'-').toLowerCase()+'.tango.json','application/json');
 }
+/** Recognize native projects even if a download adds a duplicate counter. */
+export function isPortableProjectFileName(name:string):boolean{
+ return /\.tango(?:\s*\(\d+\))?(?:\.json|\.zip)?$/i.test(name);
+}
 export async function loadProject(file:File):Promise<Project>{
   // Legacy .tango files were ZIP archives containing project.json.
   const bytes=await file.arrayBuffer();

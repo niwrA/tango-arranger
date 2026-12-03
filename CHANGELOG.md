@@ -1,3 +1,8 @@
+## Example song fixes (2026-12-02)
+
+- New copies of Hasta Siempre Amor and Tigre Viejo play the imported contrabass line in its lower register. Hasta Siempre Amor also assigns a low Bandoneon II note to the playable hand and no longer labels fresh editions as changed.
+- Open Project accepts valid Tango archives with a download counter in the name, such as `song.tango(1).zip`.
+
 ## Contrabass score octave (2026-12-02)
 
 - Score previews and native MuseScore files use an octave bass clef, so low notes sit closer to the staff without changing playback.
