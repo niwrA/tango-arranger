@@ -4,7 +4,7 @@ const {DOMParser}=require('@xmldom/xmldom');
 const load=require('./load-domain.cjs').createDomainLoader({globals:{DOMParser}});
 const {correctBundledExample}=load('src/bundledExampleCorrections.ts');
 const {guitarExamples,guitarExampleProject}=load('src/guitarExamples.ts');
-const {generate,mergeScores,adaptTransposedScore,projectInstruments,instrumentPitchPlayable,openingPickupBeats}=load('src/music.ts');
+const {defaultOrchestration,generate,mergeScores,adaptTransposedScore,projectInstruments,instrumentPitchPlayable,openingPickupBeats}=load('src/music.ts');
 const {getEditionInfo}=load('src/editions.ts');
 const {loadProject,exportMusicXml,validateMusicXmlDurations}=load('src/io.ts');
 const {playbackNotesInRange}=load('src/arrangementPlayback.ts');
@@ -21,6 +21,23 @@ const HASTA='__example_hasta_siempre__',TIGRE='__example_tigre_viejo__';
 async function fixture(file){return loadProject(new File([p(file)],file));}
 
 (async()=>{
+ const maripositaId='__example_mariposita__';
+ const mariposita=await fixture('mariposita.tango.zip');
+ const original=structuredClone(mariposita);
+ assert.ok(original.bars.some(bar=>bar.section==='A'),'Mariposita has section A');
+ const expected=structuredClone(original);
+ expected.title='Mariposita';
+ expected.profile='fresedo';
+ expected.orchestration??=defaultOrchestration();
+ expected.orchestration.violin.A??={};
+ expected.orchestration.violin.A['Violin II']='sustained';
+ correctBundledExample(mariposita,maripositaId);
+ assert.deepEqual(mariposita,expected,'Mariposita: only requested settings change; preserve all scores, chords, editions, protections and note techniques');
+ correctBundledExample(mariposita,maripositaId);
+ assert.deepEqual(mariposita,expected,'Mariposita: correction is idempotent');
+ mariposita.title='Edited local copy';
+ assert.deepEqual(await fixture('mariposita.tango.zip'),original,'Mariposita: each archive read returns a fresh project');
+
  const items=[
   [HASTA,await fixture('hasta-siempre-amor.json')],
   [TIGRE,await fixture('tigre-viejo-bowed-expression.tango.zip')],
@@ -80,5 +97,12 @@ async function fixture(file){return loadProject(new File([p(file)],file));}
   console.log('PASS '+project.title+': pitches, playback and MusicXML durations');
  }
  const app=fs.readFileSync('src/App.vue','utf8');
- assert.equal((app.match(/correctBundledExample\(study,id\);\s*await adoptLocalSong\(study\)/g)||[]).length,2,'correction is applied only when making a fresh built-in copy');
+ assert.equal((app.match(/correctBundledExample\(study,id\);\s*await adoptLocalSong\(study\)/g)||[]).length,3,'correction is applied only when making a fresh built-in copy');
+ const maripositaLoader=app.slice(app.indexOf("if(id==='__example_mariposita__')"),app.indexOf("if(id==='__example_tigre_viejo__')"));
+ assert.match(maripositaLoader,/import\('\.\/presets\/mariposita\.tango\.zip\?url'\)/);
+ assert.match(maripositaLoader,/await loadProject\(new File/);
+ assert.match(maripositaLoader,/await adoptLocalSong\(study\)/);
+ assert.doesNotMatch(maripositaLoader,/simplifyTangoStudyHarmony|\bgenerate\(|\bmergeScores\(/);
+ assert.ok(app.includes("{id:'__example_mariposita__',title:'Mariposita',description:'Osvaldo Fresedo'}"));
+ assert.ok(app.includes('<option value="__example_mariposita__">＋ Mariposita — Osvaldo Fresedo (new copy)</option>'));
 })().catch(error=>{console.error(error);process.exitCode=1;});

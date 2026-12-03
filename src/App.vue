@@ -309,6 +309,20 @@ async function openSongById(id:string){
     }catch(error){message.value=`Could not open built-in song: ${String(error)}`;}
     return;
   }
+  if(id==='__example_mariposita__'){
+    try{
+      await flushAutosave();
+      const {default:url}=await import('./presets/mariposita.tango.zip?url');
+      const response=await fetch(url);
+      if(!response.ok)throw Error('Example archive unavailable ('+response.status+')');
+      const study=await loadProject(new File([await response.blob()],'mariposita.tango.zip',{type:'application/zip'}));
+      correctBundledExample(study,id);
+      await adoptLocalSong(study);
+      active.value='arrange';
+      message.value=`Opened a new editable copy of ${study.title} (${study.bars.length} measures).`;
+    }catch(error){message.value=`Could not open built-in song: ${String(error)}`;}
+    return;
+  }
   if(id==='__example_tigre_viejo__'){
     try{
       await flushAutosave();
@@ -8298,7 +8312,7 @@ watch(project,()=>{arrangementDraft.value=null;},{deep:true,flush:'sync'});
 watch(localSongId,()=>{arrangementExtraParts.value=[];arrangementDraft.value=null;arrangementMeasurePage.value=0;});
 watch(active,tab=>{if(tab!=='arrange')arrangementDraft.value=null;});
 watch([homeOpen,performanceMode],([home,perform])=>{if(home||perform)cancelArrangementDraft();});
-const homeExamples=[{id:'__example_pequena_2__',title:'Pequeña 2',description:'Final variation'},{id:'__example_tigre_viejo__',title:'Tigre Viejo',description:'Bowed expression'},{id:'__example_hasta_siempre__',title:'Hasta Siempre Amor',description:'75 measures · 7 parts'},{id:'__example_la_melodia__',title:'La Melodia de Nuestros Adios',description:'Vocal C/D'},...guitarExamples];
+const homeExamples=[{id:'__example_pequena_2__',title:'Pequeña 2',description:'Final variation'},{id:'__example_tigre_viejo__',title:'Tigre Viejo',description:'Bowed expression'},{id:'__example_mariposita__',title:'Mariposita',description:'Osvaldo Fresedo'},{id:'__example_hasta_siempre__',title:'Hasta Siempre Amor',description:'75 measures · 7 parts'},{id:'__example_la_melodia__',title:'La Melodia de Nuestros Adios',description:'Vocal C/D'},...guitarExamples];
 function showHome(){
  if(homeBusy.value)return;
  rememberActivity();
@@ -8399,7 +8413,7 @@ async function homePractise(inst:Instrument){
   </div>
   <div v-if="!performanceMode" class="topbar-group topbar-song" role="group" aria-label="Song and file operations">
     <label class="topbar-song-label" for="header-song-picker">Song</label>
-    <select id="header-song-picker" class="header-song-picker" :value="localSongId" :disabled="!libraryReady" aria-label="Choose a locally saved song or create an example" @change="chooseSongFromPicker"><optgroup label="Local songs"><option v-if="!localSongs.length" value="">{{project.title||'Untitled tango'}}</option><option v-for="song in localSongs" :key="song.id" :value="song.id">{{song.title}} · {{song.measures}} bars</option></optgroup><optgroup label="Example songs"><option value="__example_tigre_viejo__">＋ Tigre Viejo — bowed expression (new copy)</option><option value="__example_hasta_siempre__">＋ Hasta Siempre Amor — 75 measures, 7 parts (new copy)</option><option value="__example_pequena_2__">＋ Pequeña 2 — Final variation (new copy)</option><option value="__example_la_melodia__">＋ La Melodia de Nuestros Adios — Vocal C/D (new copy)</option><option v-for="study in guitarExamples" :key="study.id" :value="study.id">＋ {{study.title}} · {{study.description}} (new copy)</option></optgroup></select>
+    <select id="header-song-picker" class="header-song-picker" :value="localSongId" :disabled="!libraryReady" aria-label="Choose a locally saved song or create an example" @change="chooseSongFromPicker"><optgroup label="Local songs"><option v-if="!localSongs.length" value="">{{project.title||'Untitled tango'}}</option><option v-for="song in localSongs" :key="song.id" :value="song.id">{{song.title}} · {{song.measures}} bars</option></optgroup><optgroup label="Example songs"><option value="__example_tigre_viejo__">＋ Tigre Viejo — bowed expression (new copy)</option><option value="__example_mariposita__">＋ Mariposita — Osvaldo Fresedo (new copy)</option><option value="__example_hasta_siempre__">＋ Hasta Siempre Amor — 75 measures, 7 parts (new copy)</option><option value="__example_pequena_2__">＋ Pequeña 2 — Final variation (new copy)</option><option value="__example_la_melodia__">＋ La Melodia de Nuestros Adios — Vocal C/D (new copy)</option><option v-for="study in guitarExamples" :key="study.id" :value="study.id">＋ {{study.title}} · {{study.description}} (new copy)</option></optgroup></select>
     <details class="topbar-menu song-menu" @toggle="onTopbarMenuToggle" @keydown.esc.stop.prevent="closeTopbarMenuFromKey($event)">
       <summary class="icon-action file-menu-summary" title="File: new, open, save, duplicate, delete" aria-label="File operations"><AppIcon name="folder-open"/><span class="file-menu-label">File</span><AppIcon name="chevron-down"/></summary>
       <div class="topbar-menu-panel files-organized-panel" @click="closeTopbarMenuOnAction($event)" role="group" aria-label="File operations">
