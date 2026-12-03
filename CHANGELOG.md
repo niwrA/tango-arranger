@@ -1,3 +1,7 @@
+## [Feature] Mariposita example (2026-12-03)
+
+- Open Mariposita from Home or the Song picker for a fresh editable copy. It has five 16-bar sections and chord labels throughout, with the original bowed and staccato phrasing intact. Existing saved copies are unchanged.
+
 ## Example song fixes (2026-12-02)
 
 - New copies of Hasta Siempre Amor and Tigre Viejo play the imported contrabass line in its lower register. Hasta Siempre Amor also assigns a low Bandoneon II note to the playable hand and no longer labels fresh editions as changed.
