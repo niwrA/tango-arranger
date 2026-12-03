@@ -57,6 +57,13 @@ check('project picker exposes standard ZIP and JSON types to native file browser
  assert.ok(!picker[2].split(',').includes('.zip'),'Score import must not offer project archives');
  assert.ok(app.includes("await loadProject(file)"));
 });
+check('portable project names allow duplicate counters without accepting unrelated files',()=>{
+ const {isPortableProjectFileName}=load('src/io.ts');
+ for(const name of ['study.tango','study (1).tango.zip','study.tango(1).zip','study.TANGO (12).JSON'])
+  assert.ok(isPortableProjectFileName(name),name);
+ for(const name of ['study.zip','study.tango(01).musicxml','study.tango(1).zip.txt','study.tango(notes).zip'])
+  assert.equal(isPortableProjectFileName(name),false,name);
+});
 console.log(n+' unified score import checks passed');
 
 (async()=>{
