@@ -1,8 +1,9 @@
 import {scoreSourceSignature} from './editions';
-import {projectInstruments,type Instrument,type Note,type Project} from './music';
+import {defaultOrchestration,projectInstruments,type Instrument,type Note,type Project} from './music';
 
 const HASTA='__example_hasta_siempre__';
 const TIGRE='__example_tigre_viejo__';
+const MARIPOSITA='__example_mariposita__';
 
 // Fix the bundled imports only, never a user's saved copy. Apply to the live
 // score, the protected source and each edition so regeneration or switching
@@ -18,6 +19,15 @@ function changePart(project:Project,instrument:Instrument,edit:(notes:Note[])=>N
 }
 
 export function correctBundledExample(project:Project,id:string):void{
+ if(id===MARIPOSITA){
+  // Set example defaults without regenerating or rewriting the imported score.
+  project.title='Mariposita';
+  project.profile='fresedo';
+  project.orchestration??=defaultOrchestration();
+  project.orchestration.violin.A??={};
+  project.orchestration.violin.A['Violin II']='sustained';
+  return;
+ }
  if(id!==HASTA&&id!==TIGRE)return;
  // These source snapshots have the contrabass in its written octave, not the
  // sounding octave used internally. Move the entire imported line together,
