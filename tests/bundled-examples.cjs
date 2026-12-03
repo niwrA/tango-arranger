@@ -24,7 +24,14 @@ async function fixture(file){return loadProject(new File([p(file)],file));}
  const maripositaId='__example_mariposita__';
  const mariposita=await fixture('mariposita.tango.zip');
  const original=structuredClone(mariposita);
- assert.ok(original.bars.some(bar=>bar.section==='A'),'Mariposita has section A');
+ assert.deepEqual(original.bars.map(bar=>bar.section),Array.from('ABCDE',section=>Array(16).fill(section)).flat(),'Mariposita has five consecutive 16-bar sections');
+ assert.ok(original.bars.every(bar=>bar.chord?.trim()),'Mariposita has chord labels in all 80 bars');
+ assert.equal(original.bars[0].chord,'Bb,A','Mariposita keeps the opening chord changes');
+ assert.ok(!Object.hasOwn(original,'importMergeBackup'),'Mariposita does not bundle an earlier private backup');
+ const violin=original.importedScore['Violin II'];
+ assert.equal(violin.length,392,'Mariposita preserves the Violin II import');
+ assert.ok(violin.every(note=>note.technique===undefined||note.technique==='arco'),'Mariposita Violin II remains bowed');
+ assert.ok(violin.some(note=>note.articulation==='staccato'),'Mariposita keeps the imported staccato markings');
  const expected=structuredClone(original);
  expected.title='Mariposita';
  expected.profile='fresedo';
