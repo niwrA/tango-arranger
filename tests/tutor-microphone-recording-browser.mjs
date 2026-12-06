@@ -55,9 +55,9 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  });
  const project={
   version:1,title:'Tutor mic recording acceptance',bpm:180,beats:3,profile:'traditional',
-  instruments:['Voice I','Piano'],bars:[{section:'A',melody:[],chord:'C'}],
+  instruments:['Voice I','Piano'],bars:[{section:'A',melody:[],chord:'C'},{section:'B',melody:[],chord:'G'}],
   roles:{A:{'Voice I':'melody',Piano:'accompaniment'}},protectedBars:{},transposeSemitones:0,
-  generatedScore:{'Voice I':[{start:0,duration:3,pitch:67,source:'manual'}],Piano:[{start:0,duration:2,pitch:60,source:'manual'}]}
+  generatedScore:{'Voice I':[{start:0,duration:3,pitch:67,source:'manual'},{start:3,duration:3,pitch:69,source:'manual'}],Piano:[{start:0,duration:2,pitch:60,source:'manual'}]}
  };
  await page.goto(origin);
  await button('Open project file').click();
@@ -68,6 +68,27 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await button('Choose your part').click();
  await page.getByRole('group',{name:'Choose instrument',exact:true}).getByRole('button',{name:/Voice/}).click();
  const controls=page.getByRole('group',{name:'Exercise playback and recording',exact:true});
+ const section=page.getByRole('combobox',{name:'Select practice section',exact:true});
+ const settings=page.locator('.learn-settings-toggle');
+ const modal=page.getByRole('dialog',{name:'Practice settings',exact:true});
+ const score=page.locator('.learn-guide');
+ await section.selectOption('1');
+ await score.getByText(/measures 2–2/).waitFor();
+ await section.selectOption('0');
+ await score.getByText(/measures 1–1/).waitFor();
+ for(const viewport of [{width:1024,height:768},{width:390,height:844}]){
+  await page.setViewportSize(viewport);
+  const old=await score.boundingBox();
+  await settings.click();
+  await modal.waitFor();
+  assert.ok(await modal.evaluate(el=>el.matches(':modal')&&el.contains(document.activeElement)));
+  assert.deepEqual(await score.boundingBox(),old,'Settings do not reflow the score');
+  assert.ok(await modal.evaluate(el=>el.getBoundingClientRect().right<=document.documentElement.clientWidth));
+  await page.keyboard.press('Escape');
+  await modal.waitFor({state:'hidden'});
+  assert.ok(await settings.evaluate(el=>el===document.activeElement));
+ }
+
  const tunerButton=button('Switch to automatic chromatic tuner');
  await tunerButton.click();
  const tuner=page.getByRole('region',{name:'Automatic chromatic tuner',exact:true});
@@ -96,6 +117,7 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await record();
  await guide.getByText('Count-in · Get ready',{exact:true}).waitFor();
  assert.equal(await guide.locator('.recording-beat-cell').count(),3);
+ assert.ok(await section.isDisabled(),'Recording freezes the exercise section');
  assert.ok((await guide.boundingBox()).height>=65,'The pulse must be large enough on a phone');
  assert.ok(await controls.evaluate(el=>el.getBoundingClientRect().right<=document.documentElement.clientWidth),'Controls must fit on a phone');
  await guide.getByText('Recording · Measure 1',{exact:true}).waitFor();

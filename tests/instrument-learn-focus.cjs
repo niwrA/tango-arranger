@@ -24,7 +24,8 @@ assert.match(component,/if\(holdMs\.value===-1\)return Math\.max\(55,noteSoundin
 assert.match(component,/<option :value="-1">Tango sounding length<\/option>/);
 assert.match(component,/nearTarget/);
 assert.match(component,/if\(autoAdvance\.value&&cursor\.value<targets\.value\.length\)cursor\.value\+\+/);
-assert.match(component,/v-if="settingsOpen" id="learn-settings"/);
+assert.match(component,/<dialog ref="settingsDialog" id="learn-settings"/);
+assert.match(component,/dialog.showModal\(\)/);
 assert.match(component,/aria-label="Practice display"/);
 assert.match(component,/:aria-pressed="option.value==='score'\?scoreEnabled:/);
 assert.match(component,/@click="toggleDisplay\(option.value\)"/);

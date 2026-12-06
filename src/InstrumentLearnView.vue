@@ -55,6 +55,7 @@ import {download} from './io';
 import {practiceTargets,bandoneonPracticeHands,practiceAttackDuration,type ChordTarget,type PracticeStaff} from './practiceTargets';
 import {suggestStringMeasurePosition,planPracticePositions,practiceShiftDurationMs} from './stringPositionGuide';
 import {suggestViolinPosition} from './violinPositions';
+import SectionRangePicker from './SectionRangePicker.vue';
 import MeasureRangeControl from './MeasureRangeControl.vue';
 import AppIcon from './AppIcon.vue';
 import PracticePitchMeter from './PracticePitchMeter.vue';
@@ -113,6 +114,27 @@ const sensitivity=ref(100);
 const inputDb=ref<number|null>(null);
 const inputThreshold=computed(()=>sensitivityThresholdDb(sensitivity.value));
 const settingsOpen=ref(false);
+const settingsDialog=ref<HTMLDialogElement|null>(null);
+const settingsTrigger=ref<HTMLButtonElement|null>(null);
+function openPracticeSettings(){
+ const dialog=settingsDialog.value;
+ if(!dialog||dialog.open)return;
+ dialog.showModal();
+ settingsOpen.value=true;
+}
+function closePracticeSettings(){
+ settingsDialog.value?.close();
+}
+function practiceSettingsClosed(){
+ settingsOpen.value=false;
+ settingsTrigger.value?.focus({preventScroll:true});
+}
+function dismissSettingsBackdrop(event:MouseEvent){
+ const dialog=settingsDialog.value;
+ if(event.target!==dialog||!dialog)return;
+ const box=dialog.getBoundingClientRect();
+ if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)closePracticeSettings();
+}
 const autoTuner=ref(false);
 const autoTolerance=ref(5);
 const tolerance=ref(20);
@@ -1253,16 +1275,20 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
        :disabled="takeBeat!==null||takePreparing||busy" aria-label="Headphones" :title="takeHeadphones?'Turn off headphone output':'Enable audio cues with headphones'"
        @click="takeHeadphones=!takeHeadphones"><AppIcon name="headphones"/><span>Headphones</span></button>
      </div>
-     <button type="button" class="secondary learn-settings-toggle" :class="{'primary':settingsOpen}" :aria-expanded="settingsOpen" aria-controls="learn-settings" aria-label="Settings" title="Settings" @click="settingsOpen=!settingsOpen"><AppIcon name="settings"/></button>
+     <div class="learn-range-settings" role="group" aria-label="Practice section and settings">
+      <SectionRangePicker v-if="!feedbackOpen&&!autoTuner" :measures="measures" :from="from" compact caption="Section" label="Select practice section"
+       :disabled="takeBeat!==null||takePreparing||midiTimed||demoPlaying||busy" @select="setRange"/>
+      <button ref="settingsTrigger" type="button" class="secondary learn-settings-toggle" :class="{'primary':settingsOpen}" :aria-expanded="settingsOpen" aria-haspopup="dialog" aria-controls="learn-settings" aria-label="Settings" title="Settings" @click="openPracticeSettings"><AppIcon name="settings"/></button>
+     </div>
    </div>
   </div>
   </Teleport>
   <Teleport to="#practice-recording-beat">
    <div v-if="takeHeadphones" class="learn-take-output" role="group" aria-label="Microphone recording audio">
-    <label v-show="settingsOpen||!takePreparing&&takeBeat===null" :title="hasTakeBacking?undefined:'There are no other parts in this range.'">
+    <label v-show="!takePreparing&&takeBeat===null" :title="hasTakeBacking?undefined:'There are no other parts in this range.'">
      <input v-model="takeBacking" type="checkbox" :disabled="!hasTakeBacking||takeBeat!==null||takePreparing||busy"/> Backing track
     </label>
-    <label v-show="settingsOpen||!takePreparing&&takeBeat===null"><input v-model="takeMetronome" type="checkbox" :disabled="takeBeat!==null||takePreparing||busy"/> Audible metronome</label>
+    <label v-show="!takePreparing&&takeBeat===null"><input v-model="takeMetronome" type="checkbox" :disabled="takeBeat!==null||takePreparing||busy"/> Audible metronome</label>
     <small v-if="takeBeat!==null">Stop before unplugging headphones.</small>
     <small v-else-if="!hasTakeBacking">No backing parts in this range.</small>
    </div>
@@ -1271,11 +1297,13 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <div v-if="takeAudioNotice" class="learn-take-status" role="status">{{takeAudioNotice}}</div>
    <PracticeRecordingBeat v-if="recordingClock" :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from" compact/>
   </Teleport>
-  <div v-if="settingsOpen" id="learn-settings" class="learn-settings" role="region" aria-label="Practice settings">
-   <div class="learn-settings-heading"><h3>Practice settings</h3><button type="button" class="secondary" @click="settingsOpen=false" aria-label="Close practice settings">Done</button></div>
+  <dialog ref="settingsDialog" id="learn-settings" class="learn-settings-dialog" aria-labelledby="learn-settings-title"
+   @close="practiceSettingsClosed" @click="dismissSettingsBackdrop" @keydown.esc.stop.prevent="closePracticeSettings" @keydown.tab.stop>
+   <div class="learn-settings-heading"><h3 id="learn-settings-title">Practice settings</h3><button type="button" class="secondary" autofocus @click="closePracticeSettings" aria-label="Close practice settings">Done</button></div>
+   <div class="learn-settings">
    <fieldset class="learn-settings-group learn-settings-range">
     <legend>Exercise range</legend>
-    <MeasureRangeControl :from="from" :to="to" :measures="measures" presets compact @change="setRange"/>
+    <MeasureRangeControl :from="from" :to="to" :measures="measures" :disabled="takeBeat!==null||takePreparing||midiTimed||demoPlaying||busy" presets compact @change="setRange"/>
    </fieldset>
    <fieldset class="learn-settings-group">
     <legend>Microphone &amp; intonation</legend>
@@ -1311,7 +1339,8 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     <label v-if="!physicalLayout&&family!=='Voice'" class="learn-check learn-setting-wide"><input v-model="disableOverlay" type="checkbox"/> Disable overlay · separate score and diagram</label>
     <label v-if="overlayScore" class="learn-setting-wide"><span class="learn-setting-inline">Score opacity <strong>{{overlayPaper}}%</strong></span><input type="range" min="42" max="92" v-model.number="overlayPaper"/></label>
    </fieldset>
-  </div>
+   </div>
+  </dialog>
   <p v-if="tutorEnabled" class="learn-mic-instructions">Play the expected note on the screen. This checks note choice and physical position, not intonation or rhythm.</p>
   <p v-else-if="midiPractice" class="learn-mic-instructions">Use a new key press for each expected attack, including repeated pitches.</p>
   <p v-else-if="family==='Voice'" class="learn-mic-instructions">{{allowAnyOctave?'Sing the written note in any octave.':'Sing each note in its written octave.'}}</p>
@@ -1893,10 +1922,14 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 }
 
 /* Compact, grouped practice settings; scroll without pushing the score out of view. */
-.learn-workspace>.learn-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));align-items:start;gap:8px;flex:0 0 auto;max-height:55dvh;overflow:auto;overscroll-behavior:contain;padding:10px;box-sizing:border-box}
-.learn-settings-heading{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.learn-range-settings{display:flex;align-items:center;gap:4px;flex:0 0 auto;min-width:0}
+.learn-topline .learn-view-controls{flex-wrap:wrap}
+.learn-settings-dialog{width:min(720px,calc(100vw - 20px));max-width:100%;max-height:min(760px,88dvh);padding:0;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;border:1px solid #6f899a;border-radius:12px;background:#192e3d;color:#eef6fa;box-shadow:0 16px 42px #0008}
+.learn-settings-dialog::backdrop{background:#0b141cc9}
+.learn-settings-dialog>.learn-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));align-items:start;gap:8px;max-height:none;overflow:visible;margin:0;padding:10px;border:0;box-sizing:border-box}
+.learn-settings-heading{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:#192e3d;border-bottom:1px solid #526c7d}
 .learn-settings-heading h3{margin:0;font-size:17px;color:#f0f5f8}
-.learn-settings-heading button{min-height:36px;padding:4px 12px}
+.learn-settings-heading button{min-height:38px;padding:4px 12px}
 .learn-settings-group{min-width:0;margin:0;padding:7px 9px 9px;border:1px solid #526c7d;border-radius:7px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:7px;background:#223746}
 .learn-settings-group legend{font-size:13px;font-weight:800;color:#c5e9fb;padding:0 4px}
 .learn-settings .learn-settings-range{grid-column:1/-1;display:block}
@@ -1910,7 +1943,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 .learn-settings-group .learn-reference-readout{justify-content:space-between}
 .learn-settings-group input[type=range]{margin:0;min-height:28px}
 @media(max-width:650px){
- .learn-workspace>.learn-settings{grid-template-columns:minmax(0,1fr);max-height:58dvh;padding:6px;gap:6px}
+ .learn-settings-dialog>.learn-settings{grid-template-columns:minmax(0,1fr);padding:6px;gap:6px}
  .learn-settings-group{padding:5px 6px 7px;gap:5px}
  .learn-settings-group>label select{font-size:14px;min-height:38px}
 }
