@@ -437,7 +437,7 @@ const harness=`
  ${appSlice('const quickGuitarIncludeProtected=', 'const quickScope=')}
  const selectedEvent=computed(()=>noteMeasure.value[noteSelected.value]);
  const quickSelection=computed(()=>({kind:'notes',keys:[quickNoteKey(selectedEvent.value)]}));
- const quickDraft=shallowRef(null);
+ const quickDraft=shallowRef(null), staccatoPilot=false;
  const mergeAnchor=shallowRef();
  const active=ref('notes'),noteEditorTab=ref('notes'),noteFocusMode=ref(false),noteFocusMore=ref(false);
  const noteStep=ref(0.25),noteCtx=ref({range:[55,96]}),noteBeats=ref(Array(16)),focusVisibleMeasures=ref([0,1]);
