@@ -73,6 +73,9 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  const modal=page.getByRole('dialog',{name:'Practice settings',exact:true});
  const score=page.locator('.learn-guide');
  await section.selectOption('1');
+ const sectionFace=page.locator('.learn-range-settings .section-range-dropdown > span');
+ assert.deepEqual(await sectionFace.allTextContents(),['B','▾'],'Only the selected section and arrow are printed');
+
  await score.getByText(/measures 2–2/).waitFor();
  await section.selectOption('0');
  await score.getByText(/measures 1–1/).waitFor();

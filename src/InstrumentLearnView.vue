@@ -1284,7 +1284,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
        @click="takeHeadphones=!takeHeadphones"><AppIcon name="headphones"/><span>Headphones</span></button>
      </div>
      <div class="learn-range-settings" role="group" aria-label="Practice section and settings">
-      <SectionRangePicker v-if="!feedbackOpen&&!autoTuner" :measures="measures" :from="from" compact caption="Section" label="Select practice section"
+      <SectionRangePicker v-if="!feedbackOpen&&!autoTuner" :measures="measures" :from="from" compact toolbar label="Select practice section"
        :disabled="takeBeat!==null||takePreparing||midiTimed||demoPlaying||busy" @select="setRange"/>
       <button ref="settingsTrigger" type="button" class="secondary learn-settings-toggle" :class="{'primary':settingsOpen}" :aria-expanded="settingsOpen" aria-haspopup="dialog" aria-controls="learn-settings" aria-label="Settings" title="Settings" @click="openPracticeSettings"><AppIcon name="settings"/></button>
      </div>
