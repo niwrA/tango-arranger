@@ -8,15 +8,16 @@ defineEmits<{prepare:[];apply:[];cancel:[]}>();
  <section class="staccato-guide" aria-label="Guided staccato">
   <p v-if="!proposal"><strong>{{part}}</strong> · {{selectionCount}} selected.
    Select notes in the grid or score, then preview how the short articulation will sound.
-   Protected measures are not changed in this experiment.</p>
+   You can deliberately edit protected notes without turning off their protection.</p>
   <div v-else class="staccato-review" role="status">
    <strong>{{proposal.changeCount}} of {{proposal.selectedCount}} selected {{proposal.partId}} {{proposal.selectedCount===1?'note':'notes'}}</strong>
    <span>Measures: {{proposal.affectedMeasures.join(', ')}}. Pitch and written length stay the same.</span>
+   <span v-if="proposal.protectedMeasures.length">Protected: {{proposal.protectedMeasures.join(', ')}}. Applying keeps protection on.</span>
   </div>
   <div class="staccato-guide-actions">
    <button v-if="!proposal" type="button" class="secondary" :disabled="!canPrepare" @click="$emit('prepare')">Preview staccato</button>
    <template v-else>
-    <button type="button" class="primary" @click="$emit('apply')">Apply staccato</button>
+    <button type="button" class="primary" @click="$emit('apply')">{{proposal.protectedMeasures.length?'Apply to protected notes':'Apply staccato'}}</button>
     <button type="button" class="secondary" @click="$emit('cancel')">Cancel staccato</button>
    </template>
   </div>

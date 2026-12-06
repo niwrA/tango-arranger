@@ -5,7 +5,7 @@ import {editPartNoteKeys,executeMusicalEdit,type MusicalEditResult} from './musi
 export const staccatoCapability={
  id:'notes.set-articulation',version:1,
  input:{projectId:'string',expectedEditRevision:'integer',partId:'violin-part',noteRefs:'nonempty unique note references',articulation:'staccato'},
- interaction:{preview:true,explicitApplyInGuidedView:true,undo:'one edit',protectionOverride:false},
+ interaction:{preview:true,explicitApplyInGuidedView:true,undo:'one edit',protectedNotes:'explicit Apply after preview'},
 } as const;
 
 export type StaccatoRequest={
@@ -14,14 +14,14 @@ export type StaccatoRequest={
 export type StaccatoSession={projectId:string;revision:number;project:Project;written:Score};
 export type StaccatoProposal={
  id:number;projectId:string;revision:number;partId:Instrument;
- selectedCount:number;changeCount:number;affectedMeasures:readonly number[];warnings:readonly string[];
+ selectedCount:number;changeCount:number;affectedMeasures:readonly number[];protectedMeasures:readonly number[];warnings:readonly string[];
 };
 type ErrorCode='invalid_input'|'unavailable'|'stale_revision'|'unresolved_selection'|'protected_target'|'expired_proposal'|'preview_pending';
 export class StaccatoCapabilityError extends Error {
  constructor(readonly code:ErrorCode,message:string){super(message);this.name='StaccatoCapabilityError';}
 }
 
-function resolve(session:StaccatoSession,request:StaccatoRequest):{notes:Note[];keys:ReadonlyMap<Note,string>}{
+function resolve(session:StaccatoSession,request:StaccatoRequest):{notes:Note[];keys:ReadonlyMap<Note,string>;protectedMeasures:number[]}{
  if(!request||typeof request.projectId!=='string'||!request.projectId||
     !Number.isSafeInteger(request.expectedEditRevision)||request.expectedEditRevision<0||
     typeof request.partId!=='string'||request.articulation!=='staccato'||
@@ -48,9 +48,7 @@ function resolve(session:StaccatoSession,request:StaccatoRequest):{notes:Note[];
    if(protectedBars?.[part+':'+bar])blocked.add(bar+1);
   }
  }
- if(blocked.size)
-  throw new StaccatoCapabilityError('protected_target','No notes changed. This experiment leaves protected measures untouched ('+[...blocked].sort((a,b)=>a-b).join(', ')+').');
- return {notes,keys};
+ return {notes,keys,protectedMeasures:[...blocked].sort((a,b)=>a-b)};
 }
 
 const needsStaccato=(note:Note)=>note.articulation!=='staccato'||!!note.accent||note.gate!==undefined;
@@ -64,7 +62,7 @@ export function createStaccatoInteraction(current:()=>StaccatoSession){
   prepare(request:StaccatoRequest):{kind:'no_change'}|{kind:'prepared';proposal:StaccatoProposal}{
    if(pending)throw new StaccatoCapabilityError('preview_pending','Apply or cancel the current preview first.');
    const session=current();
-   const {notes,keys}=resolve(session,request);
+   const {notes,keys,protectedMeasures}=resolve(session,request);
    const changed=notes.filter(needsStaccato);
    if(!changed.length)return {kind:'no_change'};
    const result=executeMusicalEdit({project:session.project,score:session.written,instrument:request.partId,
@@ -72,7 +70,7 @@ export function createStaccatoInteraction(current:()=>StaccatoSession){
    const proposal=Object.freeze({
     id:++serial,projectId:request.projectId,revision:request.expectedEditRevision,partId:request.partId,
     selectedCount:notes.length,changeCount:result.changes.modified.length,
-    affectedMeasures:Object.freeze(result.affectedMeasures.map(bar=>bar+1)),warnings:Object.freeze([...result.warnings]),
+    affectedMeasures:Object.freeze(result.affectedMeasures.map(bar=>bar+1)),protectedMeasures:Object.freeze(protectedMeasures),warnings:Object.freeze([...result.warnings]),
    });
    pending={request:{...request,noteRefs:[...request.noteRefs]},proposal,result};
    return {kind:'prepared',proposal};
@@ -82,14 +80,23 @@ export function createStaccatoInteraction(current:()=>StaccatoSession){
    return pending?.proposal.id===id?pending.result:undefined;
   },
   cancel(id:number){if(pending?.proposal.id===id)pending=undefined;},
-  apply(id:number,expectedEditRevision:number,commit:(result:MusicalEditResult)=>void){
+  apply(id:number,expectedEditRevision:number,commit:(result:MusicalEditResult)=>void,confirmedProtected=false){
    const job=pending;
    if(!job||job.proposal.id!==id)
     throw new StaccatoCapabilityError('expired_proposal','This preview is no longer available.');
-   pending=undefined;
-   if(job.proposal.revision!==expectedEditRevision)
+   if(job.proposal.revision!==expectedEditRevision){
+    pending=undefined;
     throw new StaccatoCapabilityError('stale_revision','The song changed. Preview the edit again.');
-   resolve(current(),job.request);
+   }
+   let now;
+   try{now=resolve(current(),job.request);}catch(error){pending=undefined;throw error;}
+   if(now.protectedMeasures.join(',')!==job.proposal.protectedMeasures.join(',')){
+    pending=undefined;
+    throw new StaccatoCapabilityError('stale_revision','Note protection changed. Preview the edit again.');
+   }
+   if(now.protectedMeasures.length&&!confirmedProtected)
+    throw new StaccatoCapabilityError('protected_target','Confirm Apply to protected notes after reviewing the preview.');
+   pending=undefined;
    commit(job.result);
   },
  };

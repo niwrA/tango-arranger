@@ -17,7 +17,7 @@ const part='Violin II';
 const fixture={
  version:1,title:'Staccato pilot fixture',bpm:110,beats:4,profile:'traditional',
  instruments:[part],bars:[{section:'A',chord:'Am',melody:[]},{section:'A',chord:'Am',melody:[]}],
- roles:{A:{[part]:'melody'}},protectedBars:{[part+':1']:true},transposeSemitones:2,
+ roles:{A:{[part]:'melody'}},protectedBars:{[part+':0']:true,[part+':1']:true},transposeSemitones:2,
  generatedScore:{[part]:[
   {pitch:69,start:0,duration:1,technique:'arco',velocity:77},
   {pitch:72,start:1,duration:1,technique:'arco'},
@@ -49,6 +49,8 @@ for(const width of [390,1280])test('Staccato pilot shares preview and undo betwe
   await button('Save as JSON (.tango.json)').click();
   const project=JSON.parse(await readFile(await (await download).path(),'utf8'));
   if(await file.evaluate(e=>e.parentElement.open))await file.click();
+  assert.equal(project.protectedBars[part+':0'],true,'the manual measure remains protected');
+  assert.equal(project.protectedBars[part+':1'],true);
   return project.generatedScore[part];
  };
  const enter=async(pilot)=>{
@@ -67,12 +69,16 @@ for(const width of [390,1280])test('Staccato pilot shares preview and undo betwe
  await noteButtons.first().click();
  await enableMulti();
  await noteButtons.nth(1).click();
+ const selectionOptions=group.getByLabel('Selection options').filter({visible:true});
+ if(await selectionOptions.count())await selectionOptions.click();
+ await group.getByRole('checkbox',{name:'Preview',exact:true}).filter({visible:true}).uncheck();
+ if(await selectionOptions.count())await selectionOptions.click();
  await group.getByRole('combobox',{name:/^(Action category|Quick edit type)$/}).filter({visible:true}).selectOption('articulation');
  const inline=group.getByRole('button',{name:'Staccato',exact:true}).filter({visible:true});
  if(await inline.count())await inline.click();
  else{
   await group.getByRole('combobox',{name:'Musical action'}).selectOption('staccato');
-  await group.getByRole('button',{name:'Preview',exact:true}).filter({visible:true}).click();
+  await group.getByRole('button',{name:'Run',exact:true}).filter({visible:true}).click();
  }
  await group.getByText(/^Preview · articulation · staccato/).waitFor();
  await button('Guided staccato').click();
@@ -83,7 +89,7 @@ for(const width of [390,1280])test('Staccato pilot shares preview and undo betwe
  assert.deepEqual(await save(),original,'cancel must not change the exported notes');
  await guided.getByRole('button',{name:'Preview staccato',exact:true}).click();
  await guided.getByText('2 of 2 selected Violin II notes').waitFor();
- await guided.getByRole('button',{name:'Apply staccato',exact:true}).click();
+ await guided.getByRole('button',{name:'Apply to protected notes',exact:true}).click();
  const applied=await save();
  assert.deepEqual(applied.map(n=>n.articulation),['staccato','staccato',undefined]);
  assert.deepEqual(applied.map(n=>[n.pitch,n.start,n.duration]),original.map(n=>[n.pitch,n.start,n.duration]));

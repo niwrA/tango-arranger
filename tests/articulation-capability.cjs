@@ -82,19 +82,25 @@ test('cancel is isolated; changes to revision after an in-place edit reject old 
  assert.ok(controller.prepare({...request,expectedEditRevision:8}).proposal);
 });
 
-test('protection is an all-or-nothing constraint including the tail of a cross-bar note',()=>{
+test('protected notes require a specific apply, preserve protection and recheck cross-bar scope',()=>{
  const {controller,request,session}=fixture();
  session.project.protectedBars[part+':1']=true;
  const before=JSON.stringify(session);
- assert.throws(()=>controller.prepare({...request,noteRefs:['0:69','4:72']}),errorCode('protected_target'));
+ const staged=controller.prepare({...request,noteRefs:['0:69','4:72']}).proposal;
+ assert.deepEqual(staged.protectedMeasures,[2]);
+ assert.throws(()=>controller.apply(staged.id,7,()=>assert.fail()),errorCode('protected_target'));
  assert.equal(JSON.stringify(session),before);
+ controller.apply(staged.id,7,result=>{
+  assert.equal(result.project.protectedBars[part+':1'],true);
+  assert.equal(result.project.protectedBars['Piano:0'],true);
+  assert.equal(result.changes.modified.length,2);
+ },true);
  session.written[part][0].start=3;
  session.written[part][0].duration=1.5;
- assert.throws(()=>controller.prepare({...request,noteRefs:['3:69']}),errorCode('protected_target'));
- session.written[part][0].duration=1;
- const {proposal}=controller.prepare({...request,noteRefs:['3:69']});
+ const crossBar=controller.prepare({...request,noteRefs:['3:69']}).proposal;
+ assert.deepEqual(crossBar.protectedMeasures,[2]);
  session.project.protectedBars[part+':0']=true;
- assert.throws(()=>controller.apply(proposal.id,7,()=>assert.fail()),errorCode('protected_target'));
+ assert.throws(()=>controller.apply(crossBar.id,7,()=>assert.fail(),true),errorCode('stale_revision'));
 });
 
 test('legacy same-pitch, same-onset notes use revision-local keys, and an exact no-op does not stage',()=>{

@@ -7193,7 +7193,7 @@ async function auditionQuickDraft(before=false){
   quickAuditionTimer=setTimeout(()=>{if(session===quickAuditionSession)stopQuickAudition();},playback.length*1000+150);
  }catch(error){stopQuickAudition();message.value='Preview audition failed: '+String(error);}
 }
-function commitQuickDraft(){
+function commitQuickDraft(confirmedProtectedPilotId?:number){
  if(draggingNote.value)return;
  const draft=quickDraft.value;if(!draft)return;
  if(draft.result.protectedShiftMeasures?.length&&!quickRippleApproval.value)return;
@@ -7203,7 +7203,7 @@ function commitQuickDraft(){
  if(draft.staccato){
   try{
    if(draft.staccato.partId!==noteInst.value)throw Error('The active part changed. Preview the edit again.');
-   staccatoInteraction.apply(draft.staccato.id,staccatoEditRevision,result=>{project.value=result.project;});
+   staccatoInteraction.apply(draft.staccato.id,staccatoEditRevision,result=>{project.value=result.project;},confirmedProtectedPilotId===draft.staccato.id);
   }catch(error){
    quickDraft.value=null;
    quickCommandError.value=error instanceof Error?error.message:String(error);
@@ -7232,7 +7232,11 @@ function preparePilotStaccato(keys:readonly string[],showPreview:boolean){
  if(prepared.kind==='no_change'){message.value='The selected notes already have this articulation.';return;}
  const result=staccatoInteraction.preview(prepared.proposal.id)!;
  quickDraft.value={base,result,staccato:prepared.proposal,compareAudition:true};
- if(!showPreview)commitQuickDraft();
+ if(!showPreview&&!prepared.proposal.protectedMeasures.length)commitQuickDraft();
+}
+function applyVisibleQuickDraft(){
+ const proposal=quickDraft.value?.staccato;
+ commitQuickDraft(proposal?.protectedMeasures.length?proposal.id:undefined);
 }
 function previewGuidedStaccato(){
  quickCommandError.value='';
@@ -9730,7 +9734,7 @@ async function homePractise(inst:Instrument){
      <button type="button" class="secondary" :aria-expanded="staccatoGuideOpen" @click="staccatoGuideOpen=!staccatoGuideOpen">Guided staccato</button>
     </div>
     <StaccatoGuide v-if="staccatoGuideOpen" :part="noteInst" :selection-count="quickSelectionCount" :can-prepare="!!quickSelectionCount&&!quickDraft"
-     :proposal="quickDraft?.staccato" @prepare="previewGuidedStaccato" @apply="commitQuickDraft" @cancel="quickDraft=null"/>
+     :proposal="quickDraft?.staccato" @prepare="previewGuidedStaccato" @apply="applyVisibleQuickDraft" @cancel="quickDraft=null"/>
    </template>
    <p v-if="quickCommandError&&!quickDraft" class="note-ripple-error" role="alert">{{quickCommandError}}</p>
    <div v-if="quickMode==='create'" class="musical-edit-row">
@@ -9746,6 +9750,7 @@ async function homePractise(inst:Instrument){
    <div v-if="quickDraft&&!draggingNote" ref="quickPreviewRegion" tabindex="-1" class="musical-edit-row musical-preview-row" role="status">
     <strong>Preview · {{quickDraft.result.description}}</strong>
     <small v-if="quickPreviewMarks?.before.length||quickPreviewMarks?.after.size" class="musical-preview-legend">+ Added · ~ Changed · ◌ Original · × Removed</small>
+    <small v-if="quickDraft.staccato?.protectedMeasures.length">Protected measures: {{quickDraft.staccato.protectedMeasures.join(', ')}}. Applying changes only the selected notes and keeps protection on.</small>
     <small v-if="quickDraft.result.warnings.length">{{quickDraft.result.warnings.join('. ')}}</small>
     <small v-if="quickDraft.deleteAndShift">Later notes and their lyrics move in this part only. Chord symbols and other parts stay unchanged.</small>
     <label v-if="quickDraft.result.protectedShiftMeasures?.length"><input v-model="quickRippleApproval" type="checkbox"/> Include protected notes and measures ({{quickDraft.result.protectedShiftMeasures.length}})</label>
@@ -9756,7 +9761,7 @@ async function homePractise(inst:Instrument){
      <button type="button" class="secondary" @click="auditionQuickDraft()">{{quickDraft.reviewFinding||quickDraft.compareAudition?'▶ Proposed':'▶ Audition'}}</button>
     </template>
     <template v-if="!quickDraft.staccato||!staccatoGuideOpen||!staccatoGuideAvailable">
-    <button type="button" class="secondary" @click="quickDraft=null">Cancel</button><button type="button" class="primary" :disabled="!!quickDraft.result.protectedShiftMeasures?.length&&!quickRippleApproval" @click="commitQuickDraft">Apply</button>
+    <button type="button" class="secondary" @click="quickDraft=null">Cancel</button><button type="button" class="primary" :disabled="!!quickDraft.result.protectedShiftMeasures?.length&&!quickRippleApproval" @click="applyVisibleQuickDraft">{{quickDraft.staccato?.protectedMeasures.length?'Apply to protected notes':'Apply'}}</button>
     </template>
    </div>
   </div>
