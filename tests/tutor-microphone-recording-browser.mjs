@@ -57,7 +57,7 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
   version:1,title:'Tutor mic recording acceptance',bpm:180,beats:3,profile:'traditional',
   instruments:['Voice I','Piano'],bars:[{section:'A',melody:[],chord:'C'},{section:'B',melody:[],chord:'G'}],
   roles:{A:{'Voice I':'melody',Piano:'accompaniment'}},protectedBars:{},transposeSemitones:0,
-  generatedScore:{'Voice I':[{start:0,duration:3,pitch:67,source:'manual'},{start:3,duration:3,pitch:69,source:'manual'}],Piano:[{start:0,duration:2,pitch:60,source:'manual'}]}
+  generatedScore:{'Voice I':[{start:0,duration:3,pitch:67,gate:.5,source:'manual'},{start:3,duration:3,pitch:69,source:'manual'}],Piano:[{start:0,duration:2,pitch:60,source:'manual'}]}
  };
  await page.goto(origin);
  await button('Open project file').click();
@@ -133,12 +133,22 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await audition.waitFor();
  const review=page.getByRole('region',{name:'Feedback from your last recording',exact:true});
  await review.getByRole('heading',{name:'Review take'}).waitFor();
+ const scorecard=review.getByRole('region',{name:'Practice score',exact:true});
+ await scorecard.getByText('100%',{exact:true}).waitFor();
+ const categories=scorecard.getByRole('list',{name:'Detection counts',exact:true});
+ assert.equal(await categories.getByRole('listitem').count(),5);
+ await scorecard.getByText('Personal best set',{exact:true}).waitFor();
+ await review.getByText('Reference: Tango sounding lengths.',{exact:false}).waitFor();
+ const reference=review.getByRole('button',{name:/expected G4/});
+ assert.match(await reference.getAttribute('style'),/1\.5 \* var\(--beat-width\)/);
+
  assert.equal(await review.locator('.practice-trace-track').count(),0);
  for(const viewport of [{width:1024,height:768},{width:390,height:844}]){
   await page.setViewportSize(viewport);
   assert.ok(await review.evaluate(el=>el.getBoundingClientRect().right<=document.documentElement.clientWidth),
    'Review stays inside both tablet and phone widths');
   assert.ok(await review.getByRole('region',{name:'Scrollable measure timeline'}).isVisible());
+  assert.ok(await scorecard.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'The scorecard fits without clipping');
  }
 
  await review.getByText('Pitch and timing details',{exact:true}).click();
@@ -163,6 +173,24 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await review.getByRole('button',{name:'Close recording results',exact:true}).click();
  await review.waitFor({state:'hidden'});
  await clear();
+ await record();
+ await guide.waitFor();
+ await guide.waitFor({state:'hidden'});
+ await review.waitFor();
+ await scorecard.getByText('tied',{exact:false}).waitFor();
+ await review.getByRole('button',{name:'Close recording results',exact:true}).click();
+ await settings.click();
+ await modal.getByLabel('Recording expected note duration').selectOption('written');
+ await modal.getByRole('button',{name:'Close practice settings',exact:true}).click();
+ await record();
+ await guide.waitFor();
+ await guide.waitFor({state:'hidden'});
+ await review.getByText('Reference: written lengths.',{exact:false}).waitFor();
+ assert.match(await reference.getAttribute('style'),/3 \* var\(--beat-width\)/);
+ await scorecard.getByText('Personal best set',{exact:true}).waitFor();
+ await review.getByRole('button',{name:'Close recording results',exact:true}).click();
+ await clear();
+
  await headphones.click();
  const backing=page.getByLabel('Backing track',{exact:true}),click=page.getByLabel('Audible metronome',{exact:true});
  await backing.uncheck();

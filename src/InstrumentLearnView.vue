@@ -59,6 +59,8 @@ import SectionRangePicker from './SectionRangePicker.vue';
 import MeasureRangeControl from './MeasureRangeControl.vue';
 import AppIcon from './AppIcon.vue';
 import PracticePitchMeter from './PracticePitchMeter.vue';
+import PracticeScorecard from './PracticeScorecard.vue';
+import {practiceScore,recordPracticeBest} from './practiceScore';
 import PracticeTakeTimeline from './PracticeTakeTimeline.vue';
 import PracticeRecordingBeat from './PracticeRecordingBeat.vue';
 import type {PracticeRecordingClock} from './practiceRecordingPulse';
@@ -379,6 +381,12 @@ const hasTakeBacking=computed(()=>{
 });
 const takeResult=ref<ReturnType<typeof alignLearnTake>|null>(null);
 const feedbackOpen=ref(false);
+const takeScore=computed(()=>practiceScore(takeResult.value?.rows??[]));
+const takeBest=shallowRef<ReturnType<typeof recordPracticeBest>|null>(null);
+function practiceBestStorage(){
+ try{return typeof window==='undefined'?null:window.localStorage;}
+ catch{return null;}
+}
 const feedbackFilter=ref<'all'|'review'>('all');
 const feedbackView=ref<'timeline'|'table'>('timeline');
 const takePlaybackMode=ref<TakePlaybackMode>('take');
@@ -407,7 +415,7 @@ function changeTakePlaybackMode(mode:TakePlaybackMode){
 type PracticeTakeExport={
  version:1;song:string;instrument:Instrument;recordedAt:string;build:string;
  measureRange:{from:number;to:number;beatsPerMeasure:number};
- settings:{bpm:number;referenceHz:number;concertTranspose:number;allowAnyOctave:boolean;staff:PracticeStaff;chordTarget:ChordTarget;sensitivity:number};
+ settings:{bpm:number;referenceHz:number;concertTranspose:number;allowAnyOctave:boolean;staff:PracticeStaff;chordTarget:ChordTarget;sensitivity:number;durationBasis:'tango'|'written'};
  timing:{beatZero:string;frameMidi:string;noteMidi:string;leadInBeats:number;releaseBeats:number;analysisHalfWindowMs:number};
  postprocessOptions:typeof takePitchOptions;
  expected:Parameters<typeof alignLearnTake>[0];detected:Parameters<typeof alignLearnTake>[1];
@@ -422,14 +430,6 @@ function exportTake(){
  if(takeExport.value)download(JSON.stringify(takeExport.value,null,2),'tango-arranger-practice-take.json','application/json');
 }
 const recordingClock=shallowRef<PracticeRecordingClock|null>(null);
-const takeSummary=computed(()=>{
- const counts={correct:0,wrong:0,missed:0,extra:0,'unresolved-repeat':0};
- for(const row of takeResult.value?.rows??[]){
-  if(row.kind==='matched')counts[row.pitchMatches?'correct':'wrong']++;
-  else counts[row.kind]++;
- }
- return counts;
-});
 function pitchLabel(midi:number){
  const labels=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
  const p=Math.round(midi);
@@ -749,12 +749,20 @@ function finishTake(analysisHalfWindowMs:number){
   measureRange:{from:from.value,to:to.value,beatsPerMeasure:props.beatsPerMeasure},
   settings:{bpm:props.bpm,referenceHz:referenceHz.value,concertTranspose:props.concertTranspose,
    allowAnyOctave:allowAnyOctave.value,staff:props.grandStaff?staff.value:'all',
-   chordTarget:chordTarget.value,sensitivity:sensitivity.value},
+   chordTarget:chordTarget.value,sensitivity:sensitivity.value,durationBasis:analysisDuration.value},
   timing:{beatZero:'Start of selected range after count-in',frameMidi:'Fractional sounding MIDI',
    noteMidi:'Written MIDI',leadInBeats:takeLeadInBeats,releaseBeats:takeReleaseBeats,analysisHalfWindowMs},
   postprocessOptions:takePitchOptions,expected,detected:performed,alignment,
   pitchFrames:frames.map(frame=>({...frame,beat:frame.beat===null?null:frame.beat-takeLeadInBeats})),
  };
+ const saved=takeExport.value;
+ // The reference and settings identify the local best; no detected events or frames are stored.
+ takeBest.value=recordPracticeBest(practiceBestStorage(),[
+  saved.song,saved.instrument,saved.measureRange,saved.settings,
+  saved.expected.map(n=>[n.pitch,n.startBeat,n.durationBeats,n.soundingDurationBeats]),
+  saved.postprocessOptions,takeHeadphones.value&&takeBacking.value&&hasTakeBacking.value,
+  takeHeadphones.value&&takeMetronome.value,
+ ],takeScore.value);
  cancelTake();restart();armed=false;
 }
 function scoreLocation(beat:number){
@@ -1492,6 +1500,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     <h3>Review take</h3>
     <button type="button" class="secondary" aria-label="Close recording results" @click="closeTakeReview">← Practice</button>
    </div>
+   <PracticeScorecard :score="takeScore" :personal-best="takeBest"/>
    <div class="learn-review-transport">
     <button type="button" class="primary learn-review-play" :disabled="demoPlaying&&!auditionPlaying||takePreparing||takeBeat!==null||busy||midiTimed||(takePlaybackMode!=='score'&&!takeExport?.detected.length)"
      :aria-label="auditionPlaying?'Stop review playback':'Play review'" @click="playReview"><AppIcon :name="auditionPlaying?'square':'play'"/>{{auditionPlaying?'Stop':'Play'}}</button>
@@ -1503,11 +1512,10 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    </div>
    <p class="hint learn-review-hint">{{takePlaybackMeasure===null?'Whole take':'Measure '+takePlaybackMeasure}} · {{takePlaybackMode==='compare'?'Headphones: score left, your take right.':'Tap a measure to listen to that bar.'}} Your take is reconstructed from detected notes.</p>
    <p v-if="!takeExport?.detected.length" class="hint">No pitches were detected. You can still play the score.</p>
-   <p v-if="feedbackView==='table'">{{takeSummary.correct}} correct pitches · {{takeSummary.wrong}} wrong · {{takeSummary.missed}} undetected · {{takeSummary.extra}} extra<span v-if="takeSummary['unresolved-repeat']"> · {{takeSummary['unresolved-repeat']}} unresolved repeats</span></p>
    <p v-if="takeClockAdjusted&&feedbackView==='table'" class="hint">Alignment estimated a start offset of {{signed(takeResult.clock.offsetBeats,' beats')}} and a take tempo of {{(bpm/takeResult.clock.tempoScale).toFixed(1)}} BPM. The table shows this estimate; playback and the timeline use the original timing.</p>
    <PracticeTakeTimeline v-if="feedbackView==='timeline'" :rows="takeResult.rows" :clock="rawReviewClock" :playhead="takePlayhead" :selected-measure="takePlaybackMeasure" @select-measure="selectTakeBar"
     :from="from" :to="to" :beats="beatsPerMeasure" :review-only="feedbackFilter==='review'"
-    :transpose="concertTranspose" :pitch-label="pitchLabel" :pitch-frames="takeExport?.pitchFrames"/>
+    :transpose="concertTranspose" :pitch-label="pitchLabel" :pitch-frames="takeExport?.pitchFrames" :duration-basis="takeExport?.settings.durationBasis"/>
    <template v-else>
    <p class="hint">Timing and duration are in beats. Negative values mean early or short. A sustained detection can cover a repeated pitch without confirming a separate attack.</p>
    <div class="learn-feedback-scroll">
@@ -1524,7 +1532,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
        </td>
        <td>{{row.kind==='matched'?signed(row.played.startBeat-row.target.startBeat,''):'—'}}</td>
        <td v-if="takeClockAdjusted">{{row.kind==='matched'?signed((row.played.startBeat-takeResult.clock.offsetBeats)/takeResult.clock.tempoScale-row.target.startBeat,''):'—'}}</td>
-       <td>{{row.kind==='matched'?signed(row.played.durationBeats/takeResult.clock.tempoScale-row.target.durationBeats,''):row.kind==='extra'?row.played.durationBeats.toFixed(2)+' beats':'—'}}</td>
+       <td>{{row.kind==='matched'?signed(row.played.durationBeats/takeResult.clock.tempoScale-(row.target.soundingDurationBeats??row.target.durationBeats),''):row.kind==='extra'?row.played.durationBeats.toFixed(2)+' beats':'—'}}</td>
        <td>{{row.kind==='matched'&&row.pitchMatches?signed(row.played.intonationCents,'¢',0):'—'}}</td>
       </tr>
      </tbody>

@@ -7,7 +7,7 @@ import {feedbackStatuses,feedbackStatus,practiceFeedbackTimeline,type FeedbackSt
 const props=defineProps<{
  rows:readonly LearnTakeRow[];clock:LearnTakeClock;beats:number;from:number;to:number;
  reviewOnly:boolean;transpose:number;pitchLabel:(pitch:number)=>string;
- pitchFrames?:readonly PitchFrame[];playhead?:number|null;selectedMeasure?:number|null;
+ pitchFrames?:readonly PitchFrame[];playhead?:number|null;selectedMeasure?:number|null;durationBasis?:'tango'|'written';
 }>();
 const emit=defineEmits<{(event:'select-measure',measure:number|null):void}>();
 const scroller=ref<HTMLElement|null>(null);
@@ -143,17 +143,9 @@ function signed(value:number,places=2){
 
 <template>
  <div class="practice-timeline" aria-label="Practice take timeline">
-  <div v-if="rows.length" class="practice-distribution" aria-hidden="true">
-   <span v-for="(amount,status) in summary" :key="status" :class="'result-'+status" :style="{flexGrow:amount}" v-show="amount"></span>
-  </div>
-  <ul class="practice-legend" aria-label="Results and color key">
-   <li v-for="(label,status) in feedbackStatuses" :key="status" :class="'result-'+status">
-    <strong>{{summary[status]}}</strong> {{label}}
-   </li>
-  </ul>
   <div class="practice-timeline-navigation">
    <button type="button" class="secondary practice-whole" :aria-pressed="selectedMeasure===null" @click="emit('select-measure',null)">Whole take</button>
-   <span>Choose a bar to hear it.</span>
+   <span>Reference: {{durationBasis==='written'?'written lengths':'Tango sounding lengths'}}. Tap a bar to listen.</span>
    <div v-if="scrollLimit>1" role="group" aria-label="Scroll recording timeline">
     <button type="button" class="secondary" :disabled="scrollLeft<=1" aria-label="Scroll timeline left" @click="scrollTimeline(-1)">←</button>
     <button type="button" class="secondary" :disabled="scrollLeft>=scrollLimit-1" aria-label="Scroll timeline right" @click="scrollTimeline(1)">→</button>
@@ -246,15 +238,11 @@ function signed(value:number,places=2){
 .result-missed{--result:#f68faf}
 .result-unresolved-repeat{--result:#f6d481}
 .result-extra{--result:#bdaaff}
-.practice-distribution{display:flex;gap:2px;height:8px;overflow:hidden;border-radius:9px}
-.practice-distribution span{background:var(--result)}
-.practice-legend{display:flex;flex-wrap:wrap;gap:5px 7px;list-style:none;padding:0;margin:0}
-.practice-legend li{padding:4px 7px;background:#102330;border:1px solid var(--result);border-radius:6px;font-size:12px;color:#e6eef5}
-.practice-legend strong,.practice-detail strong{color:var(--result)}
+.practice-detail strong{color:var(--result)}
 .practice-timeline-navigation,.practice-timeline-navigation>div{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
 .practice-timeline-navigation span{font-size:12px;color:#c4d5e0}
 .practice-timeline-navigation button{min-height:36px;min-width:38px;padding:4px}
-.practice-roll{display:grid;grid-template-columns:auto minmax(0,1fr);min-width:0;border:1px solid #405c70;border-radius:8px;background:#102330}
+.practice-roll{box-shadow:0 4px 14px #0003;display:grid;grid-template-columns:auto minmax(0,1fr);min-width:0;border:1px solid #405c70;border-radius:8px;background:#102330}
 .practice-lane-labels{display:grid;grid-template-rows:29px 40px 40px;background:#142a38;border-right:1px solid #527083;border-radius:8px 0 0 8px}
 .practice-lane-labels{grid-template-rows:29px 40px 40px var(--trace-lane,0px)}
 .practice-trace-options{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}

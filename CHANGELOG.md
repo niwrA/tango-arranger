@@ -1,3 +1,8 @@
+## [Feature] Practice take scores and personal bests (2026-12-06)
+
+- **Review take** shows a pitch-match percentage and counts for all five detection outcomes. Personal bests stay on this device and compare only the same passage and settings.
+- The reference lane uses the setting captured when the take was analyzed: Tango sounding length or written note length. The score reference audio and visual bars now agree on that duration.
+
 ## [Feature] Practice take comparison (2026-12-06)
 
 - Tap a bar in **Review take** and hear the score, your detected notes, or both in stereo (score left, take right). Loop the bar while following the shared playhead. Microphone audio is not saved.
