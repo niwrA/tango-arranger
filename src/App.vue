@@ -15,6 +15,8 @@ import {isNoteFieldAction,noteFieldActionRequiresSingle,defaultNoteActionParamet
 import {editCategories,musicalEditActions,executeMusicalEdit,editNoteKey,editPartNoteKeys,resolveEditSelection,type EditCategory,type MusicalEditContext,type MusicalEditResult,type EditSelection,type NoteEntryEdit,type NoteGeometryEdit,type NoteNotationEdit} from './musicalEdit';
 import {guitarScoreEdit,isGuitarEdit} from './guitarMusicalEdit';
 import {projectEditPreview,type PreviewOriginal} from './editPreview';
+import {createStaccatoInteraction,type StaccatoProposal} from './articulationCapability';
+import StaccatoGuide from './components/StaccatoGuide.vue';
 import {draftAuditionEvents} from './editAudition';
 import {normalizeBrushStroke,type BrushPoint,type BrushStroke} from './brushGesture';
 import {instrumentBrushes,type BrushKind,type MusicalBrush} from './musicalBrush';
@@ -1068,6 +1070,7 @@ const actionableError=computed(()=>/\b(fail(?:ed|ure)?|error|invalid|cannot|coul
 // Full project snapshots preserve protected measures, lyrics, roles and score edits.
 const undoHistory=ref<Project[]>([]);
 const redoHistory=ref<Project[]>([]);
+let staccatoEditRevision=0;
 const historyLimit=50;
 // Project data is JSON-serializable; unlike structuredClone, this handles Vue reactive proxies.
 const snapshotProject=(value:Project):Project=>JSON.parse(JSON.stringify(value)) as Project;
@@ -1104,6 +1107,7 @@ function handleHistoryShortcut(event:KeyboardEvent){
   restoreHistory(event.shiftKey?'redo':'undo');
 }
 watch(project,()=>{
+  staccatoEditRevision++;
   if(restoringHistory)return;
   const current=snapshotProject(project.value);
   if(JSON.stringify(current)===JSON.stringify(historyBaseline))return;
@@ -6991,7 +6995,17 @@ watch([noteEditorTab,quickSplit],()=>{void nextTick(()=>refreshNoteGridViewport(
 watch(noteWorkspaceViewport,viewport=>{if(viewport?.source!=='grid')void nextTick(()=>refreshNoteGridViewport(true));});
 const quickPreview=ref((()=>{try{return localStorage.getItem('tango-musical-edit-preview')!=='false';}catch{return true;}})());
 watch(quickPreview,v=>{try{localStorage.setItem('tango-musical-edit-preview',String(v));}catch{}});
-const quickDraft=shallowRef<{base:Project;result:MusicalEditResult;selectMovedNote?:boolean;deleteAndShift?:boolean;reviewFinding?:boolean;compareAudition?:boolean}|null>(null);
+// This research-only surface is invisible unless explicitly opened with the pilot URL.
+const staccatoPilot=new URLSearchParams(location.search).get('capabilityPilot')==='1';
+const staccatoSession=()=>({
+ projectId:localSongId.value||'unsaved-editor-song',revision:staccatoEditRevision,project:project.value,written:sourceScore.value,
+});
+const staccatoInteraction=createStaccatoInteraction(staccatoSession);
+const staccatoGuideOpen=ref(false);
+const quickDraft=shallowRef<{base:Project;result:MusicalEditResult;selectMovedNote?:boolean;deleteAndShift?:boolean;reviewFinding?:boolean;compareAudition?:boolean;staccato?:StaccatoProposal}|null>(null);
+watch(quickDraft,(next,previous)=>{
+ if(previous?.staccato&&previous.staccato!==next?.staccato)staccatoInteraction.cancel(previous.staccato.id);
+},{flush:'sync'});
 const quickRippleApproval=ref(false);
 const quickPreviewRegion=ref<HTMLElement>();
 const quickRippleError=ref<{message:string;surface:'toolbar'|'selection'}>();
@@ -7047,6 +7061,7 @@ const quickSelection=computed<EditSelection>(()=>{
   default:return {kind:'notes',keys:multiNoteMode.value?multiNoteKeys.value:selectedEvent.value?[quickNoteKey(selectedEvent.value)]:[]};
  }
 });
+const staccatoGuideAvailable=computed(()=>staccatoPilot&&quickMode.value==='select'&&quickScope.value==='notes'&&instrumentFamily(noteInst.value)==='Violin');
 const resolvedQuickSelection=computed(()=>resolveEditSelection(project.value,sourceScore.value[noteInst.value]??[],quickSelection.value,false));
 const quickSelectedNotes=computed(()=>{
  const chosen=new Set(resolvedQuickSelection.value.notes);
@@ -7134,6 +7149,7 @@ function closeCompactSelectionOptions(event:KeyboardEvent){
 function setQuickMode(mode:'select'|'create'|'erase'){quickDraft.value=null;quickMode.value=mode;if(mode==='create')quickNoteCategory.value='create';}
 watch([noteInst,active,localSongId],()=>{reviewEditorContext.value=undefined;quickGuitarIncludeProtected.value=false;independentNoteLoop.value=false;compactQuickAction.value='';quickParametersOpen.value=false;multiNoteMode.value=false;multiNoteKeys.value=[];quickDraft.value=null;quickScope.value='notes';quickMode.value='select';quickRole.value='inherit';quickBrush.value='';quickBrushReplace.value=false;if(!quickCategories.value.some(c=>c.id===quickNoteCategory.value))quickNoteCategory.value='pitch';});
 watch([noteLoopFrom,noteLoopTo],()=>{quickDraft.value=null;});
+watch([localSongId,noteInst,active],()=>{staccatoGuideOpen.value=false;},{flush:'sync'});
 watch(project,()=>{quickDraft.value=null;cancelNoteDrag();},{deep:true,flush:'sync'});
 watch([noteInst,active,noteEditorTab],cancelNoteDrag,{flush:'sync'});
 const quickAuditionPlaying=ref(false);
@@ -7177,14 +7193,23 @@ async function auditionQuickDraft(before=false){
   quickAuditionTimer=setTimeout(()=>{if(session===quickAuditionSession)stopQuickAudition();},playback.length*1000+150);
  }catch(error){stopQuickAudition();message.value='Preview audition failed: '+String(error);}
 }
-function commitQuickDraft(){
+function commitQuickDraft(confirmedProtectedPilotId?:number){
  if(draggingNote.value)return;
  const draft=quickDraft.value;if(!draft)return;
  if(draft.result.protectedShiftMeasures?.length&&!quickRippleApproval.value)return;
  stopQuickAudition();
  if(draft.base!==project.value){quickDraft.value=null;message.value='Project changed; create a new preview.';return;}
  if(draft.deleteAndShift)stopPlayback();
- quickDraft.value=null;project.value=draft.result.project;
+ if(draft.staccato){
+  try{
+   if(draft.staccato.partId!==noteInst.value)throw Error('The active part changed. Preview the edit again.');
+   staccatoInteraction.apply(draft.staccato.id,staccatoEditRevision,result=>{project.value=result.project;},confirmedProtectedPilotId===draft.staccato.id);
+  }catch(error){
+   quickDraft.value=null;
+   quickCommandError.value=error instanceof Error?error.message:String(error);
+   return;
+  }
+ }else{quickDraft.value=null;project.value=draft.result.project;}
  if(draft.deleteAndShift){
   noteSelected.value=-1;multiNoteMode.value=false;multiNoteKeys.value=[];
   noteDetailsPopup.value=false;
@@ -7200,6 +7225,27 @@ function commitQuickDraft(){
  }else if(quickScope.value==='notes'){multiNoteMode.value=true;multiNoteKeys.value=draft.result.keys;}
  message.value=[draft.result.description,...draft.result.warnings].join('. ');
 }
+function preparePilotStaccato(keys:readonly string[],showPreview:boolean){
+ if(quickDraft.value)throw Error('Apply or cancel the current preview first');
+ const {projectId,revision,project:base}=staccatoSession();
+ const prepared=staccatoInteraction.prepare({projectId,expectedEditRevision:revision,partId:noteInst.value,noteRefs:keys,articulation:'staccato'});
+ if(prepared.kind==='no_change'){message.value='The selected notes already have this articulation.';return;}
+ const result=staccatoInteraction.preview(prepared.proposal.id)!;
+ quickDraft.value={base,result,staccato:prepared.proposal,compareAudition:true};
+ if(!showPreview&&!prepared.proposal.protectedMeasures.length)commitQuickDraft();
+}
+function applyVisibleQuickDraft(){
+ const proposal=quickDraft.value?.staccato;
+ commitQuickDraft(proposal?.protectedMeasures.length?proposal.id:undefined);
+}
+function previewGuidedStaccato(){
+ quickCommandError.value='';
+ try{
+  const selection=quickSelection.value;
+  if(!staccatoGuideAvailable.value||selection.kind!=='notes')return;
+  preparePilotStaccato(selection.keys,true);
+ }catch(error){quickCommandError.value=error instanceof Error?error.message:String(error);}
+}
 function applyQuickNote(value:string,entry?:NoteEntryEdit,override?:EditSelection,category=quickNoteCategory.value,brush?:MusicalBrush){
  if(category==='structure'&&value==='delete-and-shift')return proposeDeleteAndShift(override??quickSelection.value);
  try{
@@ -7207,6 +7253,10 @@ function applyQuickNote(value:string,entry?:NoteEntryEdit,override?:EditSelectio
   quickCommandError.value='';
   const base=project.value;
   const selection=override??quickSelection.value;
+  if(staccatoPilot&&category==='articulation'&&value==='staccato'&&selection.kind==='notes'&&instrumentFamily(noteInst.value)==='Violin'){
+   preparePilotStaccato(selection.keys,quickPreview.value);
+   return true;
+  }
   if(category==='create'&&(value==='replace'||brush?.replace)&&!quickPreview.value&&!window.confirm('Replace editable notes in the selected range?'))return;
   const result=executeMusicalEdit({project:base,score:sourceScore.value,instrument:noteInst.value,selection,role:quickRole.value==='inherit'?undefined:quickRole.value,duration:noteLength.value==='auto'?undefined:noteLength.value,entry:category==='create'&&value==='insert'?snapEditorEntry(entry??{bar:selectedBar.value,beat:quickBeat.value-1,pitch:quickPitch.value}):entry,brush,includeProtected:quickGuitarIncludeProtected.value,parameters:isNoteFieldAction(value)?quickNoteFieldParameters.value:undefined},category,value);
   quickDraft.value={base,result,compareAudition:value==='set-field:bow-volume'};
@@ -9679,6 +9729,13 @@ async function homePractise(inst:Instrument){
     <button type="button" class="secondary" @click="compactQuickAction=''">Cancel settings</button>
     <button type="button" class="primary" :disabled="!resolvedQuickSelection.notes.length||quickActionUnavailable(armedNoteField)" @click="applyQuickNote(armedNoteField)">{{quickPreview?'Preview':'Run'}}</button>
    </div>
+   <template v-if="staccatoGuideAvailable">
+    <div class="musical-edit-row">
+     <button type="button" class="secondary" :aria-expanded="staccatoGuideOpen" @click="staccatoGuideOpen=!staccatoGuideOpen">Guided staccato</button>
+    </div>
+    <StaccatoGuide v-if="staccatoGuideOpen" :part="noteInst" :selection-count="quickSelectionCount" :can-prepare="!!quickSelectionCount&&!quickDraft"
+     :proposal="quickDraft?.staccato" @prepare="previewGuidedStaccato" @apply="applyVisibleQuickDraft" @cancel="quickDraft=null"/>
+   </template>
    <p v-if="quickCommandError&&!quickDraft" class="note-ripple-error" role="alert">{{quickCommandError}}</p>
    <div v-if="quickMode==='create'" class="musical-edit-row">
     <label>Brush <select v-model="quickBrush" aria-label="Musical brush" :disabled="!!quickDraft"><option value="">Single notes</option><option v-for="brush in quickBrushOptions" :key="brush.id" :value="brush.id">{{brush.label}}</option></select></label>
@@ -9693,6 +9750,7 @@ async function homePractise(inst:Instrument){
    <div v-if="quickDraft&&!draggingNote" ref="quickPreviewRegion" tabindex="-1" class="musical-edit-row musical-preview-row" role="status">
     <strong>Preview · {{quickDraft.result.description}}</strong>
     <small v-if="quickPreviewMarks?.before.length||quickPreviewMarks?.after.size" class="musical-preview-legend">+ Added · ~ Changed · ◌ Original · × Removed</small>
+    <small v-if="quickDraft.staccato?.protectedMeasures.length">Protected measures: {{quickDraft.staccato.protectedMeasures.join(', ')}}. Applying changes only the selected notes and keeps protection on.</small>
     <small v-if="quickDraft.result.warnings.length">{{quickDraft.result.warnings.join('. ')}}</small>
     <small v-if="quickDraft.deleteAndShift">Later notes and their lyrics move in this part only. Chord symbols and other parts stay unchanged.</small>
     <label v-if="quickDraft.result.protectedShiftMeasures?.length"><input v-model="quickRippleApproval" type="checkbox"/> Include protected notes and measures ({{quickDraft.result.protectedShiftMeasures.length}})</label>
@@ -9702,7 +9760,9 @@ async function homePractise(inst:Instrument){
      <button v-if="quickDraft.reviewFinding||quickDraft.compareAudition" type="button" class="secondary" @click="auditionQuickDraft(true)">▶ Original</button>
      <button type="button" class="secondary" @click="auditionQuickDraft()">{{quickDraft.reviewFinding||quickDraft.compareAudition?'▶ Proposed':'▶ Audition'}}</button>
     </template>
-    <button type="button" class="secondary" @click="quickDraft=null">Cancel</button><button type="button" class="primary" :disabled="!!quickDraft.result.protectedShiftMeasures?.length&&!quickRippleApproval" @click="commitQuickDraft">Apply</button>
+    <template v-if="!quickDraft.staccato||!staccatoGuideOpen||!staccatoGuideAvailable">
+    <button type="button" class="secondary" @click="quickDraft=null">Cancel</button><button type="button" class="primary" :disabled="!!quickDraft.result.protectedShiftMeasures?.length&&!quickRippleApproval" @click="applyVisibleQuickDraft">{{quickDraft.staccato?.protectedMeasures.length?'Apply to protected notes':'Apply'}}</button>
+    </template>
    </div>
   </div>
   <div class="note-subtabs" role="tablist" aria-label="Instrument note editor tools" @keydown="handleNoteTabKey">

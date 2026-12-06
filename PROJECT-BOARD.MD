@@ -17,6 +17,10 @@ Preserve one authoritative session/transport, score model, typed instrument even
 
 See [usability audit and prioritized follow-ups](docs/usability-audit-2026-11-30.md). Address scope safety and accessibility regressions first; schedule broader UX improvements after or alongside the six features where they do not conflict. The audit is an evidence-based candidate backlog, not a claim that every concern is a reproduced runtime defect.
 
+### Capability-first interaction — design proposal, not scheduled
+
+See [the source analysis and phased interaction plan](docs/capability-first-interaction.md). Proposed first slice: set articulation on explicitly selected notes through the existing editor and a simpler guided view, with one preview/apply/undo path. TA-CAP-01–05 are candidate steps, not a change to the delivery order or genre-profile scope.
+
 ---
 
 ## Immediate development priority — unified musical composition and editing
