@@ -27,7 +27,7 @@ export function practiceFeedbackTimeline(rows:readonly LearnTakeRow[],clock:Lear
  rows.forEach((row,index)=>{
   const status=feedbackStatus(row);
   if(row.kind!=='extra')add('expected',{
-   row:index,pitch:row.target.pitch,start:row.target.startBeat,duration:row.target.durationBeats,status,
+   row:index,pitch:row.target.pitch,start:row.target.startBeat,duration:row.target.soundingDurationBeats??row.target.durationBeats,status,
   });
   if(row.kind==='matched'||row.kind==='extra')add('detected',{
    row:index,pitch:row.played.pitch,start:(row.played.startBeat-clock.offsetBeats)/clock.tempoScale,

@@ -1,12 +1,12 @@
 import {expectedFrequency} from './learnPitch';
 import type {ProcessedPitchNote} from './pitchPostprocess';
 
-function scheduleTone(ctx:AudioContext,frequency:number,time:number,length:number,level:number,type:OscillatorType,destination:AudioNode=ctx.destination){
+function scheduleTone(ctx:AudioContext,frequency:number,time:number,length:number,level:number,type:OscillatorType,destination:AudioNode=ctx.destination,input=0){
  const tone=ctx.createOscillator(), envelope=ctx.createGain();
  const attack=Math.min(.012,length/3);
  tone.type=type;
  tone.frequency.value=frequency;
- tone.connect(envelope);envelope.connect(destination);
+ tone.connect(envelope);envelope.connect(destination,0,input);
  envelope.gain.setValueAtTime(0,time);
  envelope.gain.linearRampToValueAtTime(level,time+attack);
  envelope.gain.setValueAtTime(level,time+length*.65);
@@ -36,19 +36,14 @@ export function practiceTakePlaybackNotes(expected:readonly TakeScoreNote[],dete
  return notes;
 }
 
-/** Mono oscillators are dispatched to hard-panned buses only in comparison mode. */
+/** Compare explicitly pairs score/left and take/right into one stereo signal. */
 export function createPracticeTakePlayback(ctx:AudioContext,mode:TakePlaybackMode){
- const destinations={score:ctx.destination as AudioNode,take:ctx.destination as AudioNode};
- if(mode==='compare')for(const lane of ['score','take'] as const){
-  const pan=ctx.createStereoPanner();
-  pan.pan.value=lane==='score'?-1:1;
-  pan.connect(ctx.destination);
-  destinations[lane]=pan;
- }
+ const stereo=mode==='compare'?ctx.createChannelMerger(2):null;
+ if(stereo)stereo.connect(ctx.destination);
  return (notes:readonly TakePlaybackNote[],at:number,from:number,secondsPerBeat:number,transpose:number,referenceHz:number)=>{
   for(const note of notes){
    const frequency=expectedFrequency(note.pitch+transpose,referenceHz)*Math.pow(2,note.cents/1200);
-   scheduleTone(ctx,frequency,at+(note.beat-from)*secondsPerBeat,note.duration*secondsPerBeat,.115,'triangle',destinations[note.lane]);
+   scheduleTone(ctx,frequency,at+(note.beat-from)*secondsPerBeat,note.duration*secondsPerBeat,.115,'triangle',stereo??ctx.destination,stereo&&note.lane==='take'?1:0);
   }
  };
 }

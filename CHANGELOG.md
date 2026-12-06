@@ -1,3 +1,14 @@
+## Practice headphone sync and stereo (2026-12-06)
+
+- The count-in and live note highlight follow the estimated audible beat. When the browser doesn’t provide a usable audio timestamp, Practice uses reported output latency instead of the scheduling clock alone.
+- If the wireless headset still sounds early or late, use **Settings → Headphone sync offset**. It applies to the next take and does not change tempo or click spacing.
+- **Stereo compare** routes each lane to its own output channel and releases the microphone so Bluetooth headphones can leave their call mode. Your device’s Mono Audio setting can still combine both channels.
+
+## [Feature] Practice take scores and personal bests (2026-12-06)
+
+- **Review take** shows a pitch-match percentage and counts for all five detection outcomes. Personal bests stay on this device and compare only the same passage and settings.
+- The reference lane uses the setting captured when the take was analyzed: Tango sounding length or written note length. The score reference audio and visual bars now agree on that duration.
+
 ## [Feature] Practice take comparison (2026-12-06)
 
 - Tap a bar in **Review take** and hear the score, your detected notes, or both in stereo (score left, take right). Loop the bar while following the shared playhead. Microphone audio is not saved.
@@ -5,7 +16,7 @@
 
 ## Clearer pitch and beat feedback (2026-12-06)
 
-- **Tune** uses the same pitch scale as Practice, with Tune up, Tune down and In tune cues. A compact beat strip leaves more room for the score once recording starts; the count-in stays large. Switch sections from the Practice toolbar, and open Settings in a popup without shifting the score.
+- **Tune** uses the same pitch scale as Practice, with Tune up, Tune down and In tune cues. A compact beat strip leaves more room for the score once recording starts; the count-in stays large. Switch sections from the Practice toolbar, and open Settings in a popup without shifting the score. Tune keeps the selected score and practice controls visible.
 
 ## [Feature] Mariposita example (2026-12-03)
 

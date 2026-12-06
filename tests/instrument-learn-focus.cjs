@@ -57,7 +57,7 @@ assert.doesNotMatch(component,/saveProject|project\.value\.generatedScore|localS
 assert.match(component,/:is\(\.learn-display-overlay,\.learn-display-combined\)>\.learn-diagram\{\s*align-self:end;align-items:flex-end/);
 assert.match(component,/\.learn-display-combined\{grid-template-rows:minmax\(180px,1fr\) auto\}/);
 assert.match(component,/height:clamp\(20px,3\.2dvh,30px\)/);
-assert.match(component,/<div v-if="autoTuner&&family!=='Guitar'" class="learn-auto-tuner"/);
+assert.match(component,/<div v-if="autoTuner&&family!=='Guitar'" class="learn-auto-tuner learn-active-bars"/);
 assert.match(component,/<GuitarStringTuner[^>]*v-if="autoTuner&&family==='Guitar'"/);
 assert.match(component,/is-live-practice/);
 assert.match(app,/\.app-topbar>\.brand\{display:flex!important;grid-area:playback!important/);

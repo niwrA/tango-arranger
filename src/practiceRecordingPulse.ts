@@ -1,6 +1,7 @@
 export type PracticeRecordingClock={startMs:number;msPerBeat:number;totalBeats:number};
 
 export function practiceRecordingPulse(beat:number,beatsPerMeasure:number,totalBeats:number,firstMeasure:number){
+ if(beat< -beatsPerMeasure)return {phase:'waiting' as const,measure:null,beat:0,progress:0};
  if(beat>=totalBeats)return {phase:'finish' as const,measure:null,beat:0,progress:1};
  const countIn=beat<0;
  const position=countIn?Math.max(0,beat+beatsPerMeasure):beat;

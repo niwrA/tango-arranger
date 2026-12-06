@@ -131,6 +131,23 @@ function detection(pitch,startBeat,durationBeats=.5){
  assert.equal(feedbackStatus(rows[3]),'missed');
 }
 {
+ const {practiceFeedbackTimeline}=load('src/practiceFeedbackTimeline.ts');
+ const {practiceTakePlaybackNotes}=load('src/practiceTakeAudio.ts');
+ const target={pitch:70,startBeat:3.75,durationBeats:1,soundingDurationBeats:.2};
+ const played=detection(70,4.25,.5);
+ const rows=[{kind:'matched',target,played,pitchMatches:true}];
+ const raw=practiceFeedbackTimeline(rows,{offsetBeats:0,tempoScale:1},4,2);
+ assert.equal(raw.lanes.expected[0].duration,.2);
+ assert.equal(raw.lanes.detected[0].start,4.25);
+ assert.deepEqual(practiceTakePlaybackNotes([target],[played],'compare',0,4).map(n=>n.lane),['score']);
+ assert.deepEqual(practiceTakePlaybackNotes([target],[played],'compare',4,8).map(n=>n.lane),['take']);
+ const written={...target,soundingDurationBeats:target.durationBeats};
+ const writtenTimeline=practiceFeedbackTimeline([{...rows[0],target:written}],{offsetBeats:0,tempoScale:1},4,2);
+ assert.equal(writtenTimeline.lanes.expected[0].duration,1);
+ assert.equal(practiceTakePlaybackNotes([written],[played],'score',0,8)[0].duration,1);
+}
+
+{
  const {practiceRecordingPulse:pulse}=load('src/practiceRecordingPulse.ts');
  assert.deepEqual(pulse(-3,3,6,33),{phase:'count-in',measure:null,beat:1,progress:0});
  assert.deepEqual(pulse(-.25,3,6,33),{phase:'count-in',measure:null,beat:3,progress:.75});
