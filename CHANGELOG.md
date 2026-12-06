@@ -1,3 +1,7 @@
+## Optional cloud availability (2026-12-06)
+
+- When an optional backend origin is configured, a small indicator beside the Home build identifier reports reachability. No login, synchronization, uploads or dependence on the cloud are introduced. A missing backend configuration hides the indicator; offline editing remains unchanged.
+
 ## [Feature] Mariposita example (2026-12-03)
 
 - Open Mariposita from Home or the Song picker for a fresh editable copy. It has five 16-bar sections and chord labels throughout, with the original bowed and staccato phrasing intact. Existing saved copies are unchanged.

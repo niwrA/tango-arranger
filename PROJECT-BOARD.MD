@@ -1,3 +1,7 @@
+## Optional cloud integration (2026-12-06)
+
+- TA-CLOUD-01: discover the configured backend through a credential-free versioned status endpoint and show a subtle home-brand indicator. Implementation on feature/optional-backend-status; CI and live CORS/reachability acceptance pending. No configured origin means no network probe or indicator. Subsequent cloud library, authentication, durable outbox and reversible command journal remain separate work; do not make local editing depend on the backend.
+
 ## Next major milestone — expressive instruments and recording studio (2026-11-30)
 
 Ordered implementation queue, coordinated with existing TA-PLAY/TA-EDIT tasks below. The six linked feature PRs contain specifications, not runtime implementations; adopt completed functionality, rebase each independent branch on current main before implementation, and merge in order. Urgent regressions and data-loss fixes remain higher priority. Independent asset evaluation or device testing may proceed in parallel.
