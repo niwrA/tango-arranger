@@ -1368,7 +1368,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     </template>
     <p v-else class="hint">{{midiStatus}}</p>
   </div>
-  <div v-show="!tutorEnabled&&!feedbackOpen" class="learn-tuner" :class="{'is-auto-tuner':autoTuner,'is-live-practice':listening&&!demoPlaying&&!autoTuner}" role="region" :aria-label="autoTuner?'Automatic chromatic tuner':'Target-aware pitch tuner'">
+  <div v-show="!tutorEnabled&&!feedbackOpen" class="learn-tuner" :class="{'is-auto-tuner':autoTuner,'is-live-practice':listening&&!demoPlaying}" role="region" :aria-label="autoTuner?'Automatic chromatic tuner':'Target-aware pitch tuner'">
    <div class="learn-tuner-title"><div class="learn-navigation learn-practice-controls" role="group" aria-label="Note practice controls">
      <button v-if="microphoneSupported" type="button" class="learn-mic-toggle" :class="{'is-listening':listening}" :aria-label="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :title="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :aria-pressed="listening" :disabled="busy||takeBeat!==null" @click="startMicrophone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
      <button type="button" class="secondary" :disabled="cursor===0||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(-1)" aria-label="Previous note" title="Previous note"><AppIcon name="arrow-left"/></button>
@@ -1376,15 +1376,19 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      <button type="button" class="secondary" :disabled="takeBeat!==null||demoPlaying||midiTimed" @click="restart" aria-label="Restart" title="Restart"><AppIcon name="refresh-cw"/></button>
     </div>
     
-    <button v-if="microphoneSupported" type="button" class="secondary learn-tuning-toggle" :class="{'primary':autoTuner}" :aria-pressed="autoTuner" :title="autoTuner?'Return to score-note intonation':'Automatic chromatic tuner'" :aria-label="autoTuner?'Switch to score-note tuner':family==='Guitar'?'Switch to guitar string tuner':'Switch to automatic chromatic tuner'" :disabled="takeBeat!==null" @click="autoTuner=!autoTuner;stableSince=0;heldProgress=0;accepted=false;armed=true"><AppIcon name="tuning-fork"/><span>{{autoTuner?'Back to practice':'Tune'}}</span></button>
+    <button v-if="microphoneSupported" type="button" class="secondary learn-tuning-toggle" :class="{'primary':autoTuner}" :aria-pressed="autoTuner" :title="autoTuner?'Return to score-note intonation':'Automatic chromatic tuner'" :aria-label="autoTuner?'Switch to score-note tuner':family==='Guitar'?'Switch to guitar string tuner':'Switch to automatic chromatic tuner'" :disabled="takeBeat!==null" @click="autoTuner=!autoTuner;stableSince=0;heldProgress=0;accepted=false;armed=true"><AppIcon name="tuning-fork"/><span>{{autoTuner?'Practice pitch':'Tune'}}</span></button>
    </div>
-   <div v-if="autoTuner&&family!=='Guitar'" class="learn-auto-tuner">
-    <strong class="learn-auto-note" aria-label="Detected note">{{autoMeterCents===null||autoTunerMidi===null?'—':pitchLabel(autoTunerMidi)}}</strong>
-    <div class="learn-auto-scale">
-     <PracticePitchMeter :cents="autoMeterCents" :tolerance="autoTolerance" label="Pitch deviation from nearest chromatic note" :status="autoFeedback"/>
+   <div v-if="autoTuner&&family!=='Guitar'" class="learn-auto-tuner learn-active-bars">
+    <div class="learn-hold-track">
+     <div class="learn-bar-content"><strong aria-label="Detected note">{{autoMeterCents===null||autoTunerMidi===null?'—':pitchLabel(autoTunerMidi)}}</strong>
+      <small>A4 = {{referenceHz}}</small>
+     </div>
     </div>
-    <div class="learn-auto-direction" role="status"><strong>{{autoFeedback}}</strong>
-     <span v-if="autoMeterCents!==null">{{autoMeterCents>0?'+':''}}{{autoMeterCents}}¢</span>
+    <div class="learn-live-feedback" :class="{'is-correct':autoFeedback==='In tune'}">
+     <div class="learn-bar-content" role="status"><strong>{{autoFeedback}}</strong>
+      <small v-if="autoMeterCents!==null">{{autoMeterCents>0?'+':''}}{{autoMeterCents}}¢</small>
+     </div>
+     <PracticePitchMeter :cents="autoMeterCents" :tolerance="autoTolerance" label="Pitch deviation from nearest chromatic note" :status="autoFeedback"/>
     </div>
    </div>
    <div v-if="listening&&!demoPlaying&&!autoTuner" class="learn-active-bars" :class="{'is-pitch-only':takeBeat!==null}">
@@ -1405,7 +1409,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      <div class="learn-live-pitch-ends" aria-hidden="true"><span>−50¢</span><span>0</span><span>+50¢</span></div>
     </div>
    </div>
-   <GuitarStringTuner v-if="autoTuner&&family==='Guitar'" :active="listening&&!demoPlaying" :frequency="detectedMidi===null?null:frequency" :reference-hz="referenceHz"/>
+   <GuitarStringTuner v-if="autoTuner&&family==='Guitar'" :active="listening&&!demoPlaying" :frequency="detectedMidi===null?null:frequency" :reference-hz="referenceHz" compact/>
    <div class="learn-mic-row" :class="{'is-compact-mic':listening&&!autoTuner&&!demoPlaying}">
     <meter v-if="microphoneSupported" min="-90" max="0" :value="inputDb??-90" aria-label="Microphone input level" :aria-valuetext="inputDb===null?'Microphone off':inputDb+' dBFS'"/>
     <small role="status">{{micStatus}}{{inputDb!==null?' · '+inputDb+' dBFS':''}}{{frequency!==null?' · '+frequency.toFixed(1)+' Hz':''}}{{!autoTuner&&accepted?(midiPractice?' · MIDI attack matched':' · Correct pitch held'):''}} · A4={{referenceHz}} Hz<span v-if="!autoTuner&&targetHz!==null"> · {{allowAnyOctave?'written pitch':'target'}} {{targetHz.toFixed(1)}} Hz</span></small>
@@ -1627,10 +1631,9 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 .learn-review-tools summary{cursor:pointer;margin-bottom:8px;color:#c7dbe6}
 .learn-feedback-reopen{flex:0 0 auto;align-self:flex-start}
 .learn-tuner-title>button.learn-tuning-toggle{display:inline-flex;align-items:center;gap:6px;width:auto;min-width:40px;min-height:40px;padding:4px 8px;white-space:nowrap}
-.learn-auto-tuner{grid-column:2;grid-row:1/3;display:grid;grid-template-columns:4ch minmax(0,1fr);align-items:center;gap:8px;padding:4px 0 8px}
-.learn-auto-note{font-size:clamp(24px,6vw,40px);line-height:1.15;text-align:center}
-.learn-auto-scale{position:relative;height:34px;border:1px solid #7494a5;border-radius:7px;overflow:hidden}
-.learn-auto-direction{grid-column:2;display:flex;justify-content:space-between;align-items:baseline;color:#e4f1f8;font-variant-numeric:tabular-nums}
+.learn-auto-tuner .learn-bar-content{gap:clamp(4px,1vw,9px);justify-content:center}
+.learn-auto-tuner .learn-bar-content small{color:#e1eff8;font-size:clamp(9px,2.4vw,14px);white-space:nowrap;font-variant-numeric:tabular-nums}
+.learn-auto-tuner .learn-live-feedback .learn-bar-content>strong:not(.learn-pitch-comparison){font-size:clamp(12px,3vw,20px)}
 .learn-active-bars.is-pitch-only{grid-template-columns:minmax(0,1fr)}
 .learn-feedback-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
 .learn-feedback-actions h3{margin-right:auto}
@@ -2004,8 +2007,8 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 
 <style scoped>
 /* The integrated pitch bar is the sole pitch meter in target practice. */
-.learn-tuner:not(.is-auto-tuner){grid-template-columns:minmax(0,1fr)}
-.learn-tuner:not(.is-auto-tuner) .learn-tuner-title{grid-column:1;grid-row:auto}
+.learn-tuner{grid-template-columns:minmax(0,1fr)}
+.learn-tuner .learn-tuner-title{grid-column:1;grid-row:auto}
 .learn-tuner.is-live-practice .learn-mic-row{gap:3px}
 @media(max-width:760px){
  .learn-topline,.learn-view-controls,.learn-display-options,.learn-transport-controls,.learn-practice-controls{gap:3px;flex-wrap:nowrap}

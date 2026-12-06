@@ -112,8 +112,13 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await page.evaluate(()=>window.micPitch(0));
  await tuner.getByText('Listening…',{exact:true}).waitFor();
  assert.equal(await pitchMeter.getAttribute('aria-valuenow'),null);
+ const autoStripHeight=(await tuner.locator('.learn-active-bars').boundingBox()).height;
+
  await page.evaluate(()=>window.micPitch(392));
  await button('Switch to score-note tuner').click();
+ const practiceStrip=page.getByRole('region',{name:'Target-aware pitch tuner',exact:true}).locator('.learn-active-bars');
+ assert.equal((await practiceStrip.boundingBox()).height,autoStripHeight,'Tune replaces the meter in the same-height strip');
+
  const record=()=>controls.getByRole('button',{name:'Record for feedback',exact:true}).click();
  const guide=page.getByLabel('Visual recording metronome',{exact:true});
  const headphones=controls.getByRole('button',{name:'Headphones',exact:true});
