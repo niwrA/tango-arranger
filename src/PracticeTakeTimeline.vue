@@ -7,11 +7,13 @@ import {feedbackStatuses,feedbackStatus,practiceFeedbackTimeline,type FeedbackSt
 const props=defineProps<{
  rows:readonly LearnTakeRow[];clock:LearnTakeClock;beats:number;from:number;to:number;
  reviewOnly:boolean;transpose:number;pitchLabel:(pitch:number)=>string;
- pitchFrames?:readonly PitchFrame[];
+ pitchFrames?:readonly PitchFrame[];playhead?:number|null;selectedMeasure?:number|null;
 }>();
+const emit=defineEmits<{(event:'select-measure',measure:number|null):void}>();
 const scroller=ref<HTMLElement|null>(null);
 const selected=ref<number|null>(null);
 const showPitchTrace=ref(true);
+const detailsOpen=ref(false);
 const showVolumeTrace=ref(true);
 const count=computed(()=>props.to-props.from+1);
 const timeline=computed(()=>practiceFeedbackTimeline(props.rows,props.clock,props.beats,count.value));
@@ -98,6 +100,13 @@ watch(()=>props.rows,()=>{
  syncScroll();
 },{flush:'post'});
 watch(()=>props.reviewOnly,()=>{selected.value=null;});
+watch(()=>props.playhead,beat=>{
+ const viewport=scroller.value;
+ if(beat==null||!viewport)return;
+ const x=(beat-timeline.value.start)/timeline.value.span*viewport.scrollWidth;
+ if(x<viewport.scrollLeft||x>viewport.scrollLeft+viewport.clientWidth-12)
+  viewport.scrollLeft=Math.max(0,x-viewport.clientWidth*.15);
+},{flush:'post'});
 function scrollTimeline(direction:number){
  const viewport=scroller.value;
  if(viewport)viewport.scrollBy({left:direction*viewport.clientWidth*.8,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
@@ -116,7 +125,6 @@ function detectedPitchGrade(row:LearnTakeRow,lane:'expected'|'detected'){
 }
 function pitchGrade(cents:number){const value=Math.abs(cents);return value<=10?'excellent':value<=20?'good':value<=35?'noticeable':'needs-work';}
 function pitchGradeLabel(cents:number){return ({excellent:'Excellent',good:'Good',noticeable:'Noticeable','needs-work':'Needs work'})[pitchGrade(cents)];}
-function beatMs(beats:number){return Math.round(beats*60000/150);}
 function timing(row:Extract<LearnTakeRow,{kind:'matched'}>){
  const onset=alignedStart(row)-row.target.startBeat;
  const duration=alignedDuration(row)-(row.target.soundingDurationBeats??row.target.durationBeats);
@@ -143,6 +151,46 @@ function signed(value:number,places=2){
     <strong>{{summary[status]}}</strong> {{label}}
    </li>
   </ul>
+  <div class="practice-timeline-navigation">
+   <button type="button" class="secondary practice-whole" :aria-pressed="selectedMeasure===null" @click="emit('select-measure',null)">Whole take</button>
+   <span>Choose a bar to hear it.</span>
+   <div v-if="scrollLimit>1" role="group" aria-label="Scroll recording timeline">
+    <button type="button" class="secondary" :disabled="scrollLeft<=1" aria-label="Scroll timeline left" @click="scrollTimeline(-1)">←</button>
+    <button type="button" class="secondary" :disabled="scrollLeft>=scrollLimit-1" aria-label="Scroll timeline right" @click="scrollTimeline(1)">→</button>
+   </div>
+  </div>
+  <div class="practice-roll">
+   <div class="practice-lane-labels" :style="{'--trace-lane':detailsOpen&&(showPitchTrace||showVolumeTrace)&&pitchFrames?.length?'120px':'0px'}" aria-hidden="true"><span>Measure</span><span>Score</span><span>Your take</span><span v-if="detailsOpen&&(showPitchTrace||showVolumeTrace)&&pitchFrames?.length" class="practice-combined-label"><b v-if="showPitchTrace" class="practice-pitch-label">Pitch</b><b v-if="showVolumeTrace" class="practice-volume-label">Volume (dBFS)</b></span></div>
+   <div ref="scroller" class="practice-roll-scroll" role="region" aria-label="Scrollable measure timeline" tabindex="0" @scroll.passive="syncScroll">
+    <div class="practice-roll-content" :style="{width:`calc(${timeline.span} * var(--beat-width))`,'--measure-width':`calc(${beats} * var(--beat-width))`}">
+     <div class="practice-ruler">
+      <button v-for="measure in timeline.measures" :key="measure" type="button" :aria-label="measureLabel(measure)"
+       :disabled="measure<0||measure>=count" :aria-pressed="selectedMeasure===from+measure"
+       @click="emit('select-measure',from+measure)">{{measure<0?'Before':measure>=count?'After':from+measure}}</button>
+     </div>
+     <div v-if="playhead!=null" class="practice-playhead" aria-hidden="true"
+      :style="{left:`calc(${playhead-timeline.start} * var(--beat-width))`}"></div>
+     <div v-for="lane in (['expected','detected'] as const)" :key="lane" class="practice-track" :aria-label="lane==='expected'?'Expected notes':'Detected notes'">
+      <button v-for="note in timeline.lanes[lane]" v-show="!reviewOnly||note.status!=='correct'"
+        :key="note.row" type="button" :class="['practice-bar','result-'+note.status, detectedPitchGrade(rows[note.row],lane)]"
+       :style="{left:`calc(${note.start-timeline.start} * var(--beat-width))`,width:`calc(${note.duration} * var(--beat-width))`}"
+       :aria-pressed="selected===note.row"
+       :aria-label="`${measureLabel(Math.floor(note.start/beats))}, ${lane} ${pitch(note.pitch)}, ${feedbackStatuses[note.status]}`"
+       :title="`${pitch(note.pitch)} · ${feedbackStatuses[note.status]}`" @click="selected=note.row">{{pitch(note.pitch)}}</button>
+     </div>
+     <div v-if="detailsOpen&&(showPitchTrace||showVolumeTrace)&&pitchFrames?.length" class="practice-trace-track" role="img" :aria-label="`Recording traces on a shared time axis. ${showPitchTrace?'Pitch: '+pitch(trace.low)+' to '+pitch(trace.high)+'. ':''}${showVolumeTrace?'Microphone level: '+volumeTrace.floor+' to '+volumeTrace.ceiling+' dBFS (not calibrated loudness).':''}`">
+      <svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true">
+       <g v-if="showVolumeTrace"><path v-for="(segment,index) in volumeTrace.segments" :key="index" :d="segment" class="practice-volume-path"/></g>
+       <g v-if="showPitchTrace"><path v-for="(segment,index) in trace.segments" :key="index" :d="segment" class="practice-pitch-path"/></g>
+      </svg>
+      <span v-if="showPitchTrace" class="practice-trace-range practice-pitch-label">{{pitch(trace.high)}} – {{pitch(trace.low)}}</span>
+      <span v-if="showVolumeTrace" class="practice-trace-range practice-volume-label practice-volume-range">{{volumeTrace.ceiling}} to {{volumeTrace.floor}} dBFS</span>
+     </div>
+    </div>
+   </div>
+  </div>
+  <details class="practice-analysis" @toggle="detailsOpen=($event.target as HTMLDetailsElement).open">
+   <summary>Pitch and timing details</summary>
   <div class="practice-performance-summary" aria-label="Performance precision">
    <span v-if="matchedStats.pitch!==null">Median pitch deviation <strong>{{Math.round(matchedStats.pitch)}}¢</strong></span>
    <span v-if="matchedStats.onset!==null">Median onset deviation <strong>{{signed(matchedStats.onset)}} beats</strong></span>
@@ -154,49 +202,15 @@ function signed(value:number,places=2){
    <label class="practice-trace-toggle"><input v-model="showPitchTrace" type="checkbox"/> Pitch <span>(slides, vibrato, intonation)</span></label>
    <label class="practice-trace-toggle"><input v-model="showVolumeTrace" type="checkbox"/> Volume <span>(attacks, releases, dynamics · dBFS)</span></label>
   </div>
-  <div class="practice-timeline-navigation">
-   <span>Scroll along the take to compare expected and detected notes.</span>
-   <div v-if="scrollLimit>1" role="group" aria-label="Scroll recording timeline">
-    <button type="button" class="secondary" :disabled="scrollLeft<=1" aria-label="Scroll timeline left" @click="scrollTimeline(-1)">←</button>
-    <button type="button" class="secondary" :disabled="scrollLeft>=scrollLimit-1" aria-label="Scroll timeline right" @click="scrollTimeline(1)">→</button>
-   </div>
-  </div>
-  <div class="practice-roll">
-   <div class="practice-lane-labels" :style="{'--trace-lane':(showPitchTrace||showVolumeTrace)&&pitchFrames?.length?'120px':'0px'}" aria-hidden="true"><span>Measure</span><span>Expected</span><span>Detected</span><span v-if="(showPitchTrace||showVolumeTrace)&&pitchFrames?.length" class="practice-combined-label"><b v-if="showPitchTrace" class="practice-pitch-label">Pitch</b><b v-if="showVolumeTrace" class="practice-volume-label">Volume (dBFS)</b></span></div>
-   <div ref="scroller" class="practice-roll-scroll" role="region" aria-label="Scrollable measure timeline" tabindex="0" @scroll.passive="syncScroll">
-    <div class="practice-roll-content" :style="{width:`calc(${timeline.span} * var(--beat-width))`,'--measure-width':`calc(${beats} * var(--beat-width))`}">
-     <div class="practice-ruler">
-      <span v-for="measure in timeline.measures" :key="measure" :title="measureLabel(measure)">
-       {{measure<0?'Before':measure>=count?'After':from+measure}}
-      </span>
-     </div>
-     <div v-for="lane in (['expected','detected'] as const)" :key="lane" class="practice-track" :aria-label="lane==='expected'?'Expected notes':'Detected notes'">
-      <button v-for="note in timeline.lanes[lane]" v-show="!reviewOnly||note.status!=='correct'"
-        :key="note.row" type="button" :class="['practice-bar','result-'+note.status, detectedPitchGrade(rows[note.row],lane)]"
-       :style="{left:`calc(${note.start-timeline.start} * var(--beat-width))`,width:`calc(${note.duration} * var(--beat-width))`}"
-       :aria-pressed="selected===note.row"
-       :aria-label="`${measureLabel(Math.floor(note.start/beats))}, ${lane} ${pitch(note.pitch)}, ${feedbackStatuses[note.status]}`"
-       :title="`${pitch(note.pitch)} · ${feedbackStatuses[note.status]}`" @click="selected=note.row">{{pitch(note.pitch)}}</button>
-     </div>
-     <div v-if="(showPitchTrace||showVolumeTrace)&&pitchFrames?.length" class="practice-trace-track" role="img" :aria-label="`Recording traces on a shared time axis. ${showPitchTrace?'Pitch: '+pitch(trace.low)+' to '+pitch(trace.high)+'. ':''}${showVolumeTrace?'Microphone level: '+volumeTrace.floor+' to '+volumeTrace.ceiling+' dBFS (not calibrated loudness).':''}`">
-      <svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true">
-       <g v-if="showVolumeTrace"><path v-for="(segment,index) in volumeTrace.segments" :key="index" :d="segment" class="practice-volume-path"/></g>
-       <g v-if="showPitchTrace"><path v-for="(segment,index) in trace.segments" :key="index" :d="segment" class="practice-pitch-path"/></g>
-      </svg>
-      <span v-if="showPitchTrace" class="practice-trace-range practice-pitch-label">{{pitch(trace.high)}} – {{pitch(trace.low)}}</span>
-      <span v-if="showVolumeTrace" class="practice-trace-range practice-volume-label practice-volume-range">{{volumeTrace.ceiling}} to {{volumeTrace.floor}} dBFS</span>
-     </div>
-    </div>
-   </div>
-  </div>
+  </details>
   <div v-if="detail" class="practice-detail" role="status">
    <strong :class="'result-'+feedbackStatus(detail)">{{feedbackStatuses[feedbackStatus(detail)]}}</strong>
    <span>{{measureLabel(Math.floor((detail.kind==='extra'?(detail.played.startBeat-clock.offsetBeats)/clock.tempoScale:detail.target.startBeat)/beats))}}</span>
    <span v-if="detail.kind!=='extra'">Expected {{pitch(detail.target.pitch)}}</span>
    <span v-if="detail.kind==='matched'||detail.kind==='extra'">Detected {{pitch(detail.played.pitch)}}</span>
    <template v-if="detail.kind==='matched'">
-    <span>Start <strong>{{signed(timing(detail).onset)}} beats</strong> ({{timing(detail).onset>0?'late':'early'}})</span>
-    <span>End <strong>{{signed(timing(detail).release)}} beats</strong> ({{timing(detail).release>0?'late':'early'}})</span>
+    <span>Start <strong>{{signed(timing(detail).onset)}} beats</strong> ({{Math.abs(timing(detail).onset)<.005?'on time':timing(detail).onset>0?'late':'early'}})</span>
+    <span>End <strong>{{signed(timing(detail).release)}} beats</strong> ({{Math.abs(timing(detail).release)<.005?'on time':timing(detail).release>0?'late':'early'}})</span>
     <span>Written <strong>{{signed(detail.target.durationBeats)}} beats</strong> · expected sounding <strong>{{signed(detail.target.soundingDurationBeats??detail.target.durationBeats)}} beats</strong> · detected <strong>{{signed(alignedDuration(detail))}} beats</strong></span>
     <span>Sounding duration difference <strong>{{signed(timing(detail).duration)}} beats</strong> ({{timing(detail).duration>0?'longer':'shorter'}})</span>
     <span v-if="detail.pitchMatches" :class="'grade-text-'+pitchGrade(detail.played.intonationCents)">Pitch {{signed(detail.played.intonationCents,0)}}¢ · {{pitchGradeLabel(detail.played.intonationCents)}}</span>
@@ -207,7 +221,17 @@ function signed(value:number,places=2){
 </template>
 
 <style scoped>
-.practice-timeline{display:grid;gap:10px}
+.practice-timeline{display:grid;gap:9px}
+.practice-analysis{border-top:1px solid #405c70;padding-top:8px;font-size:.84rem;color:#c7dbe6}
+.practice-analysis summary{cursor:pointer;margin-bottom:8px}
+.practice-roll-content{position:relative}
+.practice-playhead{position:absolute;inset-block:29px 0;width:2px;background:#ffe5a0;box-shadow:0 0 4px #000;pointer-events:none;z-index:3}
+.practice-ruler button[aria-pressed=true]:not(:disabled){background:#ffe5a0;color:#122530}
+.practice-ruler button:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.practice-ruler button:disabled{opacity:.6}
+.practice-timeline-navigation .practice-whole{padding-inline:8px;font-size:.8rem}
+.practice-whole[aria-pressed=true]{border-color:#ffe5a0;color:#ffe5a0}
+
 .practice-performance-summary{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:12px;color:#d6e8ee}
 .practice-performance-summary strong{color:#fff;font-variant-numeric:tabular-nums}
 .practice-precision-legend{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:11px;color:#c4d5e0}
@@ -252,7 +276,7 @@ function signed(value:number,places=2){
 .practice-roll-scroll{--beat-width:clamp(39px,5.5vw,66px);min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#6b91a4 #152c3a}
 .practice-roll-scroll:focus-visible{outline:2px solid #e9c684;outline-offset:2px}
 .practice-ruler{display:flex;height:29px;background:#142a38}
-.practice-ruler span{flex:0 0 var(--measure-width);padding:4px 7px;border-left:1px solid #638199;color:#ecf5fa;font-weight:700;font-size:12px}
+.practice-ruler button{box-sizing:border-box;min-width:0;border:0;border-radius:0;text-align:left;background:transparent;flex:0 0 var(--measure-width);padding:4px 7px;border-left:1px solid #638199;color:#ecf5fa;font-weight:700;font-size:12px}
 .practice-track{position:relative;height:40px;border-top:1px solid #415c6e;background-color:#203545;
  background-image:linear-gradient(to right,#638199 1px,transparent 1px),linear-gradient(to right,#405b70 1px,transparent 1px);
  background-size:var(--measure-width) 100%,var(--beat-width) 100%}
