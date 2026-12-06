@@ -2,7 +2,7 @@
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue';
 import {practiceRecordingPulse,recordingBeatProgress,type PracticeRecordingClock,type RecordingBeatTick} from './practiceRecordingPulse';
 
-const props=defineProps<{clock?:PracticeRecordingClock;tick?:RecordingBeatTick;beats:number;firstMeasure?:number;prominent?:boolean}>();
+const props=defineProps<{clock?:PracticeRecordingClock;tick?:RecordingBeatTick;beats:number;firstMeasure?:number;prominent?:boolean;compact?:boolean}>();
 const now=ref(performance.now());
 let frame=0;
 function update(time:number){
@@ -22,7 +22,7 @@ const label=computed(()=>pulse.value.phase==='count-in'?'Count-in · Get ready':
 </script>
 
 <template>
- <div class="recording-beat" :class="{'is-count-in':pulse.phase==='count-in','is-prominent':prominent}" aria-label="Visual recording metronome">
+ <div class="recording-beat" :class="{'is-count-in':pulse.phase==='count-in','is-prominent':prominent||compact&&pulse.phase==='count-in','is-compact':compact&&pulse.phase!=='count-in'}" aria-label="Visual recording metronome">
   <div class="recording-beat-heading">
    <strong role="status">{{label}}</strong>
    <span>{{bpm}} BPM</span>
@@ -48,6 +48,12 @@ const label=computed(()=>pulse.value.phase==='count-in'?'Count-in · Get ready':
 .is-prominent .recording-beat-cell.is-current.is-downbeat{background:#ffde8e}
 .is-prominent .recording-beat-progress{height:6px}
 @media(max-width:480px){.is-prominent .recording-beat-cell span{display:none}}
+.recording-beat.is-compact{display:grid;grid-template-columns:minmax(5ch,auto) minmax(0,1fr);align-items:center;gap:8px;padding:4px 6px}
+.is-compact .recording-beat-heading{display:grid;gap:0;margin:0;font-size:10px;line-height:1.15}
+.is-compact .recording-beat-cell{min-height:26px;padding-bottom:1px}
+.is-compact .recording-beat-cell strong{font-size:clamp(16px,3vw,23px)}
+.is-compact .recording-beat-cell span{display:none}
+.is-compact .recording-beat-progress{height:3px}
 .recording-beat.is-count-in{--beat-accent:#ffd489}
 .recording-beat-heading{display:flex;justify-content:space-between;gap:6px;align-items:baseline;margin-bottom:4px;font-size:12px}
 .recording-beat-heading strong{color:var(--beat-accent)}

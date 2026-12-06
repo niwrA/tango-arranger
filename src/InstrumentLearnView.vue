@@ -7,7 +7,7 @@ import {computed,ref,shallowRef,watch,onBeforeUnmount} from 'vue';
 import {enableMidi,midiSupported,midiInputId,midiStatus,subscribeMidi} from './midiSession';
 import {assessTimedMidi,normalizeMidiTargets,recordMidiPracticeKey,type PlayedMidiNote,type ExpectedMidiNote} from './timedMidiPractice';
 import {buildPracticePreview,practicePreviewNotes,loadPreviewBank,renderPracticePreview} from './practicePreviewAudio';
-import {scheduleDetectedTake,schedulePracticeTakeClick} from './practiceTakeAudio';
+import {createPracticeTakePlayback,practiceTakePlaybackNotes,schedulePracticeTakeClick,type TakePlaybackMode} from './practiceTakeAudio';
 import {tuningReferenceFor} from './instrumentTuning';
 import {guitarSampleLocation} from './guitarPlayback';
 import {prepareGuitarSamplePilot} from './guitarSamplePilot';
@@ -57,6 +57,7 @@ import {suggestStringMeasurePosition,planPracticePositions,practiceShiftDuration
 import {suggestViolinPosition} from './violinPositions';
 import MeasureRangeControl from './MeasureRangeControl.vue';
 import AppIcon from './AppIcon.vue';
+import PracticePitchMeter from './PracticePitchMeter.vue';
 import PracticeTakeTimeline from './PracticeTakeTimeline.vue';
 import PracticeRecordingBeat from './PracticeRecordingBeat.vue';
 import type {PracticeRecordingClock} from './practiceRecordingPulse';
@@ -113,6 +114,7 @@ const inputDb=ref<number|null>(null);
 const inputThreshold=computed(()=>sensitivityThresholdDb(sensitivity.value));
 const settingsOpen=ref(false);
 const autoTuner=ref(false);
+const autoTolerance=ref(5);
 const tolerance=ref(20);
 const voiceTolerance=ref(VOICE_DEFAULT_TOLERANCE);
 const allowVoiceVibrato=ref(true);
@@ -159,10 +161,16 @@ const cents=computed(()=>frequency.value!==null&&targetMidi.value!==null?Math.ro
 const targetHz=computed(()=>targetMidi.value===null?null:expectedFrequency(targetMidi.value,referenceHz.value));
 const autoTunerMidi=computed(()=>frequency.value!==null&&Number.isFinite(frequency.value)&&frequency.value>0?Math.round(practiceMidi(frequency.value,referenceHz.value)):null);
 const autoTunerCents=computed(()=>autoTunerMidi.value!==null&&frequency.value!==null?Math.round(deviationCents(frequency.value,autoTunerMidi.value,referenceHz.value)??0):null);
-const displayedCents=computed(()=>autoTuner.value?autoTunerCents.value:cents.value);
+const autoFeedback=computed(()=>{
+ if(!listening.value)return 'Start microphone to tune';
+ if(demoPlaying.value||detectedMidi.value===null||autoTunerCents.value===null)return 'Listening…';
+ if(autoTunerCents.value < -autoTolerance.value)return 'Tune up';
+ if(autoTunerCents.value > autoTolerance.value)return 'Tune down';
+ return 'In tune';
+});
+const autoMeterCents=computed(()=>listening.value&&!demoPlaying.value&&detectedMidi.value!==null?autoTunerCents.value:null);
 const practiceTolerance=computed(()=>family.value==='Voice'?voiceTolerance.value:tolerance.value);
 const nearTarget=computed(()=>cents.value!==null&&Math.abs(cents.value)<=practiceTolerance.value);
-const tunerInTune=computed(()=>displayedCents.value!==null&&Math.abs(displayedCents.value)<=tolerance.value);
 const requiredHoldMs=computed(()=>{
  if(!current.value)return holdMs.value>0?holdMs.value:400;
  if(holdMs.value===-1)return Math.max(55,noteSoundingDuration(current.value)*60000/props.bpm);
@@ -351,6 +359,29 @@ const takeResult=ref<ReturnType<typeof alignLearnTake>|null>(null);
 const feedbackOpen=ref(false);
 const feedbackFilter=ref<'all'|'review'>('all');
 const feedbackView=ref<'timeline'|'table'>('timeline');
+const takePlaybackMode=ref<TakePlaybackMode>('take');
+const takePlaybackMeasure=ref<number|null>(null);
+const takeLoop=ref(false);
+const takePlayhead=ref<number|null>(null);
+const takePlaybackOptions=[{id:'take',label:'Your take'},{id:'score',label:'Score'},{id:'compare',label:'Stereo compare'}] as const;
+const rawReviewClock={offsetBeats:0,tempoScale:1};
+function closeTakeReview(){
+ feedbackOpen.value=false;
+ if(auditionPlaying.value)stopDemo();
+}
+function selectTakeBar(measure:number|null){
+ if(auditionPlaying.value)stopDemo();
+ takePlaybackMeasure.value=measure;
+ if(measure!==null)void playTake(takePlaybackMode.value,measure,takeLoop.value);
+}
+function setTakeLoop(enabled:boolean){
+ if(auditionPlaying.value)stopDemo();
+ takeLoop.value=enabled;
+}
+function changeTakePlaybackMode(mode:TakePlaybackMode){
+ if(auditionPlaying.value)stopDemo();
+ takePlaybackMode.value=mode;
+}
 type PracticeTakeExport={
  version:1;song:string;instrument:Instrument;recordedAt:string;build:string;
  measureRange:{from:number;to:number;beatsPerMeasure:number};
@@ -415,7 +446,7 @@ let takeOutputTimer:ReturnType<typeof setInterval>|undefined;
 let takeRequest=0;
 
 watch([targets,()=>props.referenceHz,()=>props.concertTranspose,()=>props.bpm],()=>{
- stopDemo();cancelTake();takeResult.value=null;takeExport.value=null;restart();
+ stopDemo();cancelTake();takeResult.value=null;takeExport.value=null;feedbackOpen.value=false;restart();
 });
 watch([current,voiceVibratoActive],resetVoiceSustain,{flush:'sync'});
 watch([voiceTolerance,allowVoiceVibrato,allowAnyOctave,holdMs],()=>{
@@ -423,7 +454,7 @@ watch([voiceTolerance,allowVoiceVibrato,allowAnyOctave,holdMs],()=>{
  resetVoiceSustain();lastVoiceAttack=null;heldProgress.value=0;stableSince=0;accepted.value=false;armed=true;
 });
 watch(allowAnyOctave,()=>{
- cancelTake();takeResult.value=null;takeExport.value=null;stableSince=0;heldProgress.value=0;armed=true;accepted.value=false;
+ cancelTake();takeResult.value=null;takeExport.value=null;feedbackOpen.value=false;stableSince=0;heldProgress.value=0;armed=true;accepted.value=false;
 });
 watch([done,autoRepeat,demoPlaying,midiTimed],([complete,repeat,preview,midiTaking])=>{
  clearTimeout(repeatTimer);
@@ -446,6 +477,7 @@ function stopDemo(){
  clearTimeout(demoTimer);
  cancelAnimationFrame(demoFrame);
  demoBeat.value=null;
+ takePlayhead.value=null;
  demoBellowsSetup.value=undefined;
  const previous=demoAudio;
  demoAudio=null;
@@ -494,23 +526,53 @@ async function listenToNotes(){
   demoTimer=setTimeout(stopDemo,100+(rangeEnd-rangeStart)*secondsPerBeat*1000);
  }catch(error){stopDemo();micStatus.value='Could not play the exercise: '+String(error);}
 }
-async function auditionTake(){
+function auditionTake(){
  if(auditionPlaying.value){stopDemo();return;}
+ void playTake('take',null,false);
+}
+function playReview(){
+ if(auditionPlaying.value){stopDemo();return;}
+ void playTake(takePlaybackMode.value,takePlaybackMeasure.value,takeLoop.value);
+}
+async function playTake(mode:TakePlaybackMode,measure:number|null,loop:boolean){
  const recorded=takeExport.value;
- if(!recorded?.detected.length||demoPlaying.value||take||takePreparing.value||midiTimed.value||busy.value)return;
+ if(!recorded||demoPlaying.value||take||takePreparing.value||midiTimed.value||busy.value)return;
+ const {from:first,to:last,beatsPerMeasure:beats}=recorded.measureRange;
+ const total=(last-first+1)*beats;
+ const begin=measure===null?Math.min(0,...recorded.detected.map(n=>n.startBeat)):(measure-first)*beats;
+ const end=measure===null?Math.max(total,...recorded.detected.map(n=>n.startBeat+n.durationBeats)):begin+beats;
+ const events=practiceTakePlaybackNotes(recorded.expected,recorded.detected,mode,begin,end);
+ if(!events.length){takeAudioNotice.value='No notes to play in that selection.';return;}
  let ctx:AudioContext|undefined;
  try{
   ctx=new AudioContext();
+  const audioContext=ctx;
   demoAudio=ctx;demoPlaying.value=true;auditionPlaying.value=true;
+  takeAudioNotice.value='';
   stableSince=0;accepted.value=false;armed=false;
   await ctx.resume();
   if(demoAudio!==ctx)return;
-  const end=scheduleDetectedTake(ctx,recorded.detected,ctx.currentTime+.06,60/recorded.settings.bpm,
-   recorded.settings.concertTranspose,recorded.settings.referenceHz);
-  demoTimer=setTimeout(stopDemo,1000*Math.max(0,end-ctx.currentTime)+45);
+  const secondsPerBeat=60/recorded.settings.bpm;
+  const duration=(end-begin)*secondsPerBeat;
+  const start=ctx.currentTime+.06;
+  const render=createPracticeTakePlayback(ctx,mode);
+  const schedule=(at:number)=>render(events,at,begin,secondsPerBeat,recorded.settings.concertTranspose,recorded.settings.referenceHz);
+  schedule(start);
+  let nextCycle=1;
+  const follow=()=>{
+   if(demoAudio!==audioContext)return;
+   const elapsed=Math.max(0,audioContext.currentTime-start);
+   if(loop){
+    if(elapsed>=nextCycle*duration)nextCycle=Math.floor(elapsed/duration)+1;
+    if(elapsed+.15>=nextCycle*duration){schedule(start+nextCycle*duration);nextCycle++;}
+   }else if(elapsed>=duration){stopDemo();return;}
+   takePlayhead.value=begin+(loop?elapsed%duration:elapsed)/secondsPerBeat;
+   demoFrame=requestAnimationFrame(follow);
+  };
+  demoFrame=requestAnimationFrame(follow);
  }catch(error){
   if(ctx&&demoAudio!==ctx)return;
-  stopDemo();takeAudioNotice.value='Could not audition the detected notes: '+String(error);
+  stopDemo();takeAudioNotice.value='Could not play the take: '+String(error);
  }
 }
 function stopTakeOutput(){
@@ -565,6 +627,7 @@ async function startTake(){
  }
  if(!targets.value.length||!microphoneSupported.value||busy.value||demoPlaying.value||midiTimed.value)return;
  const request=++takeRequest;
+ feedbackOpen.value=false;
  takePreparing.value=true;takeAudioNotice.value='';
  const click=takeHeadphones.value&&takeMetronome.value;
  const backing=takeHeadphones.value&&takeBacking.value&&hasTakeBacking.value;
@@ -657,6 +720,7 @@ function finishTake(analysisHalfWindowMs:number){
  takeResult.value=alignment;
  feedbackOpen.value=true;
  feedbackFilter.value='all';
+ takePlaybackMode.value=performed.length?'take':'score';takePlaybackMeasure.value=null;takeLoop.value=false;
  takeExport.value={
   version:1,song:props.songTitle,instrument:props.instrument,recordedAt:new Date().toISOString(),
   build:import.meta.env.VITE_APP_BUILD_SHA||'',
@@ -1168,17 +1232,17 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   <Teleport to="#practice-learn-controls">
   <div class="learn-topline" :class="{'learn-piano-topline':family==='Piano'}">
    <div class="learn-view-controls">
-    <div class="learn-display-options" role="group" aria-label="Practice display">
+    <div v-show="!feedbackOpen&&!autoTuner" class="learn-display-options" role="group" aria-label="Practice display">
      <button v-for="option in displayOptions" :key="option.value" type="button"
       :class="[(option.value==='score'?scoreEnabled:option.value==='diagram'?diagramEnabled:guideEnabled)?'primary':'secondary',{'learn-lyrics-toggle':option.value==='diagram'&&family==='Voice'&&!tutorEnabled}]" :aria-pressed="option.value==='score'?scoreEnabled:option.value==='diagram'?diagramEnabled:guideEnabled" :aria-label="option.value==='diagram'&&family==='Voice'?voiceDiagramLabel:option.label" :title="option.value==='diagram'&&family==='Voice'?voiceDiagramLabel:option.label" @click="toggleDisplay(option.value)">
       <AppIcon :name="option.value==='diagram'&&family==='Voice'&&!tutorEnabled?'lyrics':option.icon"/>
       <span v-if="option.value==='diagram'&&family==='Voice'&&!tutorEnabled">Lyrics</span>
      </button>
     </div>
-    <button v-if="tutorAvailable" type="button" class="secondary learn-tutor-toggle" :class="{'primary':tutorEnabled}"
+    <button v-if="tutorAvailable&&!feedbackOpen&&!autoTuner" type="button" class="secondary learn-tutor-toggle" :class="{'primary':tutorEnabled}"
       :aria-pressed="tutorEnabled" :disabled="busy||demoPlaying||takeBeat!==null||midiTimed"
       aria-label="Play on screen" title="Play on screen" @click="toggleTutor"><AppIcon name="fingerboard"/><span>Play on screen</span></button>
-    <div class="learn-transport-controls" role="group" aria-label="Exercise playback and recording">
+    <div v-show="!autoTuner" class="learn-transport-controls" role="group" aria-label="Exercise playback and recording">
       <button type="button" class="secondary" :disabled="!targets.length||takeBeat!==null||takePreparing||midiTimed||busy||auditionPlaying" :aria-pressed="demoPlaying&&!auditionPlaying" :aria-label="demoPlaying&&!auditionPlaying?'Stop preview':'Listen to notes'" :title="demoPlaying&&!auditionPlaying?'Stop preview':'Listen to notes'" @click="listenToNotes"><AppIcon :name="demoPlaying&&!auditionPlaying?'square':'play'"/></button>
       <button v-if="takeExport?.detected.length" type="button" class="secondary learn-audition-toggle" :class="{'primary':auditionPlaying}"
        :disabled="takeBeat!==null||takePreparing||midiTimed||busy||demoPlaying&&!auditionPlaying" :aria-pressed="auditionPlaying"
@@ -1195,17 +1259,17 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   </Teleport>
   <Teleport to="#practice-recording-beat">
    <div v-if="takeHeadphones" class="learn-take-output" role="group" aria-label="Microphone recording audio">
-    <label :title="hasTakeBacking?undefined:'There are no other parts in this range.'">
+    <label v-show="settingsOpen||!takePreparing&&takeBeat===null" :title="hasTakeBacking?undefined:'There are no other parts in this range.'">
      <input v-model="takeBacking" type="checkbox" :disabled="!hasTakeBacking||takeBeat!==null||takePreparing||busy"/> Backing track
     </label>
-    <label><input v-model="takeMetronome" type="checkbox" :disabled="takeBeat!==null||takePreparing||busy"/> Audible metronome</label>
+    <label v-show="settingsOpen||!takePreparing&&takeBeat===null"><input v-model="takeMetronome" type="checkbox" :disabled="takeBeat!==null||takePreparing||busy"/> Audible metronome</label>
     <small v-if="takeBeat!==null">Stop before unplugging headphones.</small>
     <small v-else-if="!hasTakeBacking">No backing parts in this range.</small>
    </div>
    <div v-else-if="takeBeat!==null" class="learn-take-status">Silent recording · follow the beat guide.</div>
    <div v-if="takePreparing" class="learn-take-status" role="status">Preparing recording…</div>
    <div v-if="takeAudioNotice" class="learn-take-status" role="status">{{takeAudioNotice}}</div>
-   <PracticeRecordingBeat v-if="recordingClock" :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from" prominent/>
+   <PracticeRecordingBeat v-if="recordingClock" :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from" compact/>
   </Teleport>
   <div v-if="settingsOpen" id="learn-settings" class="learn-settings" role="region" aria-label="Practice settings">
    <div class="learn-settings-heading"><h3>Practice settings</h3><button type="button" class="secondary" @click="settingsOpen=false" aria-label="Close practice settings">Done</button></div>
@@ -1217,6 +1281,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     <legend>Microphone &amp; intonation</legend>
     <label>Stable pitch duration<select v-model.number="holdMs"><option :value="-1">Tango sounding length</option><option :value="0">Written note length</option><option :value="300">300 ms</option><option :value="400">400 ms</option><option :value="650">650 ms</option><option :value="1000">1 second</option></select></label>
     <label v-if="family==='Voice'&&!autoTuner">Intonation tolerance<select v-model.number="voiceTolerance"><option :value="48">Very forgiving · ±48¢</option><option :value="42">Forgiving · ±42¢</option><option :value="35">Getting started · ±35¢</option><option :value="20">Normal · ±20¢</option><option :value="10">Precise · ±10¢</option><option :value="5">Very precise · ±5¢</option></select></label>
+    <label v-else-if="autoTuner">Tuning tolerance<select v-model.number="autoTolerance"><option :value="5">±5¢</option><option :value="10">±10¢</option><option :value="20">±20¢</option></select></label>
     <label v-else>Intonation tolerance<select v-model.number="tolerance"><option :value="35">Getting started · ±35¢</option><option :value="20">Normal · ±20¢</option><option :value="10">Precise · ±10¢</option><option :value="5">Very precise · ±5¢</option></select></label>
     <label v-if="family==='Voice'&&!autoTuner" class="learn-check learn-setting-wide"><input v-model="allowVoiceVibrato" type="checkbox"/> Allow vibrato on longer notes</label>
     <label class="learn-setting-wide"><span class="learn-setting-inline">Input sensitivity <strong>{{sensitivity}}% · {{inputThreshold.toFixed(0)}} dBFS</strong></span><input v-model.number="sensitivity" type="range" min="0" max="100" step="5" aria-label="Microphone input sensitivity"/></label>
@@ -1253,7 +1318,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   <p v-else-if="family==='Guitar'" class="learn-mic-instructions">Microphone checks one note at a time, not a chord or string position. For chords and strum timing, use a compatible MIDI controller.</p>
   <p v-else-if="microphoneSupported" class="learn-mic-instructions">Play one note at a time for feedback. Chords and double stops use the {{chordTarget}} note{{grandStaff&&staff!=='all'?' on the '+staff+' staff':''}}. The score shows the full part.</p>
   <Teleport to="#practice-learn-tuner">
-  <div v-if="midiSupported&&!tutorEnabled" class="editor" :class="{'learn-piano-midi-controls':family==='Piano'}" aria-label="MIDI practice">
+  <div v-if="midiSupported&&!tutorEnabled&&!feedbackOpen&&!autoTuner" class="editor" :class="{'learn-piano-midi-controls':family==='Piano'}" aria-label="MIDI practice">
     <button type="button" class="secondary" :aria-pressed="midiPractice" :disabled="busy||takeBeat!==null||demoPlaying" @click="toggleMidiPractice">{{midiRequestPending?'Cancel MIDI start':midiPractice?'Stop MIDI practice':'Practise with MIDI'}}</button>
     <template v-if="midiPractice">
       <p role="status">{{midiInputId?'Play the complete expected attack.':midiStatus}}</p>
@@ -1265,25 +1330,29 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     </template>
     <p v-else class="hint">{{midiStatus}}</p>
   </div>
-  <div v-show="!tutorEnabled" class="learn-tuner" :class="{'is-live-practice':listening&&!demoPlaying&&!autoTuner}" role="region" :aria-label="autoTuner?'Automatic chromatic tuner':'Target-aware pitch tuner'">
+  <div v-show="!tutorEnabled&&!feedbackOpen" class="learn-tuner" :class="{'is-auto-tuner':autoTuner,'is-live-practice':listening&&!demoPlaying&&!autoTuner}" role="region" :aria-label="autoTuner?'Automatic chromatic tuner':'Target-aware pitch tuner'">
    <div class="learn-tuner-title"><div class="learn-navigation learn-practice-controls" role="group" aria-label="Note practice controls">
      <button v-if="microphoneSupported" type="button" class="learn-mic-toggle" :class="{'is-listening':listening}" :aria-label="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :title="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :aria-pressed="listening" :disabled="busy||takeBeat!==null" @click="startMicrophone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
-     <button type="button" class="secondary" :disabled="cursor===0||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(-1)" aria-label="Previous note" title="Previous note"><AppIcon name="arrow-left"/></button>
-     <button type="button" class="secondary" :disabled="cursor>=targets.length||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(1)" aria-label="Next note" title="Next note"><span class="learn-arrow-next"><AppIcon name="arrow-left"/></span></button>
-     <button type="button" class="secondary" :disabled="takeBeat!==null||demoPlaying||midiTimed" @click="restart" aria-label="Restart" title="Restart"><AppIcon name="refresh-cw"/></button>
+     <button v-show="!autoTuner" type="button" class="secondary" :disabled="cursor===0||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(-1)" aria-label="Previous note" title="Previous note"><AppIcon name="arrow-left"/></button>
+     <button v-show="!autoTuner" type="button" class="secondary" :disabled="cursor>=targets.length||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(1)" aria-label="Next note" title="Next note"><span class="learn-arrow-next"><AppIcon name="arrow-left"/></span></button>
+     <button v-show="!autoTuner" type="button" class="secondary" :disabled="takeBeat!==null||demoPlaying||midiTimed" @click="restart" aria-label="Restart" title="Restart"><AppIcon name="refresh-cw"/></button>
     </div>
     
-    <button v-if="microphoneSupported" type="button" class="secondary" :aria-pressed="autoTuner" :title="autoTuner?'Return to score-note intonation':'Automatic chromatic tuner'" :aria-label="autoTuner?'Switch to score-note tuner':family==='Guitar'?'Switch to guitar string tuner':'Switch to automatic chromatic tuner'" :disabled="takeBeat!==null" @click="autoTuner=!autoTuner;stableSince=0;heldProgress=0;accepted=false;armed=true"><AppIcon name="tuning-fork"/></button>
-    <strong v-if="autoTuner&&family!=='Guitar'" class="learn-tuner-pitch">{{autoTuner?'Auto tuner':'Intonation'}} · {{autoTuner?(autoTunerMidi===null?'—':pitchLabel(autoTunerMidi)):(current?pitchLabel(targetMidi??current.pitch):'—')}}</strong>
-    <span v-if="autoTuner&&family!=='Guitar'" class="learn-tuner-cents" :class="{'learn-in-tune':tunerInTune}">{{displayedCents===null?'—':(displayedCents>0?'+':'')+displayedCents+'¢'}}</span>
+    <button v-if="microphoneSupported" type="button" class="secondary learn-tuning-toggle" :class="{'primary':autoTuner}" :aria-pressed="autoTuner" :title="autoTuner?'Return to score-note intonation':'Automatic chromatic tuner'" :aria-label="autoTuner?'Switch to score-note tuner':family==='Guitar'?'Switch to guitar string tuner':'Switch to automatic chromatic tuner'" :disabled="takeBeat!==null" @click="autoTuner=!autoTuner;stableSince=0;heldProgress=0;accepted=false;armed=true"><AppIcon name="tuning-fork"/><span>{{autoTuner?'Back to practice':'Tune'}}</span></button>
    </div>
-   <div v-if="listening&&!demoPlaying&&autoTuner&&family!=='Guitar'" class="learn-detected-pitch" :class="{'pitch-matched':detectedPitchMatches}">
-    <span>Detected note</span><strong>{{detectedMidi===null?'—':pitchLabel(detectedMidi)}}</strong>
+   <div v-if="autoTuner&&family!=='Guitar'" class="learn-auto-tuner">
+    <strong class="learn-auto-note" aria-label="Detected note">{{autoMeterCents===null||autoTunerMidi===null?'—':pitchLabel(autoTunerMidi)}}</strong>
+    <div class="learn-auto-scale">
+     <PracticePitchMeter :cents="autoMeterCents" :tolerance="autoTolerance" label="Pitch deviation from nearest chromatic note" :status="autoFeedback"/>
+    </div>
+    <div class="learn-auto-direction" role="status"><strong>{{autoFeedback}}</strong>
+     <span v-if="autoMeterCents!==null">{{autoMeterCents>0?'+':''}}{{autoMeterCents}}¢</span>
+    </div>
    </div>
-   <div v-if="listening&&!demoPlaying&&!autoTuner" class="learn-active-bars">
-    <div class="learn-hold-track" role="progressbar" aria-label="Correct pitch held for required duration" :aria-valuenow="Math.round(heldProgress*100)" aria-valuemin="0" aria-valuemax="100">
+   <div v-if="listening&&!demoPlaying&&!autoTuner" class="learn-active-bars" :class="{'is-pitch-only':takeBeat!==null}">
+    <div v-if="takeBeat===null" class="learn-hold-track" :class="{'is-listening':detectedMidi===null}" role="progressbar" aria-label="Correct pitch held for required duration" :aria-valuenow="Math.round(heldProgress*100)" aria-valuemin="0" aria-valuemax="100">
      <span class="learn-hold-fill" aria-hidden="true" :style="{width:(heldProgress*100)+'%'}"></span>
-     <div class="learn-bar-content"><span>Note length<span v-if="current"> · {{Math.round(requiredHoldMs)}} ms</span></span><strong>{{Math.round(heldProgress*100)}}%</strong></div>
+     <div class="learn-bar-content"><span>Note length<span v-if="current"> · {{Math.round(requiredHoldMs)}} ms</span></span><strong>{{detectedMidi===null?'Listening…':Math.round(heldProgress*100)+'%'}}</strong></div>
     </div>
     <div class="learn-live-feedback" :class="{'is-flat':intonationFeedback==='Too low','is-sharp':intonationFeedback==='Too high','is-correct':intonationFeedback==='In tune'}" role="status">
      <div class="learn-bar-content"><span>{{voiceVibratoActive?'Pitch center':'Pitch feedback'}}</span>
@@ -1293,20 +1362,11 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
       </template>
       <template v-else><strong>{{intonationFeedback==='Waiting for note'?(targetMidi===null?'—':pitchLabel(targetMidi)):intonationFeedback}}</strong><span>{{feedbackCents!==null&&feedbackPitchMatches?(feedbackCents>0?'+':'')+feedbackCents+'¢':'—'}}</span></template>
      </div>
-     <div class="learn-live-pitch-scale" role="meter" aria-label="Pitch deviation from expected note" aria-valuemin="-50" aria-valuemax="50" :aria-valuenow="feedbackCents!==null&&feedbackPitchMatches?Math.max(-50,Math.min(50,feedbackCents)):undefined" :aria-valuetext="feedbackCents!==null&&feedbackPitchMatches?feedbackCents+' cents':intonationFeedback" :class="{'has-pitch':feedbackCents!==null&&feedbackPitchMatches}">
-      <div class="learn-live-pitch-window" :style="{left:(50-practiceTolerance)+'%',width:(2*practiceTolerance)+'%'}"></div>
-      <div class="learn-live-pitch-center"></div>
-      <div v-if="feedbackCents!==null&&feedbackPitchMatches" class="learn-live-pitch-marker" :style="{left:Math.max(0,Math.min(100,50+feedbackCents))+'%',backgroundColor:'hsl('+Math.round(145*(1-Math.min(1,Math.abs(feedbackCents)/50)))+' 78% 72%)'}"></div>
-     </div>
+     <PracticePitchMeter :cents="feedbackPitchMatches?feedbackCents:null" :tolerance="practiceTolerance"
+      label="Pitch deviation from expected note" :status="intonationFeedback"/>
      <div class="learn-live-pitch-ends" aria-hidden="true"><span>−50¢</span><span>0</span><span>+50¢</span></div>
     </div>
    </div>
-    <div v-if="autoTuner&&family!=='Guitar'" class="learn-tuner-meter" role="meter" :aria-label="autoTuner?'Pitch deviation from nearest chromatic note':'Pitch deviation from expected note'" :aria-valuemin="-50" :aria-valuemax="50" :aria-valuenow="displayedCents===null?undefined:Math.max(-50,Math.min(50,displayedCents))">
-    <div class="learn-accuracy-window" :style="{left:Math.max(0,50-tolerance)+'%',width:Math.min(100,tolerance*2)+'%'}"></div>
-    <div class="learn-meter-center"></div>
-    <div v-if="displayedCents!==null" class="learn-meter-needle" :style="{left:Math.max(0,Math.min(100,50+displayedCents))+'%'}"></div>
-   </div>
-   <div v-if="autoTuner&&family!=='Guitar'" class="learn-tuner-ends"><span>Flat −50¢</span><span>In tune</span><span>Sharp +50¢</span></div>
    <GuitarStringTuner v-if="autoTuner&&family==='Guitar'" :active="listening&&!demoPlaying" :frequency="detectedMidi===null?null:frequency" :reference-hz="referenceHz"/>
    <div class="learn-mic-row" :class="{'is-compact-mic':listening&&!autoTuner&&!demoPlaying}">
     <meter v-if="microphoneSupported" min="-90" max="0" :value="inputDb??-90" aria-label="Microphone input level" :aria-valuetext="inputDb===null?'Microphone off':inputDb+' dBFS'"/>
@@ -1314,7 +1374,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    </div>
   </div>
   </Teleport>
-  <div class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass'||family==='Guitar','learn-guitar-layout':family==='Guitar','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout,'learn-display-voice-lyrics':family==='Voice'&&showDiagram&&!tutorEnabled}"
+  <div v-show="!feedbackOpen&&!autoTuner" class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass'||family==='Guitar','learn-guitar-layout':family==='Guitar','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout,'learn-display-voice-lyrics':family==='Voice'&&showDiagram&&!tutorEnabled}"
    :style="overlayScore?{'--score-paper':`rgb(248 250 252 / ${overlayPaper/100})`}:undefined">
    <div v-if="showGuide" class="learn-guide" aria-label="Expected notes">
     <div class="learn-progress">{{done?'Pass complete':'Note '+Math.min(cursor+1,targets.length)+' of '+targets.length}} · measures {{from}}–{{to}}</div>
@@ -1397,22 +1457,26 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     </template>
    </div>
   </div>
-  <button v-if="takeResult&&!feedbackOpen" type="button" class="secondary learn-feedback-reopen" @click="feedbackOpen=true">Show last recording</button>
-  <section v-if="takeResult&&feedbackOpen" class="learn-feedback" aria-label="Feedback from your last recording" @keydown.esc.stop.prevent="feedbackOpen=false">
+  <button v-if="takeResult&&!feedbackOpen&&!autoTuner" type="button" class="secondary learn-feedback-reopen" @click="feedbackOpen=true">Show last recording</button>
+  <section v-if="takeResult&&feedbackOpen" class="learn-feedback" aria-label="Feedback from your last recording" @keydown.esc.stop.prevent="closeTakeReview">
    <div class="learn-feedback-actions">
-    <h3>Last recording</h3>
-    <button type="button" class="secondary" aria-label="Close recording results" @click="feedbackOpen=false">✕ Close</button>
-    <div class="learn-feedback-switch" role="group" aria-label="Recording feedback view">
-     <button type="button" :class="feedbackView==='timeline'?'primary':'secondary'" :aria-pressed="feedbackView==='timeline'" @click="feedbackView='timeline'">Timeline</button>
-     <button type="button" :class="feedbackView==='table'?'primary':'secondary'" :aria-pressed="feedbackView==='table'" @click="feedbackView='table'">Note details</button>
-    </div>
-    <label>Show <select v-model="feedbackFilter"><option value="all">All notes</option><option value="review">Notes to review</option></select></label>
-    <button type="button" class="secondary" @click="exportTake">Export take JSON</button>
+    <h3>Review take</h3>
+    <button type="button" class="secondary" aria-label="Close recording results" @click="closeTakeReview">← Practice</button>
    </div>
-   <p v-if="takeExport?.detected.length" class="hint">Use <strong>Audition detected notes</strong> in the playback controls to hear the detected pitches and timing. Microphone audio is not saved.</p>
+   <div class="learn-review-transport">
+    <button type="button" class="primary learn-review-play" :disabled="demoPlaying&&!auditionPlaying||takePreparing||takeBeat!==null||busy||midiTimed||(takePlaybackMode!=='score'&&!takeExport?.detected.length)"
+     :aria-label="auditionPlaying?'Stop review playback':'Play review'" @click="playReview"><AppIcon :name="auditionPlaying?'square':'play'"/>{{auditionPlaying?'Stop':'Play'}}</button>
+    <div class="learn-feedback-switch" role="group" aria-label="Take playback source">
+     <button v-for="option in takePlaybackOptions" :key="option.id" type="button" :class="takePlaybackMode===option.id?'primary':'secondary'"
+      :aria-pressed="takePlaybackMode===option.id" :disabled="option.id!=='score'&&!takeExport?.detected.length" @click="changeTakePlaybackMode(option.id)">{{option.label}}</button>
+    </div>
+    <label class="learn-review-loop"><input type="checkbox" :checked="takeLoop" @change="setTakeLoop(($event.target as HTMLInputElement).checked)"/> Loop</label>
+   </div>
+   <p class="hint learn-review-hint">{{takePlaybackMeasure===null?'Whole take':'Measure '+takePlaybackMeasure}} · {{takePlaybackMode==='compare'?'Headphones: score left, your take right.':'Tap a measure to listen to that bar.'}} Your take is reconstructed from detected notes.</p>
+   <p v-if="!takeExport?.detected.length" class="hint">No pitches were detected. You can still play the score.</p>
    <p v-if="feedbackView==='table'">{{takeSummary.correct}} correct pitches · {{takeSummary.wrong}} wrong · {{takeSummary.missed}} undetected · {{takeSummary.extra}} extra<span v-if="takeSummary['unresolved-repeat']"> · {{takeSummary['unresolved-repeat']}} unresolved repeats</span></p>
-   <p v-if="takeClockAdjusted" class="hint">Alignment estimated a start offset of {{signed(takeResult.clock.offsetBeats,' beats')}} and a take tempo of {{(bpm/takeResult.clock.tempoScale).toFixed(1)}} BPM. The timeline uses the adjusted timing.</p>
-   <PracticeTakeTimeline v-if="feedbackView==='timeline'" :rows="takeResult.rows" :clock="takeResult.clock"
+   <p v-if="takeClockAdjusted&&feedbackView==='table'" class="hint">Alignment estimated a start offset of {{signed(takeResult.clock.offsetBeats,' beats')}} and a take tempo of {{(bpm/takeResult.clock.tempoScale).toFixed(1)}} BPM. The table shows this estimate; playback and the timeline use the original timing.</p>
+   <PracticeTakeTimeline v-if="feedbackView==='timeline'" :rows="takeResult.rows" :clock="rawReviewClock" :playhead="takePlayhead" :selected-measure="takePlaybackMeasure" @select-measure="selectTakeBar"
     :from="from" :to="to" :beats="beatsPerMeasure" :review-only="feedbackFilter==='review'"
     :transpose="concertTranspose" :pitch-label="pitchLabel" :pitch-frames="takeExport?.pitchFrames"/>
    <template v-else>
@@ -1438,6 +1502,17 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     </table>
    </div>
    </template>
+   <details class="learn-review-tools">
+    <summary>More review options</summary>
+    <div class="learn-feedback-actions">
+     <div class="learn-feedback-switch" role="group" aria-label="Recording feedback view">
+      <button type="button" :class="feedbackView==='timeline'?'primary':'secondary'" :aria-pressed="feedbackView==='timeline'" @click="feedbackView='timeline'">Timeline</button>
+      <button type="button" :class="feedbackView==='table'?'primary':'secondary'" :aria-pressed="feedbackView==='table'" @click="feedbackView='table'">Note details</button>
+     </div>
+     <label>Show <select v-model="feedbackFilter"><option value="all">All notes</option><option value="review">Notes to review</option></select></label>
+     <button type="button" class="secondary" @click="exportTake">Export take JSON</button>
+    </div>
+   </details>
   </section>
  </section>
 </template>
@@ -1505,9 +1580,20 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 .learn-navigation{justify-content:center}
 .learn-mic-instructions{margin:0;text-align:center;font-size:12px;color:#b7cbd8}
 .learn-target .learn-companion-notes{max-width:100%;overflow-wrap:anywhere;color:#aebfcd}
-.learn-feedback{min-width:0;flex:0 0 auto;max-height:45dvh;overflow:auto;box-sizing:border-box;border:1px solid #526c7d;border-radius:9px;background:#1a2c39;padding:10px}
+.learn-feedback{min-width:0;flex:0 0 auto;max-height:none;overflow:visible;box-sizing:border-box;border:1px solid #526c7d;border-radius:9px;background:#1a2c39;padding:10px}
+.learn-review-transport{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.learn-review-play{display:inline-flex;align-items:center;gap:5px}
+.learn-review-loop{display:flex;align-items:center;gap:5px;font-size:.86rem}
+.learn-review-hint{color:#bacfdb;font-size:.82rem}
+.learn-review-tools{margin-top:12px;border-top:1px solid #526c7d;padding-top:8px}
+.learn-review-tools summary{cursor:pointer;margin-bottom:8px;color:#c7dbe6}
 .learn-feedback-reopen{flex:0 0 auto;align-self:flex-start}
-.learn-workspace:has(>.learn-feedback)>.learn-display{min-height:220px}
+.learn-tuner-title>button.learn-tuning-toggle{display:inline-flex;align-items:center;gap:6px;width:auto;min-width:40px;min-height:40px;padding:4px 8px;white-space:nowrap}
+.learn-auto-tuner{grid-column:2;grid-row:1/3;display:grid;grid-template-columns:4ch minmax(0,1fr);align-items:center;gap:8px;padding:4px 0 8px}
+.learn-auto-note{font-size:clamp(24px,6vw,40px);line-height:1.15;text-align:center}
+.learn-auto-scale{position:relative;height:34px;border:1px solid #7494a5;border-radius:7px;overflow:hidden}
+.learn-auto-direction{grid-column:2;display:flex;justify-content:space-between;align-items:baseline;color:#e4f1f8;font-variant-numeric:tabular-nums}
+.learn-active-bars.is-pitch-only{grid-template-columns:minmax(0,1fr)}
 .learn-feedback-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
 .learn-feedback-actions h3{margin-right:auto}
 .learn-feedback-switch{display:flex;gap:4px}
@@ -1768,7 +1854,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 @media(max-width:650px){
  .learn-topline,.learn-view-controls{justify-content:flex-start}
  .learn-tuner{grid-template-columns:minmax(0,1fr)}
- .learn-tuner-title,.learn-tuner-meter,.learn-tuner-ends{grid-column:1;grid-row:auto}
+ .learn-tuner-title,.learn-auto-tuner{grid-column:1;grid-row:auto}
 }
 .learn-bellows-unavailable{align-self:center;font-size:11px;color:#c7dbe6}
 .learn-diagram:has(>.learn-bellows-unavailable){flex-direction:column}
@@ -1788,6 +1874,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 /* Two compact, full-height feedback bars with text over the live fills. */
 .learn-active-bars{--live-bar-height:clamp(44px,6dvh,68px);grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;min-width:0}
 .learn-active-bars>.learn-hold-track,.learn-active-bars>.learn-live-feedback{position:relative;grid-column:auto;display:flex;align-items:stretch;align-self:stretch;padding:0;gap:0;min-width:0;height:var(--live-bar-height);overflow:hidden;border:1px solid #526c7d;border-radius:7px;background:#253b4b;box-sizing:border-box}
+.learn-active-bars .learn-hold-track.is-listening .learn-bar-content>strong{font-size:clamp(16px,3vw,23px)}
 .learn-active-bars .learn-hold-fill{position:absolute;inset:0 auto 0 0;height:100%;background:#39765f}
 .learn-bar-content{position:relative;z-index:2;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;padding:0 3px;text-align:center;color:#fff;font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 1px 3px #101820,0 0 4px #101820}
 .learn-bar-content>strong{font-size:calc(var(--live-bar-height)*.76);line-height:1;font-weight:800;white-space:nowrap;color:inherit}
@@ -1795,11 +1882,6 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 .learn-active-bars>.learn-live-feedback.is-correct{border-color:#69d5a1}
 .learn-pitch-comparison{display:flex;align-items:center;justify-content:center;gap:3px}
 .learn-pitch-mismatch{color:#ffcfb9}
-.learn-live-pitch-scale{position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,#963e39 0%,#987335 25%,#30744e 50%,#987335 75%,#963e39 100%);opacity:.4;overflow:hidden}
-.learn-live-pitch-scale.has-pitch{opacity:1}
-.learn-live-pitch-window{position:absolute;inset-block:0;border-inline:1px dashed #e1f5e8;background:#d3ffe51a}
-.learn-live-pitch-center{position:absolute;inset-block:0;left:50%;width:1px;background:#e1f5e8}
-.learn-live-pitch-marker{position:absolute;inset-block:0;width:6px;max-width:100%;border:1px solid #fff;border-radius:2px;box-shadow:0 0 4px #000;box-sizing:border-box;transform:translateX(-50%);transition:left 65ms linear,background-color 65ms linear}
 .learn-active-bars>.learn-live-feedback .learn-bar-content>strong:not(.learn-pitch-comparison){font-size:calc(var(--live-bar-height)*.48)}
 @media(max-width:650px), (max-height:500px) and (pointer:coarse){
  .learn-active-bars{--live-bar-height:30px;gap:4px}
@@ -1880,8 +1962,8 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 
 <style scoped>
 /* The integrated pitch bar is the sole pitch meter in target practice. */
-.learn-tuner:not(:has(.learn-tuner-meter)){grid-template-columns:minmax(0,1fr)}
-.learn-tuner:not(:has(.learn-tuner-meter)) .learn-tuner-title{grid-column:1;grid-row:auto}
+.learn-tuner:not(.is-auto-tuner){grid-template-columns:minmax(0,1fr)}
+.learn-tuner:not(.is-auto-tuner) .learn-tuner-title{grid-column:1;grid-row:auto}
 .learn-tuner.is-live-practice .learn-mic-row{gap:3px}
 @media(max-width:760px){
  .learn-topline,.learn-view-controls,.learn-display-options,.learn-transport-controls,.learn-practice-controls{gap:3px;flex-wrap:nowrap}

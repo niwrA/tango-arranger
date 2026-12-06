@@ -1,3 +1,12 @@
+## [Feature] Practice take comparison (2026-12-06)
+
+- Tap a bar in **Review take** and hear the score, your detected notes, or both in stereo (score left, take right). Loop the bar while following the shared playhead. Microphone audio is not saved.
+- Compare the score and take in two aligned lanes; open Pitch and timing details for the graphs. The timeline and audition keep the original timing.
+
+## Clearer pitch and beat feedback (2026-12-06)
+
+- **Tune** uses the same pitch scale as Practice, with Tune up, Tune down and In tune cues. A compact beat strip leaves more room for the score once recording starts; the count-in stays large.
+
 ## [Feature] Mariposita example (2026-12-03)
 
 - Open Mariposita from Home or the Song picker for a fresh editable copy. It has five 16-bar sections and chord labels throughout, with the original bowed and staccato phrasing intact. Existing saved copies are unchanged.
