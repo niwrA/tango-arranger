@@ -10,7 +10,7 @@
 
 ## Clearer pitch and beat feedback (2026-12-06)
 
-- **Tune** uses the same pitch scale as Practice, with Tune up, Tune down and In tune cues. A compact beat strip leaves more room for the score once recording starts; the count-in stays large. Switch sections from the Practice toolbar, and open Settings in a popup without shifting the score.
+- **Tune** uses the same pitch scale as Practice, with Tune up, Tune down and In tune cues. A compact beat strip leaves more room for the score once recording starts; the count-in stays large. Switch sections from the Practice toolbar, and open Settings in a popup without shifting the score. Tune keeps the selected score and practice controls visible.
 
 ## [Feature] Mariposita example (2026-12-03)
 

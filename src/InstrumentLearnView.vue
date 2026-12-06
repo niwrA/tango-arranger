@@ -649,6 +649,7 @@ async function startTake(){
  }
  if(!targets.value.length||!microphoneSupported.value||busy.value||demoPlaying.value||midiTimed.value)return;
  const request=++takeRequest;
+ autoTuner.value=false;
  feedbackOpen.value=false;
  takePreparing.value=true;takeAudioNotice.value='';
  const click=takeHeadphones.value&&takeMetronome.value;
@@ -1262,17 +1263,17 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   <Teleport to="#practice-learn-controls">
   <div class="learn-topline" :class="{'learn-piano-topline':family==='Piano'}">
    <div class="learn-view-controls">
-    <div v-show="!feedbackOpen&&!autoTuner" class="learn-display-options" role="group" aria-label="Practice display">
+    <div v-show="!feedbackOpen" class="learn-display-options" role="group" aria-label="Practice display">
      <button v-for="option in displayOptions" :key="option.value" type="button"
       :class="[(option.value==='score'?scoreEnabled:option.value==='diagram'?diagramEnabled:guideEnabled)?'primary':'secondary',{'learn-lyrics-toggle':option.value==='diagram'&&family==='Voice'&&!tutorEnabled}]" :aria-pressed="option.value==='score'?scoreEnabled:option.value==='diagram'?diagramEnabled:guideEnabled" :aria-label="option.value==='diagram'&&family==='Voice'?voiceDiagramLabel:option.label" :title="option.value==='diagram'&&family==='Voice'?voiceDiagramLabel:option.label" @click="toggleDisplay(option.value)">
       <AppIcon :name="option.value==='diagram'&&family==='Voice'&&!tutorEnabled?'lyrics':option.icon"/>
       <span v-if="option.value==='diagram'&&family==='Voice'&&!tutorEnabled">Lyrics</span>
      </button>
     </div>
-    <button v-if="tutorAvailable&&!feedbackOpen&&!autoTuner" type="button" class="secondary learn-tutor-toggle" :class="{'primary':tutorEnabled}"
+    <button v-if="tutorAvailable&&!feedbackOpen" type="button" class="secondary learn-tutor-toggle" :class="{'primary':tutorEnabled}"
       :aria-pressed="tutorEnabled" :disabled="busy||demoPlaying||takeBeat!==null||midiTimed"
       aria-label="Play on screen" title="Play on screen" @click="toggleTutor"><AppIcon name="fingerboard"/><span>Play on screen</span></button>
-    <div v-show="!autoTuner" class="learn-transport-controls" role="group" aria-label="Exercise playback and recording">
+    <div class="learn-transport-controls" role="group" aria-label="Exercise playback and recording">
       <button type="button" class="secondary" :disabled="!targets.length||takeBeat!==null||takePreparing||midiTimed||busy||auditionPlaying" :aria-pressed="demoPlaying&&!auditionPlaying" :aria-label="demoPlaying&&!auditionPlaying?'Stop preview':'Listen to notes'" :title="demoPlaying&&!auditionPlaying?'Stop preview':'Listen to notes'" @click="listenToNotes"><AppIcon :name="demoPlaying&&!auditionPlaying?'square':'play'"/></button>
       <button v-if="takeExport?.detected.length" type="button" class="secondary learn-audition-toggle" :class="{'primary':auditionPlaying}"
        :disabled="takeBeat!==null||takePreparing||midiTimed||busy||demoPlaying&&!auditionPlaying" :aria-pressed="auditionPlaying"
@@ -1284,7 +1285,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
        @click="takeHeadphones=!takeHeadphones"><AppIcon name="headphones"/><span>Headphones</span></button>
      </div>
      <div class="learn-range-settings" role="group" aria-label="Practice section and settings">
-      <SectionRangePicker v-if="!feedbackOpen&&!autoTuner" :measures="measures" :from="from" compact toolbar label="Select practice section"
+      <SectionRangePicker v-if="!feedbackOpen" :measures="measures" :from="from" compact toolbar label="Select practice section"
        :disabled="takeBeat!==null||takePreparing||midiTimed||demoPlaying||busy" @select="setRange"/>
       <button ref="settingsTrigger" type="button" class="secondary learn-settings-toggle" :class="{'primary':settingsOpen}" :aria-expanded="settingsOpen" aria-haspopup="dialog" aria-controls="learn-settings" aria-label="Settings" title="Settings" @click="openPracticeSettings"><AppIcon name="settings"/></button>
      </div>
@@ -1355,7 +1356,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   <p v-else-if="family==='Guitar'" class="learn-mic-instructions">Microphone checks one note at a time, not a chord or string position. For chords and strum timing, use a compatible MIDI controller.</p>
   <p v-else-if="microphoneSupported" class="learn-mic-instructions">Play one note at a time for feedback. Chords and double stops use the {{chordTarget}} note{{grandStaff&&staff!=='all'?' on the '+staff+' staff':''}}. The score shows the full part.</p>
   <Teleport to="#practice-learn-tuner">
-  <div v-if="midiSupported&&!tutorEnabled&&!feedbackOpen&&!autoTuner" class="editor" :class="{'learn-piano-midi-controls':family==='Piano'}" aria-label="MIDI practice">
+  <div v-if="midiSupported&&!tutorEnabled&&!feedbackOpen" class="editor" :class="{'learn-piano-midi-controls':family==='Piano'}" aria-label="MIDI practice">
     <button type="button" class="secondary" :aria-pressed="midiPractice" :disabled="busy||takeBeat!==null||demoPlaying" @click="toggleMidiPractice">{{midiRequestPending?'Cancel MIDI start':midiPractice?'Stop MIDI practice':'Practise with MIDI'}}</button>
     <template v-if="midiPractice">
       <p role="status">{{midiInputId?'Play the complete expected attack.':midiStatus}}</p>
@@ -1370,9 +1371,9 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   <div v-show="!tutorEnabled&&!feedbackOpen" class="learn-tuner" :class="{'is-auto-tuner':autoTuner,'is-live-practice':listening&&!demoPlaying&&!autoTuner}" role="region" :aria-label="autoTuner?'Automatic chromatic tuner':'Target-aware pitch tuner'">
    <div class="learn-tuner-title"><div class="learn-navigation learn-practice-controls" role="group" aria-label="Note practice controls">
      <button v-if="microphoneSupported" type="button" class="learn-mic-toggle" :class="{'is-listening':listening}" :aria-label="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :title="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :aria-pressed="listening" :disabled="busy||takeBeat!==null" @click="startMicrophone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
-     <button v-show="!autoTuner" type="button" class="secondary" :disabled="cursor===0||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(-1)" aria-label="Previous note" title="Previous note"><AppIcon name="arrow-left"/></button>
-     <button v-show="!autoTuner" type="button" class="secondary" :disabled="cursor>=targets.length||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(1)" aria-label="Next note" title="Next note"><span class="learn-arrow-next"><AppIcon name="arrow-left"/></span></button>
-     <button v-show="!autoTuner" type="button" class="secondary" :disabled="takeBeat!==null||demoPlaying||midiTimed" @click="restart" aria-label="Restart" title="Restart"><AppIcon name="refresh-cw"/></button>
+     <button type="button" class="secondary" :disabled="cursor===0||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(-1)" aria-label="Previous note" title="Previous note"><AppIcon name="arrow-left"/></button>
+     <button type="button" class="secondary" :disabled="cursor>=targets.length||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(1)" aria-label="Next note" title="Next note"><span class="learn-arrow-next"><AppIcon name="arrow-left"/></span></button>
+     <button type="button" class="secondary" :disabled="takeBeat!==null||demoPlaying||midiTimed" @click="restart" aria-label="Restart" title="Restart"><AppIcon name="refresh-cw"/></button>
     </div>
     
     <button v-if="microphoneSupported" type="button" class="secondary learn-tuning-toggle" :class="{'primary':autoTuner}" :aria-pressed="autoTuner" :title="autoTuner?'Return to score-note intonation':'Automatic chromatic tuner'" :aria-label="autoTuner?'Switch to score-note tuner':family==='Guitar'?'Switch to guitar string tuner':'Switch to automatic chromatic tuner'" :disabled="takeBeat!==null" @click="autoTuner=!autoTuner;stableSince=0;heldProgress=0;accepted=false;armed=true"><AppIcon name="tuning-fork"/><span>{{autoTuner?'Back to practice':'Tune'}}</span></button>
@@ -1411,7 +1412,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    </div>
   </div>
   </Teleport>
-  <div v-show="!feedbackOpen&&!autoTuner" class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass'||family==='Guitar','learn-guitar-layout':family==='Guitar','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout,'learn-display-voice-lyrics':family==='Voice'&&showDiagram&&!tutorEnabled}"
+  <div v-show="!feedbackOpen" class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass'||family==='Guitar','learn-guitar-layout':family==='Guitar','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout,'learn-display-voice-lyrics':family==='Voice'&&showDiagram&&!tutorEnabled}"
    :style="overlayScore?{'--score-paper':`rgb(248 250 252 / ${overlayPaper/100})`}:undefined">
    <div v-if="showGuide" class="learn-guide" aria-label="Expected notes">
     <div class="learn-progress">{{done?'Pass complete':'Note '+Math.min(cursor+1,targets.length)+' of '+targets.length}} · measures {{from}}–{{to}}</div>
@@ -1494,7 +1495,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     </template>
    </div>
   </div>
-  <button v-if="takeResult&&!feedbackOpen&&!autoTuner" type="button" class="secondary learn-feedback-reopen" @click="feedbackOpen=true">Show last recording</button>
+  <button v-if="takeResult&&!feedbackOpen" type="button" class="secondary learn-feedback-reopen" @click="feedbackOpen=true">Show last recording</button>
   <section v-if="takeResult&&feedbackOpen" class="learn-feedback" aria-label="Feedback from your last recording" @keydown.esc.stop.prevent="closeTakeReview">
    <div class="learn-feedback-actions">
     <h3>Review take</h3>

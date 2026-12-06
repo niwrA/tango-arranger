@@ -94,6 +94,10 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
 
  const tunerButton=button('Switch to automatic chromatic tuner');
  await tunerButton.click();
+ assert.ok(await score.isVisible(),'Tuning leaves the selected score visible');
+ assert.ok(await section.isVisible(),'The section picker stays accessible during tuning');
+ assert.ok(await controls.getByRole('button',{name:'Listen to notes',exact:true}).isVisible());
+
  const tuner=page.getByRole('region',{name:'Automatic chromatic tuner',exact:true});
  await tuner.getByText('Start microphone to tune',{exact:true}).waitFor();
  await button('Start microphone').click();
