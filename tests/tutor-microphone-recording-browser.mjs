@@ -26,10 +26,11 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  const button=name=>page.getByRole('button',{name,exact:true});
  await page.addInitScript(()=>{
   window.outputTones=[];
+  window.practiceMicTracks=[];
   const outputs=new WeakMap();
   const connect=AudioNode.prototype.connect;
   AudioNode.prototype.connect=function(destination,...inputs){
-   outputs.set(this,destination);
+   outputs.set(this,{destination,input:inputs[1]??0});
    return connect.call(this,destination,...inputs);
   };
   const pitchAtStart=new WeakMap();
@@ -40,8 +41,11 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
   };
   const original=OscillatorNode.prototype.start;
   OscillatorNode.prototype.start=function(at){
-   const bus=outputs.get(outputs.get(this));
-   window.outputTones.push({at,hz:pitchAtStart.get(this.frequency)??this.frequency.value,pan:bus instanceof StereoPannerNode?bus.pan.value:0});
+   let edge=outputs.get(this),pan=0,route='center';
+   for(let hops=0;edge&&hops<8;hops++,edge=outputs.get(edge.destination)){
+    if(edge.destination instanceof ChannelMergerNode){pan=edge.input===0?-1:1;route='merger';break;}
+   }
+   window.outputTones.push({at,wall:performance.now()+(at-this.context.currentTime)*1000,hz:pitchAtStart.get(this.frequency)??this.frequency.value,pan,route});
    return original.call(this,at);
   };
   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
@@ -50,6 +54,7 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
    window.micPitch=(frequency)=>{voice.frequency.value=frequency||392;gain.gain.value=frequency?.15:0;};
    voice.connect(gain);gain.connect(sink);
    original.call(voice,0);await ctx.resume();
+   window.practiceMicTracks.push(...sink.stream.getTracks());
    return sink.stream;
   }});
  });
@@ -145,13 +150,15 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await review.locator('.practice-trace-track').waitFor();
  await review.getByText('Pitch and timing details',{exact:true}).click();
  await review.getByRole('button',{name:'Stereo compare',exact:true}).click();
+ assert.ok(await page.evaluate(()=>window.practiceMicTracks.length>0&&window.practiceMicTracks.every(t=>t.readyState==='ended')),
+  'Selecting Stereo compare releases microphone capture before playback');
  await clear();
  await review.getByRole('button',{name:'Measure 1',exact:true}).click();
  await review.locator('.practice-playhead').waitFor();
  const comparison=await tones();
  assert.ok(comparison.some(t=>t.pan===-1&&Math.abs(t.hz-393.78)<.5),'Reference is routed left in stereo');
  assert.ok(comparison.some(t=>t.pan===1&&Math.abs(t.hz-392)<10),'The detected note is routed right');
- assert.ok(comparison.every(t=>t.pan!==0),'Stereo comparison does not leak centered output');
+ assert.ok(comparison.every(t=>t.route==='merger'&&t.pan!==0),'Stereo comparison uses two explicit channels without centered output');
  await review.getByRole('button',{name:'Stop review playback',exact:true}).click();
  await review.locator('.practice-playhead').waitFor({state:'hidden'});
  await review.getByRole('checkbox',{name:'Loop',exact:true}).check();
@@ -193,8 +200,33 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await guide.getByText('Recording · Measure 1',{exact:true}).waitFor();
  await guide.waitFor({state:'hidden'});
  const both=await tones();
+ assert.ok(await page.evaluate(()=>window.practiceMicTracks.every(t=>t.readyState==='ended')),
+  'Completed headphone recording releases capture before review');
  assert.equal(both.length,7);
  const piano=both.find(t=>Math.abs(t.hz-262.815)<1);
  assert.ok(piano&&both.some(t=>t.hz===1050&&Math.abs(t.at-piano.at)<.003),'Backing starts on the same downbeat as the click');
+ // Simulate a route without usable timestamps whose output reports 340 ms latency.
+ await page.evaluate(()=>{
+  Object.defineProperties(AudioContext.prototype,{
+   getOutputTimestamp:{configurable:true,value:()=>({contextTime:0,performanceTime:0})},
+   baseLatency:{configurable:true,get:()=>.1},
+   outputLatency:{configurable:true,get:()=>.24},
+  });
+ });
+ await page.locator('.learn-settings-toggle').click();
+ const offsetDialog=page.getByRole('dialog',{name:'Practice settings',exact:true});
+ const sync=offsetDialog.getByLabel('Headphone sync offset (ms)',{exact:true});
+ await sync.fill('120');await sync.press('Tab');
+ await offsetDialog.getByRole('button',{name:'Close practice settings'}).click();
+ await clear();await record();
+ const firstCue=await page.waitForFunction(()=>{
+  const beat=document.querySelector('.recording-beat.is-count-in [aria-current=step]');
+  const click=window.outputTones.find(t=>t.hz===1050);
+  return beat?.querySelector('strong')?.textContent==='1'&&click?performance.now()-click.wall:false;
+ });
+ const delay=await firstCue.jsonValue();
+ assert.ok(delay>=390&&delay<580,`Expected a 460ms output/offset delay, saw ${delay.toFixed(1)} ms`);
+ await controls.getByRole('button',{name:'Cancel recording',exact:true}).click();
+ await guide.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);
 });

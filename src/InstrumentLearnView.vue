@@ -60,6 +60,7 @@ import MeasureRangeControl from './MeasureRangeControl.vue';
 import AppIcon from './AppIcon.vue';
 import PracticePitchMeter from './PracticePitchMeter.vue';
 import PracticeTakeTimeline from './PracticeTakeTimeline.vue';
+import {practiceOutputTime,practiceSyncOffset,PRACTICE_SYNC_MIN_MS,PRACTICE_SYNC_MAX_MS} from './practiceOutputClock';
 import PracticeRecordingBeat from './PracticeRecordingBeat.vue';
 import type {PracticeRecordingClock} from './practiceRecordingPulse';
 
@@ -270,8 +271,25 @@ const scoreDemoNotes=computed(()=>{
  const beat=(from.value-1)*props.beatsPerMeasure+demoBeat.value;
  return targets.value.filter(n=>n.start<=beat&&beat<n.start+(n.stringGlissando?.beats??practiceAttackDuration(targets.value,n,previewDuration.value==='tango'?noteSoundingDuration(n):n.duration,targetPitch)));
 });
-const guideNote=computed(()=>demoPlaying.value?scoreDemoNotes.value.at(-1)??null:current.value);
-const guideMidi=computed(()=>guideNote.value?Math.round(demoBeat.value!==null&&guideNote.value.stringGlissando?stringPitchAtBeat(guideNote.value,(from.value-1)*props.beatsPerMeasure+demoBeat.value):targetPitch(guideNote.value))+props.concertTranspose:null);
+const timedTargetDuration=computed(()=>{
+ const note=current.value;
+ return note?(note.stringGlissando?.beats??practiceAttackDuration(targets.value,note,
+  analysisDuration.value==='tango'?noteSoundingDuration(note):note.duration,targetPitch)):0;
+});
+const scoreExpected=computed(()=>{
+ const note=current.value;
+ if(demoPlaying.value||!note)return undefined;
+ if(takeBeat.value===null)return note;
+ if(takeBeat.value<0)return undefined;
+ const beat=(from.value-1)*props.beatsPerMeasure+takeBeat.value;
+ return beat+1e-6>=note.start&&beat<note.start+timedTargetDuration.value-1e-6?note:undefined;
+});
+const guideNote=computed(()=>demoPlaying.value?scoreDemoNotes.value.at(-1)??null:scoreExpected.value??null);
+const guideMidi=computed(()=>{
+ const note=guideNote.value,timed=demoBeat.value??takeBeat.value;
+ return note?Math.round(timed!==null&&note.stringGlissando?
+  stringPitchAtBeat(note,(from.value-1)*props.beatsPerMeasure+timed):targetPitch(note))+props.concertTranspose:null;
+});
 const diagramTranspose=computed(()=>['Violin','Contrabass','Bandoneon','Guitar'].includes(family.value)?props.concertTranspose:0);
 const diagramTarget=computed(()=>guideMidi.value===null?null:guideMidi.value-props.concertTranspose+diagramTranspose.value);
 watch([from,to,scoreMeasure],([first,last,measure])=>emit('update:context',{range:[first,last],measure}));
@@ -369,6 +387,7 @@ const demoPlaying=ref(false);
 const auditionPlaying=ref(false);
 const takePreparing=ref(false);
 const takeHeadphones=ref(false);
+const headphoneSyncMs=ref(0);
 const takeBacking=ref(true);
 const takeMetronome=ref(true);
 const takeAudioNotice=ref('');
@@ -402,6 +421,8 @@ function setTakeLoop(enabled:boolean){
 }
 function changeTakePlaybackMode(mode:TakePlaybackMode){
  if(auditionPlaying.value)stopDemo();
+ // Release capture as soon as Compare is selected so a Bluetooth call route can return to stereo.
+ if(mode==='compare'&&listening.value&&!take&&!takePreparing.value)stopMicrophone();
  takePlaybackMode.value=mode;
 }
 type PracticeTakeExport={
@@ -559,6 +580,7 @@ function playReview(){
 async function playTake(mode:TakePlaybackMode,measure:number|null,loop:boolean){
  const recorded=takeExport.value;
  if(!recorded||demoPlaying.value||take||takePreparing.value||midiTimed.value||busy.value)return;
+ if(mode==='compare'&&listening.value)stopMicrophone();
  const {from:first,to:last,beatsPerMeasure:beats}=recorded.measureRange;
  const total=(last-first+1)*beats;
  const begin=measure===null?Math.min(0,...recorded.detected.map(n=>n.startBeat)):(measure-first)*beats;
@@ -577,18 +599,20 @@ async function playTake(mode:TakePlaybackMode,measure:number|null,loop:boolean){
   const secondsPerBeat=60/recorded.settings.bpm;
   const duration=(end-begin)*secondsPerBeat;
   const start=ctx.currentTime+.06;
+  const heardStart=practiceOutputTime(ctx,start,performance.now(),takeHeadphones.value?headphoneSyncMs.value:0);
   const render=createPracticeTakePlayback(ctx,mode);
   const schedule=(at:number)=>render(events,at,begin,secondsPerBeat,recorded.settings.concertTranspose,recorded.settings.referenceHz);
   schedule(start);
   let nextCycle=1;
-  const follow=()=>{
+  const follow=(time:number)=>{
    if(demoAudio!==audioContext)return;
    const elapsed=Math.max(0,audioContext.currentTime-start);
+   const heard=(time-heardStart)/1000;
    if(loop){
     if(elapsed>=nextCycle*duration)nextCycle=Math.floor(elapsed/duration)+1;
     if(elapsed+.15>=nextCycle*duration){schedule(start+nextCycle*duration);nextCycle++;}
-   }else if(elapsed>=duration){stopDemo();return;}
-   takePlayhead.value=begin+(loop?elapsed%duration:elapsed)/secondsPerBeat;
+   }else if(elapsed>=duration&&heard>=duration){stopDemo();return;}
+   takePlayhead.value=heard<0?null:begin+(loop?heard%duration:Math.min(heard,duration))/secondsPerBeat;
    demoFrame=requestAnimationFrame(follow);
   };
   demoFrame=requestAnimationFrame(follow);
@@ -686,12 +710,8 @@ async function startTake(){
  }
  const leadSeconds=output ? .08 : 0;
  const audioStart=(output?.currentTime??0)+leadSeconds+countIn*msPerBeat/1000;
- const outputClock=output?.getOutputTimestamp?.();
- // The visual and pitch-analysis clocks use monotonic wall time; align them
- // to the audio hardware clock when the browser reports a usable timestamp.
- const startMs=outputClock?.performanceTime&&outputClock.contextTime!==undefined
-  ?outputClock.performanceTime+(audioStart-outputClock.contextTime)*1000
-  :performance.now()+leadSeconds*1000+countIn*msPerBeat;
+ const now=performance.now();
+ const startMs=output?practiceOutputTime(output,audioStart,now,headphoneSyncMs.value):now+countIn*msPerBeat;
  restart();
  take={startMs,msPerBeat,totalBeats,frames:[],targetIndex:0};
  takePreparing.value=false;
@@ -755,7 +775,9 @@ function finishTake(analysisHalfWindowMs:number){
   postprocessOptions:takePitchOptions,expected,detected:performed,alignment,
   pitchFrames:frames.map(frame=>({...frame,beat:frame.beat===null?null:frame.beat-takeLeadInBeats})),
  };
- cancelTake();restart();armed=false;
+ cancelTake();
+ if(takeHeadphones.value&&listening.value)stopMicrophone();
+ restart();armed=false;
 }
 function scoreLocation(beat:number){
  if(beat<0)return `Before m${from.value}`;
@@ -817,6 +839,13 @@ async function startMicrophone(){
   const analysisHalfWindowMs=500*meter.fftSize/input.context.sampleRate;
   const tick=(time:number)=>{
    if(id!==generation||!listening.value)return;
+   if(take){
+    const beat=(time-take.startMs)/take.msPerBeat;
+    takeBeat.value=Math.max(-props.beatsPerMeasure,beat);
+    const absoluteBeat=(from.value-1)*props.beatsPerMeasure+Math.max(0,beat);
+    while(take.targetIndex+1<targets.value.length&&targets.value[take.targetIndex+1].start<=absoluteBeat+1e-6)take.targetIndex++;
+    cursor.value=take.targetIndex;
+   }
    if(time-lastAnalyzed>=(!take&&!autoTuner.value&&(slideSpec.value||current.value?.vibrato)?28:55)){
     lastAnalyzed=time;
     meter.getFloatTimeDomainData(samples);
@@ -855,15 +884,11 @@ async function startMicrophone(){
      const sampleBeat=beat-analysisHalfWindowMs/take.msPerBeat;
      if(sampleBeat>=take.totalBeats+takeReleaseBeats)finishTake(analysisHalfWindowMs);
      else{
-      takeBeat.value=Math.max(-props.beatsPerMeasure,beat);
       if(sampleBeat>=-takeLeadInBeats)take.frames.push({
        timeSeconds:(time-take.startMs-analysisHalfWindowMs)/1000,beat:sampleBeat+takeLeadInBeats,
        midi,
        clarity:reading?.clarity??null,levelDbfs:levelDb,
       });
-      const absoluteBeat=(from.value-1)*props.beatsPerMeasure+Math.max(0,beat);
-      while(take.targetIndex+1<targets.value.length&&targets.value[take.targetIndex+1].start<=absoluteBeat+1e-6)take.targetIndex++;
-      cursor.value=take.targetIndex;
      }
     }else if(autoTuner.value){stableSince=0;heldProgress.value=0;accepted.value=false;armed=true;}
     else if(demoPlaying.value||time<demoTailUntil){stableSince=0;heldProgress.value=0;}
@@ -1319,6 +1344,12 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     <legend>Playback &amp; recording</legend>
     <label>Listen: note lengths<select v-model="previewDuration" aria-label="Preview note duration"><option value="tango">Tango sounding length</option><option value="written">Written note length</option></select></label>
     <label>Recording: expected lengths<select v-model="analysisDuration" aria-label="Recording expected note duration"><option value="tango">Tango sounding length</option><option value="written">Written note length</option></select></label>
+    <label v-if="takeHeadphones" class="learn-setting-wide">Headphone sync offset (ms)
+     <input type="number" step="10" inputmode="numeric" aria-label="Headphone sync offset (ms)" aria-describedby="learn-sync-help" :min="PRACTICE_SYNC_MIN_MS" :max="PRACTICE_SYNC_MAX_MS"
+      :value="headphoneSyncMs" :disabled="takeBeat!==null||takePreparing"
+      @change="headphoneSyncMs=practiceSyncOffset(Number(($event.target as HTMLInputElement).value));($event.target as HTMLInputElement).value=String(headphoneSyncMs)"/>
+     <small id="learn-sync-help">Use a positive value if you hear the click after the on-screen beat; negative if you hear it first. Applies to the next recording or take playback.</small>
+    </label>
     <label class="learn-check"><input v-model="autoAdvance" type="checkbox"/> Auto-advance</label>
     <label class="learn-check"><input v-model="autoRepeat" type="checkbox"/> Repeat exercise</label>
    </fieldset>
@@ -1408,16 +1439,17 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <div v-if="showGuide" class="learn-guide" aria-label="Expected notes">
     <div class="learn-progress">{{done?'Pass complete':'Note '+Math.min(cursor+1,targets.length)+' of '+targets.length}} · measures {{from}}–{{to}}</div>
     <div v-if="showScore&&guideEnabled" class="learn-overlay-cue">
-     <strong>{{guideMidi!==null?pitchLabel(guideMidi):demoPlaying?'Rest':'—'}}</strong>
+     <strong>{{guideMidi!==null?pitchLabel(guideMidi):takeBeat!==null&&takeBeat<0?'Count-in':demoPlaying||takeBeat!==null?'Rest':'—'}}</strong>
      <span v-if="fingeringCue">{{fingeringCue}}</span>
      <span v-if="listening&&!demoPlaying" class="learn-overlay-detected" :class="{'pitch-matched':detectedPitchMatches}">
       Heard <b>{{detectedMidi===null?'—':pitchLabel(detectedMidi)}}</b>
      </span>
     </div>
     <div v-if="showScore" class="learn-score-panel">
-     <slot name="score" :from="from" :to="to" :measure="scoreMeasure" :expected="demoPlaying?undefined:current??undefined" :completed="scoreCompleted" :playing="scoreDemoNotes" :feedback-progress="heldProgress" :feedback-state="intonationFeedback" :set-range="setRange" />
+     <slot name="score" :from="from" :to="to" :measure="scoreMeasure" :expected="scoreExpected" :completed="scoreCompleted" :playing="scoreDemoNotes" :feedback-progress="heldProgress" :feedback-state="intonationFeedback" :set-range="setRange" />
      <small class="learn-score-legend">
       <template v-if="demoPlaying">Listening · measure {{scoreMeasure}}</template>
+      <template v-else-if="takeBeat!==null">{{takeBeat<0?'Count-in':guideMidi===null?'Rest':'Expected: '+pitchLabel(guideMidi)}}</template>
       <template v-else-if="current">Expected: {{pitchLabel(targetMidi??current.pitch)}} · completed notes in green</template>
       <template v-else-if="done">{{autoRepeat?'Starting again…':'Pass complete'}}</template>
       <template v-else>No practice targets in this range.</template>
@@ -1501,7 +1533,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     </div>
     <label class="learn-review-loop"><input type="checkbox" :checked="takeLoop" @change="setTakeLoop(($event.target as HTMLInputElement).checked)"/> Loop</label>
    </div>
-   <p class="hint learn-review-hint">{{takePlaybackMeasure===null?'Whole take':'Measure '+takePlaybackMeasure}} · {{takePlaybackMode==='compare'?'Headphones: score left, your take right.':'Tap a measure to listen to that bar.'}} Your take is reconstructed from detected notes.</p>
+   <p class="hint learn-review-hint">{{takePlaybackMeasure===null?'Whole take':'Measure '+takePlaybackMeasure}} · {{takePlaybackMode==='compare'?'Headphones: score left, your take right. The microphone is off.':'Tap a measure to listen to that bar.'}} Your take is reconstructed from detected notes.</p>
    <p v-if="!takeExport?.detected.length" class="hint">No pitches were detected. You can still play the score.</p>
    <p v-if="feedbackView==='table'">{{takeSummary.correct}} correct pitches · {{takeSummary.wrong}} wrong · {{takeSummary.missed}} undetected · {{takeSummary.extra}} extra<span v-if="takeSummary['unresolved-repeat']"> · {{takeSummary['unresolved-repeat']}} unresolved repeats</span></p>
    <p v-if="takeClockAdjusted&&feedbackView==='table'" class="hint">Alignment estimated a start offset of {{signed(takeResult.clock.offsetBeats,' beats')}} and a take tempo of {{(bpm/takeResult.clock.tempoScale).toFixed(1)}} BPM. The table shows this estimate; playback and the timeline use the original timing.</p>

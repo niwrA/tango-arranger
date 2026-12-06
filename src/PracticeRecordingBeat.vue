@@ -17,12 +17,13 @@ const pulse=computed(()=>{
  return practiceRecordingPulse((now.value-clock.startMs)/clock.msPerBeat,props.beats,clock.totalBeats,props.firstMeasure??1);
 });
 const bpm=computed(()=>Math.round(60000/(props.tick??props.clock!).msPerBeat));
-const label=computed(()=>pulse.value.phase==='count-in'?'Count-in · Get ready':
+const isCountIn=computed(()=>pulse.value.phase==='count-in'||pulse.value.phase==='waiting');
+const label=computed(()=>isCountIn.value?'Count-in · Get ready':
  pulse.value.phase==='finish'?'Finishing recording':`Recording · Measure ${pulse.value.measure}`);
 </script>
 
 <template>
- <div class="recording-beat" :class="{'is-count-in':pulse.phase==='count-in','is-prominent':prominent||compact&&pulse.phase==='count-in','is-compact':compact&&pulse.phase!=='count-in'}" aria-label="Visual recording metronome">
+ <div class="recording-beat" :class="{'is-count-in':isCountIn,'is-prominent':prominent||compact&&isCountIn,'is-compact':compact&&!isCountIn}" aria-label="Visual recording metronome">
   <div class="recording-beat-heading">
    <strong role="status">{{label}}</strong>
    <span>{{bpm}} BPM</span>

@@ -1,3 +1,9 @@
+## Practice headphone sync and stereo (2026-12-06)
+
+- The count-in and live note highlight follow the estimated audible beat. When the browser doesn’t provide a usable audio timestamp, Practice uses reported output latency instead of the scheduling clock alone.
+- If the wireless headset still sounds early or late, use **Settings → Headphone sync offset**. It applies to the next take and does not change tempo or click spacing.
+- **Stereo compare** routes each lane to its own output channel and releases the microphone so Bluetooth headphones can leave their call mode. Your device’s Mono Audio setting can still combine both channels.
+
 ## [Feature] Practice take comparison (2026-12-06)
 
 - Tap a bar in **Review take** and hear the score, your detected notes, or both in stereo (score left, take right). Loop the bar while following the shared playhead. Microphone audio is not saved.
