@@ -3,12 +3,15 @@
  */
 export type PitchFrame={
  timeSeconds:number;beat:number|null;midi:number|null;clarity:number|null;levelDbfs:number;
+ /** Short level window centered on the pitch timestamp, when available. */
+ releaseDbfs?:number;
 };
 export type PitchPostprocessOptions={
  pitchMode:'onset'|'median';pitchBiasCents:number;
  onsetGridBeats:number;durationGridBeats:number;
  separation:'sensitive'|'balanced'|'conservative';detectVibrato:boolean;
  rhythmGridBeats?:number;rhythmStrength?:number;
+ releaseMode?:'level-aware';
 };
 export type ProcessedPitchNote={
  startBeat:number;durationBeats:number;pitch:number;intonationCents:number;
@@ -90,6 +93,37 @@ export function correctHarmonicFrames(frames:ReadonlyArray<PitchFrame>,range?:re
   i=end;
  }
  return output;
+}
+
+// Estimate the end of the audible note, not the end of its still-recognizable
+// pitch tail. Only examine the terminal decline, so dips inside a sustained
+// note (e.g. vibrato or a change in bow pressure) are left intact.
+function audibleRelease(group:readonly Sample[],frames:readonly PitchFrame[],interval:number,dt:number){
+ const first=group[0],last=group.at(-1)!;
+ const fallback=last.beat+interval;
+ const next=frames[last.sourceIndex+1];
+ const releaseLevel=(f:PitchFrame)=>typeof f.releaseDbfs==='number'&&Number.isFinite(f.releaseDbfs)?f.releaseDbfs:f.levelDbfs;
+ const recent=group.filter(s=>s.time>=last.time-0.24).map(s=>({beat:s.beat,level:releaseLevel(frames[s.sourceIndex])}));
+ const peak=Math.max(...recent.map(s=>s.level));
+ const threshold=peak-10;
+ // A floor or a fall still inside the live pitch run is not enough on its
+ // own; require a quiet or clearly different next bin after the group.
+ const adjacent=next?.beat!=null&&next.timeSeconds>last.time&&next.timeSeconds-last.time<=dt*1.6;
+ const quiet=adjacent&&Number.isFinite(releaseLevel(next))&&releaseLevel(next)<=threshold;
+ const changed=adjacent&&next.midi!==null&&(next.clarity??0)>=0.65&&
+  Math.abs(next.midi-frames[last.sourceIndex].midi!)>=0.85;
+ if(quiet||changed){
+  const tail=quiet?[...recent,{beat:next.beat!,level:releaseLevel(next)}]:recent;
+  let crossing=tail.length;
+  while(crossing>0&&tail[crossing-1].level<=threshold)crossing--;
+  if(crossing>0&&crossing<tail.length){
+   const before=tail[crossing-1],after=tail[crossing];
+   const fraction=(before.level-threshold)/(before.level-after.level);
+   return Math.min(fallback,Math.max(first.beat+interval*0.5,before.beat+fraction*(after.beat-before.beat)));
+  }
+  if(changed)return Math.min(fallback,(last.beat+next.beat!)/2);
+ }
+ return fallback;
 }
 
 /** The frame beat is relative to recording start: count-in beats (< 0) are excluded. */
@@ -199,7 +233,9 @@ export function reprocessPitchFrames(
   const rawPitch=options.pitchMode==='onset'?median(g.slice(0,3).map(s=>s.pitch)):median(g.map(s=>s.pitch));
   const pitch=clamp(Math.round(rawPitch+clamp(options.pitchBiasCents,-50,50)/100),0,127);
   const startBeat=g[0].beat;
-  const durationBeats=Math.min(totalBeats,g.at(-1)!.beat+interval)-startBeat;
+  const end=options.releaseMode==='level-aware'&&!options.onsetGridBeats&&!options.durationGridBeats
+   ?audibleRelease(g,all,interval,dt):g.at(-1)!.beat+interval;
+  const durationBeats=Math.min(totalBeats,end)-startBeat;
   detected.push({startBeat,durationBeats,pitch,intonationCents:Math.round((rawPitch-pitch)*100),
    vibrato:options.detectVibrato&&hasLikelyVibrato(g),supportFrames:g.length});
  }

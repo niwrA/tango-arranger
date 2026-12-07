@@ -381,7 +381,7 @@ const fingeringCue=computed(()=>{
  const hand=bandoneonTargetHand.value;
  return hand?(hand==='right'?'Right hand':'Left hand')+(guideNote.value?.xmlStaff!==1&&guideNote.value?.xmlStaff!==2?' · register guide':''):'';
 });
-const takePitchOptions={...DEFAULT_PITCH_POSTPROCESS,pitchBiasCents:0,onsetGridBeats:0,durationGridBeats:0};
+const takePitchOptions={...DEFAULT_PITCH_POSTPROCESS,pitchBiasCents:0,onsetGridBeats:0,durationGridBeats:0,releaseMode:'level-aware' as const};
 const takeLeadInBeats=0.75;
 const takeReleaseBeats=1;
 const upcoming=computed(()=>targets.value.slice(cursor.value+1,cursor.value+4));
@@ -846,6 +846,10 @@ async function startMicrophone(){
   const minHz=lowRegister?24:65;
   const maxHz=family.value==='Piano'?4500:2000;
   const analysisHalfWindowMs=500*meter.fftSize/input.context.sampleRate;
+  // Keep the longer pitch window for low notes, but measure release from
+  // a centered 20 ms window so a loud attack cannot mask a nearby release.
+  const levelCenter=Math.floor(samples.length/2);
+  const levelRadius=Math.min(levelCenter,Math.max(1,Math.floor(sampleRate*.010)));
   const tick=(time:number)=>{
    if(id!==generation||!listening.value)return;
    if(take){
@@ -855,7 +859,7 @@ async function startMicrophone(){
     while(take.targetIndex+1<targets.value.length&&targets.value[take.targetIndex+1].start<=absoluteBeat+1e-6)take.targetIndex++;
     cursor.value=take.targetIndex;
    }
-   if(time-lastAnalyzed>=(!take&&!autoTuner.value&&(slideSpec.value||current.value?.vibrato)?28:55)){
+   if(time-lastAnalyzed>=(take||!autoTuner.value&&(slideSpec.value||current.value?.vibrato)?28:55)){
     lastAnalyzed=time;
     meter.getFloatTimeDomainData(samples);
     let rms2=0;
@@ -893,11 +897,16 @@ async function startMicrophone(){
      const sampleBeat=beat-analysisHalfWindowMs/take.msPerBeat;
      if(sampleBeat>=take.totalBeats+takeReleaseBeats)finishTake(analysisHalfWindowMs);
      else{
-      if(sampleBeat>=-takeLeadInBeats)take.frames.push({
-       timeSeconds:(time-take.startMs-analysisHalfWindowMs)/1000,beat:sampleBeat+takeLeadInBeats,
-       midi,
-       clarity:reading?.clarity??null,levelDbfs:levelDb,
-      });
+      if(sampleBeat>=-takeLeadInBeats){
+       let shortEnergy=0;
+       for(let i=levelCenter-levelRadius;i<levelCenter+levelRadius;i++)shortEnergy+=samples[i]*samples[i];
+       const releaseDbfs=shortEnergy>0?10*Math.log10(shortEnergy/(levelRadius*2)):-90;
+       take.frames.push({
+        timeSeconds:(time-take.startMs-analysisHalfWindowMs)/1000,beat:sampleBeat+takeLeadInBeats,
+        midi,
+        clarity:reading?.clarity??null,levelDbfs:levelDb,releaseDbfs,
+       });
+      }
      }
     }else if(autoTuner.value){stableSince=0;heldProgress.value=0;accepted.value=false;armed=true;}
     else if(demoPlaying.value||time<demoTailUntil){stableSince=0;heldProgress.value=0;}

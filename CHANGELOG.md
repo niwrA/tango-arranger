@@ -1,3 +1,7 @@
+## Clearer short notes in Practice takes (2026-12-07)
+
+- Microphone takes check pitch more often and use a shorter volume window to detect releases. The reconstructed take follows short articulation more closely without snapping notes to a beat grid. Tune and Note Editor recording keep their existing behavior.
+
 ## Practice headphone sync and stereo (2026-12-06)
 
 - The count-in and live note highlight follow the estimated audible beat. When the browser doesn’t provide a usable audio timestamp, Practice uses reported output latency instead of the scheduling clock alone.
