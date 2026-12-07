@@ -1,3 +1,7 @@
+## Visual beat beside the Practice score (2026-12-08)
+
+- During silent microphone takes, the beat guide sits next to the notes. The active staff pulses with the beat, with a distinct downbeat and reduced-motion support. The beat strip and note highlight use the same visual update.
+
 ## Clearer short notes in Practice takes (2026-12-07)
 
 - Microphone takes check pitch more often and use a shorter volume window to detect releases. The reconstructed take follows short articulation more closely without snapping notes to a beat grid. Tune and Note Editor recording keep their existing behavior.

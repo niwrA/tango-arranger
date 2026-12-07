@@ -134,6 +134,25 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  assert.equal(await page.getByLabel('Audible metronome',{exact:true}).count(),0);
  await record();
  await guide.getByText('Count-in · Get ready',{exact:true}).waitFor();
+ const panel=score.locator('.learn-score-panel');
+ await panel.getByLabel('Visual recording metronome',{exact:true}).waitFor();
+ assert.equal(await guide.count(),1,'Silent recording places one beat guide beside the engraved score');
+ await page.evaluate(()=>{
+  window.scoreBeatSamples=[];
+  function sample(){
+   const panel=document.querySelector('.learn-score-panel'),guide=panel?.querySelector('.recording-beat');
+   if(guide?.querySelector('[role=status]')?.textContent?.startsWith('Recording ·')){
+    const beat=Number(guide.querySelector('[aria-current=step] strong')?.textContent);
+    const selected=!!panel.querySelector('.score-note-selected');
+    const flash=panel.dataset.scoreBeat??null;
+    const activeStroke=panel.querySelector('.score-measure-active .vf-stave path');
+    window.scoreBeatSamples.push({beat,selected,flash,stroke:activeStroke&&getComputedStyle(activeStroke).stroke});
+   }
+   if(guide)requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+ });
+
  assert.equal(await guide.locator('.recording-beat-cell').count(),3);
  assert.ok(await section.isDisabled(),'Recording freezes the exercise section');
  assert.ok((await guide.boundingBox()).height>=65,'The pulse must be large enough on a phone');
@@ -141,6 +160,14 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await guide.getByText('Recording · Measure 1',{exact:true}).waitFor();
  assert.ok((await guide.boundingBox()).height<60,'A compact beat strip should leave room for the score');
  await guide.waitFor({state:'hidden'});
+ const visualFrames=await page.evaluate(()=>window.scoreBeatSamples);
+ assert.deepEqual([...new Set(visualFrames.map(f=>f.beat))],[1,2,3],'All silent beats are visible alongside the score');
+ const downbeat=visualFrames.find(f=>f.flash==='downbeat');
+ assert.equal(downbeat?.beat,1);
+ assert.ok(downbeat?.selected,'The on-beat notehead and downbeat are highlighted in the same frame');
+ assert.ok(['rgb(173, 98, 0)','rgb(255, 207, 116)'].includes(downbeat?.stroke),
+  'The downbeat accent reaches the staff itself');
+ assert.ok(visualFrames.some(f=>f.flash==='pulse'&&!f.selected),'Staff rhythm remains visible over rests');
  assert.deepEqual(await tones(),[],'Neither count-in nor take may beep by default');
  const audition=controls.getByRole('button',{name:'Audition detected notes',exact:true});
  assert.ok(await controls.evaluate(el=>el.getBoundingClientRect().right<=document.documentElement.clientWidth),
@@ -225,6 +252,7 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await record();
  await guide.getByText('Count-in · Get ready',{exact:true}).waitFor();
  assert.ok(await click.isDisabled());
+ assert.equal(await panel.getByLabel('Visual recording metronome',{exact:true}).count(),0,'Audible mode keeps the compact guide outside the score');
  await page.waitForFunction(()=>window.outputTones.some(t=>t.hz===1050));
  await guide.getByText('Recording · Measure 1',{exact:true}).waitFor();
  await guide.waitFor({state:'hidden'});
