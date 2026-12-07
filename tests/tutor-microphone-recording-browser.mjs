@@ -1,5 +1,6 @@
 // Production browser acceptance: npm run build first.
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {after,before,test} from 'node:test';
 import {chromium} from 'playwright';
 import {preview} from 'vite';
@@ -171,6 +172,14 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  await review.getByText('Pitch and timing details',{exact:true}).click();
  await review.locator('.practice-trace-track').waitFor();
  await review.getByText('Pitch and timing details',{exact:true}).click();
+ await review.getByText('More review options',{exact:true}).click();
+ const exportButton=review.getByRole('button',{name:'Export take JSON',exact:true});
+ const [download]=await Promise.all([page.waitForEvent('download'),exportButton.click()]);
+ const take=JSON.parse(await readFile(await download.path(),'utf8'));
+ assert.equal(take.postprocessOptions.releaseMode,'level-aware');
+ assert.equal(take.postprocessOptions.onsetGridBeats,0);
+ assert.equal(take.postprocessOptions.durationGridBeats,0);
+ assert.ok(take.pitchFrames.length>20&&take.pitchFrames.every(frame=>Number.isFinite(frame.releaseDbfs)));
  await review.getByRole('button',{name:'Stereo compare',exact:true}).click();
  assert.ok(await page.evaluate(()=>window.practiceMicTracks.length>0&&window.practiceMicTracks.every(t=>t.readyState==='ended')),
   'Selecting Stereo compare releases microphone capture before playback');

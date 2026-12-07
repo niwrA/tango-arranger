@@ -239,4 +239,46 @@ test('piano dynamic envelopes retain the piano voice in both playback modes',()=
  assert.match(app,/renderArrangementNote\(inst,n,event,defaultDuration,time,focusGain,undefined,guitarLookup\)/);
  assert.match(app,/if\(event\)renderArrangementNote\(inst,n,event,/);
 });
-console.log(`${count} pitch postprocess and recovery checks passed`);
+
+test('Practice follows a confirmed falling release while pitch remains detectable',()=>{
+ const input=frames([69,69,69,69,69,null],0.037);
+ [-52,-42,-44,-51,-60,-72].forEach((level,i)=>input[i].levelDbfs=level);
+ const raw=settings({onsetGridBeats:0,durationGridBeats:0});
+ const [legacy]=reprocessPitchFrames(input,raw,0,4);
+ const [take]=reprocessPitchFrames(input,{...raw,releaseMode:'level-aware'},0,4);
+ assert.equal(take.startBeat,legacy.startBeat);
+ assert.equal(take.supportFrames,5);
+ assert.equal(legacy.durationBeats,.5);
+ assert.ok(take.durationBeats>.30&&take.durationBeats<.32);
+ assert.equal(input[4].levelDbfs,-60);
+});
+
+test('Practice leaves a sustained note with an internal dip and no release evidence unchanged',()=>{
+ const input=frames([69,69,69,69,69,69,69],0.037);
+ input[3].levelDbfs=-47;
+ const raw=settings({onsetGridBeats:0,durationGridBeats:0});
+ const baseline=reprocessPitchFrames(input,raw,0,4);
+ const take=reprocessPitchFrames(input,{...raw,releaseMode:'level-aware'},0,4);
+ assert.equal(take.length,1);
+ assert.deepEqual(take,baseline);
+});
+
+test('Practice ends a pitch change between readings without moving the next onset',()=>{
+ const input=frames([69,69,69,71,71,71],0.037);
+ const raw=settings({onsetGridBeats:0,durationGridBeats:0});
+ const [a,b]=reprocessPitchFrames(input,{...raw,releaseMode:'level-aware'},0,4);
+ assert.equal(a.startBeat,.037);assert.ok(Math.abs(b.startBeat-.337)<1e-8);
+ assert.equal(a.durationBeats,.25);
+ assert.equal(b.durationBeats,.3);
+ assert.deepEqual(reprocessPitchFrames(input,settings({releaseMode:'level-aware'}),0,4),
+  reprocessPitchFrames(input,settings(),0,4));
+});
+
+test('Practice release uses the short envelope when a long pitch window still reports high levels',()=>{
+ const input=frames([69,69,69,69,69,null],0.037);
+ [-52,-42,-44,-51,-60,-72].forEach((level,i)=>input[i].releaseDbfs=level);
+ input[5].levelDbfs=-46;
+ const [take]=reprocessPitchFrames(input,settings({onsetGridBeats:0,durationGridBeats:0,releaseMode:'level-aware'}),0,4);
+ assert.ok(take.durationBeats>.30&&take.durationBeats<.32);
+});
+console.log(count+' pitch postprocess and recovery checks passed');
