@@ -2,19 +2,19 @@
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue';
 import {practiceRecordingPulse,recordingBeatProgress,type PracticeRecordingClock,type RecordingBeatTick} from './practiceRecordingPulse';
 
-const props=defineProps<{clock?:PracticeRecordingClock;tick?:RecordingBeatTick;beats:number;firstMeasure?:number;prominent?:boolean;compact?:boolean}>();
+const props=defineProps<{clock?:PracticeRecordingClock;tick?:RecordingBeatTick;beatPosition?:number;beats:number;firstMeasure?:number;prominent?:boolean;compact?:boolean;scoreSide?:boolean}>();
 const now=ref(performance.now());
 let frame=0;
 function update(time:number){
  now.value=time;
  frame=requestAnimationFrame(update);
 }
-onMounted(()=>{frame=requestAnimationFrame(update);});
+onMounted(()=>{if(props.beatPosition===undefined)frame=requestAnimationFrame(update);});
 onBeforeUnmount(()=>cancelAnimationFrame(frame));
 const pulse=computed(()=>{
  if(props.tick)return {...props.tick,progress:recordingBeatProgress(now.value,props.tick)};
  const clock=props.clock!;
- return practiceRecordingPulse((now.value-clock.startMs)/clock.msPerBeat,props.beats,clock.totalBeats,props.firstMeasure??1);
+ return practiceRecordingPulse(props.beatPosition??(now.value-clock.startMs)/clock.msPerBeat,props.beats,clock.totalBeats,props.firstMeasure??1);
 });
 const bpm=computed(()=>Math.round(60000/(props.tick??props.clock!).msPerBeat));
 const isCountIn=computed(()=>pulse.value.phase==='count-in'||pulse.value.phase==='waiting');
@@ -23,7 +23,7 @@ const label=computed(()=>isCountIn.value?'Count-in · Get ready':
 </script>
 
 <template>
- <div class="recording-beat" :class="{'is-count-in':isCountIn,'is-prominent':prominent||compact&&isCountIn,'is-compact':compact&&!isCountIn}" aria-label="Visual recording metronome">
+ <div class="recording-beat" :class="{'is-count-in':isCountIn,'is-prominent':prominent||compact&&isCountIn,'is-compact':compact&&!isCountIn,'is-score-side':scoreSide}" aria-label="Visual recording metronome">
   <div class="recording-beat-heading">
    <strong role="status">{{label}}</strong>
    <span>{{bpm}} BPM</span>
@@ -55,6 +55,11 @@ const label=computed(()=>isCountIn.value?'Count-in · Get ready':
 .is-compact .recording-beat-cell strong{font-size:clamp(16px,3vw,23px)}
 .is-compact .recording-beat-cell span{display:none}
 .is-compact .recording-beat-progress{height:3px}
+.is-score-side.is-prominent .recording-beat-cell{min-height:clamp(50px,9vh,76px)}
+.recording-beat.is-compact.is-score-side{flex:0 0 auto;gap:7px;padding:4px 5px}
+.is-score-side.is-compact .recording-beat-cell{min-height:33px}
+.is-score-side.is-compact .recording-beat-cell strong{font-size:clamp(20px,4vw,27px)}
+.is-score-side.is-compact .recording-beat-cell.is-current.is-downbeat{background:#ffde8e}
 .recording-beat.is-count-in{--beat-accent:#ffd489}
 .recording-beat-heading{display:flex;justify-content:space-between;gap:6px;align-items:baseline;margin-bottom:4px;font-size:12px}
 .recording-beat-heading strong{color:var(--beat-accent)}

@@ -64,7 +64,7 @@ import {practiceScore,recordPracticeBest} from './practiceScore';
 import PracticeTakeTimeline from './PracticeTakeTimeline.vue';
 import {practiceOutputTime,practiceSyncOffset,PRACTICE_SYNC_MIN_MS,PRACTICE_SYNC_MAX_MS} from './practiceOutputClock';
 import PracticeRecordingBeat from './PracticeRecordingBeat.vue';
-import type {PracticeRecordingClock} from './practiceRecordingPulse';
+import {practiceRecordingPulse,type PracticeRecordingClock} from './practiceRecordingPulse';
 
 const props=defineProps<{
  instrument:Instrument;songTitle:string;notes:Note[];beatsPerMeasure:number;totalMeasures:number;
@@ -451,6 +451,15 @@ function exportTake(){
  if(takeExport.value)download(JSON.stringify(takeExport.value,null,2),'tango-arranger-practice-take.json','application/json');
 }
 const recordingClock=shallowRef<PracticeRecordingClock|null>(null);
+const takeAudioActive=ref(false);
+const beatBesideNotes=computed(()=>showGuide.value&&!takeAudioActive.value);
+const scoreBeatFlash=computed(()=>{
+ if(!showScore.value||!beatBesideNotes.value||!recordingClock.value||takeBeat.value===null)return null;
+ const clock=recordingClock.value;
+ const pulse=practiceRecordingPulse(takeBeat.value,props.beatsPerMeasure,clock.totalBeats,from.value);
+ return pulse.phase==='recording'&&pulse.progress*clock.msPerBeat<95
+  ?pulse.beat===1?'downbeat':'pulse':null;
+});
 function pitchLabel(midi:number){
  const labels=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
  const p=Math.round(midi);
@@ -622,6 +631,7 @@ async function playTake(mode:TakePlaybackMode,measure:number|null,loop:boolean){
  }
 }
 function stopTakeOutput(){
+ takeAudioActive.value=false;
  clearInterval(takeOutputTimer);
  takeOutputTimer=undefined;
  const previous=takeOutput;
@@ -717,7 +727,8 @@ async function startTake(){
  take={startMs,msPerBeat,totalBeats,frames:[],targetIndex:0};
  takePreparing.value=false;
  recordingClock.value={startMs,msPerBeat,totalBeats};
- takeBeat.value=-countIn;
+ takeAudioActive.value=!!output&&(click||backingEvents.length>0);
+ takeBeat.value=(now-startMs)/msPerBeat;
  if(output){
   const ctx=output,secondsPerBeat=msPerBeat/1000;
   ctx.addEventListener('statechange',()=>{
@@ -854,7 +865,7 @@ async function startMicrophone(){
    if(id!==generation||!listening.value)return;
    if(take){
     const beat=(time-take.startMs)/take.msPerBeat;
-    takeBeat.value=Math.max(-props.beatsPerMeasure,beat);
+    takeBeat.value=beat;
     const absoluteBeat=(from.value-1)*props.beatsPerMeasure+Math.max(0,beat);
     while(take.targetIndex+1<targets.value.length&&targets.value[take.targetIndex+1].start<=absoluteBeat+1e-6)take.targetIndex++;
     cursor.value=take.targetIndex;
@@ -1338,7 +1349,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <div v-else-if="takeBeat!==null" class="learn-take-status">Silent recording · follow the beat guide.</div>
    <div v-if="takePreparing" class="learn-take-status" role="status">Preparing recording…</div>
    <div v-if="takeAudioNotice" class="learn-take-status" role="status">{{takeAudioNotice}}</div>
-   <PracticeRecordingBeat v-if="recordingClock" :clock="recordingClock" :beats="beatsPerMeasure" :first-measure="from" compact/>
+   <PracticeRecordingBeat v-if="recordingClock&&takeBeat!==null&&!beatBesideNotes" :clock="recordingClock" :beat-position="takeBeat" :beats="beatsPerMeasure" :first-measure="from" compact/>
   </Teleport>
   <dialog ref="settingsDialog" id="learn-settings" class="learn-settings-dialog" aria-labelledby="learn-settings-title"
    @close="practiceSettingsClosed" @click="dismissSettingsBackdrop" @keydown.esc.stop.prevent="closePracticeSettings" @keydown.tab.stop>
@@ -1459,6 +1470,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   <div v-show="!feedbackOpen" class="learn-display" :class="{'learn-string-layout':family==='Violin'||family==='Contrabass'||family==='Guitar','learn-guitar-layout':family==='Guitar','learn-display-both':showGuide&&showDiagram,'learn-display-combined':combinedScore,'learn-display-overlay':overlayScore,'learn-bandoneon-playing':tutorEnabled&&physicalLayout,'learn-display-voice-lyrics':family==='Voice'&&showDiagram&&!tutorEnabled}"
    :style="overlayScore?{'--score-paper':`rgb(248 250 252 / ${overlayPaper/100})`}:undefined">
    <div v-if="showGuide" class="learn-guide" aria-label="Expected notes">
+    <PracticeRecordingBeat v-if="recordingClock&&takeBeat!==null&&beatBesideNotes&&!showScore" :clock="recordingClock" :beat-position="takeBeat" :beats="beatsPerMeasure" :first-measure="from" compact score-side/>
     <div class="learn-progress">{{done?'Pass complete':'Note '+Math.min(cursor+1,targets.length)+' of '+targets.length}} · measures {{from}}–{{to}}</div>
     <div v-if="showScore&&guideEnabled" class="learn-overlay-cue">
      <strong>{{guideMidi!==null?pitchLabel(guideMidi):takeBeat!==null&&takeBeat<0?'Count-in':demoPlaying||takeBeat!==null?'Rest':'—'}}</strong>
@@ -1467,7 +1479,8 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
       Heard <b>{{detectedMidi===null?'—':pitchLabel(detectedMidi)}}</b>
      </span>
     </div>
-    <div v-if="showScore" class="learn-score-panel">
+    <div v-if="showScore" class="learn-score-panel" :data-score-beat="scoreBeatFlash">
+     <PracticeRecordingBeat v-if="recordingClock&&takeBeat!==null&&beatBesideNotes" :clock="recordingClock" :beat-position="takeBeat" :beats="beatsPerMeasure" :first-measure="from" compact score-side/>
      <slot name="score" :from="from" :to="to" :measure="scoreMeasure" :expected="scoreExpected" :completed="scoreCompleted" :playing="scoreDemoNotes" :feedback-progress="heldProgress" :feedback-state="intonationFeedback" :set-range="setRange" />
      <small class="learn-score-legend">
       <template v-if="demoPlaying">Listening · measure {{scoreMeasure}}</template>
@@ -1920,6 +1933,12 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 .learn-score-panel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .learn-score-panel :deep(.score-preview){flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin:4px 0}
 .learn-score-panel :deep(.score-preview-follow){height:0;flex:1 1 auto;min-height:92px}
+@media(prefers-reduced-motion:no-preference){
+ .learn-score-panel[data-score-beat="pulse"] :deep(.score-measure-active .vf-stave path){stroke:#008178!important;stroke-width:1.75px}
+ .learn-score-panel[data-score-beat="downbeat"] :deep(.score-measure-active .vf-stave path){stroke:#ad6200!important;stroke-width:2px}
+ .learn-score-panel[data-score-beat="pulse"] :deep(.score-preview-themed .score-measure-active .vf-stave path){stroke:#6ff0c6!important}
+ .learn-score-panel[data-score-beat="downbeat"] :deep(.score-preview-themed .score-measure-active .vf-stave path){stroke:#ffcf74!important}
+}
 .learn-display-overlay .learn-score-panel :deep(.score-preview){background:var(--score-paper)!important}
 .learn-display-overlay .learn-score-panel :deep(.score-preview-canvas),
 .learn-display-overlay .learn-score-panel :deep(.score-preview-canvas svg){background:transparent!important}
