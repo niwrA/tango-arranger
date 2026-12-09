@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import {onMounted,ref} from 'vue';
+import {onMounted,ref,watch} from 'vue';
 import {importOfflineSetlist,saveOfflineSetlist,listOfflineSetlists,readOfflineSetlist,removeOfflineSetlist,type OfflineSetlist,type OfflineSetlistSummary} from './offlineSetlists';
-const props=defineProps<{disabled?:boolean}>();
+const props=defineProps<{disabled?:boolean;revision?:number}>();
 const emit=defineEmits<{open:[set:OfflineSetlist,activity:'practice'|'perform']}>();
 const sets=ref<OfflineSetlistSummary[]>([]),busy=ref(false),notice=ref('');
 const picker=ref<HTMLInputElement|null>(null);
@@ -11,7 +11,9 @@ async function run(action:()=>Promise<void>){
  busy.value=true;notice.value='';
  try{await action();}catch(e){notice.value=e instanceof Error?e.message:'Offline setlist operation failed.';}finally{busy.value=false;}
 }
-onMounted(()=>{void refresh().catch(()=>{notice.value='Offline setlist storage is unavailable.';});});
+function refreshFromStorage(){void refresh().catch(()=>{notice.value='Offline setlist storage is unavailable.';});}
+onMounted(refreshFromStorage);
+watch(()=>props.revision,refreshFromStorage);
 function importFile(event:Event){
  const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';
  if(!file)return;
