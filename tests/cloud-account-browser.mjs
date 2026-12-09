@@ -102,7 +102,7 @@ test('Cloud account confirms a scrubbed link explicitly, lists private songs and
  await workspace.getByText('Create band completed.',{exact:true}).waitFor();
  await workspace.getByRole('button',{name:'Members',exact:true}).click();
  await workspace.getByLabel('Email',{exact:true}).fill('musician@example.test');
- await workspace.locator('form').filter({has:workspace.getByRole('button',{name:'Invite musician',exact:true})}).getByLabel('Musical assignment').fill('Violin II');
+ await workspace.locator('form').filter({has:page.getByRole('button',{name:'Invite musician',exact:true})}).getByLabel('Musical assignment').fill('Violin II');
  await workspace.getByRole('button',{name:'Invite musician',exact:true}).click();
  await workspace.getByText(/Invite musician completed/).waitFor();
  await workspace.getByRole('button',{name:'Repertoire',exact:true}).click();
