@@ -142,9 +142,15 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
  await offline.getByText('Rehearsal',{exact:true}).waitFor();
  assert.equal(await offline.getByText(/Revision 1 · 2 songs/).count(),1);
+ await workspace.getByText('Saved offline · revision 1',{exact:true}).waitFor();
  await workspace.getByRole('button',{name:'Make available offline'}).click();
  await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
  assert.equal(await offline.getByText('Rehearsal',{exact:true}).count(),1);
+ // A newer cloud revision is not allowed to silently replace the rehearsal copy.
+ setlists=[{...setlists[0],revision:2}];
+ await workspace.getByRole('button',{name:'Refresh bands and invitations'}).click();
+ await workspace.getByText('Offline revision 1 · cloud revision 2',{exact:true}).waitFor();
+ assert.equal(await offline.getByText(/Revision 1 · 2 songs/).count(),1);
  const browserStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  assert.equal(browserStorage.includes(bearer),false);
  assert.equal(browserStorage.includes(token),false);
