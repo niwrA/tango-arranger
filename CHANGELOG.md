@@ -1,3 +1,7 @@
+## Optional band workspace (2026-12-09)
+
+- Sign in explicitly, save an independent cloud copy, create bands, accept email-bound invitations, manage band membership, publish songs, create revision-aware setlists and download verified project files or an ordered archive. The archive contains a manifest and portable ZIP files; it is not yet a directly playable setlist. Local projects stay independent. Backend deployment and live acceptance pending.
+
 ## Optional cloud availability (2026-12-09)
 
 - When explicitly configured, a small indicator beside Home reports cloud service reachability. Local editing remains independent; authentication, uploads and synchronization are not introduced. No backend origin is configured by default.
