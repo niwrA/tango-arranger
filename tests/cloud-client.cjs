@@ -47,6 +47,31 @@ const token='A'.repeat(64),sessionToken='B'.repeat(64),expiresAt=new Date(Date.n
   const failed=new CloudClient('https://backend.example.test',async()=>reply({secret:'must not surface'},status));
   await assert.rejects(failed.redeem(token),e=>e instanceof CloudError&&e.status===status&&!e.message.includes('secret'));
  }
+ const selected={id:'00000000-0000-4000-8000-000000000001',title:'Private song',revision:1,updatedAt:expiresAt};
+ const bytes=Buffer.from('portable snapshot bytes');
+ const sha256=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+ let revision=1,downloadedBytes=bytes,downloads=0;
+ const retrieve=new CloudClient('https://backend.example.test',async(url,options)=>{
+  assert.equal(options.headers.Authorization,'Bearer '+sessionToken);
+  assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');
+  if(options.method==='POST'){
+   assert.equal(url.pathname,'/api/v1/messages');
+   const body=JSON.parse(options.body);
+   assert.equal(body.type,'GetComposition');assert.equal(body.compositionId,selected.id);
+   return reply({correlationId:body.id,status:'ok',payload:{...selected,revision,attachment:{size:bytes.length,sha256}}});
+  }
+  assert.equal(url.pathname,'/api/v1/compositions/'+selected.id+'/snapshot');
+  downloads++;
+  return new Response(downloadedBytes,{status:200});
+ });
+ assert.deepEqual(Buffer.from(await (await retrieve.downloadComposition(session,selected)).arrayBuffer()),bytes);
+ revision=2;
+ await assert.rejects(retrieve.downloadComposition(session,selected),e=>e.status===409);
+ assert.equal(downloads,1);
+ revision=1;downloadedBytes=Buffer.alloc(bytes.length);
+ await assert.rejects(retrieve.downloadComposition(session,selected),/attachment_mismatch/);
+ downloadedBytes=Buffer.alloc(bytes.length+1);
+ await assert.rejects(retrieve.downloadComposition(session,selected),/invalid_snapshot_size/);
  const malformed=new CloudClient('https://backend.example.test',async()=>reply({token:'bad',expiresAt}));
  await assert.rejects(malformed.redeem(token),/invalid_response/);
  console.log('Cloud client: origin confinement, link scrubbing, explicit requests, strict responses and session expiry passed.');
