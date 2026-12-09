@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "capabilities": {
+    "tango.assessRosterCoverage": {
+      "level": "implementation",
+      "test": "tests/library-capabilities.cjs",
+      "limit": "Pure exact-part comparison only. Roster selection is not wired into the Library."
+    },
+    "tango.classifyProgrammeEntry": {
+      "level": "implementation",
+      "test": "tests/library-capabilities.cjs",
+      "limit": "Classifies valid inputs; does not determine authorisation or playback."
+    },
+    "tango.planProgrammeReview": {
+      "level": "browser-with-mock",
+      "test": "tests/cloud-band-browser.mjs",
+      "journey": "tango.reviewPublishedProgramme",
+      "limit": "The real Vue flow uses synthetic backend responses. No claim about Azure or stored variant lineage."
+    },
+    "tango.commitVariantRevision": {
+      "level": "not-implemented",
+      "limit": "Immutable arrangement variant revisions and conflict outcomes are not implemented."
+    },
+    "tango.publishArrangementRevision": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Verified snapshot-copy and exact revision selection through a mocked backend, not the future canonical variant contract."
+    },
+    "tango.prepareProgrammeOffline": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Legacy score-only archive is exercised across sign-out and offline use; mixed programmes are deliberately not truncated or exported."
+    },
+    "tango.checkArrangementReshape": {
+      "level": "implementation",
+      "test": "tests/library-capabilities.cjs",
+      "limit": "Real preflight guard for one selected measure; not the complete editor or persistence."
+    },
+    "tango.scorePracticeDetections": {
+      "level": "implementation",
+      "test": "tests/library-capabilities.cjs",
+      "limit": "Real scoring from already detected notes; not microphone tracking, timing, or articulation validation."
+    },
+    "tango.resolveScorePlaybackStart": {
+      "level": "implementation",
+      "test": "tests/library-capabilities.cjs",
+      "limit": "Real written-score transport calculation; not band programme timing, audible output, or device latency."
+    }
+  }
+}

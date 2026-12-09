@@ -7,6 +7,8 @@ import {cloudAccount as account} from './cloudAccount';
 import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parseSong,parseSetlist,musicalReferenceUrl,type ProgrammeEntry,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
 
+import {planProgrammeReview,type ProgrammeReviewRow} from './domain/libraryCapabilities';
+
 const props=defineProps<{visible:boolean;openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
 const emit=defineEmits<{offlineSaved:[];publishSourceConsumed:[]}>();
 const offlineSets=shallowRef<OfflineSetlistSummary[]|null>(null);
@@ -203,6 +205,28 @@ function addBreak(){
  if(setEntries.value.length>=100)return;
  setEntries.value.push({...newEntry(),title:'Break',kind:'intermission'});
 }
+const publicationsById=computed(()=>new Map(library.value?.songs.map(song=>[song.id,song])));
+const programmeReview=computed(()=>{
+ const published=[...publicationsById.value.keys()];
+ return new Map(library.value?.setlists.flatMap(set=>{
+  if(set.entries===undefined)return [];
+  const plans=planProgrammeReview(set.entries,published);
+  return [[set.id,set.entries.map((entry,index)=>({entry,plan:plans[index]}))] as const];
+ }));
+});
+function programmeEntryLabel(plan:ProgrammeReviewRow){
+ switch(plan.mode){
+  case 'score':return plan.action==='unavailable'?'Arrangement unavailable':'Arrangement linked';
+  case 'instructions':return 'No arrangement linked';
+  case 'break':return 'Intermission';
+  case 'announcement':return 'Announcement';
+ }
+}
+function openProgrammeSnapshot(plan:ProgrammeReviewRow){
+ if(plan.action!=='open-snapshot'||plan.publicationId===null)return;
+ const song=publicationsById.value.get(plan.publicationId);
+ if(song)openSong(song);
+}
 function referenceLabel(reference:{url:string;label:string|null}){
  if(reference.label)return reference.label;
  try{return new URL(reference.url).hostname.replace(/^www\./,'');}catch{return 'Reference';}
@@ -240,7 +264,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
   if(disposed)return;
   await saveOfflineSetlist(verified);
   if(!disposed){emit('offlineSaved');await refreshOffline();if(!disposed)notice.value='Verified setlist saved on this device. Open it from Offline setlists.';}
- }else{download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Home → Offline setlists to navigate the songs without a backend.';}
+ }else{download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Library → Offline setlists to navigate the songs without a backend.';}
 });}
 </script>
 
@@ -304,9 +328,10 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
      <details v-else class="programme-preview">
       <summary>View programme</summary>
       <ol>
-       <li v-for="entry in set.entries" :key="entry.id">
+       <li v-for="{entry,plan} in programmeReview.get(set.id)" :key="entry.id">
         <strong>{{entry.title}}</strong>
-        <small>{{entry.kind==='piece'?(entry.publicationId?'Arrangement linked':'No arrangement linked'):entry.kind}}</small>
+        <small>{{programmeEntryLabel(plan)}}</small>
+        <button v-if="plan.action==='open-snapshot'" type="button" class="secondary" :aria-label="'Open arrangement for '+entry.title" @click="openProgrammeSnapshot(plan)">Open local copy</button>
         <small v-if="entry.rhythm||entry.bpm!==null">{{[entry.rhythm,entry.bpm!==null?entry.bpm+' BPM':null].filter(Boolean).join(' · ')}}</small>
         <small v-if="entry.countInMeasures!==null||entry.countInBy||entry.upbeatBeats!==null">
          {{[entry.countInMeasures!==null?(entry.countInMeasures===0?'No count-in':entry.countInMeasures+' measure(s) count-in'):null,entry.countInBy?'Lead: '+entry.countInBy:null,entry.upbeatBeats!==null?entry.upbeatBeats+' upbeat beats':null].filter(Boolean).join(' · ')}}

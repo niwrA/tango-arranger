@@ -16,6 +16,8 @@ The existing Vue/TypeScript browser/PWA and C# Azure backend are implementation 
 
 The two pure functions are a reusable starting point, not yet integrated with the Library UI. Roster matching compares resolved distinct canonical part IDs, not instrument families, skill or actual musical playability. The entry classifier assumes a valid entry and does not prove access or snapshot integrity. Keep the existing backend's authorization authoritative.
 
+See [progressive conformance](capability-conformance.md) for executable journey checks and the evidence boundary.
+
 ## Next functional slices
 
 1. Stabilize the pending programme editor and Library workspace PRs.

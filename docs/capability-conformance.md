@@ -1,0 +1,37 @@
+# Verify useful Tango Arranger journeys against Capability Studio
+
+The [portable workspace](../.capability-studio/workspace.json) describes expected behaviour, not claims about what's released. The separate [conformance inventory](../.capability-studio/conformance.json) records exactly which implementation evidence exists. Its presence does not assert that a run passed.
+
+## First vertical slice: a real programme, not just model replay
+
+1. **Portable inputs and independent expected outcomes.** In Capability Studio, open **Review a published band programme → Simulation → Load saved suite**. Compare the mixed rehearsal with a missing pin, repeated occurrence and empty programme. The portable examples describe the expected plans, without querying the backend.
+2. **Real implementation.** `npm run test:capabilities` runs the TypeScript domain functions on the same inputs and compares the results with the stored expectations. The Vue preview uses this planner, not the example results. The test rejects mutations and maps each model capability to an honest coverage level.
+3. **Browser and protocol.** `npx playwright install chromium`, then `node --test tests/cloud-band-browser.mjs`. Real Vue and IndexedDB start from a local example, upload it only on explicit request, publish the exact private revision to a band, and save it alongside a reference-only vals, an intermission and an announcement. A distinct member session reopens the programme without edit controls. The portable expectation drives the row and action assertions. If the exact pin is missing, a same-title publication cannot stand in for it. Opening the available pin verifies its bytes before adopting a local copy. Draft-discard and legacy/offline checks stay part of this test.
+4. **No overclaims.** The protocol requests are observed against a synthetic service. This does not certify real backend authorization, email delivery, Safari/PWA lifecycle, or mixed-programme offline playback. Model examples and browser assertions are independent evidence. Existing backend identity is a band snapshot, not canonical work/arrangement/variant lineage.
+
+An implementation bug must not be repaired by changing the expectation to match it. To change the contract, review the workspace diff separately. For example, changing the expected unavailable-pin action should first fail conformance until the requirements and UI are intentionally reconciled. Keep platform-specific labels, mock command handling and test evidence out of semantic definitions.
+
+## Additional implemented seams
+
+The same model also checks three small pieces of the production application. These are implementation comparisons, not complete browser journeys:
+
+| Area | Independently specified cases | Real implementation |
+| --- | --- | --- |
+| Arrange | Allow generated notes within the bar; refuse manual notes, protected measures and cross-bar sustains or ties. | The actual reshape/replacement preflight. It now exposes typed refusal reasons without changing the existing messages or accepting new edits. |
+| Practice | Separate five detection outcomes from timing and intonation; distinguish a zero score from no target. | The real detection scoring function, after a take has already been classified. |
+| Perform | Keep a full preparatory measure and carry the beat through rests before the pickup; don't apply the song pickup at a later measure. | Written-score playback window and count-in end, not the saved band's instructions or physical audio playback. |
+
+Each saved one-step journey expectation is compared again through the corresponding adapter. The browser test is stronger evidence for the Library slice only; no input from a real musician or band is used.
+
+## Next slices, in dependency order
+
+| Slice | First meaningful test | Minimum proof not yet present |
+| --- | --- | --- |
+| Local Library identity | Associate a second arrangement to the same work; keep independent variants and sources. | Real persisted canonical identity. Do not equate titles, files or rosters. |
+| Revision and publication | Save a revision, reject a concurrent stale base, publish its immutable bytes; a member can access only its band. | Backend integration with isolated storage, retry, and two actors. Browser mocks do not prove access control. |
+| Programme preparation and Perform | Preserve the full published sequence, timing cues and exact pins across disconnect; references remain metadata. | A lossless mixed-programme format and actual PWA rehearsal, not v1 score-only export. |
+| Arrange | Turn one protected-note edit into preview, explicit confirmation, undo and round-trip. | Project data and export assertions, not just the preflight or a component inventory. |
+| Practice | Model one scored articulation against expected sounding duration and a short unsnapped take. | Independent timing fixtures plus instrument/device acceptance. |
+| Perform | Resolve count-in and upbeat from the selected occurrence; remain on the same revision through rehearsal. | Shared timing semantics, physical device checks, and recovery after interruption. |
+
+Grow the portable vocabulary only when a journey needs it. Keep compatibility adapters distinct from future contracts and add an independent refusal case with each supported write operation.

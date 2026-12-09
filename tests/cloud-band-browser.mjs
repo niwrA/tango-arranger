@@ -7,9 +7,27 @@ import {createHash,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import JSZip from 'jszip';
 
-test('Cloud band workspace creates, invites, publishes and downloads an ordered setlist', {timeout:120_000},async t=>{
+const model=JSON.parse(await readFile(new URL('../.capability-studio/workspace.json',import.meta.url),'utf8'));
+const reviewJourney=model.journeys.find(journey=>journey.id==='tango.reviewPublishedProgramme');
+const mixedReview=reviewJourney.scenarios.find(scenario=>scenario.name==='Mixed rehearsal and exact snapshot');
+const missingReview=reviewJourney.scenarios.find(scenario=>scenario.name==='Missing pin never uses a replacement');
+const planLabels={score:'Arrangement linked',instructions:'No arrangement linked',break:'Intermission',announcement:'Announcement'};
+
+async function assertProgrammeRows(preview,scenario,titles){
+ const rows=preview.getByRole('listitem');
+ const expected=scenario.expected.review.output.review.rows;
+ assert.equal(await rows.count(),expected.length);
+ for(const [index,entry] of expected.entries()){
+  const row=rows.nth(index);
+  await row.getByText(titles[index],{exact:true}).waitFor();
+  await row.getByText(entry.action==='unavailable'?'Arrangement unavailable':planLabels[entry.mode],{exact:true}).waitFor();
+  assert.equal(await row.getByRole('button',{name:/Open arrangement for/}).count(),Number(entry.action==='open-snapshot'));
+ }
+}
+
+test('Local song → cloud copy → pinned band programme, as publisher and member', {timeout:120_000},async t=>{
  const target='https://cloud-account.example.test';
- const token='A'.repeat(64),bearer='B'.repeat(64);
+ const token='A'.repeat(64),bearer='B'.repeat(64),memberToken='C'.repeat(64),memberBearer='D'.repeat(64);
  const expiresAt=new Date(Date.now()+3600_000).toISOString();
  const old=process.env.VITE_BACKEND_ORIGIN;
  process.env.VITE_BACKEND_ORIGIN=target;
@@ -24,17 +42,18 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  const context=await browser.newContext({serviceWorkers:'block'});
  t.after(()=>context.close());
  const calls=[],bandCalls=[];
- const sourceId='00000000-0000-4000-8000-000000000001';
- const bytes=await readFile(new URL('../src/presets/mariposita.tango.zip',import.meta.url));
+ const title='Farol de papel';
+ let source=null,upload=null,bytes,sha256;
+ let memberMissingPin=false;
+ const snapshotRequests=[];
  let corruptSnapshot=false;
- const sha256=createHash('sha256').update(bytes).digest('hex');
  let band=null,songs=[],setlists=[];
  const otherBand={id:randomUUID(),name:'Other orchestra',role:'admin',musicalRole:null};
  const inviteBandId=randomUUID();
  let legacyBackend=false;
  const founder=randomUUID();
- const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
- await context.route('**/*',async route=>{
+ const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'content-type,authorization'};
+ const handle=async route=>{
   const request=route.request(),url=new URL(request.url());
   if(url.origin===origin)return route.continue();
   if(url.origin!==target)return route.abort();
@@ -43,25 +62,59 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
   assert.equal(headers.cookie,undefined);assert.equal(url.search,'');assert.equal(url.hash,'');
   const json=(body,status=200)=>route.fulfill({status,headers:cors,contentType:'application/json',body:JSON.stringify(body)});
   if(url.pathname==='/api/v1/status')return json({service:'tango-arranger-backend',protocolVersion:1});
-  if(request.method()==='GET'){
+  const isMember=headers.authorization==='Bearer '+memberBearer;
+  if(request.method()==='PUT'){
    assert.equal(headers.authorization,'Bearer '+bearer);
+   assert.equal(headers['content-type'],'application/octet-stream');
+   upload={path:url.pathname,bytes:request.postDataBuffer()};
+   const archive=await JSZip.loadAsync(upload.bytes);
+   assert.equal(JSON.parse(await archive.file('project.json').async('string')).title,title);
+   return route.fulfill({status:204,headers:cors});
+  }
+  if(request.method()==='GET'){
+   assert.ok(isMember||headers.authorization==='Bearer '+bearer);
    assert.equal(url.pathname,'/api/v1/bands/'+band.id+'/songs/'+songs[0].id+'/snapshot');
+   snapshotRequests.push({isMember,path:url.pathname});
    return route.fulfill({status:200,headers:cors,contentType:'application/zip',body:corruptSnapshot?Buffer.alloc(bytes.length):bytes});
   }
   assert.equal(request.method(),'POST');
   const body=request.postDataJSON();
-  if(url.pathname!=='/api/v1/messages'||body.type==='GetLibrary')calls.push(url.pathname);
+  if(!isMember&&body.token!==memberToken&&(url.pathname!=='/api/v1/messages'||body.type==='GetLibrary'))calls.push(url.pathname);
   if(url.pathname.endsWith('/redeem')){
-   assert.equal(headers.authorization,undefined);assert.deepEqual(body,{token});return json({token:bearer,expiresAt});
+   assert.equal(headers.authorization,undefined);
+   if(body.token===memberToken)return json({token:memberBearer,expiresAt});
+   assert.deepEqual(body,{token});return json({token:bearer,expiresAt});
   }
   if(url.pathname.endsWith('/request')){
    assert.equal(headers.authorization,undefined);assert.equal(body.email,'test@example.test');return json({status:'accepted'},202);
   }
-  assert.equal(headers.authorization,'Bearer '+bearer);
+  assert.ok(isMember||headers.authorization==='Bearer '+bearer);
   if(url.pathname.endsWith('/logout'))return route.fulfill({status:204,headers:cors});
   const reply=payload=>json({correlationId:body.id,status:'ok',payload});
   if(body.type==='GetAccountCapabilities')return reply({capabilities:[]});
-  if(body.type==='GetLibrary')return reply([{id:sourceId,title:'Private mock song',revision:1,updatedAt:expiresAt}]);
+  if(body.type==='GetLibrary')return reply(!isMember&&source?[source]:[]);
+  if(body.type==='SaveComposition'){
+   assert.equal(isMember,false);assert.equal(body.expectedRevision,0);assert.equal(body.payload.title,title);
+   const attachment=body.payload.attachment;
+   assert.equal(upload.path,'/api/v1/attachments/'+body.id+'/'+attachment.attachmentId);
+   bytes=upload.bytes;
+   sha256=createHash('sha256').update(bytes).digest('hex');
+   assert.equal(attachment.size,bytes.length);assert.equal(attachment.sha256,sha256);
+   source={id:body.compositionId,title,revision:1,updatedAt:expiresAt};
+   return reply({...source,commandId:body.id,attachment});
+  }
+  if(isMember){
+   const memberBand={...band,role:'member',musicalRole:'Violin II'};
+   switch(body.type){
+    case 'GetBands':return reply([memberBand]);
+    case 'GetBandInvitations':return reply([]);
+    case 'GetBandMembers':return reply([]);
+    case 'GetBandLibraryV2':
+     assert.equal(body.payload.bandId,band.id);
+     return reply({band:memberBand,songs:memberMissingPin?[{...songs[0],id:otherBand.id}]:songs,setlists});
+    default:assert.fail('A read-only member must not send '+body.type);
+   }
+  }
   bandCalls.push(body.type);
   switch(body.type){
    case 'GetBands':return reply(band?[band,otherBand]:[]);
@@ -83,8 +136,8 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
     assert.deepEqual(body.payload,{bandId:band.id,email:'musician@example.test',role:'member',musicalRole:'Violin II',displayName:null});
     return reply({bandId:band.id,bandName:band.name,role:'member',musicalRole:'Violin II',displayName:null,expiresAt});
    case 'PublishBandSong':
-    assert.equal(body.payload.sourceId,sourceId);assert.equal(body.payload.sourceRevision,1);assert.equal(body.payload.bandId,band.id);
-    songs=[{id:body.payload.songId,bandId:band.id,title:'Private mock song',publishedAt:expiresAt,attachment:{attachmentId:randomUUID(),size:bytes.length,sha256}}];
+    assert.equal(body.payload.sourceId,source.id);assert.equal(body.payload.sourceRevision,1);assert.equal(body.payload.bandId,band.id);
+    songs=[{id:body.payload.songId,bandId:band.id,title,publishedAt:expiresAt,attachment:{attachmentId:randomUUID(),size:bytes.length,sha256}}];
     return reply(songs[0]);
    case 'SaveBandSetlist':
     assert.equal(body.expectedRevision,0);assert.deepEqual(body.payload.songIds,[songs[0].id,songs[0].id]);
@@ -93,7 +146,8 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
    case 'SaveBandProgramme':{
     assert.equal(body.expectedRevision,0);
     const entries=body.payload.entries;
-    assert.equal(entries.length,3);
+    assert.equal(entries.length,mixedReview.external.programme.entries.length);
+    assert.deepEqual(entries.map(entry=>entry.kind),mixedReview.external.programme.entries.map(entry=>entry.kind));
     assert.equal(entries[0].publicationId,songs[0].id);
     assert.equal(entries[1].title,'Reference vals');assert.equal(entries[1].publicationId,null);
     assert.equal(entries[1].rhythm,'vals');assert.equal(entries[1].bpm,180);
@@ -101,12 +155,14 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
     assert.equal(entries[1].upbeatBeats,0.5);
     assert.deepEqual(entries[1].references,[{url:'https://www.youtube.com/watch?v=example',label:'Original recording'},{url:'https://open.spotify.com/track/example',label:null}]);
     assert.equal(entries[2].kind,'intermission');assert.equal(entries[2].breakMinutes,15);
+    assert.equal(entries[3].title,'Thank the musicians');assert.equal(entries[3].publicationId,null);
     const programme={id:body.payload.setlistId,bandId:band.id,name:body.payload.name,revision:1,songIds:entries.flatMap(entry=>entry.publicationId?[entry.publicationId]:[]),entries};
     setlists.push(programme);return reply(programme);
    }
    default:throw Error('Unexpected mocked operation '+body.type);
   }
- });
+ };
+ await context.route('**/*',handle);
  const page=await context.newPage();
  page.setDefaultTimeout(12_000);
  await page.goto(origin+'/#login='+token);
@@ -125,9 +181,15 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
   throw new Error('Cloud confirmation failed; observed requests: '+JSON.stringify(calls)+'; status: '+(await panel.getByRole('status').allTextContents()).join(' | '),{cause:error});
  });
  assert.deepEqual(calls,['/api/v1/auth/redeem']);
+ await main.getByRole('button',{name:'Home',exact:true}).click();
+ await page.getByRole('button',{name:'arrange '+title,exact:true}).click();
+ await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
+ await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
  await enterLibrary();
- await panel.getByText('Private mock song · revision 1').waitFor();
- assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages']);
+ await panel.getByText('Your cloud library is empty.',{exact:true}).waitFor();
+ assert.equal(upload,null,'Opening and browsing a local song must not upload it');
+ await page.getByRole('button',{name:'Save '+title+' to cloud',exact:true}).click();
+ await panel.getByText(title+' · revision 1',{exact:true}).waitFor();
  await enterBands();
  const workspace=page.getByRole('region',{name:'Your bands'});
  await workspace.getByLabel('New band name').fill('Mock orchestra');
@@ -141,12 +203,12 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await workspace.getByRole('button',{name:'Invite musician',exact:true}).click();
  await workspace.getByText(/Invite musician completed/).waitFor();
  await views.getByRole('button',{name:'My songs',exact:true}).click();
- await panel.getByRole('button',{name:'Publish Private mock song to band',exact:true}).click();
+ await panel.getByRole('button',{name:'Publish '+title+' to band',exact:true}).click();
  await workspace.getByRole('button',{name:'Publish independent copy'}).waitFor();
- assert.equal(await workspace.getByLabel('Personal cloud song').inputValue(),sourceId);
+ assert.equal(await workspace.getByLabel('Personal cloud song').inputValue(),source.id);
  await workspace.getByRole('button',{name:'Publish independent copy'}).click();
  await workspace.getByText('Publish song completed.',{exact:true}).waitFor();
- await workspace.getByRole('button',{name:'Add Private mock song to setlist draft',exact:true}).click();
+ await workspace.getByRole('button',{name:'Add '+title+' to setlist draft',exact:true}).click();
  await workspace.getByLabel('Setlist name').fill('Rehearsal');
  for(let n=0;n<1;n++){
   await workspace.getByLabel('Add published song').selectOption(songs[0].id);
@@ -210,6 +272,10 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await piece.getByLabel('Reference URL').nth(1).fill('https://open.spotify.com/track/example');
  await workspace.getByRole('button',{name:'Add break',exact:true}).click();
  await workspace.locator('.programme-entry').nth(2).getByLabel('Break duration (minutes)').fill('15');
+ await workspace.getByRole('button',{name:'Add piece without arrangement'}).click();
+ const announcement=workspace.locator('.programme-entry').nth(3);
+ await announcement.getByLabel('Entry type').selectOption('announcement');
+ await announcement.getByLabel('Title',{exact:true}).fill('Thank the musicians');
  // Dirty programme content must survive cancelling a replacement.
  const legacySet=workspace.locator('.band-row').filter({has:page.getByText('Rehearsal',{exact:true})});
  const bandSelect=workspace.getByLabel('Select band');
@@ -239,10 +305,42 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
  const programme=workspace.locator('.band-row').filter({has:page.getByText('Mixed programme',{exact:true})});
  await programme.getByText('View programme',{exact:true}).click();
- await programme.getByText('Reference vals',{exact:true}).waitFor();
+ await assertProgrammeRows(programme,mixedReview,[title,'Reference vals','Break','Thank the musicians']);
  assert.equal(await programme.getByRole('link',{name:/Original recording/}).getAttribute('href'),'https://www.youtube.com/watch?v=example');
  await programme.getByText('15 minute break',{exact:true}).waitFor();
  assert.equal(await programme.getByRole('button',{name:'Make available offline'}).count(),0,'Do not silently export incomplete mixed programmes');
+ const memberContext=await browser.newContext({serviceWorkers:'block'});
+ t.after(()=>memberContext.close());
+ await memberContext.route('**/*',handle);
+ const memberPage=await memberContext.newPage();
+ memberPage.setDefaultTimeout(12_000);
+ memberMissingPin=true;
+ await memberPage.goto(origin+'/#login='+memberToken);
+ await memberPage.getByRole('button',{name:'Confirm sign-in'}).click();
+ await memberPage.getByRole('button',{name:'Sign out'}).waitFor();
+ await memberPage.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
+ await memberPage.getByRole('navigation',{name:'Library views'}).getByRole('button',{name:'Bands & setlists'}).click();
+ const memberBands=memberPage.getByRole('region',{name:'Your bands'});
+ await memberBands.getByRole('button',{name:'Setlists',exact:true}).click();
+ const memberProgramme=memberBands.locator('.band-row').filter({has:memberPage.getByText('Mixed programme',{exact:true})});
+ await memberProgramme.getByText('View programme',{exact:true}).click();
+ const memberRows=memberProgramme.getByRole('listitem');
+ await memberRows.nth(0).getByText(title,{exact:true}).waitFor();
+ assert.equal(missingReview.expected.review.output.review.rows[0].action,'unavailable');
+ await memberRows.nth(0).getByText('Arrangement unavailable',{exact:true}).waitFor();
+ assert.equal(await memberRows.nth(0).getByRole('button',{name:/Open arrangement for/}).count(),0);
+ assert.equal(await memberProgramme.getByRole('button',{name:'Edit setlist',exact:true}).count(),0);
+ assert.equal(await memberBands.getByRole('button',{name:'Save setlist',exact:true}).count(),0);
+ assert.equal(snapshotRequests.filter(operation=>operation.isMember).length,0,'Programme inspection must not fetch snapshots');
+ memberMissingPin=false;
+ await memberBands.getByRole('button',{name:'Refresh bands and invitations'}).click();
+ await assertProgrammeRows(memberProgramme,mixedReview,[title,'Reference vals','Break','Thank the musicians']);
+ await memberProgramme.getByRole('button',{name:'Open arrangement for '+title,exact:true}).click();
+ await memberPage.getByRole('navigation',{name:'Main work areas'}).waitFor();
+ assert.deepEqual(snapshotRequests.filter(operation=>operation.isMember),[{isMember:true,path:'/api/v1/bands/'+band.id+'/songs/'+songs[0].id+'/snapshot'}]);
+ await memberPage.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
+ await memberPage.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
+ await memberPage.getByRole('region',{name:'Songs on this device'}).getByRole('button',{name:'arrange '+title,exact:true}).waitFor();
  // A successful explicit save establishes a clean baseline. Clean changes need no confirmation.
  await legacySet.getByRole('button',{name:'Edit setlist',exact:true}).click();
  assert.equal(await setName.inputValue(),'Rehearsal');
@@ -269,12 +367,15 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await enterAccount();
  await panel.getByRole('button',{name:'Sign out'}).click();
  await panel.getByText('Signed out.',{exact:true}).waitFor();
- assert.equal(await panel.getByText('Private mock song · revision 1').count(),0);
+ assert.equal(await panel.getByText(title+' · revision 1').count(),0);
  await panel.getByRole('textbox',{name:'Email'}).fill('test@example.test');
  await panel.getByRole('button',{name:'Request sign-in link'}).click();
  await panel.getByText('If this email has an invitation, a sign-in link may arrive shortly.').waitFor();
- assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages','/api/v1/auth/logout','/api/v1/auth/request']);
+ assert.deepEqual(calls.slice(-2),['/api/v1/auth/logout','/api/v1/auth/request']);
  await page.reload();
+ const homeBrand=page.getByRole('button',{name:'Tango Arranger home',exact:true});
+ await main.or(homeBrand).first().waitFor();
+ if(!await main.isVisible())await homeBrand.click();
  await enterAccount();
  await panel.getByRole('button',{name:'Request sign-in link'}).waitFor();
  assert.equal(await panel.getByRole('button',{name:'Confirm sign-in'}).count(),0);
