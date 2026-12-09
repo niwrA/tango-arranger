@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onBeforeUnmount,onMounted,ref,shallowRef} from 'vue';
+import {computed,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue';
 import JSZip from 'jszip';
 import {download} from './io';
 import {importOfflineSetlist,saveOfflineSetlist,listOfflineSetlists,type OfflineSetlistSummary} from './offlineSetlists';
@@ -7,7 +7,8 @@ import {cloudAccount as account} from './cloudAccount';
 import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parseSong,parseSetlist,musicalReferenceUrl,type ProgrammeEntry,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
 
-const emit=defineEmits<{offlineSaved:[]}>();
+const props=defineProps<{visible:boolean;openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
+const emit=defineEmits<{offlineSaved:[];publishSourceConsumed:[]}>();
 const offlineSets=shallowRef<OfflineSetlistSummary[]|null>(null);
 const bands=shallowRef<BandSummary[]|null>(null),invitations=shallowRef<BandInvitation[]>([]);
 const selected=ref(''),library=shallowRef<BandLibrary|null>(null),members=ref<BandMember[]>([]);
@@ -28,6 +29,8 @@ async function refreshOffline(){
  catch{if(!disposed)offlineSets.value=null;}
 }
 onMounted(()=>{void refreshOffline();});
+watch(()=>props.visible,visible=>{if(visible){void refreshOffline();if(!bands.value&&!busy.value)void refresh();}},{immediate:true});
+watch(()=>props.publishSourceId,id=>{if(id){sourceId.value=id;tab.value='repertoire';}},{immediate:true});
 function offlineStatus(set:BandSetlist){
  const revisions=offlineSets.value?.filter(item=>item.manifest.bandId===set.bandId&&item.manifest.setlistId===set.id).map(item=>item.manifest.revision);
  if(!revisions?.length)return '';
@@ -63,8 +66,19 @@ async function loadOverview(){
  bands.value=parseBands(b);invitations.value=parseInvitations(i);
  if(selected.value&&!bands.value.some(x=>x.id===selected.value)){selected.value='';library.value=null;members.value=[];}
 }
-function resetSet(){setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];addSongId.value='';editingRich.value=false;}
-async function loadBand(id:string,resetDraft=true){
+// Compare the editable content, not whether the editor has been opened.
+const setSnapshot=()=>JSON.stringify([setName.value,setEntries.value]);
+let savedSetSnapshot=setSnapshot();
+const hasUnsavedSet=()=>setSnapshot()!==savedSetSnapshot;
+function confirmReplaceSet(){
+ return !hasUnsavedSet()||window.confirm('Discard unsaved setlist changes? Choose Cancel to keep editing.');
+}
+function resetSet(){
+ setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];addSongId.value='';editingRich.value=false;
+ savedSetSnapshot=setSnapshot();
+}
+function newSet(){if(confirmReplaceSet())resetSet();}
+async function loadBand(id:string){
  if(!id)return;
  const loadLibrary=async()=>{
   try{return {data:await request('GetBandLibraryV2',{bandId:id}),rich:true};}
@@ -76,14 +90,17 @@ async function loadBand(id:string,resetDraft=true){
  const [l,m]=await Promise.all([loadLibrary(),request('GetBandMembers',{bandId:id})]);
  if(disposed||selected.value!==id)return;
  library.value=parseLibrary(l.data,id);members.value=parseMembers(m);supportsProgrammes.value=l.rich;
- if(resetDraft)resetSet();
+ if(props.publishSourceId){sourceId.value=props.publishSourceId;tab.value='repertoire';}
 }
-function chooseBand(id:string){
- if(busy.value||pending.value)return;
- selected.value=id;library.value=null;members.value=[];sourceId.value='';tab.value='repertoire';resetSet();
+function chooseBand(event:Event){
+ const select=event.target as HTMLSelectElement;
+ const id=select.value;
+ if(id===selected.value)return;
+ if(busy.value||pending.value||!confirmReplaceSet()){select.value=selected.value;return;}
+ selected.value=id;library.value=null;members.value=[];sourceId.value=props.publishSourceId;tab.value='repertoire';resetSet();
  if(id)void run(()=>loadBand(id));
 }
-async function refresh(){await run(async()=>{await loadOverview();if(selected.value)await loadBand(selected.value,false);});}
+async function refresh(){await run(async()=>{await loadOverview();if(!selected.value&&!hasUnsavedSet()&&bands.value?.length===1)selected.value=bands.value[0].id;if(selected.value)await loadBand(selected.value);});}
 async function sendPending(){
  const operation=pending.value;
  if(!operation)return;
@@ -93,18 +110,22 @@ async function sendPending(){
  if(type==='CreateBand'||type==='AcceptBandInvitation'){
   const band=parseBand(result);
   selected.value=band.id;library.value=null;members.value=[];resetSet();
- }else if(type==='PublishBandSong'){parseSong(result);}
- else if(type==='SaveBandSetlist'||type==='SaveBandProgramme'){const set=parseSetlist(result);setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;}
+ }else if(type==='PublishBandSong'){parseSong(result);sourceId.value='';emit('publishSourceConsumed');}
+ else if(type==='SaveBandSetlist'||type==='SaveBandProgramme'){
+  const set=parseSetlist(result);setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;
+  savedSetSnapshot=setSnapshot();
+ }
  pending.value=null;
  if(type==='CreateBand'){bandName.value='';founderRole.value='';}
  if(type==='InviteBandMember'){inviteEmail.value='';inviteName.value='';inviteMusicalRole.value='';}
  notice.value=operation.description+' completed.'+(type==='InviteBandMember'?' Email delivery is not guaranteed. The recipient can sign in to accept.':'');
  // A refresh failure must not make an acknowledged write appear unacknowledged.
- try{await loadOverview();if(selected.value)await loadBand(selected.value,false);}
+ try{await loadOverview();if(selected.value)await loadBand(selected.value);}
  catch{if(!disposed)notice.value+=' Refresh the workspace to see the latest state.';}
 }
 function mutate(type:BandCommandType,payload:object,description:string,revision?:number){
  if(pending.value||busy.value)return;
+ if((type==='CreateBand'||type==='AcceptBandInvitation')&&!confirmReplaceSet())return;
  pending.value={command:bandCommand(type,payload,revision),description};
  void run(sendPending);
 }
@@ -132,13 +153,20 @@ function publish(){
 function newEntry(publicationId:string|null=null):ProgrammeEntry{
  return {id:crypto.randomUUID(),title:publicationId?songTitle(publicationId):'',kind:'piece',publicationId,references:[],notes:null,rhythm:null,bpm:null,countInBy:null,countInMeasures:null,upbeatBeats:null,breakMinutes:null};
 }
+function addSongToDraft(song:BandSong){
+ if(!canPublish.value||busy.value||pending.value||setEntries.value.length>=100)return;
+ setEntries.value.push(newEntry(song.id));tab.value='setlists';
+ notice.value=setName.value.trim()?'Added to setlist draft: '+setName.value.trim()+'. Save the setlist to publish the change.':'Added to the unnamed setlist draft. Save the setlist to publish the change.';
+}
 function addPublishedSong(){
  if(!addSongId.value||setEntries.value.length>=100)return;
  setEntries.value.push(newEntry(addSongId.value));addSongId.value='';
 }
 function editSet(set:BandSetlist){
+ if(!confirmReplaceSet())return;
  setName.value=set.name;setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;
  setEntries.value=set.entries?JSON.parse(JSON.stringify(set.entries)) as ProgrammeEntry[]:set.songIds.map(id=>newEntry(id));
+ addSongId.value='';savedSetSnapshot=setSnapshot();
 }
 function moveSong(index:number,delta:number){
  const next=index+delta;
@@ -182,6 +210,7 @@ function referenceLabel(reference:{url:string;label:string|null}){
 function songTitle(id:string){return library.value?.songs.find(x=>x.id===id)?.title||'Unavailable publication';}
 function safeName(name:string){return name.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,100)||'tango';}
 async function fetchSong(song:BandSong){return account.downloadBandSong({bandId:song.bandId,songId:song.id,size:song.attachment.size,sha256:song.attachment.sha256},controller.signal);}
+function openSong(song:BandSong){void run(async()=>{const bytes=await fetchSong(song);if(!disposed)await props.openCopy(bytes);});}
 function downloadSong(song:BandSong){void run(async()=>{
  const bytes=await fetchSong(song);
  if(!disposed)download(bytes,safeName(song.title)+'.tango.zip');
@@ -231,7 +260,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
     <button type="button" class="secondary" @click="mutate('AcceptBandInvitation',{bandId:inv.bandId},'Accept invitation')">Accept invitation</button>
    </div>
    <label v-if="bands?.length">Select band
-    <select :value="selected" @change="chooseBand(($event.target as HTMLSelectElement).value)">
+    <select :value="selected" @change="chooseBand">
      <option value="">Choose band</option>
      <option v-for="band in bands" :key="band.id" :value="band.id">{{band.name}} · {{band.role}}</option>
     </select>
@@ -252,7 +281,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
     <legend>Published arrangements</legend>
     <div v-for="song in library.songs" :key="song.id" class="band-row">
      <span><strong>{{song.title}}</strong><small>Published {{new Date(song.publishedAt).toLocaleDateString()}}</small></span>
-     <button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
+     <button type="button" class="primary" @click="openSong(song)">Open local copy</button><button v-if="canPublish" type="button" class="secondary" :aria-label="'Add '+song.title+' to setlist draft'" @click="addSongToDraft(song)">Add to setlist</button><button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
     </div>
     <p v-if="!library.songs.length">No published songs yet.</p>
     <template v-if="canPublish">
@@ -325,7 +354,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
       <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push(newEntry())">Add piece without arrangement</button>
       <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="addBreak">Add break</button>
      </div>
-     <div class="band-actions"><button type="submit" class="secondary">Save setlist</button><button type="button" class="secondary" @click="resetSet">New setlist</button></div>
+     <div class="band-actions"><button type="submit" class="secondary">Save setlist</button><button type="button" class="secondary" @click="newSet">New setlist</button></div>
     </form>
    </fieldset>
    <fieldset v-else :disabled="busy||!!pending" class="band-fields">

@@ -106,27 +106,33 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  const page=await context.newPage();
  page.setDefaultTimeout(12_000);
  await page.goto(origin+'/#login='+token);
- const panel=page.getByRole('region',{name:'Personal cloud library'});
+ const panel=page.locator('.cloud-account-panel');
+ const main=page.getByRole('navigation',{name:'Workspace sections'});
+ const enterLibrary=()=>main.getByRole('button',{name:'Library',exact:true}).click();
+ const enterAccount=()=>main.getByRole('button',{name:/^(Account|Sign in)$/}).click();
  await panel.getByRole('button',{name:'Confirm sign-in'}).waitFor();
  assert.equal(new URL(page.url()).hash,'');
  assert.deepEqual(calls,[],'Navigation must not redeem the link');
  await panel.getByRole('button',{name:'Confirm sign-in'}).click();
- await panel.getByRole('button',{name:'Refresh cloud library'}).waitFor().catch(async error=>{
+ await panel.getByRole('button',{name:'Sign out'}).waitFor().catch(async error=>{
   throw new Error('Cloud confirmation failed; observed requests: '+JSON.stringify(calls)+'; status: '+(await panel.getByRole('status').allTextContents()).join(' | '),{cause:error});
  });
  await panel.getByText('Invite someone to Tango Arranger',{exact:true}).waitFor();
  assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages']);
- await panel.getByRole('button',{name:'Refresh cloud library'}).click();
+ await enterLibrary();
  await panel.getByText('Private mock song · revision 1').waitFor();
  assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages','/api/v1/messages']);
+ await enterAccount();
  await panel.getByText('Invite someone to Tango Arranger',{exact:true}).click();
  await panel.getByLabel('Invitee email').fill('independent@example.test');
  await panel.getByRole('button',{name:'Invite user',exact:true}).click();
  await panel.getByText('Invitation processed.',{exact:false}).waitFor();
+ await main.getByRole('button',{name:'Home',exact:true}).click();
  await page.getByRole('button',{name:'arrange Farol de papel',exact:true}).click();
  await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
- const save=panel.getByRole('button',{name:'Save current song as cloud copy'});
+ await enterLibrary();
+ const save=page.getByRole('button',{name:'Save '+title+' to cloud',exact:true});
  await save.waitFor();
  assert.equal(uploads.length,0,'Opening the song must not upload it');
  await save.click();
@@ -149,6 +155,12 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  const browserStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  assert.equal(browserStorage.includes(bearer),false);
  assert.equal(browserStorage.includes(token),false);
+ await panel.getByRole('button',{name:'Open cloud copy of '+title}).click();
+ await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
+ await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
+ await enterLibrary();
+ assert.equal(await page.locator('#home-songs').getByText(title,{exact:true}).count(),2,'Opening a cloud copy creates an independent local song');
+ await enterAccount();
  await panel.getByRole('button',{name:'Sign out'}).click();
  await panel.getByText('Signed out.',{exact:true}).waitFor();
  assert.equal(await panel.getByText('Invite someone to Tango Arranger',{exact:true}).count(),0);
@@ -159,6 +171,7 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  assert.deepEqual(calls.slice(-2),['/api/v1/auth/logout','/api/v1/auth/request']);
  await page.reload();
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
+ await enterAccount();
  await panel.getByRole('button',{name:'Request sign-in link'}).waitFor();
  assert.equal(await panel.getByRole('button',{name:'Confirm sign-in'}).count(),0);
 
@@ -170,13 +183,12 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await codeField.waitFor();
  assert.equal(await codeField.getAttribute('autocomplete'),'one-time-code');
  await page.reload();
- await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
  await codeField.fill('87654321');
  await panel.getByRole('button',{name:'Confirm code',exact:true}).click();
  await panel.getByText('That code didn’t work.',{exact:false}).waitFor();
  await codeField.fill('0123 4567');
  await panel.getByRole('button',{name:'Confirm code',exact:true}).click();
- await panel.getByRole('button',{name:'Refresh cloud library'}).waitFor();
+ await panel.getByRole('button',{name:'Sign out'}).waitFor();
  assert.equal(new URL(page.url()).hash,'');
  const codeStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  for(const secret of [emailCode,device,bearer])assert.ok(!codeStorage.includes(secret));

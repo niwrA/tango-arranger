@@ -89,6 +89,11 @@ async function submitCopy(active:CloudSession,operation:CloudCopyOperation){
   if(session!==active||copy!==operation)return;
   clearCopy();
   if(library.value!==null)library.value=[saved,...library.value.filter(song=>song.id!==saved.id)];
+  else {
+   // A first upload must not hide any other existing cloud songs.
+   try{const items=await client!.library(active);if(session===active)library.value=items;}
+   catch{/* Acknowledged upload remains saved; manual refresh is available. */}
+  }
   message.value='Independent cloud copy saved. Your local song is unchanged.';
  }catch(error){
   if(error instanceof CloudError&&error.status===401&&session===active)clearSession();
@@ -132,10 +137,10 @@ export const cloudAccount={
  });},
  retryCopy(){return run(async()=>{if(session&&copy)await submitCopy(session,copy);});},
  discardCopy(){if(!busy.value){clearCopy();message.value='Retry discarded locally. A previously submitted copy may still exist in the cloud library.';}},
- downloadComposition(song:CloudComposition,accept:(bytes:Blob)=>void){return run(async()=>{
+ downloadComposition(song:CloudComposition,accept:(bytes:Blob)=>void|Promise<void>,open=false){return run(async()=>{
   const bytes=await withSession((c,s)=>c.downloadComposition(s,song));
-  accept(bytes);
-  message.value='Verified cloud copy downloaded. Your local songs are unchanged.';
+  await accept(bytes);
+  message.value=open?'Opened an independent local copy. The cloud arrangement is unchanged.':'Verified cloud copy downloaded. Your local songs are unchanged.';
  });},
  inviteUser(email:string){return run(async()=>{
   if(!canInviteUser.value)return;

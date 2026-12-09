@@ -4,7 +4,7 @@ const path=require('node:path');
 const root=path.join(__dirname,'..');
 const vue=fs.readFileSync(path.join(root,'src/App.vue'),'utf8');
 const css=fs.readFileSync(path.join(root,'src/style.css'),'utf8');
-assert.match(vue,/class="brand brand-link"[^>]+@click="showHome"[^>]+aria-label="Tango Arranger home"/);
+assert.match(vue,/class="brand brand-link"[^>]+@click="showHome\(\)"[^>]+aria-label="Tango Arranger home"/);
 assert.match(vue,/@click="active='about'">About &amp; releases<\/button>/);
 assert.match(vue,/active==='about'/);
 assert.match(vue,/About &amp; releases/);
