@@ -5,7 +5,8 @@ export interface BandSummary {id:string;name:string;role:BandRole;musicalRole:st
 export interface BandSong {id:string;bandId:string;title:string;publishedAt:string;attachment:{attachmentId:string;size:number;sha256:string}}
 export type ProgrammeKind='piece'|'intermission'|'announcement';
 export interface MusicalReference {url:string;label:string|null}
-export interface ProgrammeEntry {id:string;title:string;kind:ProgrammeKind;publicationId:string|null;references:MusicalReference[];notes:string|null}
+export type ProgrammeRhythm='tango'|'vals'|'milonga'|'cortina'|'other';
+export interface ProgrammeEntry {id:string;title:string;kind:ProgrammeKind;publicationId:string|null;references:MusicalReference[];notes:string|null;rhythm:ProgrammeRhythm|null;bpm:number|null;countInBy:string|null;countInMeasures:number|null;upbeatBeats:number|null;breakMinutes:number|null}
 export interface BandSetlist {id:string;bandId:string;name:string;revision:number;songIds:string[];entries?:ProgrammeEntry[]}
 export interface BandLibrary {band:BandSummary;songs:BandSong[];setlists:BandSetlist[]}
 export interface BandMember {userId:string;role:BandRole;enabled:boolean;musicalRole:string|null;displayName:string|null}
@@ -52,7 +53,17 @@ export function parseProgrammeEntry(v:unknown):ProgrammeEntry{
   return {url,label:boundedLabel(reference.label,120)};
  });
  if(references.length>8)invalid();
- return {id:id(r.id),title:boundedLabel(r.title,250,true)!,kind,publicationId,references,notes:boundedLabel(r.notes,500)};
+ const rhythm=r.rhythm??null;
+ if(rhythm!==null&&rhythm!=='tango'&&rhythm!=='vals'&&rhythm!=='milonga'&&rhythm!=='cortina'&&rhythm!=='other')invalid();
+ const numeric=(value:unknown,min:number,max:number,whole=false):number|null=>{
+  if(value===null||value===undefined)return null;
+  if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max||(whole&&!Number.isInteger(value)))return invalid();
+  return value;
+ };
+ const bpm=numeric(r.bpm,20,400),countInMeasures=numeric(r.countInMeasures,0,8,true),upbeatBeats=numeric(r.upbeatBeats,0,12),breakMinutes=numeric(r.breakMinutes,1,240,true),countInBy=boundedLabel(r.countInBy,120);
+ if(upbeatBeats!==null&&upbeatBeats>=12)invalid();
+ if((kind!=='intermission'&&breakMinutes!==null)||(kind!=='piece'&&[rhythm,bpm,countInMeasures,upbeatBeats,countInBy].some(value=>value!==null)))invalid();
+ return {id:id(r.id),title:boundedLabel(r.title,250,true)!,kind,publicationId,references,notes:boundedLabel(r.notes,500),rhythm:rhythm as ProgrammeRhythm|null,bpm,countInBy,countInMeasures,upbeatBeats,breakMinutes};
 }
 export function parseSetlist(v:unknown):BandSetlist{
  const r=record(v),songIds=array(r.songIds,id);
