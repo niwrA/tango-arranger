@@ -1,3 +1,7 @@
+## Offline setlists (2026-12-09)
+
+- Import verified setlist ZIPs directly from Home, persist pinned publications separately from local edits, and navigate ordered songs in Practice/Perform without cloud requests. A rehearsal run creates independent editable local copies; original snapshots and repeated order remain intact. Browser acceptance pending.
+
 ## Optional band workspace (2026-12-09)
 
 - Development-only band creation, invitation acceptance, member management, immutable publication, ordered setlists and verified archive downloads. Direct offline setlist import and navigation remain outstanding. Production account and upload actions stay disabled. Mock browser acceptance and live Azure acceptance are separate gates.
