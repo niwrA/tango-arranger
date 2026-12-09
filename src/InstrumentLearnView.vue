@@ -68,6 +68,7 @@ import {practiceRecordingPulse,type PracticeRecordingClock} from './practiceReco
 
 const props=defineProps<{
  instrument:Instrument;songTitle:string;notes:Note[];beatsPerMeasure:number;totalMeasures:number;
+ navigationPending?:boolean;
  measures:ReadonlyArray<{section:string}>;
  initialMeasure:number;concertTranspose:number;referenceHz:number;bpm:number;display:PracticeDisplay;
  backingScore?:Partial<Record<Instrument,Note[]>>;
@@ -447,9 +448,23 @@ const feedbackRows=computed(()=>(takeResult.value?.rows??[]).filter(row=>
  feedbackFilter.value==='all'||row.kind!=='matched'||!row.pitchMatches));
 const takeClockAdjusted=computed(()=>Boolean(takeResult.value&&(
  Math.abs(takeResult.value.clock.offsetBeats)>.005||Math.abs(takeResult.value.clock.tempoScale-1)>.001)));
+// A take is transient until the musician explicitly exports it.
+const exportedTake=shallowRef<PracticeTakeExport|null>(null);
+const navigationRecording=computed(()=>takePreparing.value||takeBeat.value!==null||midiTimed.value);
 function exportTake(){
- if(takeExport.value)download(JSON.stringify(takeExport.value,null,2),'tango-arranger-practice-take.json','application/json');
+ const currentTake=takeExport.value;
+ if(!currentTake)return;
+ download(JSON.stringify(currentTake,null,2),'tango-arranger-practice-take.json','application/json');
+ exportedTake.value=currentTake;
 }
+// Parent navigation must call this before changing song or unmounting Practice,
+// including when the next setlist entry references the same arrangement.
+function confirmNavigation():boolean{
+ if(navigationRecording.value)return false;
+ return !takeExport.value||takeExport.value===exportedTake.value||
+  window.confirm('Leave this practice recording without exporting it? The unexported take will be lost.');
+}
+defineExpose({navigationRecording,confirmNavigation});
 const recordingClock=shallowRef<PracticeRecordingClock|null>(null);
 const takeAudioActive=ref(false);
 const beatBesideNotes=computed(()=>showGuide.value&&!takeAudioActive.value);
@@ -681,7 +696,7 @@ async function startTake(){
   if(wasRequesting)stopMicrophone();
   restart();return;
  }
- if(!targets.value.length||!microphoneSupported.value||busy.value||demoPlaying.value||midiTimed.value)return;
+ if(props.navigationPending||!targets.value.length||!microphoneSupported.value||busy.value||demoPlaying.value||midiTimed.value)return;
  const request=++takeRequest;
  autoTuner.value=false;
  feedbackOpen.value=false;
@@ -1037,7 +1052,7 @@ function finishMidiTimed(){
 }
 function startMidiTimed(){
  if(midiTimed.value){finishMidiTimed();return;}
- if(!midiPractice.value||!midiInputId.value||demoPlaying.value||takeBeat.value!==null||!midiTargets.value.length)return;
+ if(props.navigationPending||!midiPractice.value||!midiInputId.value||demoPlaying.value||takeBeat.value!==null||!midiTargets.value.length)return;
  clearMidiKeys();midiTimedNotes=[];midiTimedTargets=midiTargets.value;midiTimingResult.value='';
  midiTimedMsPerBeat=60000/props.bpm;
  midiTimedLength=(to.value-from.value+1)*props.beatsPerMeasure;
@@ -1324,7 +1339,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
        :disabled="takeBeat!==null||takePreparing||midiTimed||busy||demoPlaying&&!auditionPlaying" :aria-pressed="auditionPlaying"
        :aria-label="auditionPlaying?'Stop take audition':'Audition detected notes'" :title="auditionPlaying?'Stop take audition':'Audition detected notes (synthesized)'"
        @click="auditionTake"><AppIcon :name="auditionPlaying?'square':'music'"/></button>
-      <button v-if="microphoneSupported" type="button" class="secondary learn-record-toggle" :class="{'is-recording':takeBeat!==null||takePreparing}" :disabled="!targets.length||demoPlaying||midiTimed||busy&&!takePreparing" :aria-pressed="takeBeat!==null||takePreparing" :aria-label="takeBeat===null&&!takePreparing?'Record for feedback':'Cancel recording'" :title="takeBeat===null&&!takePreparing?'Record for feedback':'Cancel recording'" @click="startTake"><AppIcon :name="takeBeat===null&&!takePreparing?'record':'square'"/></button>
+      <button v-if="microphoneSupported" type="button" class="secondary learn-record-toggle" :class="{'is-recording':takeBeat!==null||takePreparing}" :disabled="navigationPending||!targets.length||demoPlaying||midiTimed||busy&&!takePreparing" :aria-pressed="takeBeat!==null||takePreparing" :aria-label="takeBeat===null&&!takePreparing?'Record for feedback':'Cancel recording'" :title="takeBeat===null&&!takePreparing?'Record for feedback':'Cancel recording'" @click="startTake"><AppIcon :name="takeBeat===null&&!takePreparing?'record':'square'"/></button>
       <button v-if="microphoneSupported" type="button" class="secondary learn-headphone-toggle" :class="{'primary':takeHeadphones}" :aria-pressed="takeHeadphones"
        :disabled="takeBeat!==null||takePreparing||busy" aria-label="Headphones" :title="takeHeadphones?'Turn off headphone output':'Enable audio cues with headphones'"
        @click="takeHeadphones=!takeHeadphones"><AppIcon name="headphones"/><span>Headphones</span></button>
