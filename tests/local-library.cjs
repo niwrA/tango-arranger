@@ -73,6 +73,7 @@ async function run(){
     overviewFocus:ref(0),noteLoopFrom:ref(1),noteLoopTo:ref(1),performanceView:ref('ensemble'),pickupBeats:ref(0),
     activityContext:()=>globals.savedContext, savedContext:{arrange:{tab:'notes',bar:8,instrument:'Violin I',range:[2,9]}},
     homePractise:inst=>{globals.resumedPractice=inst;},
+    cloudAccount:{pending:ref(false)},
   };
   await evaluateStartup(globals);
   assert.equal(globals.localSongId.value,second);

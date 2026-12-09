@@ -4,23 +4,33 @@ import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import JSZip from 'jszip';
 import {chromium} from 'playwright';
-import {createServer} from 'vite';
+import {build,preview} from 'vite';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
-test('Cloud account confirms a scrubbed link explicitly, saves and retries an explicit copy, and signs out', {timeout:120_000},async t=>{
+test('Cloud account confirms a scrubbed link explicitly, saves and retries an explicit copy, and signs out', {timeout:300_000},async t=>{
  const target='https://cloud-account.example.test';
  const token='A'.repeat(64),bearer='B'.repeat(64);
  const expiresAt=new Date(Date.now()+3600_000).toISOString();
- const old=process.env.VITE_BACKEND_ORIGIN;
- process.env.VITE_BACKEND_ORIGIN=target;
- t.after(()=>{if(old===undefined)delete process.env.VITE_BACKEND_ORIGIN;else process.env.VITE_BACKEND_ORIGIN=old;});
- const server=await createServer({server:{host:'localhost',port:0,strictPort:true}});
- t.after(()=>server.close());await server.listen();
+ // Exercise the same explicit opt-in in a production build, never the DEV shortcut.
+ const old=process.env.VITE_BACKEND_ORIGIN,oldEnabled=process.env.VITE_CLOUD_ACCOUNT_ENABLED;
+ process.env.VITE_BACKEND_ORIGIN=target;process.env.VITE_CLOUD_ACCOUNT_ENABLED='true';
+ t.after(()=>{
+  if(old===undefined)delete process.env.VITE_BACKEND_ORIGIN;else process.env.VITE_BACKEND_ORIGIN=old;
+  if(oldEnabled===undefined)delete process.env.VITE_CLOUD_ACCOUNT_ENABLED;else process.env.VITE_CLOUD_ACCOUNT_ENABLED=oldEnabled;
+ });
+ const outDir=await mkdtemp(join(tmpdir(),'tango-cloud-prod-'));
+ t.after(()=>rm(outDir,{recursive:true,force:true}));
+ await build({mode:'production',build:{outDir,emptyOutDir:true},logLevel:'error'});
+ const server=await preview({mode:'production',build:{outDir},preview:{host:'localhost',port:0,strictPort:true}});
+ t.after(()=>new Promise((resolve,reject)=>server.httpServer.close(e=>e?reject(e):resolve())));
  const origin='http://localhost:'+server.httpServer.address().port;
  const browser=await chromium.launch({
   ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})
  });
  t.after(()=>browser.close());
- const context=await browser.newContext({serviceWorkers:'block'});
+ const context=await browser.newContext({serviceWorkers:'block',acceptDownloads:true});
  t.after(()=>context.close());
  const calls=[], uploads=[], saves=[];
  const title='Farol de papel';
@@ -46,6 +56,11 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
    uploads.push({path:url.pathname,bytes});
    return route.fulfill({status:204,headers:cors});
   }
+  if(request.method()==='GET'){
+   assert.equal(headers.authorization,'Bearer '+bearer);
+   assert.equal(url.pathname,'/api/v1/compositions/'+saves.at(-1).compositionId+'/snapshot');
+   return route.fulfill({status:200,headers:cors,contentType:'application/zip',body:uploads.at(-1).bytes});
+  }
   assert.equal(request.method(),'POST');
   const body=request.postDataJSON();
   if(url.pathname.endsWith('/redeem')){
@@ -56,6 +71,11 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
   }
   assert.equal(headers.authorization,'Bearer '+bearer);
   if(url.pathname.endsWith('/logout'))return route.fulfill({status:204,headers:cors});
+  if(body.type==='GetAccountCapabilities')return json({correlationId:body.id,status:'ok',payload:{capabilities:['InviteUser']}});
+  if(body.type==='InviteUser'){
+   assert.deepEqual(body.payload,{email:'independent@example.test'});
+   return json({correlationId:body.id,status:'ok',payload:{status:'accepted'}});
+  }
   if(body.type==='SaveComposition'){
    saves.push(body);
    const upload=uploads.at(-1),attachment=body.payload.attachment;
@@ -65,6 +85,11 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
    assert.equal(attachment.sha256,createHash('sha256').update(upload.bytes).digest('hex'));
    if(saves.length===1)return route.abort();
    return json({correlationId:body.id,status:'ok',payload:{id:body.compositionId,title,revision:1,updatedAt:expiresAt,commandId:body.id,attachment}});
+  }
+  if(body.type==='GetComposition'){
+   const saved=saves.at(-1);
+   assert.equal(body.compositionId,saved.compositionId);
+   return json({correlationId:body.id,status:'ok',payload:{id:saved.compositionId,title,revision:1,updatedAt:expiresAt,attachment:saved.payload.attachment}});
   }
   assert.equal(body.type,'GetLibrary');
   return json({correlationId:body.id,status:'ok',payload:[{id:'00000000-0000-4000-8000-000000000001',title:'Private mock song',revision:1,updatedAt:expiresAt}]});
@@ -80,10 +105,15 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await panel.getByRole('button',{name:'Refresh cloud library'}).waitFor().catch(async error=>{
   throw new Error('Cloud confirmation failed; observed requests: '+JSON.stringify(calls)+'; status: '+(await panel.getByRole('status').allTextContents()).join(' | '),{cause:error});
  });
- assert.deepEqual(calls,['/api/v1/auth/redeem']);
+ await panel.getByText('Invite someone to Tango Arranger',{exact:true}).waitFor();
+ assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages']);
  await panel.getByRole('button',{name:'Refresh cloud library'}).click();
  await panel.getByText('Private mock song · revision 1').waitFor();
- assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages']);
+ assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages','/api/v1/messages']);
+ await panel.getByText('Invite someone to Tango Arranger',{exact:true}).click();
+ await panel.getByLabel('Invitee email').fill('independent@example.test');
+ await panel.getByRole('button',{name:'Invite user',exact:true}).click();
+ await panel.getByText('Invitation processed.',{exact:false}).waitFor();
  await page.getByRole('button',{name:'arrange Farol de papel',exact:true}).click();
  await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
@@ -101,12 +131,18 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  assert.equal(uploads[0].path,uploads[1].path);
  assert.deepEqual(uploads[0].bytes,uploads[1].bytes);
  assert.deepEqual(saves[0],saves[1]);
+ const download=page.waitForEvent('download');
+ await panel.getByRole('button',{name:'Download cloud copy of '+title}).click();
+ const file=await download;
+ assert.deepEqual(await readFile(await file.path()),uploads.at(-1).bytes);
+ await panel.getByText('Verified cloud copy downloaded.',{exact:false}).waitFor();
  assert.equal(await page.locator('#home-songs').getByText(title,{exact:true}).count(),1);
  const browserStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  assert.equal(browserStorage.includes(bearer),false);
  assert.equal(browserStorage.includes(token),false);
  await panel.getByRole('button',{name:'Sign out'}).click();
  await panel.getByText('Signed out.',{exact:true}).waitFor();
+ assert.equal(await panel.getByText('Invite someone to Tango Arranger',{exact:true}).count(),0);
  assert.equal(await panel.getByText('Private mock song · revision 1').count(),0);
  await panel.getByRole('textbox',{name:'Email'}).fill('test@example.test');
  await panel.getByRole('button',{name:'Request sign-in link'}).click();
