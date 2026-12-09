@@ -79,7 +79,10 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  await practiceNav.getByText('Finish or cancel recording to change songs.').waitFor();
  assert.equal(await next.isDisabled(),true);
  // Disabled native button cannot be activated by keyboard either.
+ // Blur the Record button first; otherwise Enter could intentionally cancel it.
+ await cancel.evaluate(button=>button.blur());
  await next.evaluate(button=>button.focus());
+ assert.equal(await next.evaluate(button=>document.activeElement===button),false);
  await page.keyboard.press('Enter');
  assert.equal(await cancel.isVisible(),true);
  await practiceNav.getByText('Offline rehearsal · 1/3').waitFor();
