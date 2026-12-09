@@ -6,7 +6,7 @@ import {exportProjectZip,download} from './io';
 import type {CloudComposition} from './cloudClient';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project}>();
-const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration}=account;
+const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration,canInviteUser}=account;
 function saveCurrentCopy(){
  if(!props.currentProject)return;
  const project=JSON.parse(JSON.stringify(props.currentProject)) as Project;
@@ -17,6 +17,12 @@ function downloadCopy(song:CloudComposition){
  void account.downloadComposition(song,bytes=>download(bytes,name+'-r'+song.revision+'.tango.zip'));
 }
 const email=ref('');
+const invitedEmail=ref('');
+async function inviteUser(){
+ const address=invitedEmail.value;
+ invitedEmail.value='';
+ await account.inviteUser(address);
+}
 async function requestLink(){
  const address=email.value;
  email.value='';
@@ -52,6 +58,14 @@ async function requestLink(){
     <p v-if="!library.length">Your cloud library is empty.</p>
     <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span>{{song.title}} · revision {{song.revision}}</span><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
    </template>
+   <details v-if="canInviteUser" :key="sessionGeneration" class="cloud-invite-user">
+    <summary>Invite someone to Tango Arranger</summary>
+    <p>Invite a new user without adding them to a band. They will receive access only after verifying their email.</p>
+    <form class="cloud-account-actions" @submit.prevent="inviteUser">
+     <label>Invitee email <input v-model="invitedEmail" type="email" required maxlength="254" :disabled="busy"/></label>
+     <button type="submit" class="secondary" :disabled="busy">Invite user</button>
+    </form>
+   </details>
    <CloudBandPanel :key="sessionGeneration"/>
   </template>
   <form v-else class="cloud-account-actions" @submit.prevent="requestLink">
@@ -65,6 +79,7 @@ async function requestLink(){
 
 <style scoped>
 .cloud-account-panel{margin-block:1rem}
+.cloud-invite-user{margin-block:1rem}.cloud-invite-user summary{cursor:pointer}
 .cloud-account-actions{display:flex;align-items:end;gap:.6rem;flex-wrap:wrap}
 .cloud-account-actions p{flex-basis:100%}
 .cloud-account-actions label{display:grid;gap:.25rem;flex:1;min-width:12rem}
