@@ -1,3 +1,9 @@
+## Accelerated cloud and band delivery (2026-12-09)
+
+- TA-CLOUD-01: optional reachability merged in #117. Preserve its delayed refocus retry and browser coverage.
+- TA-CLOUD-02/03: explicit sign-in, personal cloud list and copy, session-only stable retries. Prior #118/#119 code CI passed; superseded by this branch on current main.
+- TA-CLOUD-04: self-service band creation, verified invitation acceptance, role management, independent publication, ordered setlist editing and verified project/archive downloads. Backend #5 includes #4 and passed application/infra CI; real Azure deployment and end-to-end testing outstanding. Frontend implementation and mock transport/browser coverage on this branch. Downloaded archives require manual extraction/import; next increment directly imports a pinned offline setlist and integrates performance navigation. Automatic sync, durable account-scoped outbox, revision-aware personal updates, ownership transfer and deletion remain separate.
+
 ## Optional cloud integration (2026-12-09)
 
 - TA-CLOUD-01: carry the optional credential-free status indicator from PR #111 onto current main. Development backend infrastructure and HTTP liveness verified; live browser CORS/reachability, regression CI and merge remain pending. Local development opts in with an ignored environment file. Production remains unconfigured. Login, cloud library and durable synchronization are separate tasks.
