@@ -187,7 +187,7 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await workspace.locator('.programme-entry').nth(2).getByLabel('Break duration (minutes)').fill('15');
  await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
  await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
- const programme=workspace.locator('.band-row').filter({has:workspace.getByText('Mixed programme',{exact:true})});
+ const programme=workspace.locator('.band-row').filter({has:page.getByText('Mixed programme',{exact:true})});
  await programme.getByText('View programme',{exact:true}).click();
  await programme.getByText('Reference vals',{exact:true}).waitFor();
  assert.equal(await programme.getByRole('link',{name:/Original recording/}).getAttribute('href'),'https://www.youtube.com/watch?v=example');
