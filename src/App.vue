@@ -84,6 +84,7 @@ import MeasureRangeControl from './MeasureRangeControl.vue';
 import SectionRangePicker from './SectionRangePicker.vue';
 import BackendStatusDot from './BackendStatusDot.vue';
 import CloudAccountPanel from './CloudAccountPanel.vue';
+import {cloudAccount} from './cloudAccount';
 import MusicXmlMergeReview from './MusicXmlMergeReview.vue';
 import EnsembleImportReview from './EnsembleImportReview.vue';
 import CompleteScoreImportReview from './CompleteScoreImportReview.vue';
@@ -407,7 +408,7 @@ async function initializeLocalLibrary(){
     if(homeOpen.value)performanceMode.value=false;
     rememberOpenedSongId(localSongId.value);libraryReady.value=true;saveStatus.value='Autosave on · stored in this browser';
     libraryLoading.value=false;
-    if(localSongId.value)await restoreStartupActivity();
+    if(localSongId.value&&!cloudAccount.pending.value)await restoreStartupActivity();
   }catch(error){saveStatus.value=`Local storage unavailable: ${String(error)}`;message.value='Local autosave unavailable. Use Save .tango.json to keep a backup.';homeOpen.value=true;performanceMode.value=false;}
   finally{libraryLoading.value=false;}
 }
