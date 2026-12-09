@@ -41,7 +41,7 @@ test('Optional backend status is credential-free, non-blocking and reconnects', 
  await page.goto(origin);
  const dot=page.locator('.backend-status-dot');
  await page.locator('.backend-status-dot[data-state="available"]').waitFor({timeout:25_000});
- assert.match(await dot.getAttribute('aria-label'),/not signed in or synchronized/);
+ assert.match(await dot.getAttribute('aria-label'),/connectivity only/);
  assert.ok(calls>=1);
  await context.setOffline(true);
  await page.locator('.backend-status-dot[data-state="unavailable"]').waitFor();
