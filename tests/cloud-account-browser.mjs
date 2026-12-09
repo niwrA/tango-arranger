@@ -71,6 +71,11 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
   }
   assert.equal(headers.authorization,'Bearer '+bearer);
   if(url.pathname.endsWith('/logout'))return route.fulfill({status:204,headers:cors});
+  if(body.type==='GetAccountCapabilities')return json({correlationId:body.id,status:'ok',payload:{capabilities:['InviteUser']}});
+  if(body.type==='InviteUser'){
+   assert.deepEqual(body.payload,{email:'independent@example.test'});
+   return json({correlationId:body.id,status:'ok',payload:{status:'accepted'}});
+  }
   if(body.type==='SaveComposition'){
    saves.push(body);
    const upload=uploads.at(-1),attachment=body.payload.attachment;
@@ -100,10 +105,15 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await panel.getByRole('button',{name:'Refresh cloud library'}).waitFor().catch(async error=>{
   throw new Error('Cloud confirmation failed; observed requests: '+JSON.stringify(calls)+'; status: '+(await panel.getByRole('status').allTextContents()).join(' | '),{cause:error});
  });
- assert.deepEqual(calls,['/api/v1/auth/redeem']);
+ await panel.getByText('Invite someone to Tango Arranger',{exact:true}).waitFor();
+ assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages']);
  await panel.getByRole('button',{name:'Refresh cloud library'}).click();
  await panel.getByText('Private mock song · revision 1').waitFor();
- assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages']);
+ assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages','/api/v1/messages']);
+ await panel.getByText('Invite someone to Tango Arranger',{exact:true}).click();
+ await panel.getByLabel('Invitee email').fill('independent@example.test');
+ await panel.getByRole('button',{name:'Invite user',exact:true}).click();
+ await panel.getByText('Invitation processed.',{exact:false}).waitFor();
  await page.getByRole('button',{name:'arrange Farol de papel',exact:true}).click();
  await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
@@ -132,6 +142,7 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  assert.equal(browserStorage.includes(token),false);
  await panel.getByRole('button',{name:'Sign out'}).click();
  await panel.getByText('Signed out.',{exact:true}).waitFor();
+ assert.equal(await panel.getByText('Invite someone to Tango Arranger',{exact:true}).count(),0);
  assert.equal(await panel.getByText('Private mock song · revision 1').count(),0);
  await panel.getByRole('textbox',{name:'Email'}).fill('test@example.test');
  await panel.getByRole('button',{name:'Request sign-in link'}).click();
