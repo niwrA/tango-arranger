@@ -1,6 +1,6 @@
 import {readonly,ref,shallowRef} from 'vue';
 import {backendStatusUrl} from './backendAvailability';
-import {CloudClient,CloudError,consumeLoginFragment,type CloudSession,type CloudComposition} from './cloudClient';
+import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type CloudCopyOperation,type CloudSession,type CloudComposition} from './cloudClient';
 
 const origin=import.meta.env.VITE_BACKEND_ORIGIN;
 const client=origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
@@ -8,9 +8,12 @@ const busy=ref(false), pending=ref(false), expiresAt=ref<string|null>(null), mes
 const library=shallowRef<CloudComposition[]|null>(null);
 // Bearer and unredeemed link exist only in this module's memory, not browser storage or reactive state.
 let session:CloudSession|null=null, link:string|null=null;
+let copy:CloudCopyOperation|null=null;
+const pendingCopyTitle=ref<string|null>(null);
+function clearCopy(){copy=null;pendingCopyTitle.value=null;}
 let expiryTimer:ReturnType<typeof setTimeout>|undefined;
 function clearSession(){
- session=null;expiresAt.value=null;library.value=null;
+ session=null;expiresAt.value=null;library.value=null;clearCopy();
  if(expiryTimer!==undefined)clearTimeout(expiryTimer);
  expiryTimer=undefined;
 }
@@ -33,6 +36,9 @@ function explain(error:unknown):string{
   if(error.status===503)return 'Cloud sign-in or service is not currently enabled or available.';
   if(error.status===429)return 'Too many requests. Try again after at least a minute.';
   if(error.status===401)return 'This link or session is no longer valid. Request a new sign-in link.';
+  if(error.code==='invalid_snapshot_size')return 'Cloud copies must be between 1 byte and 4 MiB. Your local song is unchanged.';
+  if(error.code==='storage_quota_exceeded')return 'Cloud storage quota reached. Your local song is unchanged.';
+  if(error.status===409)return 'Cloud operation conflict. Refresh the cloud library before deciding what to do next.';
   if(error.code==='invalid_email')return 'Enter a valid email address.';
  }
  return 'The cloud request could not be completed. Your local projects are unaffected.';
@@ -44,8 +50,30 @@ async function run(action:()=>Promise<void>){
  catch(error){message.value=explain(error);}
  finally{busy.value=false;}
 }
+async function submitCopy(active:CloudSession,operation:CloudCopyOperation){
+ try{
+  const saved=await client!.saveCopy(active,operation);
+  if(session!==active||copy!==operation)return;
+  clearCopy();
+  if(library.value!==null)library.value=[saved,...library.value.filter(song=>song.id!==saved.id)];
+  message.value='Independent cloud copy saved. Your local song is unchanged.';
+ }catch(error){
+  if(error instanceof CloudError&&error.status===401&&session===active)clearSession();
+  throw error;
+ }
+}
 export const cloudAccount={
- configured:!!client,busy:readonly(busy),pending:readonly(pending),expiresAt:readonly(expiresAt),message:readonly(message),library:readonly(library),
+ configured:!!client,busy:readonly(busy),pending:readonly(pending),expiresAt:readonly(expiresAt),message:readonly(message),library:readonly(library),pendingCopyTitle:readonly(pendingCopyTitle),
+ saveCopy(title:string,createBytes:()=>Promise<Blob>){return run(async()=>{
+  const active=session;
+  if(!active||copy)return;
+  const operation=await prepareCloudCopy(title,await createBytes());
+  if(session!==active)return;
+  copy=operation;pendingCopyTitle.value=operation.title;
+  await submitCopy(active,operation);
+ });},
+ retryCopy(){return run(async()=>{if(session&&copy)await submitCopy(session,copy);});},
+ discardCopy(){if(!busy.value){clearCopy();message.value='Retry discarded locally. A previously submitted copy may still exist in the cloud library.';}},
  requestLink(email:string){return run(async()=>{
   await client!.requestLink(email);
   message.value='If this email has an invitation, a sign-in link may arrive shortly.';
