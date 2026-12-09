@@ -302,10 +302,10 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
       <details v-if="supportsProgrammes" :open="!entry.publicationId">
        <summary>Piece details &amp; musical references</summary>
        <label>Title<input v-model="entry.title" required maxlength="250"/></label>
-       <label>Entry type<select v-model="entry.kind" @change="changeKind(entry)"><option value="piece">Musical piece</option><option value="intermission">Intermission</option><option value="announcement">Announcement</option></select></label>
-       <label v-if="entry.kind==='piece'">Arrangement<select v-model="entry.publicationId"><option :value="null">No arrangement linked</option><option v-for="song in library.songs" :key="song.id" :value="song.id">{{song.title}} · {{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}</option></select></label>
+       <label>Entry type<select aria-label="Entry type" v-model="entry.kind" @change="changeKind(entry)"><option value="piece">Musical piece</option><option value="intermission">Intermission</option><option value="announcement">Announcement</option></select></label>
+       <label v-if="entry.kind==='piece'">Arrangement<select aria-label="Arrangement" v-model="entry.publicationId"><option :value="null">No arrangement linked</option><option v-for="song in library.songs" :key="song.id" :value="song.id">{{song.title}} · {{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}</option></select></label>
        <div v-if="entry.kind==='piece'" class="band-actions">
-        <label>Rhythm<select v-model="entry.rhythm"><option :value="null">Not specified</option><option value="tango">Tango</option><option value="vals">Vals</option><option value="milonga">Milonga</option><option value="cortina">Cortina</option><option value="other">Other</option></select></label>
+        <label>Rhythm<select aria-label="Rhythm" v-model="entry.rhythm"><option :value="null">Not specified</option><option value="tango">Tango</option><option value="vals">Vals</option><option value="milonga">Milonga</option><option value="cortina">Cortina</option><option value="other">Other</option></select></label>
         <label>BPM<input type="number" min="20" max="400" step="any" :value="entry.bpm??''" @input="numericField(entry,'bpm',$event)"/></label>
         <label>Count-in by<input v-model="entry.countInBy" maxlength="120" placeholder="Piano / name / conductor"/></label>
         <label>Count-in measures<input type="number" min="0" max="8" step="1" :value="entry.countInMeasures??''" @input="numericField(entry,'countInMeasures',$event)" placeholder="0 = none"/></label>
