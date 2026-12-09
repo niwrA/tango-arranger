@@ -57,7 +57,7 @@ test('Optional backend status is credential-free, non-blocking and reconnects', 
   assert.equal(calls,2,'One delayed probe recovers without another focus event');
  }
  await page.locator('.backend-status-dot[data-state="available"]').waitFor({timeout:25_000});
- assert.match(await dot.getAttribute('aria-label'),/not signed in or synchronized/);
+ assert.match(await dot.getAttribute('aria-label'),/connectivity only/);
  assert.ok(calls>=1);
  if(!live){
   await page.clock.fastForward(10_000);
