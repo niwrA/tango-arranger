@@ -87,7 +87,10 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  assert.equal(await cancel.isVisible(),true);
  await practiceNav.getByText('Offline rehearsal · 1/3').waitFor();
  const exportButton=dialog.getByRole('button',{name:'Export take JSON'});
- await exportButton.waitFor({timeout:60_000});
+ await dialog.getByRole('region',{name:'Feedback from your last recording'}).waitFor({timeout:60_000});
+ const reviewTools=dialog.locator('.learn-review-tools');
+ if(!await reviewTools.evaluate(el=>el.open))await reviewTools.locator('summary').click();
+ await exportButton.waitFor();
  await page.getByRole('button',{name:'Close recording results'}).click();
  assert.equal(await next.isEnabled(),true);
  // Entry 2 deliberately repeats the same published arrangement.
@@ -97,6 +100,7 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  assert.match(prompt,/unexported take/i);
  await practiceNav.getByText('Offline rehearsal · 1/3').waitFor();
  await dialog.getByRole('button',{name:'Show last recording'}).click();
+ if(!await reviewTools.evaluate(el=>el.open))await reviewTools.locator('summary').click();
  await exportButton.waitFor();
  const download=page.waitForEvent('download');
  await exportButton.click();
