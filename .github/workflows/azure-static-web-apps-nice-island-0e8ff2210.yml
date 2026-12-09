@@ -105,6 +105,7 @@ jobs:
           node tests/app-update.cjs
           node tests/backend-availability.cjs
           node tests/cloud-client.cjs
+          node tests/cloud-copy.cjs
 
   build_and_deploy_job:
     needs: [browser_test_job, regression_test_job]
