@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref} from 'vue';
-import type {Project} from './types';
+import type {Project} from './music';
 import {exportProjectZip} from './io';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project}>();
