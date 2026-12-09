@@ -8,7 +8,7 @@ import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parseSong,parseSetlist,musicalReferenceUrl,type ProgrammeEntry,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
 
 const props=defineProps<{visible:boolean;openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
-const emit=defineEmits<{offlineSaved:[]}>();
+const emit=defineEmits<{offlineSaved:[];publishSourceConsumed:[]}>();
 const offlineSets=shallowRef<OfflineSetlistSummary[]|null>(null);
 const bands=shallowRef<BandSummary[]|null>(null),invitations=shallowRef<BandInvitation[]>([]);
 const selected=ref(''),library=shallowRef<BandLibrary|null>(null),members=ref<BandMember[]>([]);
@@ -87,7 +87,7 @@ function chooseBand(id:string){
  selected.value=id;library.value=null;members.value=[];sourceId.value=props.publishSourceId;tab.value='repertoire';resetSet();
  if(id)void run(()=>loadBand(id));
 }
-async function refresh(){await run(async()=>{await loadOverview();if(selected.value)await loadBand(selected.value,false);});}
+async function refresh(){await run(async()=>{await loadOverview();if(!selected.value&&bands.value?.length===1)selected.value=bands.value[0].id;if(selected.value)await loadBand(selected.value,false);});}
 async function sendPending(){
  const operation=pending.value;
  if(!operation)return;
@@ -97,7 +97,7 @@ async function sendPending(){
  if(type==='CreateBand'||type==='AcceptBandInvitation'){
   const band=parseBand(result);
   selected.value=band.id;library.value=null;members.value=[];resetSet();
- }else if(type==='PublishBandSong'){parseSong(result);}
+ }else if(type==='PublishBandSong'){parseSong(result);sourceId.value='';emit('publishSourceConsumed');}
  else if(type==='SaveBandSetlist'||type==='SaveBandProgramme'){const set=parseSetlist(result);setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;}
  pending.value=null;
  if(type==='CreateBand'){bandName.value='';founderRole.value='';}
@@ -135,6 +135,11 @@ function publish(){
 }
 function newEntry(publicationId:string|null=null):ProgrammeEntry{
  return {id:crypto.randomUUID(),title:publicationId?songTitle(publicationId):'',kind:'piece',publicationId,references:[],notes:null,rhythm:null,bpm:null,countInBy:null,countInMeasures:null,upbeatBeats:null,breakMinutes:null};
+}
+function addSongToDraft(song:BandSong){
+ if(!canPublish.value||busy.value||pending.value||setEntries.value.length>=100)return;
+ setEntries.value.push(newEntry(song.id));tab.value='setlists';
+ notice.value='Added to the setlist draft. Save the setlist to publish the change.';
 }
 function addPublishedSong(){
  if(!addSongId.value||setEntries.value.length>=100)return;
@@ -257,7 +262,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
     <legend>Published arrangements</legend>
     <div v-for="song in library.songs" :key="song.id" class="band-row">
      <span><strong>{{song.title}}</strong><small>Published {{new Date(song.publishedAt).toLocaleDateString()}}</small></span>
-     <button type="button" class="primary" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
+     <button type="button" class="primary" @click="openSong(song)">Open local copy</button><button v-if="canPublish" type="button" class="secondary" :aria-label="'Add '+song.title+' to setlist draft'" @click="addSongToDraft(song)">Add to setlist</button><button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
     </div>
     <p v-if="!library.songs.length">No published songs yet.</p>
     <template v-if="canPublish">
