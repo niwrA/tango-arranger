@@ -1,0 +1,1641 @@
+{
+  "version": 1,
+  "name": "Tango Arranger — music library and programme core",
+  "terms": [
+    {
+      "id": "tango.MusicalWork",
+      "name": "MusicalWork",
+      "description": "Stable identity of a musical composition independent of any recording or score.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "workId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "composerCredits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "lyricistCredits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "genre": {
+            "enum": [
+              "tango",
+              "vals",
+              "milonga",
+              "cortina",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "workId",
+          "title",
+          "composerCredits",
+          "lyricistCredits",
+          "genre"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [
+        "Composition",
+        "Song"
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.Arrangement",
+      "name": "Arrangement",
+      "description": "An independently maintained interpretation of one work; arranger credits are not access grants.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "arrangementId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "arrangerCredits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "arrangementId",
+          "workId",
+          "name",
+          "arrangerCredits"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PartRoster",
+      "name": "PartRoster",
+      "description": "Explicit set of canonical, distinct part identities already resolved in a common vocabulary. An empty set is valid for a band with no assignments; an actual scored variant requires at least one part.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "partIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "partIds"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.RosterCoverage",
+      "name": "RosterCoverage",
+      "description": "Comparison of required score parts against assigned band parts; no inference of doubling, tacet parts or physical playability.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "exact",
+              "covered",
+              "missing"
+            ]
+          },
+          "missingPartIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "unusedPartIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "status",
+          "missingPartIds",
+          "unusedPartIds"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.Variant",
+      "name": "Variant",
+      "description": "Separately maintained roster/key/difficulty edition of an arrangement.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "arrangementId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "roster": {
+            "$ref": "urn:capability-studio:term:tango.PartRoster"
+          },
+          "derivedFrom": {
+            "anyOf": [
+              {
+                "$ref": "urn:capability-studio:term:tango.RevisionRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "variantId",
+          "arrangementId",
+          "name",
+          "roster",
+          "derivedFrom"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.RevisionRef",
+      "name": "RevisionRef",
+      "description": "Exact immutable revision of one variant; not a mutable head or a band grant.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "snapshotId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "variantId",
+          "revision",
+          "snapshotId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.RevisionRequest",
+      "name": "RevisionRequest",
+      "description": "Explicit request to commit a new immutable snapshot on a variant, based on a known head.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "newSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "variantId",
+          "expectedRevision",
+          "newSnapshotId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.RevisionOutcome",
+      "name": "RevisionOutcome",
+      "description": "Expected commit result, including domain rejection rather than a transport failure.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "committed",
+              "conflict",
+              "forbidden",
+              "invalid"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ActorRef",
+      "name": "ActorRef",
+      "description": "Identity obtained from a verified account context. This value is not proof of permission.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "actorId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.BandPublicationRef",
+      "name": "BandPublicationRef",
+      "description": "Exact immutable, authorized band publication pointing at an arrangement revision.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "bandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "publicationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "$ref": "urn:capability-studio:term:tango.RevisionRef"
+          }
+        },
+        "required": [
+          "bandId",
+          "publicationId",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PublicationRequest",
+      "name": "PublicationRequest",
+      "description": "Intent to share one immutable revision with a specified band.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "bandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "$ref": "urn:capability-studio:term:tango.RevisionRef"
+          },
+          "operationId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "bandId",
+          "revision",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PublicationOutcome",
+      "name": "PublicationOutcome",
+      "description": "Publication result; successful outcome contains the exact publication reference.",
+      "schema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "const": "published"
+              },
+              "publication": {
+                "$ref": "urn:capability-studio:term:tango.BandPublicationRef"
+              }
+            },
+            "required": [
+              "status",
+              "publication"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "enum": [
+                  "forbidden",
+                  "unavailable",
+                  "conflict"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.MusicalReference",
+      "name": "MusicalReference",
+      "description": "External listening or score reference; metadata, not media ownership or embedded playback.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^https://"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ProgrammeEntry",
+      "name": "ProgrammeEntry",
+      "description": "Stable occurrence in an ordered programme; the score is optional. Unspecified timing values are distinct from explicit zero.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "piece",
+              "intermission",
+              "announcement"
+            ]
+          },
+          "workId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publication": {
+            "anyOf": [
+              {
+                "$ref": "urn:capability-studio:term:tango.BandPublicationRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rhythm": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tango",
+                  "vals",
+                  "milonga",
+                  "cortina",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 20,
+                "maximum": 400
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countInBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countInMeasures": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "upbeatBeats": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 12
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "breakMinutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:capability-studio:term:tango.MusicalReference"
+            }
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "entryId",
+          "title",
+          "kind",
+          "workId",
+          "publication",
+          "rhythm",
+          "bpm",
+          "countInBy",
+          "countInMeasures",
+          "upbeatBeats",
+          "breakMinutes",
+          "references",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.EntryPlan",
+      "name": "EntryPlan",
+      "description": "Semantic requirements of a programme occurrence. A linked score is not a guarantee of download, permission or playable notes.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "score",
+              "instructions",
+              "break",
+              "announcement"
+            ]
+          },
+          "requiresSnapshot": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "requiresSnapshot"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.Programme",
+      "name": "Programme",
+      "description": "Ordered programme at one immutable revision, including entries without arrangements and intermissions.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "programmeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bandId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:capability-studio:term:tango.ProgrammeEntry"
+            }
+          }
+        },
+        "required": [
+          "programmeId",
+          "bandId",
+          "revision",
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PreparationOutcome",
+      "name": "PreparationOutcome",
+      "description": "Result of explicitly preparing a whole programme for disconnected use. Success covers metadata and all required immutable snapshots.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "prepared",
+              "unavailable",
+              "integrity-failed",
+              "forbidden"
+            ]
+          },
+          "programmeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "status",
+          "programmeId",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "tango.assessRosterCoverage",
+      "name": "Assess roster coverage",
+      "category": "Library / Arrangements",
+      "description": "Compare canonical required and available part identities without changing either roster.",
+      "input": [
+        {
+          "name": "required",
+          "type": "tango.PartRoster"
+        },
+        {
+          "name": "available",
+          "type": "tango.PartRoster"
+        }
+      ],
+      "output": [
+        {
+          "name": "coverage",
+          "type": "tango.RosterCoverage"
+        }
+      ],
+      "criteria": [
+        "Match by exact part identity, not merely instrument family or total count.",
+        "Return missing parts in required order and unused parts in available order.",
+        "Exact means both differences are empty; covered means no required part is missing but unused available parts exist; missing means at least one required part is absent.",
+        "Never infer suitability of a musician, substitute parts or change an arrangement."
+      ],
+      "scenarios": [
+        {
+          "name": "Same parts in different order",
+          "input": {
+            "required": {
+              "partIds": [
+                "Piano",
+                "Violin I"
+              ]
+            },
+            "available": {
+              "partIds": [
+                "Violin I",
+                "Piano"
+              ]
+            }
+          },
+          "expected": {
+            "coverage": {
+              "status": "exact",
+              "missingPartIds": [],
+              "unusedPartIds": []
+            }
+          }
+        },
+        {
+          "name": "Equal count, different assignment",
+          "input": {
+            "required": {
+              "partIds": [
+                "Violin I",
+                "Violin II"
+              ]
+            },
+            "available": {
+              "partIds": [
+                "Violin I",
+                "Bandoneon I"
+              ]
+            }
+          },
+          "expected": {
+            "coverage": {
+              "status": "missing",
+              "missingPartIds": [
+                "Violin II"
+              ],
+              "unusedPartIds": [
+                "Bandoneon I"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reduced ensemble with surplus musicians",
+          "input": {
+            "required": {
+              "partIds": [
+                "Piano",
+                "Violin I"
+              ]
+            },
+            "available": {
+              "partIds": [
+                "Piano",
+                "Violin I",
+                "Violin II"
+              ]
+            }
+          },
+          "expected": {
+            "coverage": {
+              "status": "covered",
+              "missingPartIds": [],
+              "unusedPartIds": [
+                "Violin II"
+              ]
+            }
+          }
+        },
+        {
+          "name": "No assigned musicians",
+          "input": {
+            "required": {
+              "partIds": [
+                "Piano",
+                "Violin II"
+              ]
+            },
+            "available": {
+              "partIds": []
+            }
+          },
+          "expected": {
+            "coverage": {
+              "status": "missing",
+              "missingPartIds": [
+                "Piano",
+                "Violin II"
+              ],
+              "unusedPartIds": []
+            }
+          }
+        },
+        {
+          "name": "No required parts",
+          "input": {
+            "required": {
+              "partIds": []
+            },
+            "available": {
+              "partIds": [
+                "Piano"
+              ]
+            }
+          },
+          "expected": {
+            "coverage": {
+              "status": "covered",
+              "missingPartIds": [],
+              "unusedPartIds": [
+                "Piano"
+              ]
+            }
+          }
+        }
+      ],
+      "effects": "none",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "b78eb6eb747f6977ad4b584ea4a7946e2aa4b314",
+          "path": "src/music.ts",
+          "symbol": "projectInstruments",
+          "note": "Existing project roster supplies canonical part labels; this new comparison contract is normative, not a claim of prior implementation."
+        }
+      ]
+    },
+    {
+      "id": "tango.classifyProgrammeEntry",
+      "name": "Classify programme entry",
+      "category": "Performance / Programme",
+      "description": "Determine what an occurrence requires independently of its presentation.",
+      "input": [
+        {
+          "name": "entry",
+          "type": "tango.ProgrammeEntry"
+        }
+      ],
+      "output": [
+        {
+          "name": "plan",
+          "type": "tango.EntryPlan"
+        }
+      ],
+      "criteria": [
+        "A piece with an exact publication requires that snapshot.",
+        "A piece without a publication remains valid and exposes instructions only.",
+        "Intermission and announcement entries never require a score.",
+        "Classification alone does not grant access or verify the snapshot exists."
+      ],
+      "scenarios": [
+        {
+          "name": "Scored piece",
+          "input": {
+            "entry": {
+              "entryId": "entry-example",
+              "title": "Example tango",
+              "kind": "piece",
+              "workId": "work-example",
+              "publication": {
+                "bandId": "band-example",
+                "publicationId": "publication-example",
+                "source": {
+                  "variantId": "variant-example",
+                  "revision": 3,
+                  "snapshotId": "snapshot-example"
+                }
+              },
+              "rhythm": "tango",
+              "bpm": null,
+              "countInBy": null,
+              "countInMeasures": null,
+              "upbeatBeats": null,
+              "breakMinutes": null,
+              "references": [],
+              "notes": null
+            }
+          },
+          "expected": {
+            "plan": {
+              "mode": "score",
+              "requiresSnapshot": true
+            }
+          }
+        },
+        {
+          "name": "Piece without arrangement",
+          "input": {
+            "entry": {
+              "entryId": "entry-example",
+              "title": "Example tango",
+              "kind": "piece",
+              "workId": "work-example",
+              "publication": null,
+              "rhythm": "tango",
+              "bpm": null,
+              "countInBy": null,
+              "countInMeasures": null,
+              "upbeatBeats": null,
+              "breakMinutes": null,
+              "references": [],
+              "notes": null
+            }
+          },
+          "expected": {
+            "plan": {
+              "mode": "instructions",
+              "requiresSnapshot": false
+            }
+          }
+        },
+        {
+          "name": "Planned intermission",
+          "input": {
+            "entry": {
+              "entryId": "entry-example",
+              "title": "Break",
+              "kind": "intermission",
+              "workId": null,
+              "publication": null,
+              "rhythm": null,
+              "bpm": null,
+              "countInBy": null,
+              "countInMeasures": null,
+              "upbeatBeats": null,
+              "breakMinutes": 15,
+              "references": [],
+              "notes": null
+            }
+          },
+          "expected": {
+            "plan": {
+              "mode": "break",
+              "requiresSnapshot": false
+            }
+          }
+        },
+        {
+          "name": "Spoken announcement",
+          "input": {
+            "entry": {
+              "entryId": "entry-example",
+              "title": "Introduction",
+              "kind": "announcement",
+              "workId": null,
+              "publication": null,
+              "rhythm": null,
+              "bpm": null,
+              "countInBy": null,
+              "countInMeasures": null,
+              "upbeatBeats": null,
+              "breakMinutes": null,
+              "references": [],
+              "notes": null
+            }
+          },
+          "expected": {
+            "plan": {
+              "mode": "announcement",
+              "requiresSnapshot": false
+            }
+          }
+        }
+      ],
+      "effects": "none",
+      "children": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.commitVariantRevision",
+      "name": "Commit variant revision",
+      "category": "Library / Arrangements",
+      "description": "Commit a new immutable snapshot only after authorization and base revision agreement.",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef"
+        },
+        {
+          "name": "request",
+          "type": "tango.RevisionRequest"
+        },
+        {
+          "name": "before",
+          "type": "tango.RevisionRef"
+        }
+      ],
+      "output": [
+        {
+          "name": "after",
+          "type": "tango.RevisionRef"
+        },
+        {
+          "name": "outcome",
+          "type": "tango.RevisionOutcome"
+        }
+      ],
+      "criteria": [
+        "Before state represents the authoritative current head, not an untrusted caller assertion.",
+        "A successful commit advances the same variant by one revision and retains all old snapshots.",
+        "A stale expected revision, invalid request or unauthorized actor leaves the head unchanged.",
+        "No other arrangement or roster variant changes."
+      ],
+      "scenarios": [],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "action": {
+        "effect": "Commit one immutable revision and advance its variant head atomically.",
+        "transitions": [
+          {
+            "resource": "Variant head",
+            "before": "before",
+            "after": "after",
+            "changesWhen": {
+              "source": {
+                "from": "external",
+                "key": "outcome"
+              },
+              "path": [
+                "status"
+              ],
+              "equals": "committed"
+            }
+          }
+        ],
+        "idempotency": "unspecified"
+      },
+      "openQuestions": [
+        "Define the stable command identity and retry receipt before implementing persistence; choose authorization and acquisition contracts separately."
+      ]
+    },
+    {
+      "id": "tango.publishArrangementRevision",
+      "name": "Publish arrangement revision",
+      "category": "Library / Bands",
+      "description": "Share an exact personal variant revision with a band by explicit authorized action.",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef"
+        },
+        {
+          "name": "request",
+          "type": "tango.PublicationRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.PublicationOutcome"
+        }
+      ],
+      "criteria": [
+        "Check current publisher authority in the destination band and source access independently.",
+        "Successful publication preserves its exact source revision and never changes earlier pins.",
+        "Repeated identical operation IDs do not create duplicate publications.",
+        "A denied or unavailable publication has no sharing effect."
+      ],
+      "scenarios": [],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "openQuestions": [
+        "Define band-owned revision lineage and whether source withdrawal affects new publication; preserve existing authorized offline copies under the agreed policy."
+      ]
+    },
+    {
+      "id": "tango.prepareProgrammeOffline",
+      "name": "Prepare programme offline",
+      "category": "Performance / Programme",
+      "description": "Explicitly prepare a whole immutable programme revision and all exact score resources for disconnected use.",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef"
+        },
+        {
+          "name": "programme",
+          "type": "tango.Programme"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.PreparationOutcome"
+        }
+      ],
+      "criteria": [
+        "Preserve order, stable entry IDs, instructions, links and breaks even when no score exists.",
+        "Validate access and exact integrity of each required snapshot before marking prepared.",
+        "No partial programme may be reported prepared; a failed preparation preserves prior offline versions.",
+        "External links remain metadata and do not imply offline streaming."
+      ],
+      "scenarios": [],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "openQuestions": [
+        "Define storage state ports, quota and atomic archive acceptance; mixed-programme preparation is not yet implemented."
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "tango.chooseVariant",
+      "name": "Assess a roster variant",
+      "goal": "Evaluate whether a selected arrangement's required parts match the available band parts.",
+      "roleIds": [
+        "arranger",
+        "publisher"
+      ],
+      "category": "Library / Arrangements",
+      "external": [
+        {
+          "name": "required",
+          "type": "tango.PartRoster"
+        },
+        {
+          "name": "available",
+          "type": "tango.PartRoster"
+        }
+      ],
+      "steps": [
+        {
+          "id": "evaluate",
+          "capability": "tango.assessRosterCoverage",
+          "bindings": {
+            "required": {
+              "from": "external",
+              "key": "required"
+            },
+            "available": {
+              "from": "external",
+              "key": "available"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "The user can identify exact coverage and missing or surplus parts without implicit adaptation."
+      ],
+      "scenarios": [
+        {
+          "name": "Same parts in different order",
+          "external": {
+            "required": {
+              "partIds": [
+                "Piano",
+                "Violin I"
+              ]
+            },
+            "available": {
+              "partIds": [
+                "Violin I",
+                "Piano"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "coverage": {
+                  "status": "exact",
+                  "missingPartIds": [],
+                  "unusedPartIds": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Equal count, different assignment",
+          "external": {
+            "required": {
+              "partIds": [
+                "Violin I",
+                "Violin II"
+              ]
+            },
+            "available": {
+              "partIds": [
+                "Violin I",
+                "Bandoneon I"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "coverage": {
+                  "status": "missing",
+                  "missingPartIds": [
+                    "Violin II"
+                  ],
+                  "unusedPartIds": [
+                    "Bandoneon I"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reduced ensemble with surplus musicians",
+          "external": {
+            "required": {
+              "partIds": [
+                "Piano",
+                "Violin I"
+              ]
+            },
+            "available": {
+              "partIds": [
+                "Piano",
+                "Violin I",
+                "Violin II"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "coverage": {
+                  "status": "covered",
+                  "missingPartIds": [],
+                  "unusedPartIds": [
+                    "Violin II"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No assigned musicians",
+          "external": {
+            "required": {
+              "partIds": [
+                "Piano",
+                "Violin II"
+              ]
+            },
+            "available": {
+              "partIds": []
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "coverage": {
+                  "status": "missing",
+                  "missingPartIds": [
+                    "Piano",
+                    "Violin II"
+                  ],
+                  "unusedPartIds": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No required parts",
+          "external": {
+            "required": {
+              "partIds": []
+            },
+            "available": {
+              "partIds": [
+                "Piano"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "coverage": {
+                  "status": "covered",
+                  "missingPartIds": [],
+                  "unusedPartIds": [
+                    "Piano"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.understandProgrammeEntry",
+      "name": "Understand the current programme entry",
+      "goal": "Distinguish a scored piece from a reference-only piece, break or announcement.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Performance / Programme",
+      "external": [
+        {
+          "name": "entry",
+          "type": "tango.ProgrammeEntry"
+        }
+      ],
+      "steps": [
+        {
+          "id": "evaluate",
+          "capability": "tango.classifyProgrammeEntry",
+          "bindings": {
+            "entry": {
+              "from": "external",
+              "key": "entry"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "Every valid entry has a semantic presentation mode and score-resource requirement."
+      ],
+      "scenarios": [
+        {
+          "name": "Scored piece",
+          "external": {
+            "entry": {
+              "entryId": "entry-example",
+              "title": "Example tango",
+              "kind": "piece",
+              "workId": "work-example",
+              "publication": {
+                "bandId": "band-example",
+                "publicationId": "publication-example",
+                "source": {
+                  "variantId": "variant-example",
+                  "revision": 3,
+                  "snapshotId": "snapshot-example"
+                }
+              },
+              "rhythm": "tango",
+              "bpm": null,
+              "countInBy": null,
+              "countInMeasures": null,
+              "upbeatBeats": null,
+              "breakMinutes": null,
+              "references": [],
+              "notes": null
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "plan": {
+                  "mode": "score",
+                  "requiresSnapshot": true
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Piece without arrangement",
+          "external": {
+            "entry": {
+              "entryId": "entry-example",
+              "title": "Example tango",
+              "kind": "piece",
+              "workId": "work-example",
+              "publication": null,
+              "rhythm": "tango",
+              "bpm": null,
+              "countInBy": null,
+              "countInMeasures": null,
+              "upbeatBeats": null,
+              "breakMinutes": null,
+              "references": [],
+              "notes": null
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "plan": {
+                  "mode": "instructions",
+                  "requiresSnapshot": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Planned intermission",
+          "external": {
+            "entry": {
+              "entryId": "entry-example",
+              "title": "Break",
+              "kind": "intermission",
+              "workId": null,
+              "publication": null,
+              "rhythm": null,
+              "bpm": null,
+              "countInBy": null,
+              "countInMeasures": null,
+              "upbeatBeats": null,
+              "breakMinutes": 15,
+              "references": [],
+              "notes": null
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "plan": {
+                  "mode": "break",
+                  "requiresSnapshot": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Spoken announcement",
+          "external": {
+            "entry": {
+              "entryId": "entry-example",
+              "title": "Introduction",
+              "kind": "announcement",
+              "workId": null,
+              "publication": null,
+              "rhythm": null,
+              "bpm": null,
+              "countInBy": null,
+              "countInMeasures": null,
+              "upbeatBeats": null,
+              "breakMinutes": null,
+              "references": [],
+              "notes": null
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "plan": {
+                  "mode": "announcement",
+                  "requiresSnapshot": false
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.publishToBand",
+      "name": "Publish a chosen revision",
+      "goal": "Explicitly share an exact arrangement revision into an authorized band's repertoire.",
+      "roleIds": [
+        "publisher"
+      ],
+      "category": "Library / Bands",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef"
+        },
+        {
+          "name": "request",
+          "type": "tango.PublicationRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "evaluate",
+          "capability": "tango.publishArrangementRevision",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "The exact selected revision becomes available to the destination band, or the operation is rejected without sharing."
+      ],
+      "scenarios": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.prepareProgramme",
+      "name": "Prepare a performance programme",
+      "goal": "Retain a complete selected programme revision for disconnected practice or performance.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Performance / Programme",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef"
+        },
+        {
+          "name": "programme",
+          "type": "tango.Programme"
+        }
+      ],
+      "steps": [
+        {
+          "id": "evaluate",
+          "capability": "tango.prepareProgrammeOffline",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "programme": {
+              "from": "external",
+              "key": "programme"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "The whole programme and every required score snapshot are usable offline, or preparation is explicitly rejected."
+      ],
+      "scenarios": [],
+      "status": "draft"
+    }
+  ],
+  "profiles": [],
+  "applications": [
+    {
+      "id": "tango.library",
+      "name": "Music library",
+      "description": "Manage musical works, arrangement variants and publication into bands.",
+      "journeys": [
+        "tango.chooseVariant",
+        "tango.publishToBand"
+      ],
+      "profiles": [],
+      "experience": "Find, evaluate and explicitly share musical material without tying the functional outcome to a channel.",
+      "status": "draft"
+    },
+    {
+      "id": "tango.programme",
+      "name": "Programme preparation",
+      "description": "Prepare and understand ordered musical programmes.",
+      "journeys": [
+        "tango.understandProgrammeEntry",
+        "tango.prepareProgramme"
+      ],
+      "profiles": [],
+      "experience": "Retain performance instructions and exact resources regardless of whether a piece has a score.",
+      "status": "draft"
+    }
+  ],
+  "roles": [
+    {
+      "id": "arranger",
+      "name": "Arranger",
+      "description": "Develop and compare musical arrangements."
+    },
+    {
+      "id": "publisher",
+      "name": "Band repertoire manager",
+      "description": "Prepare shared arrangements and programmes; role is a journey audience, not an authorization grant."
+    },
+    {
+      "id": "musician",
+      "name": "Musician",
+      "description": "Prepare and perform an ordered programme."
+    }
+  ],
+  "categories": [
+    "Library / Arrangements",
+    "Library / Bands",
+    "Performance / Programme"
+  ]
+}
