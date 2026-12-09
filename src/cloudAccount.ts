@@ -42,6 +42,7 @@ function explain(error:unknown):string{
   if(error.code==='invalid_snapshot_size')return 'Cloud copies must be between 1 byte and 4 MiB. Your local song is unchanged.';
   if(error.code==='storage_quota_exceeded')return 'Cloud storage quota reached. Your local song is unchanged.';
   if(error.status===409)return 'Cloud operation conflict. Refresh the cloud library before deciding what to do next.';
+  if(error.code==='attachment_mismatch')return 'Downloaded bytes did not match the saved arrangement. Nothing was saved. Refresh the cloud library and try again.';
   if(error.code==='invalid_email')return 'Enter a valid email address.';
  }
  return 'The cloud request could not be completed. Your local projects are unaffected.';
@@ -92,6 +93,11 @@ export const cloudAccount={
  });},
  retryCopy(){return run(async()=>{if(session&&copy)await submitCopy(session,copy);});},
  discardCopy(){if(!busy.value){clearCopy();message.value='Retry discarded locally. A previously submitted copy may still exist in the cloud library.';}},
+ downloadComposition(song:CloudComposition,accept:(bytes:Blob)=>void){return run(async()=>{
+  const bytes=await withSession((c,s)=>c.downloadComposition(s,song));
+  accept(bytes);
+  message.value='Verified cloud copy downloaded. Your local songs are unchanged.';
+ });},
  requestLink(email:string){return run(async()=>{
   await client!.requestLink(email);
   message.value='If this email has an invitation, a sign-in link may arrive shortly.';
