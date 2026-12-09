@@ -65,7 +65,7 @@ test('Cloud account confirms a scrubbed link explicitly, lists private songs and
  assert.equal(await panel.getByText('Private mock song · revision 1').count(),0);
  await panel.getByRole('textbox',{name:'Email'}).fill('test@example.test');
  await panel.getByRole('button',{name:'Request sign-in link'}).click();
- await panel.getByText('If this email has an invitation, a sign-in link may arrive shortly.').waitFor();
+ await panel.getByText('If sign-in is available for this email, a link may arrive shortly.').waitFor();
  assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages','/api/v1/auth/logout','/api/v1/auth/request']);
  await page.reload();
  await panel.getByRole('button',{name:'Request sign-in link'}).waitFor();
