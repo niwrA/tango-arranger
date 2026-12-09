@@ -1,3 +1,7 @@
+## Optional personal cloud account (2026-12-09)
+
+- Development-only configured backend: request an invitation-based sign-in link, explicitly confirm it after the URL fragment is cleared, list private cloud songs and sign out. Session credentials stay in memory; no local songs are transferred or modified. Real email and authorization acceptance are pending.
+
 ## Optional cloud availability (2026-12-09)
 
 - When explicitly configured, a small indicator beside Home reports cloud service reachability. Local editing remains independent; authentication, uploads and synchronization are not introduced. No backend origin is configured by default.
