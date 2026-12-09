@@ -12,6 +12,33 @@ const sessionGeneration=ref(0);
 const canInviteUser=ref(false);
 // Bearer and unredeemed link exist only in this module's memory, not browser storage or reactive state.
 let session:CloudSession|null=null, link:string|null=null;
+// The short-lived request secret can survive a reload in this same app session.
+// It cannot sign in by itself. Neither the emailed code nor the bearer is persisted.
+const codeRequestKey='tango-cloud-code-request-v1';
+type CodeRequest={device:string;expires:number};
+function readCodeRequest():CodeRequest|null{
+ if(!client)return null;
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(codeRequestKey)??'null');
+  if(saved&&typeof saved.device==='string'&&/^[0-9a-f]{64}$/.test(saved.device)&&
+    Number.isFinite(saved.expires)&&saved.expires>Date.now()&&saved.expires<=Date.now()+900_000)return saved;
+  sessionStorage.removeItem(codeRequestKey);
+ }catch{/* Restricted storage: the current page can still use the code. */}
+ return null;
+}
+let codeRequest=readCodeRequest();
+const codePending=ref(!!codeRequest);
+let codeTimer:ReturnType<typeof setTimeout>|undefined;
+function setCodeRequest(value:CodeRequest|null){
+ if(codeTimer!==undefined)clearTimeout(codeTimer);
+ codeRequest=value;codePending.value=!!value;
+ try{
+  if(value)sessionStorage.setItem(codeRequestKey,JSON.stringify(value));
+  else sessionStorage.removeItem(codeRequestKey);
+ }catch{/* The challenge is still available in memory. */}
+ if(value)codeTimer=setTimeout(()=>{if(codeRequest===value)setCodeRequest(null);},Math.max(0,value.expires-Date.now()));
+}
+if(codeRequest)setCodeRequest(codeRequest);
 let copy:CloudCopyOperation|null=null;
 const pendingCopyTitle=ref<string|null>(null);
 function clearCopy(){copy=null;pendingCopyTitle.value=null;}
@@ -81,8 +108,18 @@ async function withSession<T>(action:(client:CloudClient,session:CloudSession)=>
   throw error;
  }
 }
+async function finishSignIn(value:CloudSession){
+ setCodeRequest(null);
+ installSession(value);
+ // Older backends or failed capability requests never expose privileged actions.
+ try{
+  const capabilities=await withSession((c,s)=>c.accountCapabilities(s));
+  canInviteUser.value=capabilities.includes('InviteUser');
+ }catch{canInviteUser.value=false;}
+ if(session)message.value='Signed in on this app or tab. Local songs are unchanged.';
+}
 export const cloudAccount={
- configured:!!client,sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),canInviteUser:readonly(canInviteUser),
+ configured:!!client,codePending:readonly(codePending),sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),canInviteUser:readonly(canInviteUser),
  bandCommand(command:BandCommand,signal?:AbortSignal){return withSession((c,s)=>c.bandCommand(s,command,signal));},
  downloadBandSong(song:BandDownload,signal?:AbortSignal){return withSession((c,s)=>c.downloadBandSong(s,song,signal));},pending:readonly(pending),expiresAt:readonly(expiresAt),message:readonly(message),library:readonly(library),pendingCopyTitle:readonly(pendingCopyTitle),
  saveCopy(title:string,createBytes:()=>Promise<Blob>){return run(async()=>{
@@ -111,8 +148,32 @@ export const cloudAccount={
   }
  });},
  requestLink(email:string){return run(async()=>{
-  await client!.requestLink(email);
-  message.value='If this email has an invitation, a sign-in link may arrive shortly.';
+  const device=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+  const expires=Date.now()+900_000;
+  if(await client!.requestLink(email,undefined,device)){
+   setCodeRequest({device,expires});
+   message.value='If this email can sign in, you’ll receive a link and a code. Use the code here, or open the link in your browser.';
+  }else{
+   setCodeRequest(null);
+   message.value='If this email has an invitation, a sign-in link may arrive shortly.';
+  }
+ });},
+ restartCode(){if(!busy.value){setCodeRequest(null);message.value='';}},
+ confirmCode(value:string){return run(async()=>{
+  const code=value.replace(/[\s-]/g,'');
+  const active=codeRequest;
+  if(!active||active.expires<=Date.now()){
+   setCodeRequest(null);message.value='Request a new sign-in email first.';return;
+  }
+  if(!/^[0-9]{8}$/.test(code)){message.value='Enter the 8-digit code from your email.';return;}
+  try{await finishSignIn(await client!.redeemCode(active.device,code));}
+  catch(error){
+   if(error instanceof CloudError&&error.status===401){
+    message.value='That code didn’t work. Check it or request a new email if it expired or was already used.';
+    return;
+   }
+   throw error;
+  }
  });},
  dismissLink(){if(!busy.value){link=null;pending.value=false;}},
  confirmLink(){return run(async()=>{
@@ -121,13 +182,7 @@ export const cloudAccount={
   if(!token)return;
   // A new sign-in never silently mixes data from an earlier account.
   clearSession();
-  installSession(await client!.redeem(token));
-  // Older backends or failed capability requests never expose privileged actions.
-  try{
-   const capabilities=await withSession((c,s)=>c.accountCapabilities(s));
-   canInviteUser.value=capabilities.includes('InviteUser');
-  }catch{canInviteUser.value=false;}
-  if(session)message.value='Signed in for this tab. Local songs are unchanged.';
+  await finishSignIn(await client!.redeem(token));
  });},
  refreshLibrary(){return run(async()=>{
   const active=session;

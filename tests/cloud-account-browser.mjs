@@ -33,6 +33,8 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  const context=await browser.newContext({serviceWorkers:'block',acceptDownloads:true});
  t.after(()=>context.close());
  const calls=[], uploads=[], saves=[];
+ let codeEntry=false, device;
+ const emailCode='01234567';
  const title='Farol de papel';
  const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  await context.route('**/*',async route=>{
@@ -64,10 +66,17 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
   assert.equal(request.method(),'POST');
   const body=request.postDataJSON();
   if(url.pathname.endsWith('/redeem')){
-   assert.equal(headers.authorization,undefined);assert.deepEqual(body,{token});return json({token:bearer,expiresAt});
+   assert.equal(headers.authorization,undefined);
+   if(body.device!==undefined){
+    assert.equal(body.device,device);
+    if(body.code!==emailCode)return json({error:'invalid_or_expired_link'},401);
+   }else assert.deepEqual(body,{token});
+   return json({token:bearer,expiresAt});
   }
   if(url.pathname.endsWith('/request')){
-   assert.equal(headers.authorization,undefined);assert.equal(body.email,'test@example.test');return json({status:'accepted'},202);
+   assert.equal(headers.authorization,undefined);assert.equal(body.email,'test@example.test');
+   if(codeEntry){assert.match(body.device,/^[0-9a-f]{64}$/);device=body.device;}
+   return json({status:'accepted',...(codeEntry?{codeEntry:true}:{})},202);
   }
   assert.equal(headers.authorization,'Bearer '+bearer);
   if(url.pathname.endsWith('/logout'))return route.fulfill({status:204,headers:cors});
@@ -152,4 +161,23 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
  await panel.getByRole('button',{name:'Request sign-in link'}).waitFor();
  assert.equal(await panel.getByRole('button',{name:'Confirm sign-in'}).count(),0);
+
+ // Simulate the app that requested the email without following its link.
+ codeEntry=true;
+ await panel.getByRole('textbox',{name:'Email',exact:true}).fill('test@example.test');
+ await panel.getByRole('button',{name:'Request sign-in link'}).click();
+ const codeField=panel.getByRole('textbox',{name:'Sign-in code'});
+ await codeField.waitFor();
+ assert.equal(await codeField.getAttribute('autocomplete'),'one-time-code');
+ await page.reload();
+ await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
+ await codeField.fill('87654321');
+ await panel.getByRole('button',{name:'Confirm code',exact:true}).click();
+ await panel.getByText('That code didn’t work.',{exact:false}).waitFor();
+ await codeField.fill('0123 4567');
+ await panel.getByRole('button',{name:'Confirm code',exact:true}).click();
+ await panel.getByRole('button',{name:'Refresh cloud library'}).waitFor();
+ assert.equal(new URL(page.url()).hash,'');
+ const codeStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
+ for(const secret of [emailCode,device,bearer])assert.ok(!codeStorage.includes(secret));
 });
