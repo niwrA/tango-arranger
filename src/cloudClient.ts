@@ -2,6 +2,9 @@ import {backendStatusUrl} from './backendAvailability';
 
 export interface CloudSession {token:string;expiresAt:string}
 export interface CloudComposition {id:string;title:string;revision:number;updatedAt:string}
+export type BandCommandType='GetBands'|'GetBandInvitations'|'CreateBand'|'AcceptBandInvitation'|'GetBandLibrary'|'GetBandMembers'|'InviteBandMember'|'ChangeBandMember'|'PublishBandSong'|'SaveBandSetlist';
+export interface BandCommand {readonly id:string;readonly type:BandCommandType;readonly payload:object;readonly expectedRevision?:number}
+export interface BandDownload {bandId:string;songId:string;size:number;sha256:string}
 export interface CloudCopyOperation {readonly commandId:string;readonly compositionId:string;readonly attachmentId:string;readonly title:string;readonly bytes:Blob;readonly sha256:string}
 const maxSnapshotBytes=4*1024*1024;
 export async function prepareCloudCopy(title:string,bytes:Blob):Promise<CloudCopyOperation>{
@@ -98,6 +101,44 @@ export class CloudClient {
   const detail=record(reply.payload),attachment=record(detail.attachment);
   if(saved.id!==compositionId||saved.revision!==1||saved.title!==title||detail.commandId!==commandId||attachment.attachmentId!==attachmentId||attachment.size!==bytes.size||attachment.sha256!==sha256)throw new CloudError('invalid_response');
   return saved;
+ }
+ async bandCommand(session:CloudSession,command:BandCommand,signal?:AbortSignal):Promise<unknown>{
+  this.requireSession(session);
+  if(!uuidPattern.test(command.id))throw new CloudError('invalid_operation');
+  const reply=record(await (await this.post('messages',{...command,version:1},session.token,signal)).json());
+  if(reply.correlationId!==command.id||reply.status!=='ok')throw new CloudError('invalid_response');
+  return reply.payload;
+ }
+ async downloadBandSong(session:CloudSession,song:BandDownload,signal?:AbortSignal):Promise<Blob>{
+  this.requireSession(session);
+  if(!uuidPattern.test(song.bandId)||!uuidPattern.test(song.songId)||!Number.isSafeInteger(song.size)||song.size<1||song.size>maxSnapshotBytes||!tokenPattern.test(song.sha256))throw new CloudError('invalid_operation');
+  const timeout=new AbortController();
+  const cancel=()=>timeout.abort();
+  if(signal?.aborted)cancel();
+  signal?.addEventListener('abort',cancel,{once:true});
+  const timer=setTimeout(cancel,20_000);
+  try{
+   const url=new URL('/api/v1/bands/'+song.bandId+'/songs/'+song.songId+'/snapshot',this.origin);
+   const response=await this.send(url,{method:'GET',headers:{Authorization:'Bearer '+session.token},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:timeout.signal});
+   if(!response.ok)throw new CloudError('http_'+response.status,response.status);
+   const reader=response.body?.getReader();
+   if(!reader)throw new CloudError('invalid_response');
+   const bytes=new Uint8Array(song.size);
+   let offset=0;
+   try{
+    while(true){
+     const result=await reader.read();
+     if(result.done)break;
+     if(result.value.byteLength>bytes.byteLength-offset){await reader.cancel();throw new CloudError('invalid_snapshot_size');}
+     bytes.set(result.value,offset);offset+=result.value.byteLength;
+    }
+   }finally{reader.releaseLock();}
+   if(offset!==song.size)throw new CloudError('attachment_mismatch');
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+   if(hash!==song.sha256.toLowerCase()||timeout.signal.aborted)throw new CloudError('attachment_mismatch');
+   return new Blob([bytes],{type:'application/zip'});
+  }catch(error){if(error instanceof CloudError)throw error;throw new CloudError(timeout.signal.aborted?'cancelled_or_timed_out':'network_error');}
+  finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
  }
  async requestLink(email:string,signal?:AbortSignal):Promise<void>{
   const value=email.trim();

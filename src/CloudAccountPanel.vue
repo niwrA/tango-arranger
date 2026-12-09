@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import {ref} from 'vue';
+import CloudBandPanel from './CloudBandPanel.vue';
 import type {Project} from './music';
 import {exportProjectZip} from './io';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project}>();
-const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle}=account;
+const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration}=account;
 function saveCurrentCopy(){
  if(!props.currentProject)return;
  const project=JSON.parse(JSON.stringify(props.currentProject)) as Project;
@@ -46,6 +47,7 @@ async function requestLink(){
     <p v-if="!library.length">Your cloud library is empty.</p>
     <ul v-else><li v-for="song in library" :key="song.id">{{song.title}} · revision {{song.revision}}</li></ul>
    </template>
+   <CloudBandPanel :key="sessionGeneration"/>
   </template>
   <form v-else class="cloud-account-actions" @submit.prevent="requestLink">
    <label>Email <input v-model="email" type="email" autocomplete="email" required maxlength="254" :disabled="busy"/></label>

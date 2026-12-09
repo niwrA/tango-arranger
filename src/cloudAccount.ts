@@ -1,13 +1,13 @@
 import {readonly,ref,shallowRef} from 'vue';
 import {backendStatusUrl} from './backendAvailability';
-import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type CloudCopyOperation,type CloudSession,type CloudComposition} from './cloudClient';
+import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type BandCommand,type BandDownload,type CloudCopyOperation,type CloudSession,type CloudComposition} from './cloudClient';
 
 const origin=import.meta.env.VITE_BACKEND_ORIGIN;
-// Reachability may be enabled in production independently. Keep accounts and uploads
-// development-only until live Azure identity and private-storage acceptance is complete.
+// Accounts and uploads remain development-only pending live Azure acceptance.
 const client=import.meta.env.DEV&&origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
 const busy=ref(false), pending=ref(false), expiresAt=ref<string|null>(null), message=ref('');
 const library=shallowRef<CloudComposition[]|null>(null);
+const sessionGeneration=ref(0);
 // Bearer and unredeemed link exist only in this module's memory, not browser storage or reactive state.
 let session:CloudSession|null=null, link:string|null=null;
 let copy:CloudCopyOperation|null=null;
@@ -15,7 +15,7 @@ const pendingCopyTitle=ref<string|null>(null);
 function clearCopy(){copy=null;pendingCopyTitle.value=null;}
 let expiryTimer:ReturnType<typeof setTimeout>|undefined;
 function clearSession(){
- session=null;expiresAt.value=null;library.value=null;clearCopy();
+ session=null;expiresAt.value=null;library.value=null;clearCopy();sessionGeneration.value++;
  if(expiryTimer!==undefined)clearTimeout(expiryTimer);
  expiryTimer=undefined;
 }
@@ -64,8 +64,23 @@ async function submitCopy(active:CloudSession,operation:CloudCopyOperation){
   throw error;
  }
 }
+// The panel never receives bearer credentials. Reject any result from a superseded session.
+async function withSession<T>(action:(client:CloudClient,session:CloudSession)=>Promise<T>):Promise<T>{
+ const active=session;
+ if(!client||!active)throw new CloudError('expired_session',401);
+ try{
+  const result=await action(client,active);
+  if(session!==active)throw new CloudError('session_changed');
+  return result;
+ }catch(error){
+  if(error instanceof CloudError&&error.status===401&&session===active)clearSession();
+  throw error;
+ }
+}
 export const cloudAccount={
- configured:!!client,busy:readonly(busy),pending:readonly(pending),expiresAt:readonly(expiresAt),message:readonly(message),library:readonly(library),pendingCopyTitle:readonly(pendingCopyTitle),
+ configured:!!client,sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),
+ bandCommand(command:BandCommand,signal?:AbortSignal){return withSession((c,s)=>c.bandCommand(s,command,signal));},
+ downloadBandSong(song:BandDownload,signal?:AbortSignal){return withSession((c,s)=>c.downloadBandSong(s,song,signal));},pending:readonly(pending),expiresAt:readonly(expiresAt),message:readonly(message),library:readonly(library),pendingCopyTitle:readonly(pendingCopyTitle),
  saveCopy(title:string,createBytes:()=>Promise<Blob>){return run(async()=>{
   const active=session;
   if(!active||copy)return;
