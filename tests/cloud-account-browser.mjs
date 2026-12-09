@@ -50,7 +50,9 @@ test('Cloud account confirms a scrubbed link explicitly, lists private songs and
  assert.equal(new URL(page.url()).hash,'');
  assert.deepEqual(calls,[],'Navigation must not redeem the link');
  await panel.getByRole('button',{name:'Confirm sign-in'}).click();
- await panel.getByRole('button',{name:'Refresh cloud library'}).waitFor();
+ await panel.getByRole('button',{name:'Refresh cloud library'}).waitFor().catch(async error=>{
+  throw new Error('Cloud confirmation failed; observed requests: '+JSON.stringify(calls)+'; status: '+(await panel.getByRole('status').allTextContents()).join(' | '),{cause:error});
+ });
  assert.deepEqual(calls,['/api/v1/auth/redeem']);
  await panel.getByRole('button',{name:'Refresh cloud library'}).click();
  await panel.getByText('Private mock song · revision 1').waitFor();
