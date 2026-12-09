@@ -28,11 +28,17 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  const buffer=await zip.generateAsync({type:'nodebuffer',compression:'STORE'});
  const page=await context.newPage();page.setDefaultTimeout(20_000);
  await page.goto(origin);
+ const openOffline=async()=>{
+  await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
+  await page.getByRole('navigation',{name:'Library views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
+ };
+ await openOffline();
  const panel=page.getByRole('region',{name:'Offline setlists'});
  await panel.getByRole('button',{name:'Import setlist archive'}).waitFor();
  await panel.locator('input[type=file]').setInputFiles({name:'rehearsal.tango-setlist.zip',mimeType:'application/zip',buffer});
  await panel.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
  await page.reload();
+ await openOffline();
  await panel.getByText('Offline rehearsal',{exact:true}).waitFor();
  assert.equal(await panel.getByText(/Revision 2 · 3 songs/).count(),1);
  await panel.getByRole('button',{name:'Perform setlist'}).click();
@@ -48,6 +54,7 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  await nav.getByRole('button',{name:'Exit setlist'}).click();
  await nav.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
+ await openOffline();
  await panel.getByText('Offline rehearsal',{exact:true}).waitFor();
  assert.equal(await panel.getByText(/Revision 2 · 3 songs/).count(),1);
 
