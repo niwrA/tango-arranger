@@ -25,7 +25,8 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  t.after(()=>context.close());
  const calls=[],bandCalls=[];
  const sourceId='00000000-0000-4000-8000-000000000001';
- const bytes=Buffer.from('synthetic published portable ZIP');
+ const bytes=await readFile(new URL('../src/presets/mariposita.tango.zip',import.meta.url));
+ let corruptSnapshot=false;
  const sha256=createHash('sha256').update(bytes).digest('hex');
  let band=null,songs=[],setlists=[];
  const founder=randomUUID();
@@ -42,7 +43,7 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
   if(request.method()==='GET'){
    assert.equal(headers.authorization,'Bearer '+bearer);
    assert.equal(url.pathname,'/api/v1/bands/'+band.id+'/songs/'+songs[0].id+'/snapshot');
-   return route.fulfill({status:200,headers:cors,contentType:'application/zip',body:bytes});
+   return route.fulfill({status:200,headers:cors,contentType:'application/zip',body:corruptSnapshot?Buffer.alloc(bytes.length):bytes});
   }
   assert.equal(request.method(),'POST');
   const body=request.postDataJSON();
@@ -129,6 +130,19 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  assert.equal(manifest.songs[0].file,manifest.songs[1].file);
  assert.deepEqual(await zip.file(manifest.songs[0].file).async('nodebuffer'),bytes);
  assert.ok(bandCalls.includes('InviteBandMember')&&bandCalls.includes('SaveBandSetlist'));
+ const offline=page.getByRole('region',{name:'Offline setlists'});
+ corruptSnapshot=true;
+ await workspace.getByRole('button',{name:'Make available offline'}).click();
+ await workspace.getByText('Downloaded bytes did not match the published arrangement. Nothing was saved.').waitFor();
+ assert.equal(await offline.getByText('Rehearsal',{exact:true}).count(),0);
+ corruptSnapshot=false;
+ await workspace.getByRole('button',{name:'Make available offline'}).click();
+ await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
+ await offline.getByText('Rehearsal',{exact:true}).waitFor();
+ assert.equal(await offline.getByText(/Revision 1 · 2 songs/).count(),1);
+ await workspace.getByRole('button',{name:'Make available offline'}).click();
+ await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
+ assert.equal(await offline.getByText('Rehearsal',{exact:true}).count(),1);
  const browserStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  assert.equal(browserStorage.includes(bearer),false);
  assert.equal(browserStorage.includes(token),false);
@@ -142,4 +156,7 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await page.reload();
  await panel.getByRole('button',{name:'Request sign-in link'}).waitFor();
  assert.equal(await panel.getByRole('button',{name:'Confirm sign-in'}).count(),0);
+ await offline.getByText('Rehearsal',{exact:true}).waitFor();
+ await offline.getByRole('button',{name:'Perform setlist'}).click();
+ await page.getByRole('group',{name:'Offline setlist navigation'}).getByText('Rehearsal · 1/2').waitFor();
 });
