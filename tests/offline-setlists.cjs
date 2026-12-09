@@ -1,0 +1,40 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {webcrypto,createHash}=require('node:crypto');
+const JSZip=require('jszip');
+const {createDomainLoader}=require('./load-domain.cjs');
+const {DOMParser}=require('@xmldom/xmldom');
+const {importOfflineSetlist,parseOfflineManifest,decodeOfflineProject}=createDomainLoader({globals:{crypto:webcrypto,DOMParser}})('src/offlineSetlists.ts');
+const first='00000000-0000-4000-8000-000000000001',second='00000000-0000-4000-8000-000000000002';
+const bytes=fs.readFileSync('src/presets/mariposita.tango.zip');
+const song={id:first,title:'Mariposita',file:'mariposita.tango.zip',sha256:createHash('sha256').update(bytes).digest('hex')};
+const manifest={version:1,bandId:second,setlistId:first,name:'Rehearsal',revision:2,songs:[song,song]};
+async function archive(m=manifest,b=bytes,extra=false){
+ const zip=new JSZip();
+ zip.file('setlist.json',JSON.stringify(m));
+ zip.file(song.file,b);
+ if(extra)zip.file('unexpected.txt','not part of the setlist');
+ return new Blob([await zip.generateAsync({type:'nodebuffer',compression:'STORE'})]);
+}
+(async()=>{
+ assert.deepEqual(parseOfflineManifest(manifest),manifest);
+ assert.throws(()=>parseOfflineManifest({...manifest,songs:[{...song,file:'../mariposita.tango.zip'}]}),/filename/);
+ assert.throws(()=>parseOfflineManifest({...manifest,songs:[song,{...song,sha256:'0'.repeat(64)}]}),/Conflicting/);
+ assert.throws(()=>parseOfflineManifest({...manifest,songs:[song,{...song,id:second}]}),/same file/);
+ const file=await archive();
+ const parsed=await importOfflineSetlist(file);
+ assert.deepEqual(parsed.manifest,manifest);
+ assert.equal(Object.keys(parsed.snapshots).length,1);
+ assert.equal(parsed.id,(await importOfflineSetlist(file)).id);
+ const project=await decodeOfflineProject(parsed.snapshots[first]);
+ assert.equal(project.bars.length,80);
+ project.title='Local edit';
+ assert.notEqual((await decodeOfflineProject(parsed.snapshots[first])).title,'Local edit');
+ assert.notEqual(parsed.id,(await importOfflineSetlist(await archive({...manifest,revision:3}))).id);
+ await assert.rejects(importOfflineSetlist(await archive(manifest,Buffer.from('corrupt'))),/checksum/);
+ await assert.rejects(importOfflineSetlist(await archive(manifest,bytes,true)),/Unexpected/);
+ const tooLarge=new Uint8Array(4*1024*1024+1);
+ const bad={...song,sha256:createHash('sha256').update(tooLarge).digest('hex')};
+ await assert.rejects(importOfflineSetlist(await archive({...manifest,songs:[bad]},tooLarge)),/permitted size/);
+ console.log('Offline setlist: ordered repeats, immutable snapshots, idempotent imports, integrity and bounded extraction passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

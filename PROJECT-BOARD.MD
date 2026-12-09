@@ -1,6 +1,8 @@
 ## Optional cloud integration (2026-12-09)
 
-- TA-CLOUD-04: development-only band workspace on #120; backend #5 merged with application and infrastructure CI. Reconciled with main's personal cloud account/copy safeguards and retained independent browser retry coverage. Band browser acceptance and live Azure acceptance pending. Next: directly import pinned offline setlists and integrate Practice/Perform navigation.
+- TA-CLOUD-05: offline setlist archive validation, local IndexedDB persistence, explicit Practice/Perform start and previous/next navigation using independent local copies. Unit and browser tests committed; CI pending. No background sync or persistent run position. Follow-up: device testing, UI refinements and one-click band download/import.
+
+- TA-CLOUD-04: development-only band workspace on #120; backend #5 merged with application and infrastructure CI. Reconciled with main's personal cloud account/copy safeguards and retained independent browser retry coverage. Band browser acceptance passed in #120, merged; live Azure acceptance pending. Next: directly import pinned offline setlists and integrate Practice/Perform navigation.
 
 - TA-CLOUD-03: explicit new cloud copy from the current local project, 4 MiB limit, immutable bytes, staged attachment and correlated revision-1 receipt. Stable retry within the same tab session, not a durable outbox. Merged on main; live acceptance pending. Next: authenticated downloads as independent local copies, revision-aware updates, account identity and persistent outbox.
 

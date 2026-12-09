@@ -85,6 +85,8 @@ import SectionRangePicker from './SectionRangePicker.vue';
 import BackendStatusDot from './BackendStatusDot.vue';
 import CloudAccountPanel from './CloudAccountPanel.vue';
 import {cloudAccount} from './cloudAccount';
+import OfflineSetlistPanel from './OfflineSetlistPanel.vue';
+import {decodeOfflineProject,type OfflineSetlist} from './offlineSetlists';
 import MusicXmlMergeReview from './MusicXmlMergeReview.vue';
 import EnsembleImportReview from './EnsembleImportReview.vue';
 import CompleteScoreImportReview from './CompleteScoreImportReview.vue';
@@ -8316,6 +8318,64 @@ watch(localSongId,()=>{arrangementExtraParts.value=[];arrangementDraft.value=nul
 watch(active,tab=>{if(tab!=='arrange')arrangementDraft.value=null;});
 watch([homeOpen,performanceMode],([home,perform])=>{if(home||perform)cancelArrangementDraft();});
 const homeExamples=[{id:'__example_pequena_2__',title:'Pequeña 2',description:'Final variation'},{id:'__example_tigre_viejo__',title:'Tigre Viejo',description:'Bowed expression'},{id:'__example_mariposita__',title:'Mariposita',description:'Osvaldo Fresedo'},{id:'__example_hasta_siempre__',title:'Hasta Siempre Amor',description:'75 measures · 7 parts'},{id:'__example_la_melodia__',title:'La Melodia de Nuestros Adios',description:'Vocal C/D'},...guitarExamples];
+// A rehearsal run owns editable local copies, never the imported publication bytes.
+const activeSetlist=shallowRef<OfflineSetlist|null>(null);
+const setlistIndex=ref(0),setlistCopies=new Map<string,string>();
+const setlistOpening=ref(false);
+// InstrumentLearnView is inside a v-for; only the focused part is mounted.
+const setlistPracticeViews=ref<InstanceType<typeof InstrumentLearnView>[]>([]);
+const setlistRecordingActive=computed(()=>setlistPracticeViews.value.some(view=>view.navigationRecording));
+const setlistVisible=computed(()=>!!activeSetlist.value&&!homeOpen.value&&performanceMode.value&&
+ setlistCopies.get(activeSetlist.value.manifest.songs[setlistIndex.value]?.id)===localSongId.value);
+async function openOfflineSetlistSong(index:number,activity:'practice'|'perform',preferred?:Instrument){
+ const set=activeSetlist.value;
+ if(!set||index<0||index>=set.manifest.songs.length||homeBusy.value||!libraryReady.value)return;
+ // Check before stopping playback, changing a local copy or unmounting Practice.
+ if(setlistRecordingActive.value||setlistPracticeViews.value.some(view=>!view.confirmNavigation()))return;
+ const song=set.manifest.songs[index];
+ homeBusy.value=true;setlistOpening.value=true;homeError.value='';
+ try{
+  rememberActivity();stopPlayback();await flushAutosave();
+  let copyId=setlistCopies.get(song.id);
+  if(copyId){
+   const existing=await readLocalSong(copyId);
+   if(!existing){setlistCopies.delete(song.id);copyId=undefined;}
+   else if(localSongId.value!==copyId){localSongId.value=copyId;rememberOpenedSongId(copyId);selectProjectInEditor(existing);}
+  }
+  if(!copyId){
+   const bytes=set.snapshots[song.id];
+   if(!bytes)throw Error('Missing local published snapshot.');
+   const imported=await decodeOfflineProject(bytes);
+   await adoptLocalSong(imported);
+   setlistCopies.set(song.id,localSongId.value);
+  }
+  closePerformanceInstrument();performanceMode.value=false;await nextTick();
+  setlistIndex.value=index;
+  selectedBar.value=0;performanceBeat.value=0;
+  homeOpen.value=false;homePracticePick.value=false;
+  if(activity==='perform'){
+   performanceView.value='ensemble';performanceMode.value=true;
+   performanceBeat.value=pickupBeats.value?project.value.beats-pickupBeats.value:0;
+  }else if(preferred&&activeRoster.value.includes(preferred))await homePractise(preferred);
+  else{homeOpen.value=true;homePracticePick.value=true;}
+  rememberActivity();
+ }catch(error){homeError.value='Could not open offline setlist song: '+String(error);message.value=homeError.value;homeOpen.value=true;}
+ finally{setlistOpening.value=false;homeBusy.value=false;}
+}
+function startOfflineSetlist(set:OfflineSetlist,activity:'practice'|'perform'){
+ if(homeBusy.value||!libraryReady.value)return;
+ activeSetlist.value=set;setlistCopies.clear();setlistIndex.value=0;
+ void openOfflineSetlistSong(0,activity);
+}
+function stepOfflineSetlist(delta:number){
+ if(!setlistVisible.value)return;
+ const activity=currentActivity.value==='practice'?'practice':'perform';
+ void openOfflineSetlistSong(setlistIndex.value+delta,activity,activity==='practice'?(performanceExpandedInstrument.value||undefined):undefined);
+}
+function endOfflineSetlist(){activeSetlist.value=null;setlistCopies.clear();}
+watch(localSongId,id=>{
+ if(!setlistOpening.value&&activeSetlist.value&&setlistCopies.get(activeSetlist.value.manifest.songs[setlistIndex.value]?.id)!==id)endOfflineSetlist();
+});
 function showHome(){
  if(homeBusy.value)return;
  rememberActivity();
@@ -8383,6 +8443,12 @@ async function homePractise(inst:Instrument){
 <div ref="performanceShell" class="shell" :class="{'compact-help':compactHelp,'performance-stage-compact':performanceStageCompact,'performance-live':performanceMode,'is-home':homeOpen&&!newSongOpen}"><header class="app-topbar">
   <button class="brand brand-link" type="button" :disabled="homeBusy||libraryLoading" @click="showHome" aria-label="Tango Arranger home" title="Home"><span class="logo" aria-hidden="true">𝄞</span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span><span class="brand-label"><strong>Tango Arranger</strong><small :title="runningAppBuild||'Commit unavailable'">{{appDisplayBuild}}<BackendStatusDot/></small></span></button>
   <template v-if="!homeOpen && !libraryLoading && localSongId">
+  <div v-if="setlistVisible&&activeSetlist&&!performanceExpandedInstrument" class="offline-setlist-navigation" role="group" aria-label="Offline setlist navigation">
+   <span :title="activeSetlist.manifest.name">{{activeSetlist.manifest.name}} · {{setlistIndex+1}}/{{activeSetlist.manifest.songs.length}}</span>
+   <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex===0" @click="stepOfflineSetlist(-1)" aria-label="Previous setlist song">←</button>
+   <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex>=activeSetlist.manifest.songs.length-1" @click="stepOfflineSetlist(1)" aria-label="Next setlist song">→</button>
+   <button type="button" class="secondary" :disabled="homeBusy" @click="endOfflineSetlist" aria-label="Exit setlist">×</button>
+  </div>
   
   <div v-if="performanceMode" class="performance-topbar-song-title" :title="project.title||'Untitled tango'"><span>{{performanceShortTitle}}</span><small class="title-build" :title="runningAppBuild||'Commit unavailable'" :aria-label="'Build commit '+appDisplayBuild">{{appDisplayBuild}}</small></div>
   <div class="topbar-group topbar-playback transport-bar" role="group" aria-label="Arrangement playback">
@@ -8639,6 +8705,7 @@ async function homePractise(inst:Instrument){
     <article class="editor home-activity-card"><div class="home-activity-heading"><span class="home-activity-icon"><AppIcon name="presentation"/></span><div><h2>Perform</h2><p>Play with the stage display.</p></div></div><div class="home-actions"><button v-if="localSongId" class="primary" :disabled="homeBusy" aria-describedby="home-current-song-name" @click="homeChooseSong(localSongId,'perform')">Open stage <AppIcon name="play"/></button><a class="home-other-song" href="#home-songs">Choose another song</a></div></article>
    </div>
    <CloudAccountPanel :current-project="localSongId ? project : undefined"/>
+   <OfflineSetlistPanel :disabled="homeBusy||!libraryReady" @open="startOfflineSetlist"/>
    <section id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">Your songs</h2><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><div v-for="song in localSongs" :key="song.id" class="home-song-row"><div><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></section>
    <section class="editor"><h2>Explore example songs</h2><p>Open an independent editable copy. The built-in original stays unchanged.</p><div v-for="song in homeExamples" :key="song.id" class="home-song-row"><div><strong>{{song.title}}</strong><small>{{song.description}}</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></section>
    <details class="editor"><summary>Getting started</summary><p>Start with an example to listen to a complete arrangement. Arrange lets you edit melody, harmony, orchestration and individual notes. Practice opens instrument learning, and Perform opens the stage display. Your songs are saved in this browser; export a portable backup to move them to another device.</p></details>
@@ -8716,6 +8783,13 @@ async function homePractise(inst:Instrument){
        <header class="instrument-focus-header">
          <div class="instrument-focus-title"><button class="focus-home-brand" type="button" @click="showHome" aria-label="Tango Arranger home" title="Tango Arranger home"><span class="focus-brand-label">Tango Arranger <small>{{appDisplayBuild}}</small></span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span></button><small class="focus-title-line"><span>{{instrumentLearnMode?'Practice':'Instrument focus'}} · {{project.title||'Untitled tango'}}</span></small><h2>{{part.display}} <span>{{part.role}}</span></h2></div>
          <div class="instrument-focus-toolbar">
+           <div v-if="setlistVisible&&activeSetlist" class="offline-setlist-navigation" role="group" aria-label="Offline setlist navigation">
+   <span :title="activeSetlist.manifest.name">{{activeSetlist.manifest.name}} · {{setlistIndex+1}}/{{activeSetlist.manifest.songs.length}}</span>
+   <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex===0" @click="stepOfflineSetlist(-1)" aria-label="Previous setlist song">←</button>
+   <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex>=activeSetlist.manifest.songs.length-1" @click="stepOfflineSetlist(1)" aria-label="Next setlist song">→</button>
+   <button type="button" class="secondary" :disabled="homeBusy" @click="endOfflineSetlist" aria-label="Exit setlist">×</button>
+   <small v-if="setlistRecordingActive" role="status">Finish or cancel recording to change songs.</small>
+  </div>
            <div v-if="!instrumentLearnMode&&!performanceFreePlay" class="instrument-focus-mode-switch" role="group" :aria-label="part.display+' view'">
              <button type="button" :class="{selected:!focusShowsScore&&cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&cardShowsDiagram(part.inst)" @click="performanceScoreView='off';setPerformanceCardMode(part.inst,'diagram')">Diagram</button>
              <button type="button" :class="{selected:performanceScoreView==='score'}" :aria-pressed="performanceScoreView==='score'" @click="performanceScoreView='score'">Score</button>
@@ -8785,7 +8859,7 @@ async function homePractise(inst:Instrument){
          <div class="instrument-focus-harmony"><small>Current chord</small><strong>{{performanceHarmony.chord||'–'}}</strong><span v-if="roleCueHarmony.chord&&roleCueHarmony.chord!=='—'">Next {{roleCueHarmony.chord}}</span></div>
        </div>
        <div class="instrument-focus-content" :class="{'instrument-focus-learn-content':instrumentLearnMode,'instrument-focus-score-content':!instrumentLearnMode&&focusShowsScore}">
-         <InstrumentLearnView v-if="instrumentLearnMode" :instrument="part.inst" :notes="practiceScore[part.inst]??[]" :backing-score="practiceScore" :project="project" :audio-engine="audioEngine" :resolve-technique="(note)=>resolveNoteStringTechnique(part.inst,note,violinTechnique(part.inst,Math.floor(note.start/project.beats)))" :song-title="project.title" :beats-per-measure="project.beats" :total-measures="project.bars.length" :initial-measure="resumedPracticeMeasure??performanceBar+1" :initial-practice-range="resumedPracticeRange" :initial-practice-measure="resumedPracticeMeasure" :measures="project.bars" :reference-hz="tuningReferenceFor(project,part.inst)" :concert-transpose="project.transposeSemitones??0" :bpm="effectivePlaybackBpm" :display="practiceDisplay" :grand-staff="partUsesGrandStaff(project,part.inst,score[part.inst]??[])" :staff-split="pianoSplit" @update:display="practiceDisplay=$event;rememberActivity()" @update:context="rememberPracticeContext" @exit="exitInstrumentLearn">
+         <InstrumentLearnView v-if="instrumentLearnMode" :instrument="part.inst" :notes="practiceScore[part.inst]??[]" ref="setlistPracticeViews" :navigation-pending="setlistOpening" :backing-score="practiceScore" :project="project" :audio-engine="audioEngine" :resolve-technique="(note)=>resolveNoteStringTechnique(part.inst,note,violinTechnique(part.inst,Math.floor(note.start/project.beats)))" :song-title="project.title" :beats-per-measure="project.beats" :total-measures="project.bars.length" :initial-measure="resumedPracticeMeasure??performanceBar+1" :initial-practice-range="resumedPracticeRange" :initial-practice-measure="resumedPracticeMeasure" :measures="project.bars" :reference-hz="tuningReferenceFor(project,part.inst)" :concert-transpose="project.transposeSemitones??0" :bpm="effectivePlaybackBpm" :display="practiceDisplay" :grand-staff="partUsesGrandStaff(project,part.inst,score[part.inst]??[])" :staff-split="pianoSplit" @update:display="practiceDisplay=$event;rememberActivity()" @update:context="rememberPracticeContext" @exit="exitInstrumentLearn">
            <template #score="{from,to,measure,expected,completed,playing,feedbackProgress,feedbackState,setRange}">
              <ScorePreview :project="project" :score="practiceScore" :instrument="part.inst" :from-measure="from" :to-measure="to" :active-measure="measure" :selected-note="expected" :completed-notes="completed" :playing-notes="playing" :feedback-progress="feedbackProgress" :feedback-state="feedbackState" expanded follow-measure :interactive="false" @range="setRange" @edit-range="(first,last)=>editScoreRange(part.inst,first,last,[from,to],measure)" />
            </template>
@@ -11825,6 +11899,8 @@ async function homePractise(inst:Instrument){
  .instrument-focus-panel.is-learning .instrument-focus-title{flex:1 1 100%}
  .instrument-focus-panel.is-learning .instrument-focus-toolbar,.instrument-focus-learn-controls{flex:1 1 auto;justify-content:flex-start}
 }
+
+.offline-setlist-navigation{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;min-width:0}.offline-setlist-navigation span{max-width:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem}.offline-setlist-navigation button{min-width:2.5rem;min-height:2.5rem}.offline-setlist-navigation small{flex-basis:100%}.instrument-focus-toolbar .offline-setlist-navigation{max-width:100%}
 </style>
 
 <style scoped>
