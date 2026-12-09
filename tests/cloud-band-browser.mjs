@@ -56,6 +56,7 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
   assert.equal(headers.authorization,'Bearer '+bearer);
   if(url.pathname.endsWith('/logout'))return route.fulfill({status:204,headers:cors});
   const reply=payload=>json({correlationId:body.id,status:'ok',payload});
+  if(body.type==='GetAccountCapabilities')return reply({capabilities:[]});
   if(body.type==='GetLibrary')return reply([{id:sourceId,title:'Private mock song',revision:1,updatedAt:expiresAt}]);
   bandCalls.push(body.type);
   switch(body.type){
@@ -103,6 +104,7 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await workspace.getByLabel('Your musical assignment').fill('Violin I');
  await workspace.getByRole('button',{name:'Create band',exact:true}).click();
  await workspace.getByText('Create band completed.',{exact:true}).waitFor();
+ assert.equal(await panel.getByText('Invite someone to Tango Arranger',{exact:true}).count(),0,'Band admin is not an application inviter');
  await workspace.getByRole('button',{name:'Members',exact:true}).click();
  await workspace.getByLabel('Email',{exact:true}).fill('musician@example.test');
  await workspace.locator('form').filter({has:page.getByRole('button',{name:'Invite musician',exact:true})}).getByLabel('Musical assignment').fill('Violin II');
