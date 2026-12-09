@@ -3,8 +3,9 @@ import {backendStatusUrl} from './backendAvailability';
 import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type BandCommand,type BandDownload,type CloudCopyOperation,type CloudSession,type CloudComposition} from './cloudClient';
 
 const origin=import.meta.env.VITE_BACKEND_ORIGIN;
-// Accounts and uploads remain development-only pending live Azure acceptance.
-const client=import.meta.env.DEV&&origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
+// Explicit build-time opt-in. A status-only origin does not enable account actions.
+const cloudEnabled=import.meta.env.DEV||import.meta.env.VITE_CLOUD_ACCOUNT_ENABLED==='true';
+const client=cloudEnabled&&origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
 const busy=ref(false), pending=ref(false), expiresAt=ref<string|null>(null), message=ref('');
 const library=shallowRef<CloudComposition[]|null>(null);
 const sessionGeneration=ref(0);
