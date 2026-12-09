@@ -1,3 +1,7 @@
+## Optional cloud availability (2026-12-09)
+
+- When explicitly configured, a small indicator beside Home reports cloud service reachability. Local editing remains independent; authentication, uploads and synchronization are not introduced. No backend origin is configured by default.
+
 ## Visual beat beside the Practice score (2026-12-08)
 
 - During silent microphone takes, the beat guide sits next to the notes. The active staff pulses with the beat, with a distinct downbeat and reduced-motion support. The beat strip and note highlight use the same visual update.

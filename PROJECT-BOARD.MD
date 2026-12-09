@@ -1,3 +1,7 @@
+## Optional cloud integration (2026-12-09)
+
+- TA-CLOUD-01: carry the optional credential-free status indicator from PR #111 onto current main. Development backend infrastructure and HTTP liveness verified; live browser CORS/reachability, regression CI and merge remain pending. Local development opts in with an ignored environment file. Production remains unconfigured. Login, cloud library and durable synchronization are separate tasks.
+
 ## Next major milestone — expressive instruments and recording studio (2026-11-30)
 
 Ordered implementation queue, coordinated with existing TA-PLAY/TA-EDIT tasks below. The six linked feature PRs contain specifications, not runtime implementations; adopt completed functionality, rebase each independent branch on current main before implementation, and merge in order. Urgent regressions and data-loss fixes remain higher priority. Independent asset evaluation or device testing may proceed in parallel.

@@ -34,6 +34,8 @@ jobs:
       - name: Build Tango Arranger
         env:
           VITE_APP_BUILD_SHA: ${{ github.sha }}
+          # Preview builds must not probe the live production backend.
+          VITE_BACKEND_ORIGIN: ${{ github.event_name == 'push' && vars.TANGO_BACKEND_ORIGIN || '' }}
         run: npm run build
 
       - name: Verify and fingerprint the production build
@@ -52,6 +54,9 @@ jobs:
 
       - name: Test real Record Focus interactions in Chromium
         run: npm run test:record-focus-browser
+
+      - name: Test optional backend status in Chromium (mock service only)
+        run: node --test tests/backend-status-browser.mjs
 
       - name: Upload the tested production build
         id: upload
@@ -98,6 +103,7 @@ jobs:
           node tests/instrument-learn-focus.cjs
           node tests/project-tuning.cjs
           node tests/app-update.cjs
+          node tests/backend-availability.cjs
 
   build_and_deploy_job:
     needs: [browser_test_job, regression_test_job]
