@@ -3,7 +3,8 @@ import {backendStatusUrl} from './backendAvailability';
 import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type BandCommand,type BandDownload,type CloudCopyOperation,type CloudSession,type CloudComposition} from './cloudClient';
 
 const origin=import.meta.env.VITE_BACKEND_ORIGIN;
-const client=origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
+// Accounts and uploads remain development-only pending live Azure acceptance.
+const client=import.meta.env.DEV&&origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
 const busy=ref(false), pending=ref(false), expiresAt=ref<string|null>(null), message=ref('');
 const library=shallowRef<CloudComposition[]|null>(null);
 const sessionGeneration=ref(0);
@@ -92,7 +93,7 @@ export const cloudAccount={
  discardCopy(){if(!busy.value){clearCopy();message.value='Retry discarded locally. A previously submitted copy may still exist in the cloud library.';}},
  requestLink(email:string){return run(async()=>{
   await client!.requestLink(email);
-  message.value='If sign-in is available for this email, a link may arrive shortly.';
+  message.value='If this email has an invitation, a sign-in link may arrive shortly.';
  });},
  dismissLink(){if(!busy.value){link=null;pending.value=false;}},
  confirmLink(){return run(async()=>{

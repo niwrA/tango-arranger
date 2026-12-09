@@ -56,7 +56,7 @@ jobs:
         run: npm run test:record-focus-browser
 
       - name: Test optional backend status in Chromium (mock service only)
-        run: node --test --test-concurrency=1 tests/backend-status-browser.mjs tests/cloud-account-browser.mjs
+        run: node --test --test-concurrency=1 tests/backend-status-browser.mjs tests/cloud-account-browser.mjs tests/cloud-band-browser.mjs
 
       - name: Upload the tested production build
         id: upload

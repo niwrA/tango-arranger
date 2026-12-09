@@ -1,13 +1,12 @@
 // Isolated browser acceptance. Only mock services, no real email or storage.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {createHash} from 'node:crypto';
+import JSZip from 'jszip';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
-import {createHash,randomUUID} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
-import JSZip from 'jszip';
 
-test('Cloud account confirms a scrubbed link explicitly, lists private songs and signs out', {timeout:120_000},async t=>{
+test('Cloud account confirms a scrubbed link explicitly, saves and retries an explicit copy, and signs out', {timeout:120_000},async t=>{
  const target='https://cloud-account.example.test';
  const token='A'.repeat(64),bearer='B'.repeat(64);
  const expiresAt=new Date(Date.now()+3600_000).toISOString();
@@ -17,17 +16,15 @@ test('Cloud account confirms a scrubbed link explicitly, lists private songs and
  const server=await createServer({server:{host:'localhost',port:0,strictPort:true}});
  t.after(()=>server.close());await server.listen();
  const origin='http://localhost:'+server.httpServer.address().port;
- const browser=await chromium.launch();
+ const browser=await chromium.launch({
+  ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})
+ });
  t.after(()=>browser.close());
  const context=await browser.newContext({serviceWorkers:'block'});
  t.after(()=>context.close());
- const calls=[],bandCalls=[];
- const sourceId='00000000-0000-4000-8000-000000000001';
- const bytes=Buffer.from('synthetic published portable ZIP');
- const sha256=createHash('sha256').update(bytes).digest('hex');
- let band=null,songs=[],setlists=[];
- const founder=randomUUID();
- const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
+ const calls=[], uploads=[], saves=[];
+ const title='Farol de papel';
+ const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
   if(url.origin===origin)return route.continue();
@@ -37,14 +34,20 @@ test('Cloud account confirms a scrubbed link explicitly, lists private songs and
   assert.equal(headers.cookie,undefined);assert.equal(url.search,'');assert.equal(url.hash,'');
   const json=(body,status=200)=>route.fulfill({status,headers:cors,contentType:'application/json',body:JSON.stringify(body)});
   if(url.pathname==='/api/v1/status')return json({service:'tango-arranger-backend',protocolVersion:1});
-  if(request.method()==='GET'){
+  calls.push(url.pathname);
+  if(request.method()==='PUT'){
    assert.equal(headers.authorization,'Bearer '+bearer);
-   assert.equal(url.pathname,'/api/v1/bands/'+band.id+'/songs/'+songs[0].id+'/snapshot');
-   return route.fulfill({status:200,headers:cors,contentType:'application/zip',body:bytes});
+   assert.equal(headers['content-type'],'application/octet-stream');
+   const bytes=request.postDataBuffer();
+   assert.ok(bytes?.length);
+   const archive=await JSZip.loadAsync(bytes);
+   const project=JSON.parse(await archive.file('project.json').async('string'));
+   assert.equal(project.title,title);
+   uploads.push({path:url.pathname,bytes});
+   return route.fulfill({status:204,headers:cors});
   }
   assert.equal(request.method(),'POST');
   const body=request.postDataJSON();
-  if(url.pathname!=='/api/v1/messages'||body.type==='GetLibrary')calls.push(url.pathname);
   if(url.pathname.endsWith('/redeem')){
    assert.equal(headers.authorization,undefined);assert.deepEqual(body,{token});return json({token:bearer,expiresAt});
   }
@@ -53,35 +56,21 @@ test('Cloud account confirms a scrubbed link explicitly, lists private songs and
   }
   assert.equal(headers.authorization,'Bearer '+bearer);
   if(url.pathname.endsWith('/logout'))return route.fulfill({status:204,headers:cors});
-  const reply=payload=>json({correlationId:body.id,status:'ok',payload});
-  if(body.type==='GetLibrary')return reply([{id:sourceId,title:'Private mock song',revision:1,updatedAt:expiresAt}]);
-  bandCalls.push(body.type);
-  switch(body.type){
-   case 'GetBands':return reply(band?[band]:[]);
-   case 'GetBandInvitations':return reply([]);
-   case 'CreateBand':
-    band={id:body.payload.bandId,name:body.payload.name,role:'admin',musicalRole:body.payload.musicalRole};
-    return reply(band);
-   case 'GetBandLibrary':
-    assert.equal(body.payload.bandId,band.id);
-    return reply({band,songs,setlists});
-   case 'GetBandMembers':
-    return reply([{userId:founder,role:'admin',enabled:true,musicalRole:band.musicalRole,displayName:'Founder'}]);
-   case 'InviteBandMember':
-    assert.deepEqual(body.payload,{bandId:band.id,email:'musician@example.test',role:'member',musicalRole:'Violin II',displayName:null});
-    return reply({bandId:band.id,bandName:band.name,role:'member',musicalRole:'Violin II',displayName:null,expiresAt});
-   case 'PublishBandSong':
-    assert.equal(body.payload.sourceId,sourceId);assert.equal(body.payload.sourceRevision,1);assert.equal(body.payload.bandId,band.id);
-    songs=[{id:body.payload.songId,bandId:band.id,title:'Private mock song',publishedAt:expiresAt,attachment:{attachmentId:randomUUID(),size:bytes.length,sha256}}];
-    return reply(songs[0]);
-   case 'SaveBandSetlist':
-    assert.equal(body.expectedRevision,0);assert.deepEqual(body.payload.songIds,[songs[0].id,songs[0].id]);
-    setlists=[{id:body.payload.setlistId,bandId:band.id,name:body.payload.name,revision:1,songIds:body.payload.songIds}];
-    return reply(setlists[0]);
-   default:throw Error('Unexpected mocked operation '+body.type);
+  if(body.type==='SaveComposition'){
+   saves.push(body);
+   const upload=uploads.at(-1),attachment=body.payload.attachment;
+   assert.equal(upload.path,'/api/v1/attachments/'+body.id+'/'+attachment.attachmentId);
+   assert.equal(body.payload.title,title);
+   assert.equal(attachment.size,upload.bytes.length);
+   assert.equal(attachment.sha256,createHash('sha256').update(upload.bytes).digest('hex'));
+   if(saves.length===1)return route.abort();
+   return json({correlationId:body.id,status:'ok',payload:{id:body.compositionId,title,revision:1,updatedAt:expiresAt,commandId:body.id,attachment}});
   }
+  assert.equal(body.type,'GetLibrary');
+  return json({correlationId:body.id,status:'ok',payload:[{id:'00000000-0000-4000-8000-000000000001',title:'Private mock song',revision:1,updatedAt:expiresAt}]});
  });
  const page=await context.newPage();
+ page.setDefaultTimeout(12_000);
  await page.goto(origin+'/#login='+token);
  const panel=page.getByRole('region',{name:'Personal cloud library'});
  await panel.getByRole('button',{name:'Confirm sign-in'}).waitFor();
@@ -95,37 +84,24 @@ test('Cloud account confirms a scrubbed link explicitly, lists private songs and
  await panel.getByRole('button',{name:'Refresh cloud library'}).click();
  await panel.getByText('Private mock song · revision 1').waitFor();
  assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages']);
- const workspace=page.getByRole('region',{name:'Your bands'});
- await workspace.getByLabel('New band name').fill('Mock orchestra');
- await workspace.getByLabel('Your musical assignment').fill('Violin I');
- await workspace.getByRole('button',{name:'Create band',exact:true}).click();
- await workspace.getByText('Create band completed.',{exact:true}).waitFor();
- await workspace.getByRole('button',{name:'Members',exact:true}).click();
- await workspace.getByLabel('Email',{exact:true}).fill('musician@example.test');
- await workspace.locator('form').filter({has:page.getByRole('button',{name:'Invite musician',exact:true})}).getByLabel('Musical assignment').fill('Violin II');
- await workspace.getByRole('button',{name:'Invite musician',exact:true}).click();
- await workspace.getByText(/Invite musician completed/).waitFor();
- await workspace.getByRole('button',{name:'Repertoire',exact:true}).click();
- await workspace.getByLabel('Personal cloud song').selectOption(sourceId);
- await workspace.getByRole('button',{name:'Publish independent copy'}).click();
- await workspace.getByText('Publish song completed.',{exact:true}).waitFor();
- await workspace.getByRole('button',{name:'Setlists',exact:true}).click();
- await workspace.getByLabel('Setlist name').fill('Rehearsal');
- for(let n=0;n<2;n++){
-  await workspace.getByLabel('Add published song').selectOption(songs[0].id);
-  await workspace.getByRole('button',{name:'Add song',exact:true}).click();
- }
- await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
- await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
- const downloadPromise=page.waitForEvent('download');
- await workspace.getByRole('button',{name:'Download setlist',exact:true}).click();
- const artifact=await downloadPromise;
- const zip=await JSZip.loadAsync(await readFile(await artifact.path()));
- const manifest=JSON.parse(await zip.file('setlist.json').async('string'));
- assert.equal(manifest.revision,1);assert.equal(manifest.songs.length,2);
- assert.equal(manifest.songs[0].file,manifest.songs[1].file);
- assert.deepEqual(await zip.file(manifest.songs[0].file).async('nodebuffer'),bytes);
- assert.ok(bandCalls.includes('InviteBandMember')&&bandCalls.includes('SaveBandSetlist'));
+ await page.getByRole('button',{name:'arrange Farol de papel',exact:true}).click();
+ await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
+ await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
+ const save=panel.getByRole('button',{name:'Save current song as cloud copy'});
+ await save.waitFor();
+ assert.equal(uploads.length,0,'Opening the song must not upload it');
+ await save.click();
+ const retry=panel.getByRole('button',{name:'Retry cloud copy'});
+ await retry.waitFor();
+ await panel.getByText('The cloud request could not be completed.',{exact:false}).waitFor();
+ await retry.click();
+ await panel.getByText('Independent cloud copy saved.',{exact:false}).waitFor();
+ await panel.getByText(title+' · revision 1').waitFor();
+ assert.equal(uploads.length,2);
+ assert.equal(uploads[0].path,uploads[1].path);
+ assert.deepEqual(uploads[0].bytes,uploads[1].bytes);
+ assert.deepEqual(saves[0],saves[1]);
+ assert.equal(await page.locator('#home-songs').getByText(title,{exact:true}).count(),1);
  const browserStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  assert.equal(browserStorage.includes(bearer),false);
  assert.equal(browserStorage.includes(token),false);
@@ -134,9 +110,10 @@ test('Cloud account confirms a scrubbed link explicitly, lists private songs and
  assert.equal(await panel.getByText('Private mock song · revision 1').count(),0);
  await panel.getByRole('textbox',{name:'Email'}).fill('test@example.test');
  await panel.getByRole('button',{name:'Request sign-in link'}).click();
- await panel.getByText('If sign-in is available for this email, a link may arrive shortly.').waitFor();
- assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages','/api/v1/auth/logout','/api/v1/auth/request']);
+ await panel.getByText('If this email has an invitation, a sign-in link may arrive shortly.').waitFor();
+ assert.deepEqual(calls.slice(-2),['/api/v1/auth/logout','/api/v1/auth/request']);
  await page.reload();
+ await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
  await panel.getByRole('button',{name:'Request sign-in link'}).waitFor();
  assert.equal(await panel.getByRole('button',{name:'Confirm sign-in'}).count(),0);
 });

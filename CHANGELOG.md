@@ -1,6 +1,14 @@
 ## Optional band workspace (2026-12-09)
 
-- Sign in explicitly, save an independent cloud copy, create bands, accept email-bound invitations, manage band membership, publish songs, create revision-aware setlists and download verified project files or an ordered archive. The archive contains a manifest and portable ZIP files; it is not yet a directly playable setlist. Local projects stay independent. Backend deployment and live acceptance pending.
+- Development-only band creation, invitation acceptance, member management, immutable publication, ordered setlists and verified archive downloads. Direct offline setlist import and navigation remain outstanding. Production account and upload actions stay disabled. Mock browser acceptance and live Azure acceptance are separate gates.
+
+## Explicit personal cloud copies (2026-12-09)
+
+- Signed-in development users can explicitly save an independent portable ZIP of the current song to their private cloud library. A missing acknowledgement can be retried with the identical operation IDs, bytes and SHA-256 digest in the same session. No automatic uploads, local overwrites or durable background sync. Cloud transport and browser retry tests cover this flow with synthetic data. Production and preview builds keep account and copy actions off pending live Azure validation.
+
+## Optional personal cloud account (2026-12-09)
+
+- Development-only configured backend: request an invitation-based sign-in link, explicitly confirm it after the URL fragment is cleared, list private cloud songs and sign out. Session credentials stay in memory; no local songs are transferred or modified. Real email and authorization acceptance are pending.
 
 ## Optional cloud availability (2026-12-09)
 
