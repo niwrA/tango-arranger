@@ -5,6 +5,7 @@ import type {Project} from './music';
 import {exportProjectZip} from './io';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project}>();
+const emit=defineEmits<{offlineSaved:[]}>();
 const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration}=account;
 function saveCurrentCopy(){
  if(!props.currentProject)return;
@@ -47,7 +48,7 @@ async function requestLink(){
     <p v-if="!library.length">Your cloud library is empty.</p>
     <ul v-else><li v-for="song in library" :key="song.id">{{song.title}} · revision {{song.revision}}</li></ul>
    </template>
-   <CloudBandPanel :key="sessionGeneration"/>
+   <CloudBandPanel :key="sessionGeneration" @offline-saved="emit('offlineSaved')"/>
   </template>
   <form v-else class="cloud-account-actions" @submit.prevent="requestLink">
    <label>Email <input v-model="email" type="email" autocomplete="email" required maxlength="254" :disabled="busy"/></label>
