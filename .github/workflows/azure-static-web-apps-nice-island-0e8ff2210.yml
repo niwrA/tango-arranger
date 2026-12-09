@@ -55,6 +55,9 @@ jobs:
       - name: Test real Record Focus interactions in Chromium
         run: npm run test:record-focus-browser
 
+      - name: Test optional backend status in Chromium (mock service only)
+        run: node --test tests/backend-status-browser.mjs
+
       - name: Upload the tested production build
         id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
