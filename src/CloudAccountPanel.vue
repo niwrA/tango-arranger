@@ -7,7 +7,7 @@ import type {CloudComposition} from './cloudClient';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project}>();
 const emit=defineEmits<{offlineSaved:[]}>();
-const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration,canInviteUser}=account;
+const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending}=account;
 function saveCurrentCopy(){
  if(!props.currentProject)return;
  const project=JSON.parse(JSON.stringify(props.currentProject)) as Project;
@@ -18,6 +18,12 @@ function downloadCopy(song:CloudComposition){
  void account.downloadComposition(song,bytes=>download(bytes,name+'-r'+song.revision+'.tango.zip'));
 }
 const email=ref('');
+const code=ref('');
+async function confirmCode(){
+ const value=code.value;
+ code.value='';
+ await account.confirmCode(value);
+}
 const invitedEmail=ref('');
 async function inviteUser(){
  const address=invitedEmail.value;
@@ -41,7 +47,7 @@ async function requestLink(){
    <button type="button" class="secondary" :disabled="busy" @click="account.dismissLink()">Cancel</button>
   </div>
   <template v-else-if="expiresAt">
-   <p>Signed in for this tab. Reloading or closing it clears your local session.</p>
+   <p>Signed in on this app or tab. Reloading or closing it clears the session.</p>
    <div class="cloud-account-actions">
     <button type="button" class="secondary" :disabled="busy" @click="account.refreshLibrary()">Refresh cloud library</button>
     <button type="button" class="secondary" :disabled="busy" @click="account.signOut()">Sign out</button>
@@ -69,6 +75,12 @@ async function requestLink(){
    </details>
    <CloudBandPanel :key="sessionGeneration" @offline-saved="emit('offlineSaved')"/>
   </template>
+  <form v-else-if="codePending" class="cloud-account-actions" @submit.prevent="confirmCode">
+   <p>In the installed app? Enter the 8-digit code from your email instead of opening the link.</p>
+   <label>Sign-in code <input v-model="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required :disabled="busy"/></label>
+   <button type="submit" class="primary" :disabled="busy">Confirm code</button>
+   <button type="button" class="secondary" :disabled="busy" @click="code='';account.restartCode()">Start over</button>
+  </form>
   <form v-else class="cloud-account-actions" @submit.prevent="requestLink">
    <label>Email <input v-model="email" type="email" autocomplete="email" required maxlength="254" :disabled="busy"/></label>
    <button type="submit" class="secondary" :disabled="busy">Request sign-in link</button>

@@ -157,11 +157,17 @@ export class CloudClient {
   }catch(error){if(error instanceof CloudError)throw error;throw new CloudError(timeout.signal.aborted?'cancelled_or_timed_out':'network_error');}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
  }
- async requestLink(email:string,signal?:AbortSignal):Promise<void>{
+ async requestLink(email:string,signal?:AbortSignal,device?:string):Promise<boolean>{
   const value=email.trim();
   if(!value||value.length>254||!value.includes('@'))throw new CloudError('invalid_email');
-  const response=await this.post('auth/request',{email:value},undefined,signal);
+  if(device!==undefined&&!tokenPattern.test(device))throw new CloudError('invalid_device');
+  const response=await this.post('auth/request',{email:value,...(device?{device}:{})},undefined,signal);
   if(response.status!==202)throw new CloudError('invalid_response');
+  return !!device&&record(await response.json()).codeEntry===true;
+ }
+ async redeemCode(device:string,code:string,signal?:AbortSignal):Promise<CloudSession>{
+  if(!tokenPattern.test(device)||!/^[0-9]{8}$/.test(code))throw new CloudError('invalid_code');
+  return validSession(await (await this.post('auth/redeem',{device,code},undefined,signal)).json());
  }
  async redeem(token:string,signal?:AbortSignal):Promise<CloudSession>{
   if(!tokenPattern.test(token))throw new CloudError('invalid_link');
