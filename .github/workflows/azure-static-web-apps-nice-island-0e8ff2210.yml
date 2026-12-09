@@ -36,6 +36,7 @@ jobs:
           VITE_APP_BUILD_SHA: ${{ github.sha }}
           # Preview builds must not probe the live production backend.
           VITE_BACKEND_ORIGIN: ${{ github.event_name == 'push' && vars.TANGO_BACKEND_ORIGIN || '' }}
+          VITE_CLOUD_ACCOUNT_ENABLED: ${{ github.event_name == 'push' && vars.TANGO_CLOUD_ACCOUNT_ENABLED || 'false' }}
         run: npm run build
 
       - name: Verify and fingerprint the production build
