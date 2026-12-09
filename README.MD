@@ -1,5 +1,7 @@
 # Current application guide (v5.5.3, updated 2026-11-30)
 
+**Optional cloud availability:** The Home brand displays a small reachability indicator beside the build ID only when a backend is configured. Local songs and editing remain independent of it. For development, set `VITE_BACKEND_ORIGIN` to the approved HTTPS development backend in ignored `.env.development.local`, then start Vite at `http://localhost:5173` (the backend's explicit development CORS origin). A green check means only that the versioned status endpoint answered; it does not imply login, storage or synchronization. No credentials or song data are sent. Production can opt in separately via `TANGO_BACKEND_ORIGIN` in Actions; leave it unset until production is approved. Preview builds do not probe production.
+
 **Violin and bass audio:** Samples mode uses the local bowed bank for arco and pizzicato with a modeled fallback. Expressive fingerboards are shared between Record, Free Play and Tutor. See [bowed audio and sample credits](docs/bowed-audio.md).
 
 **Bandoneon Chords:** In Bandoneon Record or Free Play, switch from Buttons to Chords. The selected chord lights the real buttons in the current Pull or Push direction. Hold Bass and Right-hand reeds separately or together when a shape fits.
