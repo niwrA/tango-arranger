@@ -2,7 +2,8 @@
 import {ref} from 'vue';
 import CloudBandPanel from './CloudBandPanel.vue';
 import type {Project} from './music';
-import {exportProjectZip} from './io';
+import {exportProjectZip,download} from './io';
+import type {CloudComposition} from './cloudClient';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project}>();
 const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration}=account;
@@ -10,6 +11,10 @@ function saveCurrentCopy(){
  if(!props.currentProject)return;
  const project=JSON.parse(JSON.stringify(props.currentProject)) as Project;
  void account.saveCopy(project.title.trim()||'Untitled tango',()=>exportProjectZip(project));
+}
+function downloadCopy(song:CloudComposition){
+ const name=song.title.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,100)||'tango';
+ void account.downloadComposition(song,bytes=>download(bytes,name+'-r'+song.revision+'.tango.zip'));
 }
 const email=ref('');
 async function requestLink(){
@@ -45,7 +50,7 @@ async function requestLink(){
    </div>
    <template v-if="library!==null">
     <p v-if="!library.length">Your cloud library is empty.</p>
-    <ul v-else><li v-for="song in library" :key="song.id">{{song.title}} · revision {{song.revision}}</li></ul>
+    <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span>{{song.title}} · revision {{song.revision}}</span><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
    </template>
    <CloudBandPanel :key="sessionGeneration"/>
   </template>
@@ -64,4 +69,5 @@ async function requestLink(){
 .cloud-account-actions p{flex-basis:100%}
 .cloud-account-actions label{display:grid;gap:.25rem;flex:1;min-width:12rem}
 .cloud-account-actions input{width:100%;min-width:0}
+.cloud-song-list{list-style:none;padding:0;display:grid;gap:.5rem}.cloud-song-list li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
 </style>
