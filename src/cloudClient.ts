@@ -2,6 +2,16 @@ import {backendStatusUrl} from './backendAvailability';
 
 export interface CloudSession {token:string;expiresAt:string}
 export interface CloudComposition {id:string;title:string;revision:number;updatedAt:string}
+export interface CloudCopyOperation {readonly commandId:string;readonly compositionId:string;readonly attachmentId:string;readonly title:string;readonly bytes:Blob;readonly sha256:string}
+const maxSnapshotBytes=4*1024*1024;
+export async function prepareCloudCopy(title:string,bytes:Blob):Promise<CloudCopyOperation>{
+ const normalized=title.trim();
+ if(!normalized||normalized.length>250)throw new CloudError('invalid_title');
+ if(!bytes.size||bytes.size>maxSnapshotBytes)throw new CloudError('invalid_snapshot_size');
+ const hash=await crypto.subtle.digest('SHA-256',await bytes.arrayBuffer());
+ const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+ return Object.freeze({commandId:crypto.randomUUID(),compositionId:crypto.randomUUID(),attachmentId:crypto.randomUUID(),title:normalized,bytes,sha256});
+}
 export class CloudError extends Error {
   constructor(public readonly code:string,public readonly status=0){super(code);}
 }
@@ -37,8 +47,9 @@ export class CloudClient {
   if(!endpoint)throw new CloudError('invalid_origin');
   this.origin=endpoint.origin;
  }
- private async post(path:string,body:unknown,token?:string,signal?:AbortSignal):Promise<Response>{
-  const headers:Record<string,string>={'Content-Type':'application/json'};
+ private async request(path:string,method:'POST'|'PUT',body:unknown,token?:string,signal?:AbortSignal):Promise<Response>{
+  const binary=method==='PUT';
+  const headers:Record<string,string>={'Content-Type':binary?'application/octet-stream':'application/json'};
   if(token){if(!tokenPattern.test(token))throw new CloudError('invalid_session');headers.Authorization='Bearer '+token;}
   const timeout=new AbortController();
   const cancel=()=>timeout.abort();
@@ -47,17 +58,46 @@ export class CloudClient {
   const timer=setTimeout(cancel,20_000);
   try{
    const response=await this.send(new URL('/api/v1/'+path,this.origin),{
-    method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:timeout.signal
+    method,headers,body:binary?body as Blob:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:timeout.signal
    });
-   if(!response.ok)throw new CloudError('http_'+response.status,response.status);
+   if(!response.ok){
+    // Only recognized protocol error codes cross this boundary; never display arbitrary server text.
+    let code='http_'+response.status;
+    if(response.status===409){
+     const result=await response.json().catch(()=>null);
+     const allowed=['storage_quota_exceeded','attachment_expired','revision_conflict','command_id_reused','attachment_mismatch','attachment_missing','composition_deleted'];
+     if(result&&allowed.includes(result.error))code=result.error;
+    }
+    throw new CloudError(code,response.status);
+   }
    // Consume JSON within the same request deadline. Never surface response bodies in errors.
-   if(path!=='auth/logout'){
+   if(response.status!==204){
     const value=await response.json().catch(()=>{throw new CloudError('invalid_response');});
     return new Response(JSON.stringify(value),{status:response.status,headers:{'Content-Type':'application/json'}});
    }
    return response;
   }catch(error){if(error instanceof CloudError)throw error;throw new CloudError(timeout.signal.aborted?'cancelled_or_timed_out':'network_error');}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
+ }
+ private post(path:string,body:unknown,token?:string,signal?:AbortSignal){
+  return this.request(path,'POST',body,token,signal);
+ }
+ private requireSession(session:CloudSession){
+  if(!tokenPattern.test(session.token)||!(Date.parse(session.expiresAt)>Date.now()))throw new CloudError('expired_session',401);
+ }
+ async saveCopy(session:CloudSession,operation:CloudCopyOperation,signal?:AbortSignal):Promise<CloudComposition>{
+  this.requireSession(session);
+  const {commandId,compositionId,attachmentId,title,bytes,sha256}=operation;
+  if(![commandId,compositionId,attachmentId].every(id=>uuidPattern.test(id))||!tokenPattern.test(sha256)||!bytes.size||bytes.size>maxSnapshotBytes||!title.trim()||title.length>250)throw new CloudError('invalid_operation');
+  const staged=await this.request('attachments/'+commandId+'/'+attachmentId,'PUT',bytes,session.token,signal);
+  if(staged.status!==204)throw new CloudError('invalid_response');
+  this.requireSession(session);
+  const reply=record(await (await this.post('messages',{id:commandId,type:'SaveComposition',version:1,compositionId,expectedRevision:0,payload:{title,attachment:{attachmentId,size:bytes.size,sha256}}},session.token,signal)).json());
+  if(reply.correlationId!==commandId||reply.status!=='ok')throw new CloudError('invalid_response');
+  const saved=composition(reply.payload);
+  const detail=record(reply.payload),attachment=record(detail.attachment);
+  if(saved.id!==compositionId||saved.revision!==1||saved.title!==title||detail.commandId!==commandId||attachment.attachmentId!==attachmentId||attachment.size!==bytes.size||attachment.sha256!==sha256)throw new CloudError('invalid_response');
+  return saved;
  }
  async requestLink(email:string,signal?:AbortSignal):Promise<void>{
   const value=email.trim();
@@ -74,7 +114,7 @@ export class CloudClient {
   if(response.status!==204)throw new CloudError('invalid_response');
  }
  async library(session:CloudSession,signal?:AbortSignal):Promise<CloudComposition[]>{
-  if(!(Date.parse(session.expiresAt)>Date.now()))throw new CloudError('expired_session',401);
+  this.requireSession(session);
   const id=crypto.randomUUID();
   const reply=record(await (await this.post('messages',{id,type:'GetLibrary',version:1,payload:{}},session.token,signal)).json());
   if(reply.correlationId!==id||reply.status!=='ok'||!Array.isArray(reply.payload))throw new CloudError('invalid_response');
