@@ -282,7 +282,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
        <button type="button" class="secondary" :disabled="index===setEntries.length-1" :aria-label="'Move song '+(index+1)+' down'" @click="moveSong(index,1)">↓</button>
        <button type="button" class="secondary" @click="setEntries.splice(index,1)">Remove</button>
       </div>
-      <details v-if="supportsProgrammes">
+      <details v-if="supportsProgrammes" :open="!entry.publicationId">
        <summary>Piece details &amp; musical references</summary>
        <label>Title<input v-model="entry.title" required maxlength="250"/></label>
        <label>Entry type<select v-model="entry.kind" @change="changeKind(entry)"><option value="piece">Musical piece</option><option value="intermission">Intermission</option><option value="announcement">Announcement</option></select></label>
