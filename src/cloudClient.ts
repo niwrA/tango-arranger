@@ -171,6 +171,23 @@ export class CloudClient {
   const response=await this.post('auth/logout',{},session.token,signal);
   if(response.status!==204)throw new CloudError('invalid_response');
  }
+ async accountCapabilities(session:CloudSession):Promise<string[]>{
+  this.requireSession(session);
+  const id=crypto.randomUUID();
+  const reply=record(await (await this.post('messages',{id,type:'GetAccountCapabilities',version:1,payload:{}},session.token)).json());
+  if(reply.correlationId!==id||reply.status!=='ok')throw new CloudError('invalid_response');
+  const capabilities=record(reply.payload).capabilities;
+  if(!Array.isArray(capabilities)||!capabilities.every(value=>typeof value==='string'))throw new CloudError('invalid_response');
+  return capabilities.filter(value=>value==='InviteUser');
+ }
+ async inviteUser(session:CloudSession,email:string):Promise<void>{
+  this.requireSession(session);
+  const value=email.trim();
+  if(!value||value.length>254||!value.includes('@'))throw new CloudError('invalid_email');
+  const id=crypto.randomUUID();
+  const reply=record(await (await this.post('messages',{id,type:'InviteUser',version:1,payload:{email:value}},session.token)).json());
+  if(reply.correlationId!==id||reply.status!=='ok'||record(reply.payload).status!=='accepted')throw new CloudError('invalid_response');
+ }
  async library(session:CloudSession,signal?:AbortSignal):Promise<CloudComposition[]>{
   this.requireSession(session);
   const id=crypto.randomUUID();
