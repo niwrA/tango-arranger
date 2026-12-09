@@ -132,14 +132,14 @@ function downloadSet(set:BandSetlist){void run(async()=>{
  const zip=new JSZip();
  const files=new Map<string,string>();
  for(const song of distinct){
-  const filename=safeName(song.title)+'-'+song.id.slice(0,8)+'.tango.zip';
+  const filename=safeName(song.title)+'-'+song.id+'.tango.zip';
   const blob=await fetchSong(song);
   if(disposed)return;
   zip.file(filename,blob);files.set(song.id,filename);
  }
  zip.file('setlist.json',JSON.stringify({version:1,bandId:set.bandId,setlistId:set.id,name:set.name,revision:set.revision,songs:ordered.map(s=>({id:s.id,title:s.title,file:files.get(s.id),sha256:s.attachment.sha256}))},null,2));
  const result=await zip.generateAsync({type:'blob',compression:'STORE'});
- if(!disposed){download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Extract it and open the individual Tango Arranger projects offline.';}
+ if(!disposed){download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Home → Offline setlists to navigate the songs without a backend.';}
 });}
 </script>
 
