@@ -1,0 +1,53 @@
+const assert=require('node:assert/strict');
+const {webcrypto}=require('node:crypto');
+const {createDomainLoader}=require('./load-domain.cjs');
+const {CloudClient,CloudError,consumeLoginFragment}=createDomainLoader({globals:{crypto:webcrypto}})('src/cloudClient.ts');
+const token='A'.repeat(64),sessionToken='B'.repeat(64),expiresAt=new Date(Date.now()+3600_000).toISOString();
+(async()=>{
+ let replaced=[];
+ const history={state:{safe:true},replaceState(...args){replaced.push(args);}};
+ assert.equal(consumeLoginFragment({hash:'#login='+token,pathname:'/app',search:'?x=1'},history),token);
+ assert.deepEqual(replaced,[[{safe:true},'','/app?x=1']]);
+ assert.equal(consumeLoginFragment({hash:'#login=bad',pathname:'/',search:''},history),null);
+ assert.equal(replaced.length,2);
+ assert.equal(consumeLoginFragment({hash:'#other',pathname:'/',search:''},history),null);
+ assert.equal(replaced.length,2);
+ assert.equal(consumeLoginFragment({hash:'#login='+token,pathname:'/',search:''},{state:null,replaceState(){throw Error('blocked');}}),null);
+ for(const origin of ['http://example.test','https://user@example.test','https://example.test/path','https://example.test/?x=1'])assert.throws(()=>new CloudClient(origin),/invalid_origin/);
+ const calls=[];
+ const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
+ const client=new CloudClient('https://backend.example.test',async(url,options)=>{
+  const path=url.pathname;
+  assert.equal(url.origin,'https://backend.example.test');
+  assert.equal(url.search,'');assert.equal(url.hash,'');
+  assert.equal(options.credentials,'omit');assert.equal(options.cache,'no-store');
+  assert.equal(options.redirect,'error');assert.equal(options.referrerPolicy,'no-referrer');
+  const body=JSON.parse(options.body);calls.push({path,body});
+  if(path.endsWith('/request')){
+   assert.equal(options.headers.Authorization,undefined);assert.equal(body.email,'test@example.test');return reply({status:'accepted'},202);
+  }
+  if(path.endsWith('/redeem')){
+   assert.equal(options.headers.Authorization,undefined);assert.equal(body.token,token);return reply({token:sessionToken,expiresAt});
+  }
+  assert.equal(options.headers.Authorization,'Bearer '+sessionToken);
+  if(path.endsWith('/logout'))return new Response(null,{status:204});
+  assert.equal(body.type,'GetLibrary');assert.equal(body.version,1);assert.deepEqual(body.payload,{});
+  return reply({correlationId:body.id,status:'ok',payload:[{id:'00000000-0000-4000-8000-000000000001',title:'Private song',revision:1,updatedAt:expiresAt,ownerId:'ignored'}]});
+ });
+ await client.requestLink(' test@example.test ');
+ const session=await client.redeem(token);
+ assert.deepEqual(session,{token:sessionToken,expiresAt});
+ assert.deepEqual(await client.library(session),[{id:'00000000-0000-4000-8000-000000000001',title:'Private song',revision:1,updatedAt:expiresAt}]);
+ await client.logout(session);
+ assert.equal(calls.length,4);
+ await assert.rejects(client.redeem('bad'),/invalid_link/);
+ await assert.rejects(client.library({token:sessionToken,expiresAt:'2000-01-01'}),e=>e.status===401);
+ assert.equal(calls.length,4);
+ for(const status of [401,429,503]){
+  const failed=new CloudClient('https://backend.example.test',async()=>reply({secret:'must not surface'},status));
+  await assert.rejects(failed.redeem(token),e=>e instanceof CloudError&&e.status===status&&!e.message.includes('secret'));
+ }
+ const malformed=new CloudClient('https://backend.example.test',async()=>reply({token:'bad',expiresAt}));
+ await assert.rejects(malformed.redeem(token),/invalid_response/);
+ console.log('Cloud client: origin confinement, link scrubbing, explicit requests, strict responses and session expiry passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
