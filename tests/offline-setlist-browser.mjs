@@ -50,4 +50,21 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
  await panel.getByText('Offline rehearsal',{exact:true}).waitFor();
  assert.equal(await panel.getByText(/Revision 2 · 3 songs/).count(),1);
+
+ // Practice should retain a common instrument across different arrangements.
+ await panel.getByRole('button',{name:'Practice setlist'}).click();
+ const picker=page.getByRole('group',{name:'Choose instrument'});
+ const piano=picker.getByRole('button').filter({hasText:/piano/i}).first();
+ await piano.click();
+ const focus=page.locator('.instrument-focus-title');
+ await focus.getByText(/Practice ·/).waitFor();
+ const partName=await focus.locator('h2').innerText();
+ await nav.getByText('Offline rehearsal · 1/3').waitFor();
+ await nav.getByRole('button',{name:'Next setlist song'}).click();
+ await nav.getByText('Offline rehearsal · 2/3').waitFor();
+ await focus.getByText(/Practice ·/).waitFor();
+ assert.equal((await focus.locator('h2').innerText()).split('\n')[0],partName.split('\n')[0]);
+ await nav.getByRole('button',{name:'Previous setlist song'}).click();
+ await nav.getByText('Offline rehearsal · 1/3').waitFor();
+ await focus.getByText(/Practice ·/).waitFor();
 });
