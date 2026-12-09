@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {createHash,randomUUID} from 'node:crypto';
+import JSZip from 'jszip';
+import {chromium} from 'playwright';
+import {createServer} from 'vite';
+
+test('Import a pinned offline setlist, reopen after reload and navigate without backend', {timeout:120_000},async t=>{
+ const old=process.env.VITE_BACKEND_ORIGIN;
+ process.env.VITE_BACKEND_ORIGIN='';
+ t.after(()=>{if(old===undefined)delete process.env.VITE_BACKEND_ORIGIN;else process.env.VITE_BACKEND_ORIGIN=old;});
+ const server=await createServer({server:{host:'localhost',port:0,strictPort:true}});
+ t.after(()=>server.close());await server.listen();
+ const origin='http://localhost:'+server.httpServer.address().port;
+ const browser=await chromium.launch({...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ t.after(()=>browser.close());
+ const context=await browser.newContext({serviceWorkers:'block'});
+ t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const zip=new JSZip();
+ const songs=[];
+ for(const [name,title] of [['mariposita.tango.zip','Mariposita'],['tigre-viejo-bowed-expression.tango.zip','Tigre Viejo']]){
+  const bytes=await readFile(new URL('../src/presets/'+name,import.meta.url));
+  zip.file(name,bytes);songs.push({id:randomUUID(),title,file:name,sha256:createHash('sha256').update(bytes).digest('hex')});
+ }
+ zip.file('setlist.json',JSON.stringify({version:1,bandId:randomUUID(),setlistId:randomUUID(),name:'Offline rehearsal',revision:2,songs:[...songs,songs[0]]}));
+ const buffer=await zip.generateAsync({type:'nodebuffer',compression:'STORE'});
+ const page=await context.newPage();page.setDefaultTimeout(20_000);
+ await page.goto(origin);
+ const panel=page.getByRole('region',{name:'Offline setlists'});
+ await panel.getByRole('button',{name:'Import setlist archive'}).waitFor();
+ await panel.locator('input[type=file]').setInputFiles({name:'rehearsal.tango-setlist.zip',mimeType:'application/zip',buffer});
+ await panel.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
+ await page.reload();
+ await panel.getByText('Offline rehearsal',{exact:true}).waitFor();
+ assert.equal(await panel.getByText(/Revision 2 · 3 songs/).count(),1);
+ await panel.getByRole('button',{name:'Perform setlist'}).click();
+ const nav=page.getByRole('group',{name:'Offline setlist navigation'});
+ await nav.getByText('Offline rehearsal · 1/3').waitFor();
+ await nav.getByRole('button',{name:'Next setlist song'}).click();
+ await nav.getByText('Offline rehearsal · 2/3').waitFor();
+ await nav.getByRole('button',{name:'Next setlist song'}).click();
+ await nav.getByText('Offline rehearsal · 3/3').waitFor();
+ assert.equal(await nav.getByRole('button',{name:'Next setlist song'}).isDisabled(),true);
+ await nav.getByRole('button',{name:'Previous setlist song'}).click();
+ await nav.getByText('Offline rehearsal · 2/3').waitFor();
+ await nav.getByRole('button',{name:'Exit setlist'}).click();
+ await nav.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
+ await panel.getByText('Offline rehearsal',{exact:true}).waitFor();
+ assert.equal(await panel.getByText(/Revision 2 · 3 songs/).count(),1);
+});
