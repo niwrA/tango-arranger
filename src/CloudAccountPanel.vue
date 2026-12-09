@@ -6,7 +6,7 @@ import {exportProjectZip,download} from './io';
 import type {CloudComposition} from './cloudClient';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project;view:'account'|'songs'|'bands';openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
-const emit=defineEmits<{offlineSaved:[];publishSong:[id:string]}>();
+const emit=defineEmits<{offlineSaved:[];publishSong:[id:string];publishSourceConsumed:[]}>();
 const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending}=account;
 function saveCurrentCopy(){
  if(!props.currentProject)return;
@@ -78,7 +78,7 @@ async function requestLink(){
     <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span>{{song.title}} · revision {{song.revision}}</span><button type="button" class="primary" :disabled="busy" :aria-label="'Open cloud copy of '+song.title" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Publish '+song.title+' to band'" @click="emit('publishSong',song.id)">Publish to band</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
    </template>
    </div>
-   <CloudBandPanel v-show="view==='bands'" :key="sessionGeneration" :visible="view==='bands'" :open-copy="openCopy" :publish-source-id="publishSourceId" @offline-saved="emit('offlineSaved')"/>
+   <CloudBandPanel v-show="view==='bands'" :key="sessionGeneration" :visible="view==='bands'" :open-copy="openCopy" :publish-source-id="publishSourceId" @publish-source-consumed="emit('publishSourceConsumed')" @offline-saved="emit('offlineSaved')"/>
   </template>
   <form v-else-if="codePending" class="cloud-account-actions" @submit.prevent="confirmCode">
    <p>In the installed app? Enter the 8-digit code from your email instead of opening the link.</p>
