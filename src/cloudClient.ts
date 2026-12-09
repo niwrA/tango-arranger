@@ -2,7 +2,7 @@ import {backendStatusUrl} from './backendAvailability';
 
 export interface CloudSession {token:string;expiresAt:string}
 export interface CloudComposition {id:string;title:string;revision:number;updatedAt:string}
-export type BandCommandType='GetBands'|'GetBandInvitations'|'CreateBand'|'AcceptBandInvitation'|'GetBandLibrary'|'GetBandMembers'|'InviteBandMember'|'ChangeBandMember'|'PublishBandSong'|'SaveBandSetlist';
+export type BandCommandType='GetBands'|'GetBandInvitations'|'CreateBand'|'AcceptBandInvitation'|'GetBandLibrary'|'GetBandLibraryV2'|'GetBandMembers'|'InviteBandMember'|'ChangeBandMember'|'PublishBandSong'|'SaveBandSetlist'|'SaveBandProgramme';
 export interface BandCommand {readonly id:string;readonly type:BandCommandType;readonly payload:object;readonly expectedRevision?:number}
 export interface BandDownload {bandId:string;songId:string;size:number;sha256:string}
 export interface CloudCopyOperation {readonly commandId:string;readonly compositionId:string;readonly attachmentId:string;readonly title:string;readonly bytes:Blob;readonly sha256:string}
@@ -66,9 +66,9 @@ export class CloudClient {
    if(!response.ok){
     // Only recognized protocol error codes cross this boundary; never display arbitrary server text.
     let code='http_'+response.status;
-    if(response.status===409){
+    if(response.status===409||response.status===400){
      const result=await response.json().catch(()=>null);
-     const allowed=['storage_quota_exceeded','attachment_expired','revision_conflict','command_id_reused','attachment_mismatch','attachment_missing','composition_deleted'];
+     const allowed=response.status===400?['unknown_message_type','invalid_payload']:['storage_quota_exceeded','attachment_expired','revision_conflict','command_id_reused','attachment_mismatch','attachment_missing','composition_deleted'];
      if(result&&allowed.includes(result.error))code=result.error;
     }
     throw new CloudError(code,response.status);
