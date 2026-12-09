@@ -2,6 +2,8 @@
 import {computed,onBeforeUnmount,ref,shallowRef} from 'vue';
 import JSZip from 'jszip';
 import {download} from './io';
+import {importOfflineSetlist,saveOfflineSetlist} from './offlineSetlists';
+const emit=defineEmits<{offlineSaved:[]}>();
 import {cloudAccount as account} from './cloudAccount';
 import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parseSong,parseSetlist,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
@@ -122,7 +124,7 @@ function downloadSong(song:BandSong){void run(async()=>{
  const bytes=await fetchSong(song);
  if(!disposed)download(bytes,safeName(song.title)+'.tango.zip');
 });}
-function downloadSet(set:BandSetlist){void run(async()=>{
+function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
  const available=library.value?.songs||[];
  const songs=set.songIds.map(id=>available.find(s=>s.id===id));
  if(songs.some(s=>!s))throw new CloudError('invalid_response');
@@ -139,7 +141,14 @@ function downloadSet(set:BandSetlist){void run(async()=>{
  }
  zip.file('setlist.json',JSON.stringify({version:1,bandId:set.bandId,setlistId:set.id,name:set.name,revision:set.revision,songs:ordered.map(s=>({id:s.id,title:s.title,file:files.get(s.id),sha256:s.attachment.sha256}))},null,2));
  const result=await zip.generateAsync({type:'blob',compression:'STORE'});
- if(!disposed){download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Home → Offline setlists to navigate the songs without a backend.';}
+ if(disposed)return;
+ if(offline){
+  // Use exactly the same validation and immutable storage as manual archive import.
+  const verified=await importOfflineSetlist(result);
+  if(disposed)return;
+  await saveOfflineSetlist(verified);
+  if(!disposed){emit('offlineSaved');notice.value='Verified setlist saved on this device. Open it from Offline setlists.';}
+ }else{download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Home → Offline setlists to navigate the songs without a backend.';}
 });}
 </script>
 
@@ -196,6 +205,7 @@ function downloadSet(set:BandSetlist){void run(async()=>{
     <div v-for="set in library.setlists" :key="set.id" class="band-row">
      <span><strong>{{set.name}}</strong><small>{{set.songIds.length}} songs · revision {{set.revision}}</small></span>
      <button v-if="canPublish" type="button" class="secondary" @click="editSet(set)">Edit setlist</button>
+     <button type="button" class="primary" :disabled="!set.songIds.length" @click="downloadSet(set,true)">Make available offline</button>
      <button type="button" class="secondary" @click="downloadSet(set)">Download setlist</button>
     </div>
     <form v-if="canPublish" class="band-fields" @submit.prevent="saveSet">
