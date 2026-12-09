@@ -3,11 +3,13 @@ import {backendStatusUrl} from './backendAvailability';
 import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type BandCommand,type BandDownload,type CloudCopyOperation,type CloudSession,type CloudComposition} from './cloudClient';
 
 const origin=import.meta.env.VITE_BACKEND_ORIGIN;
-// Accounts and uploads remain development-only pending live Azure acceptance.
-const client=import.meta.env.DEV&&origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
+// Explicit build-time opt-in. A status-only origin does not enable account actions.
+const cloudEnabled=import.meta.env.DEV||import.meta.env.VITE_CLOUD_ACCOUNT_ENABLED==='true';
+const client=cloudEnabled&&origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
 const busy=ref(false), pending=ref(false), expiresAt=ref<string|null>(null), message=ref('');
 const library=shallowRef<CloudComposition[]|null>(null);
 const sessionGeneration=ref(0);
+const canInviteUser=ref(false);
 // Bearer and unredeemed link exist only in this module's memory, not browser storage or reactive state.
 let session:CloudSession|null=null, link:string|null=null;
 let copy:CloudCopyOperation|null=null;
@@ -15,7 +17,7 @@ const pendingCopyTitle=ref<string|null>(null);
 function clearCopy(){copy=null;pendingCopyTitle.value=null;}
 let expiryTimer:ReturnType<typeof setTimeout>|undefined;
 function clearSession(){
- session=null;expiresAt.value=null;library.value=null;clearCopy();sessionGeneration.value++;
+ session=null;expiresAt.value=null;library.value=null;canInviteUser.value=false;clearCopy();sessionGeneration.value++;
  if(expiryTimer!==undefined)clearTimeout(expiryTimer);
  expiryTimer=undefined;
 }
@@ -36,11 +38,13 @@ export function captureCloudLogin(){
 function explain(error:unknown):string{
  if(error instanceof CloudError){
   if(error.status===503)return 'Cloud sign-in or service is not currently enabled or available.';
+  if(error.status===403)return 'You do not have permission for this action.';
   if(error.status===429)return 'Too many requests. Try again after at least a minute.';
   if(error.status===401)return 'This link or session is no longer valid. Request a new sign-in link.';
   if(error.code==='invalid_snapshot_size')return 'Cloud copies must be between 1 byte and 4 MiB. Your local song is unchanged.';
   if(error.code==='storage_quota_exceeded')return 'Cloud storage quota reached. Your local song is unchanged.';
   if(error.status===409)return 'Cloud operation conflict. Refresh the cloud library before deciding what to do next.';
+  if(error.code==='attachment_mismatch')return 'Downloaded bytes did not match the saved arrangement. Nothing was saved. Refresh the cloud library and try again.';
   if(error.code==='invalid_email')return 'Enter a valid email address.';
  }
  return 'The cloud request could not be completed. Your local projects are unaffected.';
@@ -78,7 +82,7 @@ async function withSession<T>(action:(client:CloudClient,session:CloudSession)=>
  }
 }
 export const cloudAccount={
- configured:!!client,sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),
+ configured:!!client,sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),canInviteUser:readonly(canInviteUser),
  bandCommand(command:BandCommand,signal?:AbortSignal){return withSession((c,s)=>c.bandCommand(s,command,signal));},
  downloadBandSong(song:BandDownload,signal?:AbortSignal){return withSession((c,s)=>c.downloadBandSong(s,song,signal));},pending:readonly(pending),expiresAt:readonly(expiresAt),message:readonly(message),library:readonly(library),pendingCopyTitle:readonly(pendingCopyTitle),
  saveCopy(title:string,createBytes:()=>Promise<Blob>){return run(async()=>{
@@ -91,6 +95,21 @@ export const cloudAccount={
  });},
  retryCopy(){return run(async()=>{if(session&&copy)await submitCopy(session,copy);});},
  discardCopy(){if(!busy.value){clearCopy();message.value='Retry discarded locally. A previously submitted copy may still exist in the cloud library.';}},
+ downloadComposition(song:CloudComposition,accept:(bytes:Blob)=>void){return run(async()=>{
+  const bytes=await withSession((c,s)=>c.downloadComposition(s,song));
+  accept(bytes);
+  message.value='Verified cloud copy downloaded. Your local songs are unchanged.';
+ });},
+ inviteUser(email:string){return run(async()=>{
+  if(!canInviteUser.value)return;
+  try{
+   await withSession((c,s)=>c.inviteUser(s,email));
+   message.value='Invitation processed. The recipient can request a sign-in link on Tango Arranger; email delivery is not confirmed.';
+  }catch(error){
+   if(error instanceof CloudError&&error.status===403)canInviteUser.value=false;
+   throw error;
+  }
+ });},
  requestLink(email:string){return run(async()=>{
   await client!.requestLink(email);
   message.value='If this email has an invitation, a sign-in link may arrive shortly.';
@@ -103,7 +122,12 @@ export const cloudAccount={
   // A new sign-in never silently mixes data from an earlier account.
   clearSession();
   installSession(await client!.redeem(token));
-  message.value='Signed in for this tab. Local songs are unchanged.';
+  // Older backends or failed capability requests never expose privileged actions.
+  try{
+   const capabilities=await withSession((c,s)=>c.accountCapabilities(s));
+   canInviteUser.value=capabilities.includes('InviteUser');
+  }catch{canInviteUser.value=false;}
+  if(session)message.value='Signed in for this tab. Local songs are unchanged.';
  });},
  refreshLibrary(){return run(async()=>{
   const active=session;

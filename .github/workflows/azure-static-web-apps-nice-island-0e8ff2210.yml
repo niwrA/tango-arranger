@@ -9,6 +9,11 @@ on:
     branches:
       - main
 
+# Cancel superseded PR runs, but never interrupt a main deployment.
+concurrency:
+  group: tango-swa-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   browser_test_job:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
@@ -36,6 +41,7 @@ jobs:
           VITE_APP_BUILD_SHA: ${{ github.sha }}
           # Preview builds must not probe the live production backend.
           VITE_BACKEND_ORIGIN: ${{ github.event_name == 'push' && vars.TANGO_BACKEND_ORIGIN || '' }}
+          VITE_CLOUD_ACCOUNT_ENABLED: ${{ github.event_name == 'push' && vars.TANGO_CLOUD_ACCOUNT_ENABLED || 'false' }}
         run: npm run build
 
       - name: Verify and fingerprint the production build
@@ -111,7 +117,8 @@ jobs:
 
   build_and_deploy_job:
     needs: [browser_test_job, regression_test_job]
-    if: needs.browser_test_job.result == 'success' && needs.regression_test_job.result == 'success'
+    # PRs always run CI; scarce Azure staging environments are opt-in.
+    if: needs.browser_test_job.result == 'success' && needs.regression_test_job.result == 'success' && (github.event_name == 'push' || vars.TANGO_ENABLE_PR_PREVIEWS == 'true')
     runs-on: ubuntu-latest
     name: Build and Deploy Job
 
