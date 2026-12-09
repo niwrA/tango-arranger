@@ -29,6 +29,9 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  let corruptSnapshot=false;
  const sha256=createHash('sha256').update(bytes).digest('hex');
  let band=null,songs=[],setlists=[];
+ const otherBand={id:randomUUID(),name:'Other orchestra',role:'admin',musicalRole:null};
+ const inviteBandId=randomUUID();
+ let legacyBackend=false;
  const founder=randomUUID();
  const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  await context.route('**/*',async route=>{
@@ -61,15 +64,19 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
   if(body.type==='GetLibrary')return reply([{id:sourceId,title:'Private mock song',revision:1,updatedAt:expiresAt}]);
   bandCalls.push(body.type);
   switch(body.type){
-   case 'GetBands':return reply(band?[band]:[]);
-   case 'GetBandInvitations':return reply([]);
+   case 'GetBands':return reply(band?[band,otherBand]:[]);
+   case 'GetBandInvitations':return reply(band?[{bandId:inviteBandId,bandName:'Guest orchestra',role:'member',musicalRole:null,displayName:null,expiresAt}]:[]);
    case 'CreateBand':
     band={id:body.payload.bandId,name:body.payload.name,role:'admin',musicalRole:body.payload.musicalRole};
     return reply(band);
    case 'GetBandLibraryV2':
-   case 'GetBandLibrary':
+    if(legacyBackend)return json({error:'unknown_message_type'},400);
+    if(body.payload.bandId===otherBand.id)return reply({band:otherBand,songs:[],setlists:[]});
     assert.equal(body.payload.bandId,band.id);
     return reply({band,songs,setlists});
+   case 'GetBandLibrary':
+    assert.equal(body.payload.bandId,band.id);
+    return reply({band,songs,setlists:setlists.filter(set=>!set.entries)});
    case 'GetBandMembers':
     return reply([{userId:founder,role:'admin',enabled:true,musicalRole:band.musicalRole,displayName:'Founder'}]);
    case 'InviteBandMember':
@@ -185,6 +192,31 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await piece.getByLabel('Reference URL').nth(1).fill('https://open.spotify.com/track/example');
  await workspace.getByRole('button',{name:'Add break',exact:true}).click();
  await workspace.locator('.programme-entry').nth(2).getByLabel('Break duration (minutes)').fill('15');
+ // Dirty programme content must survive cancelling a replacement.
+ const legacySet=workspace.locator('.band-row').filter({has:page.getByText('Rehearsal',{exact:true})});
+ const bandSelect=workspace.getByLabel('Select band');
+ const newSetlist=workspace.getByRole('button',{name:'New setlist',exact:true});
+ const setName=workspace.getByLabel('Setlist name');
+ const callsBeforeCancel=bandCalls.length;
+ const chooseDiscard=async(action,discard=false)=>{
+  const seen=page.waitForEvent('dialog');
+  const clicked=action();
+  const dialog=await seen;
+  const message=dialog.message();
+  await (discard?dialog.accept():dialog.dismiss());
+  await clicked;
+  assert.match(message,/Discard unsaved setlist changes/);
+ };
+ await chooseDiscard(()=>newSetlist.click());
+ await chooseDiscard(()=>legacySet.getByRole('button',{name:'Edit setlist',exact:true}).click());
+ await chooseDiscard(()=>bandSelect.selectOption(otherBand.id));
+ assert.equal(await bandSelect.inputValue(),band.id,'A cancelled band switch restores the visible choice');
+ await workspace.getByLabel('New band name').fill('Do not create');
+ await chooseDiscard(()=>workspace.getByRole('button',{name:'Create band',exact:true}).click());
+ await chooseDiscard(()=>workspace.getByRole('button',{name:'Accept invitation',exact:true}).click());
+ assert.equal(bandCalls.length,callsBeforeCancel,'Cancellation makes no server requests');
+ assert.equal(await setName.inputValue(),'Mixed programme');
+ assert.equal(await piece.getByLabel('Upbeat (beats)').inputValue(),'0.5');
  await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
  await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
  const programme=workspace.locator('.band-row').filter({has:page.getByText('Mixed programme',{exact:true})});
@@ -193,6 +225,26 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  assert.equal(await programme.getByRole('link',{name:/Original recording/}).getAttribute('href'),'https://www.youtube.com/watch?v=example');
  await programme.getByText('15 minute break',{exact:true}).waitFor();
  assert.equal(await programme.getByRole('button',{name:'Make available offline'}).count(),0,'Do not silently export incomplete mixed programmes');
+ // A successful explicit save establishes a clean baseline. Clean changes need no confirmation.
+ await legacySet.getByRole('button',{name:'Edit setlist',exact:true}).click();
+ assert.equal(await setName.inputValue(),'Rehearsal');
+ await setName.fill('Throwaway title');
+ const callsBeforeDiscard=bandCalls.length;
+ await chooseDiscard(()=>newSetlist.click(),true);
+ assert.equal(await setName.inputValue(),'');
+ assert.equal(bandCalls.length,callsBeforeDiscard,'Explicit discard is local, never an implicit save');
+ await bandSelect.selectOption(otherBand.id);
+ await workspace.getByRole('heading',{name:'Other orchestra',exact:true}).waitFor();
+ await bandSelect.selectOption(band.id);
+ await workspace.getByRole('heading',{name:band.name,exact:true}).waitFor();
+ await workspace.getByRole('button',{name:'Setlists',exact:true}).click();
+ // An older deployed backend falls back to simple lists without offering rich editing.
+ legacyBackend=true;
+ await workspace.getByRole('button',{name:'Refresh bands and invitations'}).click();
+ await workspace.getByRole('button',{name:'Download setlist',exact:true}).waitFor();
+ await workspace.getByRole('button',{name:'Add piece without arrangement'}).waitFor({state:'hidden'});
+ assert.ok(bandCalls.includes('GetBandLibrary'));
+ assert.equal(await workspace.getByRole('button',{name:'Add piece without arrangement'}).count(),0);
  const browserStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  assert.equal(browserStorage.includes(bearer),false);
  assert.equal(browserStorage.includes(token),false);
