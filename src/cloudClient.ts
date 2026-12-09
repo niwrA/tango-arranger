@@ -150,7 +150,7 @@ export class CloudClient {
      bytes.set(result.value,offset);offset+=result.value.byteLength;
     }
    }finally{reader.releaseLock();}
-   if(offset!==song.size)throw new CloudError('attachment_mismatch');
+   if(offset!==size)throw new CloudError('attachment_mismatch');
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
    if(hash!==sha256.toLowerCase()||timeout.signal.aborted)throw new CloudError('attachment_mismatch');
    return new Blob([bytes],{type:'application/zip'});
