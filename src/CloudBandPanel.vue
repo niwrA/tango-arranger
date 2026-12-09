@@ -1,0 +1,252 @@
+<script setup lang="ts">
+import {computed,onBeforeUnmount,ref,shallowRef} from 'vue';
+import JSZip from 'jszip';
+import {download} from './io';
+import {cloudAccount as account} from './cloudAccount';
+import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
+import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parseSong,parseSetlist,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
+
+const bands=shallowRef<BandSummary[]|null>(null),invitations=shallowRef<BandInvitation[]>([]);
+const selected=ref(''),library=shallowRef<BandLibrary|null>(null),members=ref<BandMember[]>([]);
+const busy=ref(false),notice=ref(''),tab=ref<'repertoire'|'setlists'|'members'>('repertoire');
+const pending=shallowRef<{command:BandCommand;description:string}|null>(null);
+const bandName=ref(''),founderRole=ref('');
+const inviteEmail=ref(''),inviteName=ref(''),inviteRole=ref<BandRole>('member'),inviteMusicalRole=ref('');
+const sourceId=ref(''),setName=ref(''),setId=ref(''),setRevision=ref(0),setSongs=ref<string[]>([]),addSongId=ref('');
+const roles:BandRole[]=['member','publisher','admin'];
+const canPublish=computed(()=>library.value?.band.role==='publisher'||library.value?.band.role==='admin');
+const isAdmin=computed(()=>library.value?.band.role==='admin');
+const controller=new AbortController();
+let disposed=false;
+onBeforeUnmount(()=>{disposed=true;controller.abort();});
+function explain(error:unknown){
+ if(error instanceof CloudError){
+  if(error.status===401)return 'Sign in again.';
+  if(error.status===403)return 'You do not have permission for this operation.';
+  if(error.status===404)return 'This invitation, band or song is no longer available.';
+  if(error.status===409)return 'The cloud state changed. Refresh and review before creating another operation.';
+  if(error.status===429)return 'Request limit reached. Try again after at least a minute.';
+  if(error.code==='attachment_mismatch')return 'Downloaded bytes did not match the published arrangement. Nothing was saved.';
+ }
+ return 'The band request could not be completed. Local songs are unchanged.';
+}
+async function run(action:()=>Promise<void>){
+ if(busy.value||disposed)return;
+ busy.value=true;notice.value='';
+ try{await action();}
+ catch(error){if(!disposed)notice.value=explain(error);}
+ finally{busy.value=false;}
+}
+async function request(type:BandCommandType,payload:object={}){
+ return account.bandCommand(bandCommand(type,payload),controller.signal);
+}
+async function loadOverview(){
+ const [b,i]=await Promise.all([request('GetBands'),request('GetBandInvitations')]);
+ if(disposed)return;
+ bands.value=parseBands(b);invitations.value=parseInvitations(i);
+ if(selected.value&&!bands.value.some(x=>x.id===selected.value)){selected.value='';library.value=null;members.value=[];}
+}
+function resetSet(){setName.value='';setId.value='';setRevision.value=0;setSongs.value=[];addSongId.value='';}
+async function loadBand(id:string,resetDraft=true){
+ if(!id)return;
+ const [l,m]=await Promise.all([request('GetBandLibrary',{bandId:id}),request('GetBandMembers',{bandId:id})]);
+ if(disposed||selected.value!==id)return;
+ library.value=parseLibrary(l,id);members.value=parseMembers(m);
+ if(resetDraft)resetSet();
+}
+function chooseBand(id:string){
+ if(busy.value||pending.value)return;
+ selected.value=id;library.value=null;members.value=[];sourceId.value='';tab.value='repertoire';resetSet();
+ if(id)void run(()=>loadBand(id));
+}
+async function refresh(){await run(async()=>{await loadOverview();if(selected.value)await loadBand(selected.value,false);});}
+async function sendPending(){
+ const operation=pending.value;
+ if(!operation)return;
+ const result=await account.bandCommand(operation.command,controller.signal);
+ if(disposed||pending.value!==operation)return;
+ const type=operation.command.type;
+ if(type==='CreateBand'||type==='AcceptBandInvitation'){
+  const band=parseBand(result);
+  selected.value=band.id;library.value=null;members.value=[];resetSet();
+ }else if(type==='PublishBandSong'){parseSong(result);}
+ else if(type==='SaveBandSetlist'){const set=parseSetlist(result);setId.value=set.id;setRevision.value=set.revision;}
+ pending.value=null;
+ if(type==='CreateBand'){bandName.value='';founderRole.value='';}
+ if(type==='InviteBandMember'){inviteEmail.value='';inviteName.value='';inviteMusicalRole.value='';}
+ notice.value=operation.description+' completed.'+(type==='InviteBandMember'?' Email delivery is not guaranteed. The recipient can sign in to accept.':'');
+ // A refresh failure must not make an acknowledged write appear unacknowledged.
+ try{await loadOverview();if(selected.value)await loadBand(selected.value,false);}
+ catch{if(!disposed)notice.value+=' Refresh the workspace to see the latest state.';}
+}
+function mutate(type:BandCommandType,payload:object,description:string,revision?:number){
+ if(pending.value||busy.value)return;
+ pending.value={command:bandCommand(type,payload,revision),description};
+ void run(sendPending);
+}
+function discardPending(){
+ if(busy.value)return;
+ pending.value=null;notice.value='Retry discarded locally. Refresh before making another change; the server may already have committed it.';
+}
+function createBand(){
+ if(!bandName.value.trim())return;
+ mutate('CreateBand',{bandId:crypto.randomUUID(),name:bandName.value.trim(),musicalRole:founderRole.value.trim()||null},'Create band');
+}
+function invite(){
+ if(!isAdmin.value||!inviteEmail.value.trim())return;
+ mutate('InviteBandMember',{bandId:selected.value,email:inviteEmail.value.trim(),role:inviteRole.value,musicalRole:inviteMusicalRole.value.trim()||null,displayName:inviteName.value.trim()||null},'Invite musician');
+}
+function changeMember(member:BandMember){
+ if(!isAdmin.value)return;
+ mutate('ChangeBandMember',{bandId:selected.value,...member},'Update member');
+}
+function publish(){
+ const source=account.library.value?.find(s=>s.id===sourceId.value);
+ if(!canPublish.value||!source)return;
+ mutate('PublishBandSong',{bandId:selected.value,songId:crypto.randomUUID(),sourceId:source.id,sourceRevision:source.revision},'Publish song');
+}
+function editSet(set:BandSetlist){setName.value=set.name;setId.value=set.id;setRevision.value=set.revision;setSongs.value=[...set.songIds];}
+function moveSong(index:number,delta:number){
+ const next=index+delta;
+ if(next<0||next>=setSongs.value.length)return;
+ const copy=[...setSongs.value];[copy[index],copy[next]]=[copy[next],copy[index]];setSongs.value=copy;
+}
+function saveSet(){
+ if(!canPublish.value||!setName.value.trim())return;
+ mutate('SaveBandSetlist',{bandId:selected.value,setlistId:setId.value||crypto.randomUUID(),name:setName.value.trim(),songIds:[...setSongs.value]},'Save setlist',setRevision.value);
+}
+function songTitle(id:string){return library.value?.songs.find(x=>x.id===id)?.title||'Unavailable publication';}
+function safeName(name:string){return name.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,100)||'tango';}
+async function fetchSong(song:BandSong){return account.downloadBandSong({bandId:song.bandId,songId:song.id,size:song.attachment.size,sha256:song.attachment.sha256},controller.signal);}
+function downloadSong(song:BandSong){void run(async()=>{
+ const bytes=await fetchSong(song);
+ if(!disposed)download(bytes,safeName(song.title)+'.tango.zip');
+});}
+function downloadSet(set:BandSetlist){void run(async()=>{
+ const available=library.value?.songs||[];
+ const songs=set.songIds.map(id=>available.find(s=>s.id===id));
+ if(songs.some(s=>!s))throw new CloudError('invalid_response');
+ const ordered=songs as BandSong[];
+ const distinct=[...new Map(ordered.map(s=>[s.id,s])).values()];
+ if(distinct.length>40||distinct.reduce((sum,s)=>sum+s.attachment.size,0)>32*1024*1024){notice.value='This setlist is too large for one download. Download its songs individually.';return;}
+ const zip=new JSZip();
+ const files=new Map<string,string>();
+ for(const song of distinct){
+  const filename=safeName(song.title)+'-'+song.id.slice(0,8)+'.tango.zip';
+  const blob=await fetchSong(song);
+  if(disposed)return;
+  zip.file(filename,blob);files.set(song.id,filename);
+ }
+ zip.file('setlist.json',JSON.stringify({version:1,bandId:set.bandId,setlistId:set.id,name:set.name,revision:set.revision,songs:ordered.map(s=>({id:s.id,title:s.title,file:files.get(s.id),sha256:s.attachment.sha256}))},null,2));
+ const result=await zip.generateAsync({type:'blob',compression:'STORE'});
+ if(!disposed){download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Extract it and open the individual Tango Arranger projects offline.';}
+});}
+</script>
+
+<template>
+ <section class="band-workspace" aria-labelledby="band-workspace-title">
+  <h3 id="band-workspace-title">Your bands</h3>
+  <div class="band-actions"><button type="button" class="secondary" :disabled="busy" @click="refresh">Refresh bands and invitations</button></div>
+  <div v-if="pending" class="band-pending">
+   <p>Unacknowledged action: {{pending.description}}. Retrying uses the same command ID.</p>
+   <button type="button" class="secondary" :disabled="busy" @click="run(sendPending)">Retry band action</button>
+   <button type="button" class="secondary" :disabled="busy" @click="discardPending">Discard retry</button>
+  </div>
+  <fieldset :disabled="busy||!!pending" class="band-fields">
+   <legend>Band membership</legend>
+   <div v-for="inv in invitations" :key="inv.bandId" class="band-row">
+    <span><strong>{{inv.bandName}}</strong><small>Invited as {{inv.role}} · {{inv.musicalRole||'Unassigned'}}</small></span>
+    <button type="button" class="secondary" @click="mutate('AcceptBandInvitation',{bandId:inv.bandId},'Accept invitation')">Accept invitation</button>
+   </div>
+   <label v-if="bands?.length">Select band
+    <select :value="selected" @change="chooseBand(($event.target as HTMLSelectElement).value)">
+     <option value="">Choose band</option>
+     <option v-for="band in bands" :key="band.id" :value="band.id">{{band.name}} · {{band.role}}</option>
+    </select>
+   </label>
+   <form class="band-actions" @submit.prevent="createBand">
+    <label>New band name<input v-model="bandName" maxlength="120" required/></label>
+    <label>Your musical assignment<input v-model="founderRole" maxlength="80"/></label>
+    <button type="submit" class="secondary">Create band</button>
+   </form>
+  </fieldset>
+  <template v-if="library">
+   <h3>{{library.band.name}}</h3>
+   <p>{{library.band.role}} · {{library.band.musicalRole||'Unassigned'}}</p>
+   <div class="band-actions" role="group" aria-label="Band views">
+    <button v-for="view in (['repertoire','setlists','members'] as const)" :key="view" type="button" class="secondary" :aria-pressed="tab===view" @click="tab=view">{{view[0].toUpperCase()+view.slice(1)}}</button>
+   </div>
+   <fieldset v-if="tab==='repertoire'" :disabled="busy||!!pending" class="band-fields">
+    <legend>Published arrangements</legend>
+    <div v-for="song in library.songs" :key="song.id" class="band-row">
+     <span><strong>{{song.title}}</strong><small>Published {{new Date(song.publishedAt).toLocaleDateString()}}</small></span>
+     <button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
+    </div>
+    <p v-if="!library.songs.length">No published songs yet.</p>
+    <template v-if="canPublish">
+     <button type="button" class="secondary" :disabled="account.busy.value" @click="account.refreshLibrary()">Refresh personal cloud songs</button>
+     <form class="band-actions" @submit.prevent="publish">
+      <label>Personal cloud song<select v-model="sourceId" required><option value="">Select a song</option><option v-for="song in account.library.value||[]" :key="song.id" :value="song.id">{{song.title}} · r{{song.revision}}</option></select></label>
+      <button type="submit" class="secondary">Publish independent copy</button>
+     </form>
+    </template>
+   </fieldset>
+   <fieldset v-else-if="tab==='setlists'" :disabled="busy||!!pending" class="band-fields">
+    <legend>Setlists</legend>
+    <div v-for="set in library.setlists" :key="set.id" class="band-row">
+     <span><strong>{{set.name}}</strong><small>{{set.songIds.length}} songs · revision {{set.revision}}</small></span>
+     <button v-if="canPublish" type="button" class="secondary" @click="editSet(set)">Edit setlist</button>
+     <button type="button" class="secondary" @click="downloadSet(set)">Download setlist</button>
+    </div>
+    <form v-if="canPublish" class="band-fields" @submit.prevent="saveSet">
+     <label>Setlist name<input v-model="setName" required maxlength="120"/></label>
+     <div v-for="(id,index) in setSongs" :key="index" class="band-row">
+      <span>{{index+1}}. {{songTitle(id)}}</span>
+      <button type="button" class="secondary" :disabled="index===0" :aria-label="'Move song '+(index+1)+' up'" @click="moveSong(index,-1)">↑</button>
+      <button type="button" class="secondary" :disabled="index===setSongs.length-1" :aria-label="'Move song '+(index+1)+' down'" @click="moveSong(index,1)">↓</button>
+      <button type="button" class="secondary" @click="setSongs.splice(index,1)">Remove</button>
+     </div>
+     <div class="band-actions"><label>Add published song<select v-model="addSongId"><option value="">Choose song</option><option v-for="song in library.songs" :key="song.id" :value="song.id">{{song.title}}</option></select></label><button type="button" class="secondary" :disabled="!addSongId||setSongs.length>=100" @click="setSongs.push(addSongId);addSongId=''">Add song</button></div>
+     <div class="band-actions"><button type="submit" class="secondary">Save setlist</button><button type="button" class="secondary" @click="resetSet">New setlist</button></div>
+    </form>
+   </fieldset>
+   <fieldset v-else :disabled="busy||!!pending" class="band-fields">
+    <legend>Musicians</legend>
+    <div v-for="member in members" :key="member.userId" class="band-fields">
+     <strong>{{member.displayName||member.musicalRole||'Musician '+member.userId.slice(0,8)}}</strong>
+     <template v-if="isAdmin">
+      <div class="band-actions">
+       <label>Display name<input v-model="member.displayName" maxlength="120"/></label>
+       <label>Musical assignment<input v-model="member.musicalRole" maxlength="80"/></label>
+       <label>Permissions<select v-model="member.role"><option v-for="role in roles" :key="role">{{role}}</option></select></label>
+       <label><input v-model="member.enabled" type="checkbox"/> Active</label>
+       <button type="button" class="secondary" @click="changeMember(member)">Save member</button>
+      </div>
+     </template>
+     <small v-else>{{member.musicalRole||'Unassigned'}} · {{member.role}}</small>
+    </div>
+    <form v-if="isAdmin" class="band-fields" @submit.prevent="invite">
+     <h4>Invite a musician</h4>
+     <label>Email<input v-model="inviteEmail" type="email" required maxlength="254"/></label>
+     <label>Display name<input v-model="inviteName" maxlength="120"/></label>
+     <label>Musical assignment<input v-model="inviteMusicalRole" maxlength="80"/></label>
+     <label>Permissions<select v-model="inviteRole"><option v-for="role in roles" :key="role">{{role}}</option></select></label>
+     <button type="submit" class="secondary">Invite musician</button>
+    </form>
+   </fieldset>
+  </template>
+  <p v-if="busy" role="status">Contacting band service…</p>
+  <p v-if="notice" role="status">{{notice}}</p>
+ </section>
+</template>
+
+<style scoped>
+.band-workspace{border-top:1px solid currentColor;margin-top:1rem;padding-top:1rem;display:grid;gap:.75rem}
+.band-fields{display:grid;gap:.6rem;min-width:0;border:1px solid currentColor;border-radius:.5rem;padding:.65rem}
+.band-fields label,.band-actions label{display:grid;gap:.25rem;min-width:0}
+.band-actions,.band-row{display:flex;align-items:end;gap:.5rem;flex-wrap:wrap}
+.band-actions label{flex:1;min-width:min(10rem,100%)}
+.band-row span{flex:1;min-width:8rem}
+.band-row small{display:block}
+.band-pending{padding:.5rem;border:1px solid currentColor;border-radius:.5rem}
+</style>
