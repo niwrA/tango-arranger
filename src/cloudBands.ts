@@ -3,7 +3,10 @@ import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 export type BandRole='member'|'publisher'|'admin';
 export interface BandSummary {id:string;name:string;role:BandRole;musicalRole:string|null}
 export interface BandSong {id:string;bandId:string;title:string;publishedAt:string;attachment:{attachmentId:string;size:number;sha256:string}}
-export interface BandSetlist {id:string;bandId:string;name:string;revision:number;songIds:string[]}
+export type ProgrammeKind='piece'|'intermission'|'announcement';
+export interface MusicalReference {url:string;label:string|null}
+export interface ProgrammeEntry {id:string;title:string;kind:ProgrammeKind;publicationId:string|null;references:MusicalReference[];notes:string|null}
+export interface BandSetlist {id:string;bandId:string;name:string;revision:number;songIds:string[];entries?:ProgrammeEntry[]}
 export interface BandLibrary {band:BandSummary;songs:BandSong[];setlists:BandSetlist[]}
 export interface BandMember {userId:string;role:BandRole;enabled:boolean;musicalRole:string|null;displayName:string|null}
 export interface BandInvitation {bandId:string;bandName:string;role:BandRole;musicalRole:string|null;displayName:string|null;expiresAt:string}
@@ -27,7 +30,43 @@ export function parseSong(v:unknown):BandSong{
  if(!/^[a-f0-9]{64}$/i.test(hash))invalid();
  return {id:id(r.id),bandId:id(r.bandId),title:string(r.title),publishedAt:date(r.publishedAt),attachment:{attachmentId:id(a.attachmentId),size:integer(a.size,1,4*1024*1024),sha256:hash}};
 }
-export function parseSetlist(v:unknown):BandSetlist{const r=record(v);return {id:id(r.id),bandId:id(r.bandId),name:string(r.name),revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),songIds:array(r.songIds,id)};}
+export function musicalReferenceUrl(value:unknown):string|null{
+ if(typeof value!=='string'||value.length<1||value.length>1024||/[\s\\\x00-\x1f\x7f]/.test(value))return null;
+ try{const parsed=new URL(value);return parsed.protocol==='https:'&&parsed.hostname&&!parsed.username&&!parsed.password?value:null;}
+ catch{return null;}
+}
+function boundedLabel(v:unknown,max:number,required=false):string|null{
+ if(v===undefined||v===null){if(required)invalid();return null;}
+ const s=string(v);
+ if(s.length>max||/[\x00-\x1f\x7f]/.test(s)||(required&&!s.trim()))invalid();
+ return s;
+}
+export function parseProgrammeEntry(v:unknown):ProgrammeEntry{
+ const r=record(v),kind=r.kind;
+ if(kind!=='piece'&&kind!=='intermission'&&kind!=='announcement')return invalid();
+ const publicationId=r.publicationId===null||r.publicationId===undefined?null:id(r.publicationId);
+ if(publicationId&&kind!=='piece')invalid();
+ const references=r.references===null||r.references===undefined?[]:array(r.references,item=>{
+  const reference=record(item),url=musicalReferenceUrl(reference.url);
+  if(!url)return invalid();
+  return {url,label:boundedLabel(reference.label,120)};
+ });
+ if(references.length>8)invalid();
+ return {id:id(r.id),title:boundedLabel(r.title,250,true)!,kind,publicationId,references,notes:boundedLabel(r.notes,500)};
+}
+export function parseSetlist(v:unknown):BandSetlist{
+ const r=record(v),songIds=array(r.songIds,id);
+ if(songIds.length>100)invalid();
+ const result:BandSetlist={id:id(r.id),bandId:id(r.bandId),name:string(r.name),revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),songIds};
+ if(r.entries!==null&&r.entries!==undefined){
+  const entries=array(r.entries,parseProgrammeEntry);
+  const projected=entries.flatMap(entry=>entry.publicationId?[entry.publicationId.toLowerCase()]:[]);
+  if(entries.length>100||new Set(entries.map(entry=>entry.id.toLowerCase())).size!==entries.length||
+     projected.length!==songIds.length||projected.some((id,i)=>id!==songIds[i].toLowerCase()))invalid();
+  result.entries=entries;
+ }
+ return result;
+}
 export function parseLibrary(v:unknown,bandId:string):BandLibrary{
  const r=record(v),band=parseBand(r.band),songs=array(r.songs,parseSong),setlists=array(r.setlists,parseSetlist);
  if(band.id!==bandId||songs.some(s=>s.bandId!==bandId)||setlists.some(s=>s.bandId!==bandId))invalid();
