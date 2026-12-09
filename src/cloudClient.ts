@@ -42,7 +42,7 @@ export function consumeLoginFragment(location:Pick<Location,'hash'|'pathname'|'s
 }
 export class CloudClient {
  private readonly origin:string;
- constructor(configured:string,private readonly send:typeof fetch=fetch){
+ constructor(configured:string,private readonly send:typeof fetch=(input,init)=>fetch(input,init)){
   const endpoint=backendStatusUrl(configured);
   if(!endpoint)throw new CloudError('invalid_origin');
   this.origin=endpoint.origin;
