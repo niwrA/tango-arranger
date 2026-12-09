@@ -32,14 +32,16 @@
       "limit": "Legacy score-only archive is exercised across sign-out and offline use; mixed programmes are deliberately not truncated or exported."
     },
     "tango.checkArrangementReshape": {
-      "level": "implementation",
-      "test": "tests/library-capabilities.cjs",
-      "limit": "Real preflight guard for one selected measure; not the complete editor or persistence."
+      "level": "browser-with-local-fixture",
+      "test": "tests/note-expression-actions-browser.mjs",
+      "journey": "tango.reviewArrangementReshape",
+      "limit": "Real preflight and editor refusal with an unchanged exported written score; not all Arrangement operations."
     },
     "tango.scorePracticeDetections": {
-      "level": "implementation",
-      "test": "tests/library-capabilities.cjs",
-      "limit": "Real scoring from already detected notes; not microphone tracking, timing, or articulation validation."
+      "level": "browser-with-local-fixture",
+      "test": "tests/tutor-microphone-recording-browser.mjs",
+      "journey": "tango.readPracticeDetectionScore",
+      "limit": "Real UI with a synthetic one-note microphone take; not physical performance or general detection accuracy."
     },
     "tango.resolveScorePlaybackStart": {
       "level": "implementation",

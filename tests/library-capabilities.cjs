@@ -86,13 +86,13 @@ test('Each model capability has an explicit conformance level and valid evidence
  assert.equal(evidence.version,1);
  assert.deepEqual(Object.keys(evidence.capabilities).sort(),model.capabilities.map(x=>x.id).sort());
  for(const [id,entry] of Object.entries(evidence.capabilities)){
-  assert.ok(['implementation','browser-with-mock','partial','not-implemented'].includes(entry.level),id);
+  assert.ok(['implementation','browser-with-mock','browser-with-local-fixture','partial','not-implemented'].includes(entry.level),id);
   assert.ok(entry.limit,id);
   if(entry.level==='not-implemented'){assert.ok(!entry.test,id);continue;}
   assert.match(entry.test,/^tests\/[\w-]+\.(?:cjs|mjs)$/);
   assert.ok(fs.existsSync(path.join(root,entry.test)),entry.test);
-  if(entry.level==='implementation'||entry.level==='browser-with-mock')assert.ok(adapters[id],id);
-  if(entry.level==='browser-with-mock'){
+  if(entry.level==='implementation'||entry.level.startsWith('browser-with-'))assert.ok(adapters[id],id);
+  if(entry.level.startsWith('browser-with-')){
    const journey=model.journeys.find(x=>x.id===entry.journey);
    assert.ok(journey?.steps.some(step=>step.capability===id),id);
    assert.ok(journey.scenarios?.length,id);

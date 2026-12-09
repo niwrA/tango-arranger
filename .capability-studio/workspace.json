@@ -2061,6 +2061,27 @@
               "expected": 1
             }
           }
+        },
+        {
+          "name": "One expected note matched",
+          "input": {
+            "request": {
+              "detections": [
+                "matched"
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "percent": 100,
+              "matched": 1,
+              "wrong": 0,
+              "missed": 0,
+              "unresolved": 0,
+              "extra": 0,
+              "expected": 1
+            }
+          }
         }
       ],
       "status": "draft"
@@ -3170,6 +3191,32 @@
                   "matched": 0,
                   "wrong": 0,
                   "missed": 1,
+                  "unresolved": 0,
+                  "extra": 0,
+                  "expected": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "One expected note matched",
+          "external": {
+            "request": {
+              "detections": [
+                "matched"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "percent": 100,
+                  "matched": 1,
+                  "wrong": 0,
+                  "missed": 0,
                   "unresolved": 0,
                   "extra": 0,
                   "expected": 1

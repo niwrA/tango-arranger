@@ -13,15 +13,15 @@ An implementation bug must not be repaired by changing the expectation to match 
 
 ## Additional implemented seams
 
-The same model also checks three small pieces of the production application. These are implementation comparisons, not complete browser journeys:
+The same model also checks three small pieces of the production application. The browser also exercises the specific Arrange and Practice cases below; the scope remains narrower than full coverage of either work area.
 
 | Area | Independently specified cases | Real implementation |
 | --- | --- | --- |
-| Arrange | Allow generated notes within the bar; refuse manual notes, protected measures and cross-bar sustains or ties. | The actual reshape/replacement preflight. It now exposes typed refusal reasons without changing the existing messages or accepting new edits. |
-| Practice | Separate five detection outcomes from timing and intonation; distinguish a zero score from no target. | The real detection scoring function, after a take has already been classified. |
+| Arrange | Allow generated notes within the bar; refuse manual notes, protected measures and cross-bar sustains or ties. | The actual preflight exposes a typed refusal. Chromium attempts replacement, sees the refusal and exports the untouched notes. |
+| Practice | Separate five detection outcomes from timing and intonation; distinguish a zero score from no target. | The actual scoring function, plus an independent browser comparison of all five displayed counts for a synthetic one-note microphone take. |
 | Perform | Keep a full preparatory measure and carry the beat through rests before the pickup; don't apply the song pickup at a later measure. | Written-score playback window and count-in end, not the saved band's instructions or physical audio playback. |
 
-Each saved one-step journey expectation is compared again through the corresponding adapter. The browser test is stronger evidence for the Library slice only; no input from a real musician or band is used.
+Each saved one-step journey expectation is compared again through the corresponding adapter. The Library has the deepest browser coverage; no input from a real musician or band is used.
 
 ## Next slices, in dependency order
 

@@ -176,3 +176,44 @@ test('Open Project accepts a valid ZIP with a duplicate-download suffix',async t
  await page.locator('#header-song-picker').getByRole('option',{name:/Renamed archive/}).waitFor({state:'attached'});
  assert.equal(await page.locator('#import-workflow-modal').count(),0);
 });
+
+test('Modelled refusal leaves the protected written score unchanged',async t=>{
+ const context=await browser.newContext({viewport:{width:1024,height:768},serviceWorkers:'block',acceptDownloads:true});
+ t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const page=await context.newPage();
+ const model=JSON.parse(await readFile(new URL('../.capability-studio/workspace.json',import.meta.url),'utf8'));
+ const journey=model.journeys.find(item=>item.id==='tango.reviewArrangementReshape');
+ const scenario=journey.scenarios.find(item=>item.name==='Manual attack is not regenerated');
+ const {request}=scenario.external;
+ const expected=scenario.expected.evaluate.output.result;
+ const written=request.notes.map(({tieContinuation,...note})=>({...note,...(tieContinuation?{xmlTieContinuation:true}:{})}));
+ const project={version:1,title:'Independent Arrange model check',bpm:110,beats:request.meterBeats,profile:'traditional',
+  instruments:[request.part],bars:Array.from({length:request.measureIndex+1},()=>({section:'A',chord:'Am',melody:[]})),
+  roles:{A:{[request.part]:'rhythm'}},protectedBars:request.protected?{[request.part+':'+request.measureIndex]:true}:{},
+  transposeSemitones:0,generatedScore:{[request.part]:written}};
+ const button=name=>page.getByRole('button',{name,exact:true});
+ await page.goto(origin);
+ await button('Open project file').click();
+ await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
+  name:'model-arrange-fixture.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))
+ });
+ await page.getByRole('navigation',{name:'Main work areas'}).getByRole('button',{name:'Arrangement',exact:true}).click();
+ const controls=page.getByRole('group',{name:'Arrangement views and operations'});
+ const range=controls.locator('.arrangement-selection-menu');
+ await range.locator('summary').click();
+ await range.getByLabel('From',{exact:true}).fill(String(request.measureIndex+1));
+ await range.getByLabel('To',{exact:true}).fill(String(request.measureIndex+1));
+ await range.locator('summary').click();
+ await controls.locator('.arrangement-operation select').selectOption('create');
+ await controls.getByRole('button',{name:'Replace with role',exact:true}).click();
+ assert.equal(expected.outcome,'protected-material');
+ await page.getByRole('alert').filter({hasText:expected.part+', measure '+(expected.measureIndex+1)}).filter({hasText:/protected or manually edited/}).waitFor();
+ assert.equal(await controls.getByRole('button',{name:'Apply',exact:true}).count(),0);
+ await page.locator('summary[aria-label="File operations"]').click();
+ const downloaded=page.waitForEvent('download');
+ await button('Save as JSON (.tango.json)').click();
+ const saved=JSON.parse(await readFile(await (await downloaded).path(),'utf8'));
+ const actual=saved.generatedScore[request.part].map(({start,duration,pitch,source})=>({start,duration,pitch,source}));
+ assert.deepEqual(actual,written.map(({start,duration,pitch,source})=>({start,duration,pitch,source})));
+});
