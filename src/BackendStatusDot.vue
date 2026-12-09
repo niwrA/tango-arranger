@@ -5,7 +5,7 @@ import {backendStatusUrl,probeBackend,type BackendAvailability} from './backendA
 const endpoint=backendStatusUrl(import.meta.env.VITE_BACKEND_ORIGIN);
 const status=ref<BackendAvailability>(endpoint?'checking':'unconfigured');
 const description=computed(()=>status.value==='available'
-  ?'Cloud service reachable · not signed in or synchronized'
+  ?'Cloud service reachable · connectivity only, not synchronization status'
   :status.value==='checking'?'Checking optional cloud service'
   :'Cloud service not currently reachable · local editing still available');
 let active:AbortController|null=null;
