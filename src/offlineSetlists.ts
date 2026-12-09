@@ -38,7 +38,16 @@ export function parseOfflineManifest(input:unknown):OfflineManifest{
 async function boundedEntry(entry:JSZip.JSZipObject,limit:number):Promise<Uint8Array>{
  return new Promise((resolve,reject)=>{
   const chunks:Uint8Array[]=[];let total=0,failed=false;
-  const stream=entry.internalStream('uint8array');
+  // JSZip exposes internalStream at runtime, but its bundled declaration omits it.
+  // Keep the assertion local so bounded extraction remains typed and streaming.
+  type ByteStream = {
+   on(event:'data',listener:(chunk:Uint8Array)=>void):ByteStream;
+   on(event:'error',listener:(error:Error)=>void):ByteStream;
+   on(event:'end',listener:()=>void):ByteStream;
+   pause():void;
+   resume():void;
+  };
+  const stream=(entry as JSZip.JSZipObject & {internalStream(type:'uint8array'):ByteStream}).internalStream('uint8array');
   stream.on('data',chunk=>{
    if(failed)return;
    total+=chunk.length;
