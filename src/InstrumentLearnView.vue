@@ -447,9 +447,23 @@ const feedbackRows=computed(()=>(takeResult.value?.rows??[]).filter(row=>
  feedbackFilter.value==='all'||row.kind!=='matched'||!row.pitchMatches));
 const takeClockAdjusted=computed(()=>Boolean(takeResult.value&&(
  Math.abs(takeResult.value.clock.offsetBeats)>.005||Math.abs(takeResult.value.clock.tempoScale-1)>.001)));
+// A take is transient until the musician explicitly exports it.
+const exportedTake=shallowRef<PracticeTakeExport|null>(null);
+const navigationRecording=computed(()=>takePreparing.value||takeBeat.value!==null||midiTimed.value);
 function exportTake(){
- if(takeExport.value)download(JSON.stringify(takeExport.value,null,2),'tango-arranger-practice-take.json','application/json');
+ const currentTake=takeExport.value;
+ if(!currentTake)return;
+ download(JSON.stringify(currentTake,null,2),'tango-arranger-practice-take.json','application/json');
+ exportedTake.value=currentTake;
 }
+// Parent navigation must call this before changing song or unmounting Practice,
+// including when the next setlist entry references the same arrangement.
+function confirmNavigation():boolean{
+ if(navigationRecording.value)return false;
+ return !takeExport.value||takeExport.value===exportedTake.value||
+  window.confirm('Leave this practice recording without exporting it? The unexported take will be lost.');
+}
+defineExpose({navigationRecording,confirmNavigation});
 const recordingClock=shallowRef<PracticeRecordingClock|null>(null);
 const takeAudioActive=ref(false);
 const beatBesideNotes=computed(()=>showGuide.value&&!takeAudioActive.value);
