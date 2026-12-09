@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import {computed,onBeforeUnmount,ref,shallowRef} from 'vue';
+import {computed,onBeforeUnmount,onMounted,ref,shallowRef} from 'vue';
 import JSZip from 'jszip';
 import {download} from './io';
-import {importOfflineSetlist,saveOfflineSetlist} from './offlineSetlists';
-const emit=defineEmits<{offlineSaved:[]}>();
+import {importOfflineSetlist,saveOfflineSetlist,listOfflineSetlists,type OfflineSetlistSummary} from './offlineSetlists';
 import {cloudAccount as account} from './cloudAccount';
 import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parseSong,parseSetlist,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
 
+const emit=defineEmits<{offlineSaved:[]}>();
+const offlineSets=shallowRef<OfflineSetlistSummary[]|null>(null);
 const bands=shallowRef<BandSummary[]|null>(null),invitations=shallowRef<BandInvitation[]>([]);
 const selected=ref(''),library=shallowRef<BandLibrary|null>(null),members=ref<BandMember[]>([]);
 const busy=ref(false),notice=ref(''),tab=ref<'repertoire'|'setlists'|'members'>('repertoire');
@@ -21,6 +22,17 @@ const isAdmin=computed(()=>library.value?.band.role==='admin');
 const controller=new AbortController();
 let disposed=false;
 onBeforeUnmount(()=>{disposed=true;controller.abort();});
+async function refreshOffline(){
+ try{const sets=await listOfflineSetlists();if(!disposed)offlineSets.value=sets;}
+ catch{if(!disposed)offlineSets.value=null;}
+}
+onMounted(()=>{void refreshOffline();});
+function offlineStatus(set:BandSetlist){
+ const revisions=offlineSets.value?.filter(item=>item.manifest.bandId===set.bandId&&item.manifest.setlistId===set.id).map(item=>item.manifest.revision);
+ if(!revisions?.length)return '';
+ if(revisions.includes(set.revision))return 'Saved offline · revision '+set.revision;
+ return 'Offline revision '+Math.max(...revisions)+' · cloud revision '+set.revision;
+}
 function explain(error:unknown){
  if(error instanceof CloudError){
   if(error.status===401)return 'Sign in again.';
@@ -147,7 +159,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
   const verified=await importOfflineSetlist(result);
   if(disposed)return;
   await saveOfflineSetlist(verified);
-  if(!disposed){emit('offlineSaved');notice.value='Verified setlist saved on this device. Open it from Offline setlists.';}
+  if(!disposed){emit('offlineSaved');await refreshOffline();if(!disposed)notice.value='Verified setlist saved on this device. Open it from Offline setlists.';}
  }else{download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Home → Offline setlists to navigate the songs without a backend.';}
 });}
 </script>
@@ -203,7 +215,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
    <fieldset v-else-if="tab==='setlists'" :disabled="busy||!!pending" class="band-fields">
     <legend>Setlists</legend>
     <div v-for="set in library.setlists" :key="set.id" class="band-row">
-     <span><strong>{{set.name}}</strong><small>{{set.songIds.length}} songs · revision {{set.revision}}</small></span>
+     <span><strong>{{set.name}}</strong><small>{{set.songIds.length}} songs · revision {{set.revision}}</small><small v-if="offlineStatus(set)">{{offlineStatus(set)}}</small></span>
      <button v-if="canPublish" type="button" class="secondary" @click="editSet(set)">Edit setlist</button>
      <button type="button" class="primary" :disabled="!set.songIds.length" @click="downloadSet(set,true)">Make available offline</button>
      <button type="button" class="secondary" @click="downloadSet(set)">Download setlist</button>
