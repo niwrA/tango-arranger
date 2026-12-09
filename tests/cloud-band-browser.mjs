@@ -66,6 +66,7 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
    case 'CreateBand':
     band={id:body.payload.bandId,name:body.payload.name,role:'admin',musicalRole:body.payload.musicalRole};
     return reply(band);
+   case 'GetBandLibraryV2':
    case 'GetBandLibrary':
     assert.equal(body.payload.bandId,band.id);
     return reply({band,songs,setlists});
@@ -82,6 +83,20 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
     assert.equal(body.expectedRevision,0);assert.deepEqual(body.payload.songIds,[songs[0].id,songs[0].id]);
     setlists=[{id:body.payload.setlistId,bandId:band.id,name:body.payload.name,revision:1,songIds:body.payload.songIds}];
     return reply(setlists[0]);
+   case 'SaveBandProgramme':{
+    assert.equal(body.expectedRevision,0);
+    const entries=body.payload.entries;
+    assert.equal(entries.length,3);
+    assert.equal(entries[0].publicationId,songs[0].id);
+    assert.equal(entries[1].title,'Reference vals');assert.equal(entries[1].publicationId,null);
+    assert.equal(entries[1].rhythm,'vals');assert.equal(entries[1].bpm,180);
+    assert.equal(entries[1].countInBy,'Piano');assert.equal(entries[1].countInMeasures,2);
+    assert.equal(entries[1].upbeatBeats,0.5);
+    assert.deepEqual(entries[1].references,[{url:'https://www.youtube.com/watch?v=example',label:'Original recording'},{url:'https://open.spotify.com/track/example',label:null}]);
+    assert.equal(entries[2].kind,'intermission');assert.equal(entries[2].breakMinutes,15);
+    const programme={id:body.payload.setlistId,bandId:band.id,name:body.payload.name,revision:1,songIds:entries.flatMap(entry=>entry.publicationId?[entry.publicationId]:[]),entries};
+    setlists.push(programme);return reply(programme);
+   }
    default:throw Error('Unexpected mocked operation '+body.type);
   }
  });
@@ -151,6 +166,33 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await workspace.getByRole('button',{name:'Refresh bands and invitations'}).click();
  await workspace.getByText('Offline revision 1 · cloud revision 2',{exact:true}).waitFor();
  assert.equal(await offline.getByText(/Revision 1 · 2 songs/).count(),1);
+ await workspace.getByRole('button',{name:'New setlist',exact:true}).click();
+ await workspace.getByLabel('Setlist name').fill('Mixed programme');
+ await workspace.getByLabel('Add published song').selectOption(songs[0].id);
+ await workspace.getByRole('button',{name:'Add song',exact:true}).click();
+ await workspace.getByRole('button',{name:'Add piece without arrangement'}).click();
+ const piece=workspace.locator('.programme-entry').nth(1);
+ await piece.getByLabel('Title',{exact:true}).fill('Reference vals');
+ await piece.getByLabel('Rhythm',{exact:true}).selectOption('vals');
+ await piece.getByLabel('BPM',{exact:true}).fill('180');
+ await piece.getByLabel('Count-in by').fill('Piano');
+ await piece.getByLabel('Count-in measures').fill('2');
+ await piece.getByLabel('Upbeat (beats)').fill('0.5');
+ await piece.getByRole('button',{name:'Add musical reference'}).click();
+ await piece.getByLabel('Reference URL').fill('https://www.youtube.com/watch?v=example');
+ await piece.getByLabel('Reference label').fill('Original recording');
+ await piece.getByRole('button',{name:'Add musical reference'}).click();
+ await piece.getByLabel('Reference URL').nth(1).fill('https://open.spotify.com/track/example');
+ await workspace.getByRole('button',{name:'Add break',exact:true}).click();
+ await workspace.locator('.programme-entry').nth(2).getByLabel('Break duration (minutes)').fill('15');
+ await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
+ await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
+ const programme=workspace.locator('.band-row').filter({has:page.getByText('Mixed programme',{exact:true})});
+ await programme.getByText('View programme',{exact:true}).click();
+ await programme.getByText('Reference vals',{exact:true}).waitFor();
+ assert.equal(await programme.getByRole('link',{name:/Original recording/}).getAttribute('href'),'https://www.youtube.com/watch?v=example');
+ await programme.getByText('15 minute break',{exact:true}).waitFor();
+ assert.equal(await programme.getByRole('button',{name:'Make available offline'}).count(),0,'Do not silently export incomplete mixed programmes');
  const browserStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  assert.equal(browserStorage.includes(bearer),false);
  assert.equal(browserStorage.includes(token),false);

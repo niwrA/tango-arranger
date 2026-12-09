@@ -13,6 +13,24 @@ const song={id:songId,bandId,title:'Tango',publishedAt:date,attachment:{attachme
 const library={band,songs:[song],setlists:[{id:other,bandId,name:'Rehearsal',revision:1,songIds:[songId,songId]}]};
 (async()=>{
  assert.deepEqual(parseLibrary(library,bandId),library);
+ const rich={...library.setlists[0],songIds:[songId],entries:[
+  {id:other,title:'Reference only',kind:'piece',publicationId:null,references:[
+   {url:'https://www.youtube.com/watch?v=example',label:'Original'},
+   {url:'https://open.spotify.com/track/example',label:null},
+   {url:'https://music.apple.com/album/example',label:null}
+  ],notes:'Listen to the phrasing',rhythm:'vals',bpm:180,countInBy:'Piano',countInMeasures:2,upbeatBeats:0.5,breakMinutes:null},
+  {id:songId,title:'Tango',kind:'piece',publicationId:songId,references:[],notes:null,rhythm:'tango',bpm:120,countInBy:null,countInMeasures:0,upbeatBeats:0,breakMinutes:null},
+  {id:bandId,title:'Break',kind:'intermission',publicationId:null,references:[],notes:null,rhythm:null,bpm:null,countInBy:null,countInMeasures:null,upbeatBeats:null,breakMinutes:15}
+ ]};
+ assert.deepEqual(parseLibrary({...library,setlists:[rich]},bandId).setlists,[rich]);
+ assert.throws(()=>parseLibrary({...library,setlists:[{...rich,songIds:[]}]},bandId),/invalid_response/);
+ assert.throws(()=>parseLibrary({...library,setlists:[{...rich,entries:[rich.entries[0],rich.entries[0]],songIds:[]}]},bandId),/invalid_response/);
+ for(const url of ['javascript:alert(1)','http://example.test','https://user:pass@example.test','https://example.test/a b']){
+  assert.throws(()=>parseLibrary({...library,setlists:[{...rich,entries:[{...rich.entries[0],references:[{url,label:null}]},rich.entries[1],rich.entries[2]]}]},bandId),/invalid_response/);
+ }
+ for(const changed of [{bpm:0},{countInMeasures:-1},{upbeatBeats:12},{breakMinutes:10},{rhythm:'unknown'}]){
+  assert.throws(()=>parseLibrary({...library,setlists:[{...rich,entries:[{...rich.entries[0],...changed},rich.entries[1],rich.entries[2]]}]},bandId),/invalid_response/);
+ }
  assert.throws(()=>parseLibrary(library,other),/invalid_response/);
  assert.throws(()=>parseLibrary({...library,songs:[{...song,bandId:other}]},bandId),/invalid_response/);
  assert.throws(()=>parseLibrary({...library,songs:[{...song,attachment:{...song.attachment,size:4*1024*1024+1}}]},bandId),/invalid_response/);
