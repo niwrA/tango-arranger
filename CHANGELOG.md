@@ -1,6 +1,6 @@
 ## Explicit personal cloud copies (2026-12-09)
 
-- Signed-in development users can explicitly save an independent portable ZIP of the current song to their private cloud library. A missing acknowledgement can be retried with the identical operation IDs, bytes and SHA-256 digest in the same session. No automatic uploads, local overwrites or durable background sync. Cloud transport tests added; actual Azure persistence remains unverified.
+- Signed-in development users can explicitly save an independent portable ZIP of the current song to their private cloud library. A missing acknowledgement can be retried with the identical operation IDs, bytes and SHA-256 digest in the same session. No automatic uploads, local overwrites or durable background sync. Cloud transport and browser retry tests cover this flow with synthetic data. Production and preview builds keep account and copy actions off pending live Azure validation.
 
 ## Optional personal cloud account (2026-12-09)
 

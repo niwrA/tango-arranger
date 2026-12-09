@@ -8,13 +8,30 @@ const description=computed(()=>status.value==='available'
   ?'Cloud service reachable · connectivity only, not synchronization status'
   :status.value==='checking'?'Checking optional cloud service'
   :'Cloud service not currently reachable · local editing still available');
+const CHECK_INTERVAL_MS=60_000;
 let active:AbortController|null=null;
+let retryTimer:number|undefined;
 let lastCheck=0;
 let disposed=false;
+function cancelRetry(){
+  if(retryTimer===undefined)return;
+  window.clearTimeout(retryTimer);
+  retryTimer=undefined;
+}
 async function check(force=false){
   if(!endpoint||disposed||document.visibilityState==='hidden')return;
   if(!navigator.onLine){offline();return;}
-  if(active||(!force&&Date.now()-lastCheck<60_000))return;
+  if(active)return;
+  const remaining=CHECK_INTERVAL_MS-(Date.now()-lastCheck);
+  if(!force&&remaining>0){
+    // Refocus should still refresh once the cooldown ends, even without another event.
+    if(retryTimer===undefined)retryTimer=window.setTimeout(()=>{
+      retryTimer=undefined;
+      void check();
+    },remaining);
+    return;
+  }
+  cancelRetry();
   lastCheck=Date.now();
   const controller=new AbortController();
   active=controller;
@@ -28,12 +45,16 @@ async function check(force=false){
   }
 }
 function offline(){
+  cancelRetry();
   active?.abort();
   active=null;
   if(endpoint)status.value='unavailable';
 }
 function online(){void check(true);}
-function visible(){void check();}
+function visible(){
+  if(document.visibilityState==='hidden')cancelRetry();
+  else void check();
+}
 onMounted(()=>{
   if(!endpoint)return;
   void check(true);
@@ -44,6 +65,7 @@ onMounted(()=>{
 });
 onBeforeUnmount(()=>{
   disposed=true;
+  cancelRetry();
   active?.abort();
   active=null;
   window.removeEventListener('online',online);

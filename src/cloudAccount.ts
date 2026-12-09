@@ -3,7 +3,9 @@ import {backendStatusUrl} from './backendAvailability';
 import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type CloudCopyOperation,type CloudSession,type CloudComposition} from './cloudClient';
 
 const origin=import.meta.env.VITE_BACKEND_ORIGIN;
-const client=origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
+// Reachability may be enabled in production independently. Keep accounts and uploads
+// development-only until live Azure identity and private-storage acceptance is complete.
+const client=import.meta.env.DEV&&origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
 const busy=ref(false), pending=ref(false), expiresAt=ref<string|null>(null), message=ref('');
 const library=shallowRef<CloudComposition[]|null>(null);
 // Bearer and unredeemed link exist only in this module's memory, not browser storage or reactive state.
