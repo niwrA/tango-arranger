@@ -130,7 +130,7 @@ function publish(){
  mutate('PublishBandSong',{bandId:selected.value,songId:crypto.randomUUID(),sourceId:source.id,sourceRevision:source.revision},'Publish song');
 }
 function newEntry(publicationId:string|null=null):ProgrammeEntry{
- return {id:crypto.randomUUID(),title:publicationId?songTitle(publicationId):'',kind:'piece',publicationId,references:[],notes:null};
+ return {id:crypto.randomUUID(),title:publicationId?songTitle(publicationId):'',kind:'piece',publicationId,references:[],notes:null,rhythm:null,bpm:null,countInBy:null,countInMeasures:null,upbeatBeats:null,breakMinutes:null};
 }
 function addPublishedSong(){
  if(!addSongId.value||setEntries.value.length>=100)return;
@@ -146,22 +146,34 @@ function moveSong(index:number,delta:number){
  const copy=[...setEntries.value];[copy[index],copy[next]]=[copy[next],copy[index]];setEntries.value=copy;
 }
 function changeKind(entry:ProgrammeEntry){
- if(entry.kind!=='piece')entry.publicationId=null;
+ if(entry.kind!=='piece'){
+  entry.publicationId=null;entry.rhythm=null;entry.bpm=null;entry.countInBy=null;entry.countInMeasures=null;entry.upbeatBeats=null;
+ }
+ if(entry.kind!=='intermission')entry.breakMinutes=null;
 }
 function saveSet(){
  if(!canPublish.value||!setName.value.trim())return;
  const entries=setEntries.value.map(entry=>({...entry,title:entry.title.trim(),notes:entry.notes?.trim()||null,
+  countInBy:entry.countInBy?.trim()||null,
   references:entry.references.map(reference=>({url:reference.url.trim(),label:reference.label?.trim()||null}))}));
  if(entries.some(entry=>!entry.title||entry.references.some(reference=>!musicalReferenceUrl(reference.url)))){
   notice.value='Each entry needs a title and every reference must be a valid HTTPS link.';return;
  }
  const rich=editingRich.value||entries.some(entry=>!entry.publicationId||entry.kind!=='piece'||
-  entry.title!==songTitle(entry.publicationId)||entry.notes||entry.references.length);
+  entry.title!==songTitle(entry.publicationId)||entry.notes||entry.references.length||entry.rhythm||entry.bpm!==null||entry.countInBy||entry.countInMeasures!==null||entry.upbeatBeats!==null||entry.breakMinutes!==null);
  const payload={bandId:selected.value,setlistId:setId.value||crypto.randomUUID(),name:setName.value.trim()};
  if(rich){
   if(!supportsProgrammes.value){notice.value='This backend does not yet support flexible programmes.';return;}
   mutate('SaveBandProgramme',{...payload,entries},'Save setlist',setRevision.value);
  }else mutate('SaveBandSetlist',{...payload,songIds:entries.map(entry=>entry.publicationId!)},'Save setlist',setRevision.value);
+}
+function numericField(entry:ProgrammeEntry,key:'bpm'|'countInMeasures'|'upbeatBeats'|'breakMinutes',event:Event){
+ const input=event.target as HTMLInputElement;
+ entry[key]=input.value===''?null:input.valueAsNumber;
+}
+function addBreak(){
+ if(setEntries.value.length>=100)return;
+ setEntries.value.push({...newEntry(),title:'Break',kind:'intermission'});
 }
 function referenceLabel(reference:{url:string;label:string|null}){
  if(reference.label)return reference.label;
@@ -266,6 +278,11 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
        <li v-for="entry in set.entries" :key="entry.id">
         <strong>{{entry.title}}</strong>
         <small>{{entry.kind==='piece'?(entry.publicationId?'Arrangement linked':'No arrangement linked'):entry.kind}}</small>
+        <small v-if="entry.rhythm||entry.bpm!==null">{{[entry.rhythm,entry.bpm!==null?entry.bpm+' BPM':null].filter(Boolean).join(' · ')}}</small>
+        <small v-if="entry.countInMeasures!==null||entry.countInBy||entry.upbeatBeats!==null">
+         {{[entry.countInMeasures!==null?(entry.countInMeasures===0?'No count-in':entry.countInMeasures+' measure(s) count-in'):null,entry.countInBy?'Lead: '+entry.countInBy:null,entry.upbeatBeats!==null?entry.upbeatBeats+' upbeat beats':null].filter(Boolean).join(' · ')}}
+        </small>
+        <small v-if="entry.breakMinutes!==null">{{entry.breakMinutes}} minute break</small>
         <small v-if="entry.notes">{{entry.notes}}</small>
         <a v-for="(reference,index) in entry.references" :key="index" :href="reference.url" target="_blank" rel="noopener noreferrer">{{referenceLabel(reference)}} <span aria-hidden="true">↗</span></a>
        </li>
@@ -287,6 +304,14 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
        <label>Title<input v-model="entry.title" required maxlength="250"/></label>
        <label>Entry type<select v-model="entry.kind" @change="changeKind(entry)"><option value="piece">Musical piece</option><option value="intermission">Intermission</option><option value="announcement">Announcement</option></select></label>
        <label v-if="entry.kind==='piece'">Arrangement<select v-model="entry.publicationId"><option :value="null">No arrangement linked</option><option v-for="song in library.songs" :key="song.id" :value="song.id">{{song.title}} · {{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}</option></select></label>
+       <div v-if="entry.kind==='piece'" class="band-actions">
+        <label>Rhythm<select v-model="entry.rhythm"><option :value="null">Not specified</option><option value="tango">Tango</option><option value="vals">Vals</option><option value="milonga">Milonga</option><option value="cortina">Cortina</option><option value="other">Other</option></select></label>
+        <label>BPM<input type="number" min="20" max="400" step="any" :value="entry.bpm??''" @input="numericField(entry,'bpm',$event)"/></label>
+        <label>Count-in by<input v-model="entry.countInBy" maxlength="120" placeholder="Piano / name / conductor"/></label>
+        <label>Count-in measures<input type="number" min="0" max="8" step="1" :value="entry.countInMeasures??''" @input="numericField(entry,'countInMeasures',$event)" placeholder="0 = none"/></label>
+        <label>Upbeat (beats)<input type="number" min="0" max="11.99" step="any" :value="entry.upbeatBeats??''" @input="numericField(entry,'upbeatBeats',$event)"/></label>
+       </div>
+       <label v-if="entry.kind==='intermission'">Break duration (minutes)<input type="number" min="1" max="240" step="1" :value="entry.breakMinutes??''" @input="numericField(entry,'breakMinutes',$event)"/></label>
        <label>Performance notes<input v-model="entry.notes" maxlength="500"/></label>
        <div v-for="(reference,refIndex) in entry.references" :key="refIndex" class="band-actions">
         <label>Reference URL<input v-model="reference.url" type="url" required maxlength="1024" placeholder="https://…"/></label>
@@ -298,6 +323,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
      </div>
      <div class="band-actions"><label>Add published song<select v-model="addSongId"><option value="">Choose song</option><option v-for="song in library.songs" :key="song.id" :value="song.id">{{song.title}}</option></select></label><button type="button" class="secondary" :disabled="!addSongId||setEntries.length>=100" @click="addPublishedSong">Add song</button>
       <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push(newEntry())">Add piece without arrangement</button>
+      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="addBreak">Add break</button>
      </div>
      <div class="band-actions"><button type="submit" class="secondary">Save setlist</button><button type="button" class="secondary" @click="resetSet">New setlist</button></div>
     </form>
