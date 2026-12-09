@@ -1,5 +1,7 @@
 ## Optional cloud integration (2026-12-09)
 
+- TA-CLOUD-03: explicit new cloud copy from the current local project, 4 MiB limit, immutable bytes, staged attachment and correlated revision-1 receipt. Stable retry within the same tab session, not a durable outbox. CI and live acceptance pending. Next: authenticated downloads as independent local copies, revision-aware updates, account identity and persistent outbox.
+
 - TA-CLOUD-02: explicit sign-in and read-only personal library client, memory-only credentials, scanner-safe callback confirmation and revocation. Mock browser and transport tests added; real invitation, email, session isolation and CORS acceptance pending. Explicit snapshot save/download and durable account-scoped outbox remain separate tasks.
 
 - TA-CLOUD-01: carry the optional credential-free status indicator from PR #111 onto current main. Development backend infrastructure and HTTP liveness verified; live browser CORS/reachability, regression CI and merge remain pending. Local development opts in with an ignored environment file. Production remains unconfigured. Login, cloud library and durable synchronization are separate tasks.
