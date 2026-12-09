@@ -173,12 +173,17 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await enterBands();
  await workspace.getByRole('button',{name:'Make available offline'}).click();
  await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
+ await enterOffline();
+ await offline.getByText('Rehearsal',{exact:true}).waitFor();
  assert.equal(await offline.getByText('Rehearsal',{exact:true}).count(),1);
+ await enterBands();
  // A newer cloud revision is not allowed to silently replace the rehearsal copy.
  setlists=[{...setlists[0],revision:2}];
  await workspace.getByRole('button',{name:'Refresh bands and invitations'}).click();
  await workspace.getByText('Offline revision 1 · cloud revision 2',{exact:true}).waitFor();
+ await enterOffline();
  assert.equal(await offline.getByText(/Revision 1 · 2 songs/).count(),1);
+ await enterBands();
  await workspace.getByRole('button',{name:'New setlist',exact:true}).click();
  await workspace.getByLabel('Setlist name').fill('Mixed programme');
  await workspace.getByLabel('Add published song').selectOption(songs[0].id);
@@ -200,7 +205,7 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await workspace.locator('.programme-entry').nth(2).getByLabel('Break duration (minutes)').fill('15');
  await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
  await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
- const programme=workspace.locator('.band-row').filter({has:workspace.getByText('Mixed programme',{exact:true})});
+ const programme=workspace.locator('.band-row').filter({has:page.getByText('Mixed programme',{exact:true})});
  await programme.getByText('View programme',{exact:true}).click();
  await programme.getByText('Reference vals',{exact:true}).waitFor();
  assert.equal(await programme.getByRole('link',{name:/Original recording/}).getAttribute('href'),'https://www.youtube.com/watch?v=example');
