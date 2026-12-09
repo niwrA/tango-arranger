@@ -103,18 +103,25 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  const page=await context.newPage();
  page.setDefaultTimeout(12_000);
  await page.goto(origin+'/#login='+token);
- const panel=page.getByRole('region',{name:'Personal cloud library'});
+ const panel=page.locator('.cloud-account-panel');
+ const main=page.getByRole('navigation',{name:'Workspace sections'});
+ const enterLibrary=()=>main.getByRole('button',{name:'Library',exact:true}).click();
+ const enterAccount=()=>main.getByRole('button',{name:/^(Account|Sign in)$/}).click();
+ const views=page.getByRole('navigation',{name:'Library views'});
+ const enterBands=()=>views.getByRole('button',{name:'Bands & setlists'}).click();
+ const enterOffline=()=>views.getByRole('button',{name:'Offline setlists',exact:true}).click();
  await panel.getByRole('button',{name:'Confirm sign-in'}).waitFor();
  assert.equal(new URL(page.url()).hash,'');
  assert.deepEqual(calls,[],'Navigation must not redeem the link');
  await panel.getByRole('button',{name:'Confirm sign-in'}).click();
- await panel.getByRole('button',{name:'Refresh cloud library'}).waitFor().catch(async error=>{
+ await panel.getByText('Signed in on this app or tab. Local songs are unchanged.',{exact:true}).waitFor().catch(async error=>{
   throw new Error('Cloud confirmation failed; observed requests: '+JSON.stringify(calls)+'; status: '+(await panel.getByRole('status').allTextContents()).join(' | '),{cause:error});
  });
  assert.deepEqual(calls,['/api/v1/auth/redeem']);
- await panel.getByRole('button',{name:'Refresh cloud library'}).click();
+ await enterLibrary();
  await panel.getByText('Private mock song · revision 1').waitFor();
  assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages']);
+ await enterBands();
  const workspace=page.getByRole('region',{name:'Your bands'});
  await workspace.getByLabel('New band name').fill('Mock orchestra');
  await workspace.getByLabel('Your musical assignment').fill('Violin I');
@@ -126,13 +133,15 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await workspace.locator('form').filter({has:page.getByRole('button',{name:'Invite musician',exact:true})}).getByLabel('Musical assignment').fill('Violin II');
  await workspace.getByRole('button',{name:'Invite musician',exact:true}).click();
  await workspace.getByText(/Invite musician completed/).waitFor();
- await workspace.getByRole('button',{name:'Repertoire',exact:true}).click();
- await workspace.getByLabel('Personal cloud song').selectOption(sourceId);
+ await views.getByRole('button',{name:'My songs',exact:true}).click();
+ await panel.getByRole('button',{name:'Publish Private mock song to band',exact:true}).click();
+ await workspace.getByRole('button',{name:'Publish independent copy'}).waitFor();
+ assert.equal(await workspace.getByLabel('Personal cloud song').inputValue(),sourceId);
  await workspace.getByRole('button',{name:'Publish independent copy'}).click();
  await workspace.getByText('Publish song completed.',{exact:true}).waitFor();
- await workspace.getByRole('button',{name:'Setlists',exact:true}).click();
+ await workspace.getByRole('button',{name:'Add Private mock song to setlist draft',exact:true}).click();
  await workspace.getByLabel('Setlist name').fill('Rehearsal');
- for(let n=0;n<2;n++){
+ for(let n=0;n<1;n++){
   await workspace.getByLabel('Add published song').selectOption(songs[0].id);
   await workspace.getByRole('button',{name:'Add song',exact:true}).click();
  }
@@ -151,13 +160,17 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  corruptSnapshot=true;
  await workspace.getByRole('button',{name:'Make available offline'}).click();
  await workspace.getByText('Downloaded bytes did not match the published arrangement. Nothing was saved.').waitFor();
+ await enterOffline();
  assert.equal(await offline.getByText('Rehearsal',{exact:true}).count(),0);
+ await enterBands();
  corruptSnapshot=false;
  await workspace.getByRole('button',{name:'Make available offline'}).click();
  await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
+ await workspace.getByText('Saved offline · revision 1',{exact:true}).waitFor();
+ await enterOffline();
  await offline.getByText('Rehearsal',{exact:true}).waitFor();
  assert.equal(await offline.getByText(/Revision 1 · 2 songs/).count(),1);
- await workspace.getByText('Saved offline · revision 1',{exact:true}).waitFor();
+ await enterBands();
  await workspace.getByRole('button',{name:'Make available offline'}).click();
  await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
  assert.equal(await offline.getByText('Rehearsal',{exact:true}).count(),1);
@@ -196,6 +209,7 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  const browserStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  assert.equal(browserStorage.includes(bearer),false);
  assert.equal(browserStorage.includes(token),false);
+ await enterAccount();
  await panel.getByRole('button',{name:'Sign out'}).click();
  await panel.getByText('Signed out.',{exact:true}).waitFor();
  assert.equal(await panel.getByText('Private mock song · revision 1').count(),0);
@@ -204,8 +218,11 @@ test('Cloud band workspace creates, invites, publishes and downloads an ordered 
  await panel.getByText('If this email has an invitation, a sign-in link may arrive shortly.').waitFor();
  assert.deepEqual(calls,['/api/v1/auth/redeem','/api/v1/messages','/api/v1/auth/logout','/api/v1/auth/request']);
  await page.reload();
+ await enterAccount();
  await panel.getByRole('button',{name:'Request sign-in link'}).waitFor();
  assert.equal(await panel.getByRole('button',{name:'Confirm sign-in'}).count(),0);
+ await enterLibrary();
+ await enterOffline();
  await offline.getByText('Rehearsal',{exact:true}).waitFor();
  // Once the shell is loaded, disconnect the network for actual setlist use.
  await context.setOffline(true);
