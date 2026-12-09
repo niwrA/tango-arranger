@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onBeforeUnmount,onMounted,ref,shallowRef} from 'vue';
+import {computed,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue';
 import JSZip from 'jszip';
 import {download} from './io';
 import {importOfflineSetlist,saveOfflineSetlist,listOfflineSetlists,type OfflineSetlistSummary} from './offlineSetlists';
@@ -7,6 +7,7 @@ import {cloudAccount as account} from './cloudAccount';
 import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parseSong,parseSetlist,musicalReferenceUrl,type ProgrammeEntry,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
 
+const props=defineProps<{visible:boolean;openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
 const emit=defineEmits<{offlineSaved:[]}>();
 const offlineSets=shallowRef<OfflineSetlistSummary[]|null>(null);
 const bands=shallowRef<BandSummary[]|null>(null),invitations=shallowRef<BandInvitation[]>([]);
@@ -28,6 +29,8 @@ async function refreshOffline(){
  catch{if(!disposed)offlineSets.value=null;}
 }
 onMounted(()=>{void refreshOffline();});
+watch(()=>props.visible,visible=>{if(visible){void refreshOffline();if(!bands.value&&!busy.value)void refresh();}},{immediate:true});
+watch(()=>props.publishSourceId,id=>{if(id){sourceId.value=id;tab.value='repertoire';}},{immediate:true});
 function offlineStatus(set:BandSetlist){
  const revisions=offlineSets.value?.filter(item=>item.manifest.bandId===set.bandId&&item.manifest.setlistId===set.id).map(item=>item.manifest.revision);
  if(!revisions?.length)return '';
@@ -77,10 +80,11 @@ async function loadBand(id:string,resetDraft=true){
  if(disposed||selected.value!==id)return;
  library.value=parseLibrary(l.data,id);members.value=parseMembers(m);supportsProgrammes.value=l.rich;
  if(resetDraft)resetSet();
+ if(props.publishSourceId){sourceId.value=props.publishSourceId;tab.value='repertoire';}
 }
 function chooseBand(id:string){
  if(busy.value||pending.value)return;
- selected.value=id;library.value=null;members.value=[];sourceId.value='';tab.value='repertoire';resetSet();
+ selected.value=id;library.value=null;members.value=[];sourceId.value=props.publishSourceId;tab.value='repertoire';resetSet();
  if(id)void run(()=>loadBand(id));
 }
 async function refresh(){await run(async()=>{await loadOverview();if(selected.value)await loadBand(selected.value,false);});}
@@ -182,6 +186,7 @@ function referenceLabel(reference:{url:string;label:string|null}){
 function songTitle(id:string){return library.value?.songs.find(x=>x.id===id)?.title||'Unavailable publication';}
 function safeName(name:string){return name.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,100)||'tango';}
 async function fetchSong(song:BandSong){return account.downloadBandSong({bandId:song.bandId,songId:song.id,size:song.attachment.size,sha256:song.attachment.sha256},controller.signal);}
+function openSong(song:BandSong){void run(async()=>{const bytes=await fetchSong(song);if(!disposed)await props.openCopy(bytes);});}
 function downloadSong(song:BandSong){void run(async()=>{
  const bytes=await fetchSong(song);
  if(!disposed)download(bytes,safeName(song.title)+'.tango.zip');
@@ -252,7 +257,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
     <legend>Published arrangements</legend>
     <div v-for="song in library.songs" :key="song.id" class="band-row">
      <span><strong>{{song.title}}</strong><small>Published {{new Date(song.publishedAt).toLocaleDateString()}}</small></span>
-     <button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
+     <button type="button" class="primary" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
     </div>
     <p v-if="!library.songs.length">No published songs yet.</p>
     <template v-if="canPublish">
