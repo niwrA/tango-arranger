@@ -6,6 +6,7 @@ import {exportProjectZip,download} from './io';
 import type {CloudComposition} from './cloudClient';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project}>();
+const emit=defineEmits<{offlineSaved:[]}>();
 const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending}=account;
 function saveCurrentCopy(){
  if(!props.currentProject)return;
@@ -72,7 +73,7 @@ async function requestLink(){
      <button type="submit" class="secondary" :disabled="busy">Invite user</button>
     </form>
    </details>
-   <CloudBandPanel :key="sessionGeneration"/>
+   <CloudBandPanel :key="sessionGeneration" @offline-saved="emit('offlineSaved')"/>
   </template>
   <form v-else-if="codePending" class="cloud-account-actions" @submit.prevent="confirmCode">
    <p>In the installed app? Enter the 8-digit code from your email instead of opening the link.</p>
