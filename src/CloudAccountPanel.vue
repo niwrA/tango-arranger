@@ -13,7 +13,7 @@ async function requestLink(){
 <template>
  <section v-if="configured" class="editor cloud-account-panel" aria-labelledby="cloud-account-title">
   <h2 id="cloud-account-title">Personal cloud library</h2>
-  <p>Optional. Your songs stay on this device unless you explicitly share them with the cloud.</p>
+  <p>Optional. This version lists cloud songs only; your local songs are not uploaded.</p>
   <div v-if="pending" class="cloud-account-actions">
    <p>Confirm this sign-in link to open your private cloud library.</p>
    <button type="button" class="primary" :disabled="busy" @click="account.confirmLink()">Confirm sign-in</button>
