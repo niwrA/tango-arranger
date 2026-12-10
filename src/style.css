@@ -2045,3 +2045,43 @@ button:not(.song-cell):not(.note-grid-cell):not(.note-beat-swipe-header):not(.pe
 .musical-action-fields label{min-width:0}
 .musical-action-fields select,.musical-action-fields input{max-width:100%;margin:0}
 .note-editor-section .musical-action-fields button{min-height:44px}
+
+/* Music collection: presentation only; existing library operations stay explicit. */
+.home-workspace.music-library-workspace{max-width:1440px}
+.music-library-workspace .library-heading{display:grid;gap:14px}
+.music-library-workspace .library-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:clamp(18px,3vw,34px);border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:18px;background:linear-gradient(120deg,rgba(197,160,106,.14),rgba(70,126,133,.09),transparent)}
+.music-library-workspace .library-hero h2{font-size:clamp(26px,4vw,40px);margin:6px 0}
+.music-library-workspace .library-hero p{margin:0;opacity:.8}
+.music-library-workspace .library-eyebrow{font-size:.72rem;letter-spacing:.14em;font-weight:700;opacity:.75}
+.music-library-workspace .library-hero-stat{display:grid;gap:4px;text-align:right;flex-shrink:0}
+.music-library-workspace .library-hero-stat strong{font-size:clamp(24px,4vw,36px);font-variant-numeric:tabular-nums}
+.music-library-workspace .library-hero-stat span{font-size:.75rem;opacity:.8}
+.music-library-workspace .library-tabs{padding:6px;border-radius:12px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:color-mix(in srgb,currentColor 4%,transparent)}
+.music-library-workspace .library-tabs button{flex:1}
+.music-library-workspace .library-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:18px 0}
+.music-library-workspace .library-toolbar label{display:grid;gap:5px;font-size:.8rem}
+.music-library-workspace .library-search{flex:1 1 240px;min-width:0}
+.music-library-workspace .library-toolbar input,.music-library-workspace .library-toolbar select{width:100%;min-width:0}
+.music-library-workspace .library-layout-switch{display:flex;gap:4px}
+.music-library-workspace .library-layout-switch button[aria-pressed=true]{border-color:#b99768;box-shadow:inset 0 -2px 0 #b99768}
+.music-library-workspace .library-song-collection{display:grid;gap:10px}
+.music-library-workspace .library-song-collection.layout-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.music-library-workspace .library-song-collection .home-song-row{padding:14px;border:1px solid color-mix(in srgb,currentColor 17%,transparent);border-radius:13px;background:color-mix(in srgb,currentColor 3%,transparent);align-items:center}
+.music-library-workspace .library-song-collection .home-song-row:hover{border-color:color-mix(in srgb,#b99768 60%,transparent)}
+.music-library-workspace .library-song-identity{display:flex;align-items:center;gap:12px;flex:1 1 180px}
+.music-library-workspace .library-song-identity>div{min-width:0;overflow-wrap:anywhere}
+.music-library-workspace .library-song-identity strong{font-size:1.04rem}
+.music-library-workspace .library-song-icon{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:12px;background:color-mix(in srgb,#b99768 19%,transparent);color:inherit}
+.music-library-workspace .layout-cards .home-song-row{align-content:space-between;flex-direction:column;align-items:stretch}
+.music-library-workspace .layout-cards .library-song-identity{flex:0 1 auto}
+.music-library-workspace .layout-cards .home-actions{width:100%}
+.music-library-workspace .layout-cards .home-actions button{flex:1 1 auto}
+.music-library-workspace .library-examples{border-style:dashed}
+@media(max-width:600px){
+ .music-library-workspace .library-hero{gap:10px;padding:16px}
+ .music-library-workspace .library-hero-stat span{max-width:90px}
+ .music-library-workspace .library-toolbar label{flex:1 1 140px}
+ .music-library-workspace .library-toolbar .library-search{flex-basis:100%}
+ .music-library-workspace .library-tabs button{flex:1 1 100px}
+ .music-library-workspace .library-song-collection .home-song-row{padding:12px}
+}

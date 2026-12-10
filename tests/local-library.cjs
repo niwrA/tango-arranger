@@ -25,6 +25,18 @@ const db={objectStoreNames:{contains:()=>true},onversionchange:null,close(){},
 const indexedDB={open(){const request={result:db,error:null,onupgradeneeded:null,onsuccess:null,onerror:null,onblocked:null};queueMicrotask(()=>request.onsuccess?.());return request;}};
 const load=createDomainLoader({globals:{indexedDB,localStorage,crypto:{randomUUID:()=>`test-id-${data.size+1}`}}});
 const lib=load('src/localProjects.ts');
+const {selectLocalLibrarySongs}=load('src/domain/librarySearch.ts');
+const searchFixtures=[
+ {id:'a',title:'Pequeña',updatedAt:10,measures:32},
+ {id:'b',title:'El Choclo',updatedAt:20,measures:48},
+ {id:'c',title:'Pequeña',updatedAt:30,measures:16}
+];
+assert.deepEqual(selectLocalLibrarySongs(searchFixtures,'PEQUENA','recent').map(x=>x.id),['c','a']);
+assert.deepEqual(selectLocalLibrarySongs(searchFixtures,'choclo el','title').map(x=>x.id),['b']);
+assert.deepEqual(selectLocalLibrarySongs(searchFixtures,'','title').map(x=>x.id),['b','a','c']);
+assert.equal(selectLocalLibrarySongs(searchFixtures,'missing','recent').length,0);
+assert.deepEqual(searchFixtures.map(x=>x.id),['a','b','c']);
+
 const {blankProject}=load('src/music.ts');
 async function run(){
   const p={...blankProject({measures:2}),title:'Untitled Tango',beats:4,bpm:124,bars:[{chord:'Dm,A7',section:'A',melody:[]},{chord:'G7',section:'A',melody:[]}]};
