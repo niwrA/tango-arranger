@@ -44,6 +44,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  const calls=[],bandCalls=[];
  const title='Farol de papel';
  let source=null,upload=null,bytes,sha256;
+ const shareWrites=[],shareUploads=[];
  let memberMissingPin=false;
  const snapshotRequests=[];
  let corruptSnapshot=false;
@@ -67,7 +68,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
   if(request.method()==='PUT'){
    assert.equal(headers.authorization,'Bearer '+bearer);
    assert.equal(headers['content-type'],'application/octet-stream');
-   upload={path:url.pathname,bytes:request.postDataBuffer()};
+   upload={path:url.pathname,bytes:request.postDataBuffer()};shareUploads.push(upload);
    const archive=await JSZip.loadAsync(upload.bytes);
    assert.equal(JSON.parse(await archive.file('project.json').async('string')).title,title);
    return route.fulfill({status:204,headers:cors});
@@ -102,6 +103,8 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
    sha256=createHash('sha256').update(bytes).digest('hex');
    assert.equal(attachment.size,bytes.length);assert.equal(attachment.sha256,sha256);
    source={id:body.compositionId,title,revision:1,updatedAt:expiresAt};
+   shareWrites.push(body);
+   if(shareWrites.length===1)return route.abort();
    return reply({...source,commandId:body.id,attachment});
   }
   if(isMember){
@@ -197,8 +200,6 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await enterLibrary();
  await panel.getByText('Your cloud library is empty.',{exact:true}).waitFor();
  assert.equal(upload,null,'Opening and browsing a local song must not upload it');
- await page.getByRole('button',{name:'Save '+title+' to cloud',exact:true}).click();
- await panel.getByText(title+' · revision 1',{exact:true}).waitFor();
  await enterBands();
  const workspace=page.getByRole('region',{name:'Your bands'});
  await workspace.getByLabel('New band name').fill('Mock orchestra');
@@ -212,8 +213,15 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await workspace.getByRole('button',{name:'Invite musician',exact:true}).click();
  await workspace.getByText(/Invite musician completed/).waitFor();
  await views.getByRole('button',{name:'My songs',exact:true}).click();
- await panel.getByRole('button',{name:'Publish '+title+' to band',exact:true}).click();
+ await page.getByRole('button',{name:'Share '+title+' with band',exact:true}).click();
+ await panel.getByRole('button',{name:'Retry cloud copy',exact:true}).waitFor();
+ await panel.getByRole('button',{name:'Retry cloud copy',exact:true}).click();
  await workspace.getByRole('button',{name:'Publish independent copy'}).waitFor();
+ assert.equal(shareWrites.length,2);
+ assert.deepEqual(shareWrites[0],shareWrites[1]);
+ assert.equal(shareUploads[0].path,shareUploads[1].path);
+ assert.deepEqual(shareUploads[0].bytes,shareUploads[1].bytes);
+ assert.equal(bandCalls.includes('PublishBandSong'),false,'Sharing preparation must not publish before confirmation');
  assert.equal(await workspace.getByLabel('Personal cloud song').inputValue(),source.id);
  await workspace.getByRole('button',{name:'Publish independent copy'}).click();
  await workspace.getByText('Publish song completed.',{exact:true}).waitFor();
