@@ -40,9 +40,12 @@ function setCodeRequest(value:CodeRequest|null){
  if(value)codeTimer=setTimeout(()=>{if(codeRequest===value)setCodeRequest(null);},Math.max(0,value.expires-Date.now()));
 }
 if(codeRequest)setCodeRequest(codeRequest);
+type CopyPurpose='private'|'band';
+type CopyReceipt={saved:CloudComposition;purpose:CopyPurpose};
 let copy:CloudCopyOperation|null=null;
+let copyPurpose:CopyPurpose='private';
 const pendingCopyTitle=ref<string|null>(null);
-function clearCopy(){copy=null;pendingCopyTitle.value=null;}
+function clearCopy(){copy=null;copyPurpose='private';pendingCopyTitle.value=null;}
 let expiryTimer:ReturnType<typeof setTimeout>|undefined;
 function clearSession(){
  session=null;expiresAt.value=null;library.value=null;canInviteUser.value=false;clearCopy();sessionGeneration.value++;
@@ -84,10 +87,11 @@ async function run(action:()=>Promise<void>){
  catch(error){message.value=explain(error);}
  finally{busy.value=false;}
 }
-async function submitCopy(active:CloudSession,operation:CloudCopyOperation){
+async function submitCopy(active:CloudSession,operation:CloudCopyOperation):Promise<CopyReceipt|undefined>{
  try{
   const saved=await client!.saveCopy(active,operation);
   if(session!==active||copy!==operation)return;
+  const purpose=copyPurpose;
   clearCopy();
   if(library.value!==null)library.value=[saved,...library.value.filter(song=>song.id!==saved.id)];
   else {
@@ -95,7 +99,9 @@ async function submitCopy(active:CloudSession,operation:CloudCopyOperation){
    try{const items=await client!.library(active);if(session===active)library.value=items;}
    catch{/* Acknowledged upload remains saved; manual refresh is available. */}
   }
+  if(session!==active)return;
   message.value='Independent cloud copy saved. Your local song is unchanged.';
+  return {saved,purpose};
  }catch(error){
   if(error instanceof CloudError&&error.status===401&&session===active)clearSession();
   throw error;
@@ -130,15 +136,23 @@ export const cloudAccount={
  downloadVariantRevision(reference:RevisionRef,signal?:AbortSignal){return withSession((c,s)=>c.downloadVariantRevision(s,reference,signal));},
  bandCommand(command:BandCommand,signal?:AbortSignal){return withSession((c,s)=>c.bandCommand(s,command,signal));},
  downloadBandSong(song:BandDownload,signal?:AbortSignal){return withSession((c,s)=>c.downloadBandSong(s,song,signal));},pending:readonly(pending),expiresAt:readonly(expiresAt),message:readonly(message),library:readonly(library),pendingCopyTitle:readonly(pendingCopyTitle),
- saveCopy(title:string,createBytes:()=>Promise<Blob>){return run(async()=>{
-  const active=session;
-  if(!active||copy)return;
-  const operation=await prepareCloudCopy(title,await createBytes());
-  if(session!==active)return;
-  copy=operation;pendingCopyTitle.value=operation.title;
-  await submitCopy(active,operation);
- });},
- retryCopy(){return run(async()=>{if(session&&copy)await submitCopy(session,copy);});},
+ async saveCopy(title:string,createBytes:()=>Promise<Blob>,purpose:CopyPurpose='private'):Promise<CopyReceipt|undefined>{
+  let receipt:CopyReceipt|undefined;
+  await run(async()=>{
+   const active=session;
+   if(!active||copy)return;
+   const operation=await prepareCloudCopy(title,await createBytes());
+   if(session!==active)return;
+   copy=operation;copyPurpose=purpose;pendingCopyTitle.value=operation.title;
+   receipt=await submitCopy(active,operation);
+  });
+  return receipt;
+ },
+ async retryCopy():Promise<CopyReceipt|undefined>{
+  let receipt:CopyReceipt|undefined;
+  await run(async()=>{if(session&&copy)receipt=await submitCopy(session,copy);});
+  return receipt;
+ },
  discardCopy(){if(!busy.value){clearCopy();message.value='Retry discarded locally. A previously submitted copy may still exist in the cloud library.';}},
  downloadComposition(song:CloudComposition,accept:(bytes:Blob)=>void|Promise<void>,open=false){return run(async()=>{
   const bytes=await withSession((c,s)=>c.downloadComposition(s,song));

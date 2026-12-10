@@ -19,8 +19,31 @@ const busy=ref(false),notice=ref(''),tab=ref<'repertoire'|'setlists'|'members'>(
 const pending=shallowRef<{command:BandCommand;description:string}|null>(null);
 const bandName=ref(''),founderRole=ref('');
 const inviteEmail=ref(''),inviteName=ref(''),inviteRole=ref<BandRole>('member'),inviteMusicalRole=ref('');
-const sourceId=ref(''),setName=ref(''),setId=ref(''),setRevision=ref(0),setEntries=ref<ProgrammeEntry[]>([]),addSongId=ref('');
+const sourceId=ref(''),setName=ref(''),setId=ref(''),setRevision=ref(0),setEntries=ref<ProgrammeEntry[]>([]);
 const supportsProgrammes=ref(false),editingRich=ref(false),setConflict=ref(false);
+const repertoireQuery=ref(''),pickerQuery=ref(''),draggedEntry=ref<string|null>(null);
+const bandSetupOpen=ref(false);
+const normalizeSearch=(value:string)=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+function matchesTitle(title:string,query:string){return normalizeSearch(query).trim().split(/\s+/).every(term=>normalizeSearch(title).includes(term));}
+const repertoireSongs=computed(()=>(library.value?.songs??[]).filter(s=>matchesTitle(s.title,repertoireQuery.value)));
+const pickerSongs=computed(()=>(library.value?.songs??[]).filter(s=>matchesTitle(s.title,pickerQuery.value)));
+const draftCounts=computed(()=>{const counts=new Map<string,number>();for(const entry of setEntries.value)if(entry.publicationId)counts.set(entry.publicationId,(counts.get(entry.publicationId)??0)+1);return counts;});
+const draftDirty=computed(()=>setSnapshot()!==savedSetSnapshot.value);
+function appendPublication(id:string){
+ if(!canPublish.value||busy.value||pending.value||setEntries.value.length>=100||!library.value?.songs.some(s=>s.id===id))return;
+ setEntries.value.push(newEntry(id));
+}
+function dropEntry(target:string){
+ const source=draggedEntry.value;draggedEntry.value=null;
+ if(!source||source===target||busy.value||pending.value||!canPublish.value)return;
+ const from=setEntries.value.findIndex(e=>e.id===source),to=setEntries.value.findIndex(e=>e.id===target);
+ if(from<0||to<0)return;
+ const copy=[...setEntries.value];const [entry]=copy.splice(from,1);if(entry){copy.splice(to,0,entry);setEntries.value=copy;}
+}
+function startEntryDrag(event:DragEvent,id:string){
+ if(!canPublish.value||busy.value||pending.value){event.preventDefault();return;}
+ draggedEntry.value=id;event.dataTransfer?.setData('text/plain',id);if(event.dataTransfer)event.dataTransfer.effectAllowed='move';
+}
 const roles:BandRole[]=['member','publisher','admin'];
 const canPublish=computed(()=>library.value?.band.role==='publisher'||library.value?.band.role==='admin');
 const isAdmin=computed(()=>library.value?.band.role==='admin');
@@ -78,16 +101,24 @@ async function loadOverview(){
 }
 // Compare the editable content, not whether the editor has been opened.
 const setSnapshot=()=>JSON.stringify([setName.value,setEntries.value]);
-let savedSetSnapshot=setSnapshot();
-const hasUnsavedSet=()=>setSnapshot()!==savedSetSnapshot;
+const savedSetSnapshot=ref(setSnapshot());
+const hasUnsavedSet=()=>setSnapshot()!==savedSetSnapshot.value;
 function confirmReplaceSet(){
  return !hasUnsavedSet()||window.confirm('Discard unsaved setlist changes? Choose Cancel to keep editing.');
 }
 function resetSet(){
- setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];addSongId.value='';editingRich.value=false;setConflict.value=false;
- savedSetSnapshot=setSnapshot();
+ setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];pickerQuery.value='';draggedEntry.value=null;editingRich.value=false;setConflict.value=false;
+ savedSetSnapshot.value=setSnapshot();
 }
 function newSet(){if(confirmReplaceSet())resetSet();}
+function chooseDraftTarget(event:Event){
+ const input=event.target as HTMLSelectElement;
+ if(input.value===setId.value)return;
+ if(busy.value||pending.value){input.value=setId.value;return;}
+ if(!input.value)newSet();
+ else {const target=library.value?.setlists.find(s=>s.id===input.value);if(target)editSet(target);}
+ input.value=setId.value;
+}
 async function loadBand(id:string){
  if(!id)return;
  const loadLibrary=async()=>{
@@ -136,10 +167,10 @@ async function sendPending(){
  }else if(type==='PublishBandSong'){parseSong(result);sourceId.value='';emit('publishSourceConsumed');}
  else if(type==='SaveBandSetlist'||type==='SaveBandProgramme'){
   const set=parseSetlist(result);setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;setConflict.value=false;
-  savedSetSnapshot=setSnapshot();
+  savedSetSnapshot.value=setSnapshot();
  }
  pending.value=null;
- if(type==='CreateBand'){bandName.value='';founderRole.value='';}
+ if(type==='CreateBand'){bandName.value='';founderRole.value='';bandSetupOpen.value=false;}
  if(type==='InviteBandMember'){inviteEmail.value='';inviteName.value='';inviteMusicalRole.value='';}
  notice.value=operation.description+' completed.'+(type==='InviteBandMember'?' Email delivery is not guaranteed. The recipient can sign in to accept.':'');
  // A refresh failure must not make an acknowledged write appear unacknowledged.
@@ -178,18 +209,14 @@ function newEntry(publicationId:string|null=null):ProgrammeEntry{
 }
 function addSongToDraft(song:BandSong){
  if(!canPublish.value||busy.value||pending.value||setEntries.value.length>=100)return;
- setEntries.value.push(newEntry(song.id));tab.value='setlists';
+ appendPublication(song.id);tab.value='setlists';
  notice.value=setName.value.trim()?'Added to setlist draft: '+setName.value.trim()+'. Save the setlist to publish the change.':'Added to the unnamed setlist draft. Save the setlist to publish the change.';
-}
-function addPublishedSong(){
- if(!addSongId.value||setEntries.value.length>=100)return;
- setEntries.value.push(newEntry(addSongId.value));addSongId.value='';
 }
 function editSet(set:BandSetlist){
  if(!confirmReplaceSet())return;
  setName.value=set.name;setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;setConflict.value=false;
  setEntries.value=set.entries?JSON.parse(JSON.stringify(set.entries)) as ProgrammeEntry[]:set.songIds.map(id=>newEntry(id));
- addSongId.value='';savedSetSnapshot=setSnapshot();
+ savedSetSnapshot.value=setSnapshot();
 }
 function moveSong(index:number,delta:number){
  const next=index+delta;
@@ -295,8 +322,8 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
 
 <template>
  <section class="band-workspace" aria-labelledby="band-workspace-title">
-  <h3 id="band-workspace-title">Your bands</h3>
-  <div class="band-actions"><button type="button" class="secondary" :disabled="busy" @click="refresh">Refresh bands and invitations</button></div>
+  <div class="band-workspace-heading"><div><small class="band-kicker">SHARED MUSIC</small><h3 id="band-workspace-title">Your bands</h3></div><button type="button" class="secondary" :disabled="busy" @click="refresh" aria-label="Refresh bands and invitations">↻ Refresh</button></div>
+  <div v-if="busy||notice" class="band-notices"><p v-if="busy" role="status">Contacting band service…</p><p v-if="notice" role="status">{{notice}}</p></div>
   <div v-if="pending" class="band-pending">
    <p>Unacknowledged action: {{pending.description}}. Retrying uses the same command ID.</p>
    <button type="button" class="secondary" :disabled="busy" @click="run(sendPending)">Retry band action</button>
@@ -314,36 +341,40 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
      <option v-for="band in bands" :key="band.id" :value="band.id">{{band.name}} · {{band.role}}</option>
     </select>
    </label>
-   <form class="band-actions" @submit.prevent="createBand">
+   <details class="band-setup" :open="!bands?.length||bandSetupOpen" @toggle="bandSetupOpen=($event.target as HTMLDetailsElement).open"><summary>Create another band</summary><form class="band-actions" @submit.prevent="createBand">
     <label>New band name<input v-model="bandName" maxlength="120" required/></label>
     <label>Your musical assignment<input v-model="founderRole" maxlength="80"/></label>
     <button type="submit" class="secondary">Create band</button>
-   </form>
+   </form></details>
   </fieldset>
   <template v-if="library">
-   <h3>{{library.band.name}}</h3>
-   <p>{{library.band.role}} · {{library.band.musicalRole||'Unassigned'}}</p>
-   <div class="band-actions" role="group" aria-label="Band views">
+   <div class="band-hero"><div><small class="band-kicker">YOUR ENSEMBLE</small><h3>{{library.band.name}}</h3><p>{{library.band.musicalRole||'Unassigned'}} · {{library.band.role}}</p></div><div class="band-stat"><strong>{{library.songs.length}}</strong><small>Published music</small></div><div class="band-stat"><strong>{{library.setlists.length}}</strong><small>Setlists</small></div></div>
+   <div class="band-actions band-view-tabs" role="group" aria-label="Band views">
     <button v-for="view in (['repertoire','setlists','members'] as const)" :key="view" type="button" class="secondary" :aria-pressed="tab===view" @click="tab=view">{{view[0].toUpperCase()+view.slice(1)}}</button>
    </div>
    <fieldset v-if="tab==='repertoire'" :disabled="busy||!!pending" class="band-fields">
     <legend>Published arrangements</legend>
-    <div v-for="song in library.songs" :key="song.id" class="band-row">
-     <span><strong>{{song.title}}</strong><small>Published {{new Date(song.publishedAt).toLocaleDateString()}}</small></span>
-     <button type="button" class="primary" @click="openSong(song)">Open local copy</button><button v-if="canPublish" type="button" class="secondary" :aria-label="'Add '+song.title+' to setlist draft'" @click="addSongToDraft(song)">Add to setlist</button><button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
+    <div class="repertoire-heading"><label>Search repertoire<input type="search" v-model="repertoireQuery" placeholder="Find a song"/></label><small>{{repertoireSongs.length}} of {{library.songs.length}} arrangements</small></div>
+    <div v-if="canPublish" class="draft-target"><label>Add songs to<select :value="setId" @change="chooseDraftTarget"><option value="">{{setId?'New setlist':setName.trim()||'New setlist draft'}}</option><option v-for="set in library.setlists" :key="set.id" :value="set.id">{{set.name}} · r{{set.revision}}</option><option v-if="setId&&!library.setlists.some(s=>s.id===setId)" :value="setId">{{setName||'Current draft'}} (not in latest list)</option></select></label><small>{{draftDirty?'Unsaved changes · ':''}}{{setEntries.length}} entries in the current draft. Adding music does not publish changes until you save.</small></div>
+    <div v-for="song in repertoireSongs" :key="song.id" class="band-row repertoire-card">
+     <span><strong>{{song.title}}</strong><small>Published {{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}</small></span>
+     <button type="button" class="primary" @click="openSong(song)">Open local copy</button><button v-if="canPublish" type="button" class="secondary" :aria-label="'Add '+song.title+' to setlist draft'" @click="addSongToDraft(song)">Add to {{setName.trim()||'new setlist'}}</button><button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
     </div>
-    <p v-if="!library.songs.length">No published songs yet.</p>
+    <p v-if="!library.songs.length">No published songs yet. Share a private cloud song to begin.</p><p v-else-if="!repertoireSongs.length">No matching arrangements.</p>
     <template v-if="canPublish">
-     <button type="button" class="secondary" :disabled="account.busy.value" @click="account.refreshLibrary()">Refresh personal cloud songs</button>
+     <div class="publish-box"><div class="band-actions"><div class="publish-intro"><h4>Share music with this band</h4><p>Choose a saved private song. The band receives a fixed copy.</p></div><button type="button" class="secondary" :disabled="account.busy.value" @click="account.refreshLibrary()">Refresh personal cloud songs</button></div>
      <form class="band-actions" @submit.prevent="publish">
       <label>Personal cloud song<select v-model="sourceId" required><option value="">Select a song</option><option v-for="song in account.library.value||[]" :key="song.id" :value="song.id">{{song.title}} · r{{song.revision}}</option></select></label>
-      <button type="submit" class="secondary">Publish independent copy</button>
-     </form>
+      <button type="submit" class="primary" :disabled="!sourceId">Publish independent copy</button>
+     </form></div>
     </template>
    </fieldset>
    <fieldset v-else-if="tab==='setlists'" :disabled="busy||!!pending" class="band-fields">
     <legend>Setlists</legend>
-    <div v-for="set in library.setlists" :key="set.id" class="band-row">
+    <div class="programme-layout" :class="{'read-only':!canPublish}">
+    <aside class="saved-programmes"><div class="programme-section-heading"><h4>Saved programmes</h4><button v-if="canPublish" type="button" class="secondary" @click="newSet">New setlist</button></div>
+    <p v-if="!library.setlists.length">No saved programmes yet. Start your first setlist.</p>
+    <div v-for="set in library.setlists" :key="set.id" class="band-row saved-programme-card" :class="{'current-programme':setId===set.id}">
      <span><strong>{{set.name}}</strong><small>{{set.entries?.length??set.songIds.length}} entries · revision {{set.revision}}</small><small v-if="offlineStatus(set)">{{offlineStatus(set)}}</small></span>
      <button v-if="canPublish" type="button" class="secondary" @click="editSet(set)">Edit setlist</button>
      <template v-if="set.entries===undefined">
@@ -368,12 +399,22 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
       </ol>
       <small>Offline rehearsal and performance of flexible programmes require a newer archive format.</small>
      </details>
-    </div>
-    <form v-if="canPublish" class="band-fields" @submit.prevent="saveSet()">
-     <label>Setlist name<input v-model="setName" required maxlength="120"/></label>
-     <div v-for="(entry,index) in setEntries" :key="entry.id" class="band-fields programme-entry">
-      <div class="band-row">
-       <span>{{index+1}}. {{entry.title||'Untitled piece'}}</span>
+    </div></aside>
+    <form v-if="canPublish" class="band-fields programme-editor" @submit.prevent="saveSet()">
+     <div class="programme-section-heading"><div><small class="band-kicker">{{setId?'EDIT PROGRAMME':'NEW PROGRAMME'}}</small><h4>{{setName.trim()||'Untitled setlist'}}</h4></div><span class="draft-state">{{draftDirty?'Unsaved changes':setId?'Saved · r'+setRevision:'Draft'}}</span></div>
+     <label>Setlist name<input v-model="setName" required maxlength="120" placeholder="Rehearsal or concert name"/></label>
+     <div class="programme-picker"><div class="programme-section-heading"><h4>Add music</h4><small>Click a song to append it</small></div><label>Search songs to add<input type="search" v-model="pickerQuery" placeholder="Search band repertoire" @keydown.enter.prevent/></label>
+      <div class="programme-picker-results"><button v-for="song in pickerSongs" :key="song.id" type="button" class="secondary picker-song" :disabled="setEntries.length>=100" :aria-label="'Add '+song.title+' to running order ('+song.id.slice(0,8)+')'" @click="appendPublication(song.id)"><span><strong>{{song.title}}</strong><small>{{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}<template v-if="draftCounts.get(song.id)"> · In list: {{draftCounts.get(song.id)}}</template></small></span><b aria-hidden="true">+</b></button><p v-if="!pickerSongs.length">No matching published songs.</p></div>
+      <div class="band-actions programme-add-options">
+      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push(newEntry())">Add piece without arrangement</button>
+      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="addBreak">Add break</button><button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push({...newEntry(),title:'Announcement',kind:'announcement'})">Add announcement</button>
+     </div></div>
+     <div class="programme-section-heading"><h4>Running order</h4><small>{{setEntries.length}} entries</small></div>
+     <p v-if="!setEntries.length" class="programme-empty">Add music from your repertoire below, or create a reference-only piece or break.</p>
+     <div v-for="(entry,index) in setEntries" :key="entry.id" class="band-fields programme-entry" :class="{'entry-break':entry.kind==='intermission','entry-announcement':entry.kind==='announcement','entry-dragging':draggedEntry===entry.id}" @dragover.prevent @drop.prevent="dropEntry(entry.id)">
+      <div class="band-row programme-entry-heading">
+       <div class="entry-number" aria-hidden="true">{{index+1}}</div><span><strong>{{entry.title||'Untitled piece'}}</strong><small>{{entry.kind==='intermission'?'Break':entry.kind==='announcement'?'Announcement':entry.publicationId?'Score linked':'Reference only'}}<template v-if="entry.rhythm"> · {{entry.rhythm}}</template><template v-if="entry.bpm!==null"> · {{entry.bpm}} BPM</template><template v-if="entry.breakMinutes!==null"> · {{entry.breakMinutes}} min</template></small></span>
+       <span class="drag-handle" draggable="true" aria-hidden="true" title="Drag to reorder" @dragstart="startEntryDrag($event,entry.id)" @dragend="draggedEntry=null">⠿</span>
        <button type="button" class="secondary" :disabled="index===0" :aria-label="'Move song '+(index+1)+' up'" @click="moveSong(index,-1)">↑</button>
        <button type="button" class="secondary" :disabled="index===setEntries.length-1" :aria-label="'Move song '+(index+1)+' down'" @click="moveSong(index,1)">↓</button>
        <button type="button" class="secondary" @click="setEntries.splice(index,1)">Remove</button>
@@ -400,16 +441,12 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
        <button type="button" class="secondary" :disabled="entry.references.length>=8" @click="entry.references.push({url:'',label:null})">Add musical reference</button>
       </details>
      </div>
-     <div class="band-actions"><label>Add published song<select v-model="addSongId"><option value="">Choose song</option><option v-for="song in library.songs" :key="song.id" :value="song.id">{{song.title}}</option></select></label><button type="button" class="secondary" :disabled="!addSongId||setEntries.length>=100" @click="addPublishedSong">Add song</button>
-      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push(newEntry())">Add piece without arrangement</button>
-      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="addBreak">Add break</button>
-     </div>
      <div v-if="setConflict" class="band-pending" role="group" aria-label="Setlist revision conflict">
       <p>Your draft is still here. Refresh and open the current revision to review it, or save this draft as a separate setlist.</p>
       <button type="button" class="secondary" @click="saveSetAsCopy">Save draft as a new setlist</button>
      </div>
-     <div class="band-actions"><button type="submit" class="secondary" :disabled="setConflict">Save setlist</button><button type="button" class="secondary" @click="newSet">New setlist</button></div>
-    </form>
+     <div class="band-actions programme-save-bar"><small>{{draftDirty?'Unsaved changes':setId?'Saved revision '+setRevision:'New draft'}}</small><button type="submit" class="primary" :disabled="setConflict||!setName.trim()">Save setlist</button></div>
+    </form></div>
    </fieldset>
    <fieldset v-else :disabled="busy||!!pending" class="band-fields">
     <legend>Musicians</legend>
@@ -436,8 +473,6 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
     </form>
    </fieldset>
   </template>
-  <p v-if="busy" role="status">Contacting band service…</p>
-  <p v-if="notice" role="status">{{notice}}</p>
  </section>
 </template>
 
@@ -451,4 +486,40 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
 .band-row small{display:block}
 .band-pending{padding:.5rem;border:1px solid currentColor;border-radius:.5rem}
 .programme-preview{flex-basis:100%}.programme-preview ol{padding-inline-start:1.5rem}.programme-preview li{margin-block:.5rem}.programme-preview a{display:block;overflow-wrap:anywhere}.programme-entry details>label,.programme-entry details>.band-actions{margin-block:.5rem}.programme-entry summary,.programme-preview summary{cursor:pointer}
+
+.band-workspace{border:0;margin-top:0;padding:0;gap:14px}
+.band-workspace-heading,.programme-section-heading,.repertoire-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.band-workspace-heading h3,.programme-section-heading h4,.publish-intro h4{margin:0}
+.band-kicker{font-size:.72rem;letter-spacing:.11em;font-weight:700;opacity:.72}
+.band-notices{padding:10px 14px;border:1px solid color-mix(in srgb,#b99768 45%,transparent);border-radius:10px;background:color-mix(in srgb,#b99768 9%,transparent)}
+.band-notices p{margin:0}
+.band-fields{border-color:color-mix(in srgb,currentColor 16%,transparent);border-radius:14px;padding:14px}
+.band-fields legend{font-weight:600;padding:0 6px}
+.band-setup summary{cursor:pointer;opacity:.8}.band-setup form{margin-top:12px}
+.band-hero{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:clamp(16px,3vw,26px);border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:18px;background:linear-gradient(120deg,rgba(197,160,106,.13),rgba(70,126,133,.09),transparent)}
+.band-hero>div:first-child{flex:1 1 200px;min-width:0}.band-hero h3{margin:5px 0;font-size:clamp(23px,3vw,32px);overflow-wrap:anywhere}.band-hero p{margin:0;opacity:.8}
+.band-stat{display:grid;gap:3px;text-align:right}.band-stat strong{font-size:1.55rem}.band-stat small{opacity:.75}
+.band-view-tabs{padding:5px;border:1px solid color-mix(in srgb,currentColor 15%,transparent);border-radius:12px}.band-view-tabs button{flex:1}.band-view-tabs button[aria-pressed=true]{border-color:#b99768;box-shadow:inset 0 -2px 0 #b99768}
+.repertoire-heading label{flex:1 1 200px}.repertoire-card,.saved-programme-card{padding:12px;border:1px solid color-mix(in srgb,currentColor 17%,transparent);border-radius:12px;background:color-mix(in srgb,currentColor 3%,transparent);align-items:center;overflow-wrap:anywhere}
+.repertoire-card small,.saved-programme-card small,.programme-entry-heading small{opacity:.76}
+.publish-box{display:grid;gap:10px;padding:14px;border-radius:12px;border:1px dashed color-mix(in srgb,currentColor 23%,transparent)}
+.publish-intro{flex:1 1 200px}.publish-intro p{margin:5px 0;opacity:.8}
+.programme-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:14px;align-items:start}.programme-layout.read-only{grid-template-columns:1fr}
+.saved-programmes{display:grid;align-content:start;gap:10px;background:none;border:0;padding:0;min-width:0}
+.saved-programme-card>span{flex-basis:100%}.current-programme{border-color:#b99768}
+.programme-editor{background:color-mix(in srgb,currentColor 2%,transparent);min-width:0;gap:12px}
+.draft-state{font-size:.75rem;opacity:.8}
+.programme-empty{padding:12px;border:1px dashed color-mix(in srgb,currentColor 22%,transparent);border-radius:10px;opacity:.8}
+.programme-entry{padding:11px;gap:8px}.entry-number{display:grid;place-items:center;min-width:32px;height:32px;border-radius:9px;background:color-mix(in srgb,currentColor 10%,transparent);font-weight:700}
+.programme-entry-heading{align-items:center}.programme-entry-heading>span:not(.drag-handle){flex:1 1 100px;min-width:0;overflow-wrap:anywhere}.programme-entry-heading .drag-handle{cursor:grab;flex:0 0 auto;min-width:0;font-size:1.5rem;padding:0 5px;opacity:.65}.entry-dragging{opacity:.55}
+.entry-break{border-style:dashed;background:color-mix(in srgb,#b99768 7%,transparent)}.entry-announcement{border-style:dashed;background:color-mix(in srgb,#6b9db2 8%,transparent)}
+.programme-picker{display:grid;gap:8px;padding:12px;border-radius:12px;border:1px solid color-mix(in srgb,currentColor 15%,transparent)}
+.programme-picker-results{display:grid;gap:5px;max-height:17rem;overflow:auto;padding:3px}
+button.picker-song{justify-content:space-between;text-align:left;white-space:normal;min-width:0;padding:8px 10px}.picker-song>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.picker-song small{font-weight:400;opacity:.75;font-size:.75rem}
+.programme-add-options button{flex:1 1 auto}
+.programme-save-bar{position:sticky;bottom:0;z-index:2;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--panel,#202a34) 96%,transparent);color:#edf1f4;border:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+.draft-target{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,#b99768 8%,transparent)}.draft-target label{flex:1 1 200px}.draft-target small{flex:1 1 200px;opacity:.8}
+.programme-preview li{padding:8px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+@media(max-width:850px){.programme-layout{grid-template-columns:1fr}.saved-programmes{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}.saved-programmes>.programme-section-heading,.saved-programmes>p{grid-column:1/-1}}
+@media(max-width:500px){.band-fields{padding:10px}.band-hero{gap:12px}.band-hero>div:first-child{flex-basis:100%}.band-stat{text-align:left}.programme-entry-heading button{padding:6px 9px}.programme-entry-heading>span:not(.drag-handle){flex-basis:calc(100% - 50px)}.repertoire-card>button{flex:1 1 auto}}
 </style>
