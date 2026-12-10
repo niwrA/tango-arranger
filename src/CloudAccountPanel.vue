@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref} from 'vue';
 import CloudBandPanel from './CloudBandPanel.vue';
+import MusicCataloguePanel from './MusicCataloguePanel.vue';
 import type {Project} from './music';
 import {exportProjectZip,download} from './io';
 import type {CloudComposition} from './cloudClient';
@@ -62,6 +63,7 @@ async function requestLink(){
    </details>
    </div>
    <div v-show="view==='songs'">
+   <MusicCataloguePanel v-if="view==='songs'" :key="sessionGeneration" :open-copy="openCopy"/>
    <p>Cloud copies are private. Local songs are never uploaded automatically.</p>
    <button type="button" class="secondary" :disabled="busy" @click="account.refreshLibrary()">Refresh cloud library</button>
    <div v-if="pendingCopyTitle" class="cloud-account-actions">
