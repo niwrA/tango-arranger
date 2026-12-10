@@ -217,11 +217,19 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  assert.equal(await workspace.getByLabel('Personal cloud song').inputValue(),source.id);
  await workspace.getByRole('button',{name:'Publish independent copy'}).click();
  await workspace.getByText('Publish song completed.',{exact:true}).waitFor();
+ const repertoireSearch=workspace.getByRole('searchbox',{name:'Search repertoire'});
+ await repertoireSearch.fill('not a matching title');
+ await workspace.getByText('No matching arrangements.',{exact:true}).waitFor();
+ await repertoireSearch.fill(title.toUpperCase());
  await workspace.getByRole('button',{name:'Add '+title+' to setlist draft',exact:true}).click();
+ await workspace.getByText('Unsaved changes',{exact:true}).first().waitFor();
+ const pickerSearch=workspace.getByRole('searchbox',{name:'Search songs to add'});
+ await pickerSearch.fill('no matching title');
+ await workspace.getByText('No matching published songs.',{exact:true}).waitFor();
+ await pickerSearch.fill(title.toUpperCase());
  await workspace.getByLabel('Setlist name').fill('Rehearsal');
  for(let n=0;n<1;n++){
-  await workspace.getByLabel('Add published song').selectOption(songs[0].id);
-  await workspace.getByRole('button',{name:'Add song',exact:true}).click();
+  await workspace.getByRole('button',{name:'Add '+title+' to running order ('+songs[0].id.slice(0,8)+')',exact:true}).click();
  }
  await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
  await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
@@ -275,8 +283,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await enterBands();
  await workspace.getByRole('button',{name:'New setlist',exact:true}).click();
  await workspace.getByLabel('Setlist name').fill('Mixed programme');
- await workspace.getByLabel('Add published song').selectOption(songs[0].id);
- await workspace.getByRole('button',{name:'Add song',exact:true}).click();
+ await workspace.getByRole('button',{name:'Add '+title+' to running order ('+songs[0].id.slice(0,8)+')',exact:true}).click();
  await workspace.getByRole('button',{name:'Add piece without arrangement'}).click();
  const piece=workspace.locator('.programme-entry').nth(1);
  await piece.getByLabel('Title',{exact:true}).fill('Reference vals');
@@ -292,10 +299,14 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await piece.getByLabel('Reference URL').nth(1).fill('https://open.spotify.com/track/example');
  await workspace.getByRole('button',{name:'Add break',exact:true}).click();
  await workspace.locator('.programme-entry').nth(2).getByLabel('Break duration (minutes)').fill('15');
- await workspace.getByRole('button',{name:'Add piece without arrangement'}).click();
+ await workspace.getByRole('button',{name:'Add announcement',exact:true}).click();
  const announcement=workspace.locator('.programme-entry').nth(3);
- await announcement.getByLabel('Entry type').selectOption('announcement');
  await announcement.getByLabel('Title',{exact:true}).fill('Thank the musicians');
+ // Reorder the actual occurrence, not the underlying publication.
+ await announcement.getByRole('button',{name:'Move song 4 up',exact:true}).click();
+ await workspace.locator('.programme-entry').nth(2).getByRole('button',{name:'Move song 3 down',exact:true}).click();
+ await workspace.locator('.programme-entry').nth(3).getByLabel('Title',{exact:true}).waitFor();
+
  // Dirty programme content must survive cancelling a replacement.
  const legacySet=workspace.locator('.band-row').filter({has:page.getByText('Rehearsal',{exact:true})});
  const bandSelect=workspace.getByLabel('Select band');
@@ -315,6 +326,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await chooseDiscard(()=>legacySet.getByRole('button',{name:'Edit setlist',exact:true}).click());
  await chooseDiscard(()=>bandSelect.selectOption(otherBand.id));
  assert.equal(await bandSelect.inputValue(),band.id,'A cancelled band switch restores the visible choice');
+ await workspace.getByText('Create another band',{exact:true}).click();
  await workspace.getByLabel('New band name').fill('Do not create');
  await chooseDiscard(()=>workspace.getByRole('button',{name:'Create band',exact:true}).click());
  await chooseDiscard(()=>workspace.getByRole('button',{name:'Accept invitation',exact:true}).click());
