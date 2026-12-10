@@ -174,3 +174,82 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  await previous.click();
  await practiceNav.getByText('Offline rehearsal · 2/3').waitFor();
 });
+
+test('Perform count-in advances the beat strip without moving the selected score measure', {timeout:90_000},async t=>{
+ const model=JSON.parse(await readFile(new URL('../.capability-studio/workspace.json',import.meta.url),'utf8'));
+ const journey=model.journeys.find(entry=>entry.id==='tango.startScoredPerformance');
+ const [pickup,later]=['Pickup has half a beat of rest before its attack','Selected measure ignores opening pickup']
+  .map(name=>journey.scenarios.find(scenario=>scenario.name===name));
+ const {meterBeats:beats,bpm,totalMeasures,pickupBeats,firstAttackBeat}=pickup.external.request;
+ const server=await createServer({server:{host:'localhost',port:0,strictPort:true}});
+ t.after(()=>server.close());await server.listen();
+ const origin='http://localhost:'+server.httpServer.address().port;
+ const browser=await chromium.launch({
+  args:['--autoplay-policy=no-user-gesture-required'],
+  ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})
+ });
+ t.after(()=>browser.close());
+ const context=await browser.newContext({serviceWorkers:'block'});
+ t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const page=await context.newPage();page.setDefaultTimeout(7500);
+ const button=name=>page.getByRole('button',{name,exact:true});
+ const project={
+  version:1,title:'Pickup and selected starting bar',bpm,beats,profile:'traditional',
+  instruments:['Piano'],bars:Array.from({length:totalMeasures},(_,i)=>({
+   section:i<later.external.request.measureIndex?'A':'B',melody:[],chord:'C',
+   ...(i===0?{pickupBeats}:{})
+  })),
+  roles:{A:{Piano:'melody'},B:{Piano:'melody'}},protectedBars:{},transposeSemitones:0,
+  generatedScore:{Piano:[
+   {start:firstAttackBeat,duration:.5,pitch:60,source:'manual'},
+   {start:beats,duration:1,pitch:62,source:'manual'},
+   {start:later.external.request.firstAttackBeat,duration:1,pitch:64,source:'manual'}
+  ]}
+ };
+ await page.goto(origin);
+ await button('Open project file').click();
+ await page.locator('#import-workflow-modal input[type=file]').setInputFiles({
+  name:'perform-pickup.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))
+ });
+ const playback=page.getByRole('group',{name:'Arrangement playback'});
+ await playback.locator('summary[aria-label="Playback tools"]').click();
+ await playback.getByRole('combobox',{name:'Playback engine'}).selectOption('synth');
+ await button('Show live performance').click();
+ const stage=page.getByRole('region',{name:'Performance measure, section and beat'});
+ const count=stage.getByRole('status').filter({hasText:'Count-in'});
+ const stop=button('Stop arrangement playback');
+ const traceStart=()=>stage.evaluate(node=>{
+  window.stageTrace=[];
+  const observe=()=>{
+   const stageStatus=node.querySelector('.performance-beat-display[role="status"]');
+   const beats=Array.from(node.querySelectorAll('.performance-beat-strip > span'));
+   const record={counting:!!stageStatus,pulse:beats.findIndex(beat=>beat.classList.contains('current'))+1,
+    measure:node.querySelector('.performance-seek-index')?.textContent?.split('/')[0]};
+   const last=window.stageTrace.at(-1);
+   if(!last||JSON.stringify(last)!==JSON.stringify(record))window.stageTrace.push(record);
+  };
+  window.stageObserver?.disconnect();
+  window.stageObserver=new MutationObserver(observe);
+  window.stageObserver.observe(node,{attributes:true,childList:true,subtree:true,characterData:true});
+  observe();
+ });
+ async function checkCountIn(playButton,scenario,scoreMeasure,firstScorePulse){
+  await traceStart();
+  await playButton.click();
+  await count.waitFor();
+  await count.waitFor({state:'hidden'});
+  const trace=await page.evaluate(()=>window.stageTrace);
+  const pulses=trace.filter(frame=>frame.counting);
+  const expected=scenario.expected.evaluate.output.result;
+  assert.deepEqual(pulses.slice(0,expected.countInBeats).map(frame=>frame.pulse),
+   Array.from({length:expected.countInBeats},(_,i)=>i+1),'A full preparatory measure is visibly counted');
+  assert.ok(pulses.every(frame=>frame.measure===scoreMeasure),'Score stays on the chosen measure during the count');
+  assert.equal(trace.find((frame,i)=>!frame.counting&&trace[i-1]?.counting)?.pulse,firstScorePulse,
+   'Normal cue starts on the written beat after the count');
+  await stop.click();
+ }
+ await checkCountIn(button('Play arrangement from beginning'),pickup,'Pickup',beats-pickupBeats+1);
+ await stage.getByRole('button',{name:'Jump to section B, measure '+(later.external.request.measureIndex+1),exact:true}).click();
+ await checkCountIn(button('Play arrangement from selected measure 2'),later,'2',1);
+});

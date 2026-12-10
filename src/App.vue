@@ -853,7 +853,11 @@ watch(performanceBar,bar=>{if(performanceMode.value){try{localStorage.setItem('t
 const performanceSection=computed(()=>performanceBar.value===0&&pickupBeats.value?'':project.value.bars[performanceBar.value]?.section??'A');
 const performanceMeasureBeat=computed(()=>performanceBeat.value%project.value.beats+1);
 // Keep the score on the requested measure during the audible preparatory bar.
-const focusPulsePosition=computed(()=>playing.value&&arrangementCountingIn.value?Math.max(0,performanceTransportBeat.value-playbackStartBeat.value):performanceBeat.value);
+// Count the preparatory measure independently, then follow the written beat
+// through pickup rests, even while the count-in click continues.
+const focusPulsePosition=computed(()=>playing.value&&arrangementCountingIn.value&&performanceTransportBeat.value<selectedArrangementStartBeat
+ ?Math.max(0,performanceTransportBeat.value-playbackStartBeat.value)
+ :performanceBeat.value);
 const focusPulseBeat=computed(()=>Math.floor(focusPulsePosition.value%project.value.beats)+1);
 const focusPulseGlow=computed(()=>playing.value?(.12+.55*Math.pow(1-focusPulsePosition.value%1,2.4)).toFixed(3):'0');
 const performanceScoreFrom=1;
@@ -8767,9 +8771,9 @@ async function homePractise(inst:Instrument){
       <button v-for="(span,si) in performanceSections" :key="`${span.label}:${span.start}`" type="button" class="performance-section-jump" :class="{'performance-section-jump-active':performanceSection===span.label}" :aria-current="performanceSection===span.label?'true':undefined" :aria-label="`Jump to section ${span.label}, measure ${span.start+1}`" @click="performanceSeek(span.start)">{{sectionLetter(si)}}</button>
      </div>
     </div>
-    <div class="performance-top-beat" :aria-label="`Beat ${Math.floor(performanceMeasureBeat)} of ${project.beats}`">
+    <div class="performance-top-beat" :aria-label="`${arrangementCountingIn?'Count-in beat':'Beat'} ${focusPulseBeat} of ${project.beats}`">
       <div v-if="arrangementCountingIn" class="performance-beat-display" role="status">Count-in</div><div v-else class="performance-beat-display"><strong>{{Math.floor(performanceMeasureBeat)}}</strong><span class="performance-top-beat-count">/{{project.beats}}</span><span class="performance-compact-tempo" :title="'Effective playback tempo: '+stagePlaybackBpm+' BPM'">{{stagePlaybackBpm}}</span></div>
-      <div class="performance-beat-strip" aria-hidden="true"><span v-for="beat in project.beats" :key="beat" :class="{'current':beat===Math.floor(performanceMeasureBeat),'elapsed':beat<performanceMeasureBeat}"></span></div>
+      <div class="performance-beat-strip" aria-hidden="true"><span v-for="beat in project.beats" :key="beat" :class="{'current':beat===focusPulseBeat,'elapsed':beat<focusPulseBeat}"></span></div>
     </div>
    </div>
    <PerformanceLyricLine v-if="performanceView==='ensemble' && performanceVocalCue && performanceVocalCue.visible"

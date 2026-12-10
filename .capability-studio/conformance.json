@@ -44,9 +44,10 @@
       "limit": "Real UI with a synthetic one-note microphone take; not physical performance or general detection accuracy."
     },
     "tango.resolveScorePlaybackStart": {
-      "level": "implementation",
-      "test": "tests/library-capabilities.cjs",
-      "limit": "Real written-score transport calculation; not band programme timing, audible output, or device latency."
+      "level": "browser-with-local-fixture",
+      "test": "tests/offline-setlist-browser.mjs",
+      "journey": "tango.startScoredPerformance",
+      "limit": "Independent transport calculation plus real visual count-in and pickup transitions. Not saved band timing, audible output or device latency."
     },
     "tango.orderSavedOfflineRevisions": {
       "level": "browser-with-local-fixture",

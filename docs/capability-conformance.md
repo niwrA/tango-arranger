@@ -31,7 +31,9 @@ The same model also checks three small pieces of the production application. The
 | --- | --- | --- |
 | Arrange | Allow generated notes within the bar; refuse manual notes, protected measures and cross-bar sustains or ties. | The actual preflight exposes a typed refusal. Chromium attempts replacement, sees the refusal and exports the untouched notes. |
 | Practice | Separate five detection outcomes from timing and intonation; distinguish a zero score from no target. | The actual scoring function, plus an independent browser comparison of all five displayed counts for a synthetic one-note microphone take. |
-| Perform | Keep a full preparatory measure and carry the beat through rests before the pickup; don't apply the song pickup at a later measure. | Written-score playback window and count-in end, not the saved band's instructions or physical audio playback. |
+| Perform | Keep a full preparatory measure and carry the beat through rests before the pickup; don't apply the song pickup at a later measure. | Written-score playback window plus Chromium traces of the visible count-in and score position when playing from the pickup and a later measure. Not the saved band's instructions, audible output or device latency. |
+
+The Perform stage previously left its highlight on beat 4 for the entire pickup count-in. The stage and instrument view now use the transport for preparatory beats, while the score stays on the chosen measure. Once the written pickup begins, the highlight follows its written beat even if clicks continue through the rest.
 
 Each saved one-step journey expectation is compared again through the corresponding adapter. The Library has the deepest browser coverage; no input from a real musician or band is used.
 
