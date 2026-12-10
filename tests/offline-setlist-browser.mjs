@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import JSZip from 'jszip';
 import {chromium} from 'playwright';
-import {createServer} from 'vite';
+import {createServer,preview} from 'vite';
 
 test('Import a pinned offline setlist, reopen after reload and navigate without backend', {timeout:180_000},async t=>{
  const old=process.env.VITE_BACKEND_ORIGIN;
@@ -280,4 +280,54 @@ test('Perform count-in advances the beat strip without moving the selected score
  await checkCountIn(button('Play arrangement from beginning'),pickup,'Pickup',beats-pickupBeats+1);
  await stage.getByRole('button',{name:'Jump to section B, measure '+(later.external.request.measureIndex+1),exact:true}).click();
  await checkCountIn(button('Play arrangement from selected measure 2'),later,'2',1);
+});
+
+// Use the production bundle, no request routing (which would disable HTTP cache).
+test('Perform explains first-use audio offline and starts transport after an online warm-up', {timeout:90_000},async t=>{
+ const server=await preview({preview:{host:'127.0.0.1',port:0,strictPort:true}});
+ t.after(()=>server.close());
+ const origin='http://127.0.0.1:'+server.httpServer.address().port;
+ const browser=await chromium.launch({
+  args:['--autoplay-policy=no-user-gesture-required'],
+  ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})
+ });
+ t.after(()=>browser.close());
+ const bytes=await readFile(new URL('../src/presets/mariposita.tango.zip',import.meta.url));
+ const archive=new JSZip();
+ archive.file('score.tango.zip',bytes);
+ archive.file('setlist.json',JSON.stringify({version:1,bandId:randomUUID(),setlistId:randomUUID(),name:'Offline audio',revision:1,
+  songs:[{id:randomUUID(),title:'Mariposita',file:'score.tango.zip',sha256:createHash('sha256').update(bytes).digest('hex')}]}));
+ const buffer=await archive.generateAsync({type:'nodebuffer'});
+ for(const warmed of [false,true]){
+  const context=await browser.newContext({serviceWorkers:'block'});
+  try{
+   const page=await context.newPage();page.setDefaultTimeout(10_000);
+   const button=name=>page.getByRole('button',{name,exact:true});
+   const play=button('Play arrangement from beginning'),stop=button('Stop arrangement playback');
+   await page.goto(origin);
+   await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
+   await page.getByRole('navigation',{name:'Library views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
+   const panel=page.getByRole('region',{name:'Offline setlists'});
+   await panel.locator('input[type=file]').setInputFiles({name:'audio.tango-setlist.zip',mimeType:'application/zip',buffer});
+   await panel.getByText('Offline audio',{exact:true}).waitFor();
+   await panel.getByRole('button',{name:'Perform setlist',exact:true}).click();
+   const stage=page.getByRole('region',{name:'Performance measure, section and beat'});
+   await stage.waitFor();
+   if(warmed){await play.click();await stop.click({timeout:25_000});}
+   await context.setOffline(true);
+   assert.equal(await page.evaluate(()=>navigator.onLine),false);
+   await play.click();
+   if(warmed){
+    // Rule out a successful click alone: Stop is enabled only once the transport starts.
+    await stop.click({timeout:25_000});
+   }else{
+    const alert=page.getByRole('alert').filter({hasText:'Playback unavailable offline'});
+    await alert.getByText('Playback unavailable offline. Reconnect, reopen Tango Arranger, and play a little of the arrangement before going offline.',{exact:true}).waitFor();
+    assert.equal(await stop.isDisabled(),true);
+    assert.equal(await stage.isVisible(),true,'Score navigation remains available when playback cannot start');
+    await alert.getByRole('button',{name:'Dismiss playback message',exact:true}).click();
+    await alert.waitFor({state:'hidden'});
+   }
+  }finally{await context.close();}
+ }
 });
