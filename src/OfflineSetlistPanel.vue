@@ -23,7 +23,7 @@ watch(()=>props.revision,refreshFromStorage);
 function importFile(event:Event){
  const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';
  if(!file)return;
- void run(async()=>{const set=await importOfflineSetlist(file);const added=await saveOfflineSetlist(set);await refresh();notice.value=added?'Verified setlist saved on this device. No account or network is needed to open it.':'Setlist already saved on this device.';});
+ void run(async()=>{const set=await importOfflineSetlist(file);const added=await saveOfflineSetlist(set);await refresh();notice.value=added?'Verified setlist saved on this device. You can open it without signing in once Tango Arranger is running.':'Setlist already saved on this device.';});
 }
 function open(id:string,activity:'practice'|'perform'){void run(async()=>{const set=await readOfflineSetlist(id);if(!set)throw Error('Setlist is no longer available.');emit('open',set,activity);});}
 function remove(set:OfflineSetlistSummary){if(window.confirm('Remove this offline setlist? Previously opened local song copies will remain.'))void run(async()=>{await removeOfflineSetlist(set.id);await refresh();});}
@@ -32,6 +32,7 @@ function remove(set:OfflineSetlistSummary){if(window.confirm('Remove this offlin
  <section class="editor offline-setlists" aria-labelledby="offline-setlists-title">
   <h2 id="offline-setlists-title">Offline setlists</h2>
   <p>Import a band setlist archive to keep its published arrangements on this device. Opening a setlist creates independent editable local song copies as needed. The imported originals remain unchanged.</p>
+  <p>Open Tango Arranger while connected before going offline. Keep the app open to use your saved setlists without a connection.</p>
   <input ref="picker" hidden type="file" accept=".zip,application/zip" @change="importFile"/>
   <button type="button" class="secondary" :disabled="busy||disabled" @click="picker?.click()">Import setlist archive</button>
   <div v-for="set in sets" :key="set.id" class="home-song-row">

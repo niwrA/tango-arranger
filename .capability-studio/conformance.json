@@ -52,7 +52,7 @@
       "level": "browser-with-local-fixture",
       "test": "tests/offline-setlist-browser.mjs",
       "journey": "tango.browseOfflineRevisions",
-      "limit": "Verified v1 saved revisions and an exact reimport in real IndexedDB; not mixed-programme archives or cold offline PWA boot."
+      "limit": "Verified v1 saved revisions, exact reimport in real IndexedDB and a disconnected Perform entry in an already-loaded tab; not cold offline launch, mixed archives or audio."
     },
     "tango.recoverProgrammeSave": {
       "level": "browser-with-mock",
