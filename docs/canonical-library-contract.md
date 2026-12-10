@@ -1,0 +1,11 @@
+# Canonical library: first persistence slice
+
+Normative direction: one owner-scoped musical work can have many independent arrangements; each arrangement can have many independently maintained variants; a variant starts at revision zero and has immutable committed snapshots beginning at revision one. Titles, credits and matching parts are never identity or authority. Create definitions explicitly and keep IDs stable. Derivation, when specified, points to an existing exact revision of the same work.
+
+The first backend slice adds explicit create/list commands and append-only variant commits. A verified account owns the namespace; another account cannot resolve a parent, revision or bytes from it. Existing private cloud copies and band publications remain separate. The wire adapter may use UUIDs, flattened roster fields and attachment references, rather than the portable functional type names. These differences are realization concerns.
+
+Independent acceptance scenarios (synthetic): same-title separate works; two arrangers under the same work; full and reduced variants; derivation from revision one; commit first and second revisions; preserve revision one bytes beyond cleanup grace; commit another variant without changing its sibling; stale competing commits cannot both win; identical command replay returns the original receipt; altered replay is rejected; foreign parent and revision access fail; malformed or duplicate roster is rejected.
+
+This is not yet a full Library experience. No automatic import/association, shared catalogue ownership, band publication of canonical revisions, mutable metadata, deletion/retention policy or UI changes are promised. Committed snapshots consume the existing attachment quota; the legacy personal-copy cleanup must not retire them. Exact roster metadata is declared by the creator, not derived or verified against score content yet. A follow-up should verify that semantic association and support intentional new revisions and variants in the UI.
+
+The frontend branch is based on the agent's #128 conformance head; no edits to that branch. Keep the existing conformance inventory conservative until executable adapters and integrated journeys exist.
