@@ -326,7 +326,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await chooseDiscard(()=>legacySet.getByRole('button',{name:'Edit setlist',exact:true}).click());
  await chooseDiscard(()=>bandSelect.selectOption(otherBand.id));
  assert.equal(await bandSelect.inputValue(),band.id,'A cancelled band switch restores the visible choice');
- await workspace.getByText('Create another band',{exact:true}).click();
+ if(!await workspace.getByLabel('New band name').isVisible())await workspace.getByText('Create another band',{exact:true}).click();
  await workspace.getByLabel('New band name').fill('Do not create');
  await chooseDiscard(()=>workspace.getByRole('button',{name:'Create band',exact:true}).click());
  await chooseDiscard(()=>workspace.getByRole('button',{name:'Accept invitation',exact:true}).click());
