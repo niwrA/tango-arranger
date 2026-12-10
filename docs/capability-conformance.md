@@ -39,6 +39,21 @@ The Perform stage previously left its highlight on beat 4 for the entire pickup 
 
 Each saved one-step journey expectation is compared again through the corresponding adapter. The Library has the deepest browser coverage; no input from a real musician or band is used.
 
+## Walkthrough pilot: Get ready for band rehearsal
+
+Start with the musician's task, not the catalogue. This is a proposed presentation for the existing [Studio goal discovery](https://github.com/niwrA/capability-studio/tree/feature/progressive-discovery), not a new Studio runtime or a shipped Tango tour. Author the order below explicitly: the review and saved-copy lookup can be calculated independently, but the musician first needs to know which programme and version they are taking to rehearsal.
+
+| Step | First thing the musician needs to see | Expand for detail |
+| --- | --- | --- |
+| 1. Find tonight's programme | Show the band, programme name and exact revision. Lead with the next playable entry and flag the first missing score. | Reveal the full sequence, cues, breaks and recording links. Use **Review a published band programme → Mixed rehearsal and exact snapshot**. The mixed sample contains a score, a reference-only vals, a break and an announcement. |
+| 2. Check any missing score | Say which entry is unavailable. Leave it unavailable even if a different publication has the same song title. Let the musician continue reviewing the others. | Show the reason, exact publication identity and the **Missing pin never uses a replacement** example. Switching to a different score would be a separate explicit choice, not an automatic recovery. |
+| 3. Check what will work without a connection | Show which revision is already on this device. A score-only archive can be opened once the app is running. A mixed programme is not offered as a complete offline package yet. | **Choose a saved programme revision** shows why an older import does not displace a newer one. **Prepare a performance programme** is a design with no runnable scenario; link it as such. Explain that reopening a saved archive starts from the original, whereas a working copy may contain local edits. |
+| 4. Go to the music | Let the musician start the chosen part in Practice, or open Perform with the prepared score. Keep the existing detailed settings and score controls available. | **Start performance from a written score** demonstrates the pickup and a later starting bar. The score transport tests do not establish that the saved programme's timing instructions drive playback. |
+
+**Try the pilot as a viewer.** Load this draft's workspace into the Studio discovery branch. Filter to **Programme → Musician**, open the mixed review and replay it, then repeat with the missing-pin scenario. The publisher-only journey must not appear in this filtered view. Use the same filter to find the saved-revision example and the model-only Prepare journey; switching to **Performance** should expose the written-score count-in example. The current guide already says its replay is a simulation. Put this distinction on the goal or example card as well, so the first screen can distinguish **design only**, **runnable example**, and **implementation evidence**. The last of those can link to the [conformance inventory](../.capability-studio/conformance.json); don't infer it from a successful simulation or a draft status.
+
+For acceptance in the actual app, follow [the browser programme scenario](../tests/cloud-band-browser.mjs) and [the offline rehearsal scenario](../tests/offline-setlist-browser.mjs). These are separate isolated fixtures. Do not join their results into a claim that a mixed programme can already go from a live band all the way to an offline performance. A future joined run should use the exact same programme and snapshot identities through review, preparation, disconnection and a selected-part start, with separate browser, backend and device evidence.
+
 ## Next slices, in dependency order
 
 | Slice | First meaningful test | Minimum proof not yet present |
