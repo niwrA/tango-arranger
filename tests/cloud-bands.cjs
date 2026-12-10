@@ -42,6 +42,20 @@ const library={band,songs:[song],setlists:[{id:other,bandId,name:'Rehearsal',rev
  input.songIds.push(other);
  assert.deepEqual(command.payload.songIds,[songId]);
  assert.ok(Object.isFrozen(command));
+ const {parseMusicCatalogue,selectWorkDetails,searchWorks,parseVariantSnapshot}=load('src/domain/musicCatalogue.ts');
+ const workId='00000000-0000-4000-8000-000000000011',work2='00000000-0000-4000-8000-000000000012',arr='00000000-0000-4000-8000-000000000013',variant='00000000-0000-4000-8000-000000000014';
+ const work={id:workId,title:'Pequeña',genre:'vals',composerCredits:['Osmar Maderna'],lyricistCredits:[]};
+ const rawCatalogue={works:[work,{...work,id:work2}],arrangements:[{id:arr,workId,name:'Quartet',arrangerCredits:['Example arranger']}],variants:[{variant:{id:variant,arrangementId:arr,name:'Small ensemble',partIds:['Piano','Violin I'],derivedFrom:null},revision:3}]};
+ const catalogue=parseMusicCatalogue(rawCatalogue);
+ assert.equal(searchWorks(catalogue,'PEQUENA').length,2);
+ assert.deepEqual(searchWorks(catalogue,'example arranger').map(w=>w.id),[workId]);
+ assert.equal(selectWorkDetails(catalogue,work2).arrangements.length,0);
+ assert.equal(selectWorkDetails(catalogue,workId).arrangements[0].variants[0].revision,3);
+ assert.throws(()=>parseMusicCatalogue({...rawCatalogue,works:[work,work]}),/invalid_catalogue_response/);
+ assert.throws(()=>parseMusicCatalogue({...rawCatalogue,arrangements:[]}),/invalid_catalogue_response/);
+ assert.throws(()=>parseMusicCatalogue({...rawCatalogue,variants:[{...rawCatalogue.variants[0],variant:{...rawCatalogue.variants[0].variant,partIds:['Piano','Piano']}}]}),/invalid_catalogue_response/);
+ const snapshot={variantId:variant,revision:1,commandId:bandId,attachment:{attachmentId:other,size:bytes.length,sha256},committedAt:date};
+ assert.throws(()=>parseVariantSnapshot({...snapshot,revision:3},{variantId:variant,revision:1}),/invalid_catalogue_response/);
  const session={token:'B'.repeat(64),expiresAt:date};
  const requests=[];let corrupt=false,wrongCorrelation=false;
  const client=new CloudClient('https://backend.example.test',async(url,options)=>{
@@ -69,5 +83,26 @@ const library={band,songs:[song],setlists:[{id:other,bandId,name:'Rehearsal',rev
  await assert.rejects(client.downloadBandSong(session,{...request,bandId:'../wrong'}),/invalid_operation/);
  await assert.rejects(client.downloadBandSong(session,{...request,size:bytes.length-1}),/invalid_snapshot_size/);
  assert.equal(requests.length,5);
+ let wrongRevision=false,corruptRevision=false,gets=0;
+ const catalogueClient=new CloudClient('https://backend.example.test',async(url,options)=>{
+  assert.equal(options.headers.Authorization,'Bearer '+session.token);
+  if(options.method==='GET'){
+   gets++;
+   assert.equal(url.pathname,'/api/v1/variants/'+variant+'/revisions/1/snapshot');
+   return new Response(corruptRevision?Buffer.alloc(bytes.length):bytes);
+  }
+  const msg=JSON.parse(options.body);
+  if(msg.type==='GetMusicCatalogue')return new Response(JSON.stringify({correlationId:msg.id,status:'ok',payload:rawCatalogue}));
+  assert.equal(msg.type,'GetVariantRevision');assert.deepEqual(msg.payload,{variantId:variant,revision:1});
+  return new Response(JSON.stringify({correlationId:msg.id,status:'ok',payload:{...snapshot,revision:wrongRevision?3:1}}));
+ });
+ assert.deepEqual(await catalogueClient.musicCatalogue(session),catalogue);
+ const exact={variantId:variant,revision:1};
+ assert.deepEqual(Buffer.from(await (await catalogueClient.downloadVariantRevision(session,exact)).arrayBuffer()),bytes);
+ wrongRevision=true;
+ await assert.rejects(catalogueClient.downloadVariantRevision(session,exact),/invalid_catalogue_response/);
+ assert.equal(gets,1);
+ wrongRevision=false;corruptRevision=true;
+ await assert.rejects(catalogueClient.downloadVariantRevision(session,exact),/attachment_mismatch/);
  console.log('Band protocol validation, stable commands and authenticated hash-verified downloads passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
