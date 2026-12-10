@@ -111,6 +111,14 @@ function resetSet(){
  savedSetSnapshot.value=setSnapshot();
 }
 function newSet(){if(confirmReplaceSet())resetSet();}
+function chooseDraftTarget(event:Event){
+ const input=event.target as HTMLSelectElement;
+ if(input.value===setId.value)return;
+ if(busy.value||pending.value){input.value=setId.value;return;}
+ if(!input.value)newSet();
+ else {const target=library.value?.setlists.find(s=>s.id===input.value);if(target)editSet(target);}
+ input.value=setId.value;
+}
 async function loadBand(id:string){
  if(!id)return;
  const loadLibrary=async()=>{
@@ -347,9 +355,10 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
    <fieldset v-if="tab==='repertoire'" :disabled="busy||!!pending" class="band-fields">
     <legend>Published arrangements</legend>
     <div class="repertoire-heading"><label>Search repertoire<input type="search" v-model="repertoireQuery" placeholder="Find a song"/></label><small>{{repertoireSongs.length}} of {{library.songs.length}} arrangements</small></div>
+    <div v-if="canPublish" class="draft-target"><label>Add songs to<select :value="setId" @change="chooseDraftTarget"><option value="">{{setId?'New setlist':setName.trim()||'New setlist draft'}}</option><option v-for="set in library.setlists" :key="set.id" :value="set.id">{{set.name}} · r{{set.revision}}</option><option v-if="setId&&!library.setlists.some(s=>s.id===setId)" :value="setId">{{setName||'Current draft'}} (not in latest list)</option></select></label><small>{{draftDirty?'Unsaved changes · ':''}}{{setEntries.length}} entries in the current draft. Adding music does not publish changes until you save.</small></div>
     <div v-for="song in repertoireSongs" :key="song.id" class="band-row repertoire-card">
      <span><strong>{{song.title}}</strong><small>Published {{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}</small></span>
-     <button type="button" class="primary" @click="openSong(song)">Open local copy</button><button v-if="canPublish" type="button" class="secondary" :aria-label="'Add '+song.title+' to setlist draft'" @click="addSongToDraft(song)">Add to setlist</button><button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
+     <button type="button" class="primary" @click="openSong(song)">Open local copy</button><button v-if="canPublish" type="button" class="secondary" :aria-label="'Add '+song.title+' to setlist draft'" @click="addSongToDraft(song)">Add to {{setName.trim()||'new setlist'}}</button><button type="button" class="secondary" @click="downloadSong(song)">Download project</button>
     </div>
     <p v-if="!library.songs.length">No published songs yet. Share a private cloud song to begin.</p><p v-else-if="!repertoireSongs.length">No matching arrangements.</p>
     <template v-if="canPublish">
@@ -394,6 +403,12 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
     <form v-if="canPublish" class="band-fields programme-editor" @submit.prevent="saveSet()">
      <div class="programme-section-heading"><div><small class="band-kicker">{{setId?'EDIT PROGRAMME':'NEW PROGRAMME'}}</small><h4>{{setName.trim()||'Untitled setlist'}}</h4></div><span class="draft-state">{{draftDirty?'Unsaved changes':setId?'Saved · r'+setRevision:'Draft'}}</span></div>
      <label>Setlist name<input v-model="setName" required maxlength="120" placeholder="Rehearsal or concert name"/></label>
+     <div class="programme-picker"><div class="programme-section-heading"><h4>Add music</h4><small>Click a song to append it</small></div><label>Search songs to add<input type="search" v-model="pickerQuery" placeholder="Search band repertoire"/></label>
+      <div class="programme-picker-results"><button v-for="song in pickerSongs" :key="song.id" type="button" class="secondary picker-song" :disabled="setEntries.length>=100" :aria-label="'Add '+song.title+' to running order ('+song.id.slice(0,8)+')'" @click="appendPublication(song.id)"><span><strong>{{song.title}}</strong><small>{{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}<template v-if="draftCounts.get(song.id)"> · In list: {{draftCounts.get(song.id)}}</template></small></span><b aria-hidden="true">+</b></button><p v-if="!pickerSongs.length">No matching published songs.</p></div>
+      <div class="band-actions programme-add-options">
+      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push(newEntry())">Add piece without arrangement</button>
+      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="addBreak">Add break</button><button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push({...newEntry(),title:'Announcement',kind:'announcement'})">Add announcement</button>
+     </div></div>
      <div class="programme-section-heading"><h4>Running order</h4><small>{{setEntries.length}} entries</small></div>
      <p v-if="!setEntries.length" class="programme-empty">Add music from your repertoire below, or create a reference-only piece or break.</p>
      <div v-for="(entry,index) in setEntries" :key="entry.id" class="band-fields programme-entry" :class="{'entry-break':entry.kind==='intermission','entry-announcement':entry.kind==='announcement','entry-dragging':draggedEntry===entry.id}" @dragover.prevent @drop.prevent="dropEntry(entry.id)">
@@ -426,12 +441,6 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
        <button type="button" class="secondary" :disabled="entry.references.length>=8" @click="entry.references.push({url:'',label:null})">Add musical reference</button>
       </details>
      </div>
-     <div class="programme-picker"><div class="programme-section-heading"><h4>Add music</h4><small>Click a song to append it</small></div><label>Search songs to add<input type="search" v-model="pickerQuery" placeholder="Search band repertoire"/></label>
-      <div class="programme-picker-results"><button v-for="song in pickerSongs" :key="song.id" type="button" class="secondary picker-song" :disabled="setEntries.length>=100" :aria-label="'Add '+song.title+' to running order ('+song.id.slice(0,8)+')'" @click="appendPublication(song.id)"><span><strong>{{song.title}}</strong><small>{{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}<template v-if="draftCounts.get(song.id)"> · In list: {{draftCounts.get(song.id)}}</template></small></span><b aria-hidden="true">+</b></button><p v-if="!pickerSongs.length">No matching published songs.</p></div>
-      <div class="band-actions programme-add-options">
-      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push(newEntry())">Add piece without arrangement</button>
-      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="addBreak">Add break</button><button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push({...newEntry(),title:'Announcement',kind:'announcement'})">Add announcement</button>
-     </div></div>
      <div v-if="setConflict" class="band-pending" role="group" aria-label="Setlist revision conflict">
       <p>Your draft is still here. Refresh and open the current revision to review it, or save this draft as a separate setlist.</p>
       <button type="button" class="secondary" @click="saveSetAsCopy">Save draft as a new setlist</button>
@@ -509,6 +518,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
 button.picker-song{justify-content:space-between;text-align:left;white-space:normal;min-width:0;padding:8px 10px}.picker-song>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.picker-song small{font-weight:400;opacity:.75;font-size:.75rem}
 .programme-add-options button{flex:1 1 auto}
 .programme-save-bar{position:sticky;bottom:0;z-index:2;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--panel,#202a34) 96%,transparent);color:#edf1f4;border:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+.draft-target{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,#b99768 8%,transparent)}.draft-target label{flex:1 1 200px}.draft-target small{flex:1 1 200px;opacity:.8}
 .programme-preview li{padding:8px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}
 @media(max-width:850px){.programme-layout{grid-template-columns:1fr}.saved-programmes{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}.saved-programmes>.programme-section-heading,.saved-programmes>p{grid-column:1/-1}}
 @media(max-width:500px){.band-fields{padding:10px}.band-hero{gap:12px}.band-hero>div:first-child{flex-basis:100%}.band-stat{text-align:left}.programme-entry-heading button{padding:6px 9px}.programme-entry-heading>span:not(.drag-handle){flex-basis:calc(100% - 50px)}.repertoire-card>button{flex:1 1 auto}}
