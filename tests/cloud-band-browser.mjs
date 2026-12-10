@@ -239,8 +239,18 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  for(let n=0;n<1;n++){
   await workspace.getByRole('button',{name:'Add '+title+' to running order ('+songs[0].id.slice(0,8)+')',exact:true}).click();
  }
+ // Enter in the picker must not submit or publish a named, unsaved draft.
+ await pickerSearch.evaluate(input=>input.form.addEventListener('submit',()=>{
+  input.dataset.programmeSubmitted='yes';
+ },{once:true}));
+ await pickerSearch.press('Enter');
+ assert.equal(await pickerSearch.getAttribute('data-programme-submitted'),null);
+ await workspace.getByText('Unsaved changes',{exact:true}).first().waitFor();
+ const saveCalls=()=>bandCalls.filter(type=>type==='SaveBandSetlist'||type==='SaveBandProgramme').length;
+ assert.equal(saveCalls(),0);
  await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
  await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
+ assert.equal(saveCalls(),1);
  const downloadPromise=page.waitForEvent('download');
  await workspace.getByRole('button',{name:'Download setlist',exact:true}).click();
  const artifact=await downloadPromise;
