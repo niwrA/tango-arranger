@@ -53,6 +53,12 @@
       "test": "tests/offline-setlist-browser.mjs",
       "journey": "tango.browseOfflineRevisions",
       "limit": "Verified v1 saved revisions and an exact reimport in real IndexedDB; not mixed-programme archives or cold offline PWA boot."
+    },
+    "tango.recoverProgrammeSave": {
+      "level": "browser-with-mock",
+      "test": "tests/cloud-band-browser.mjs",
+      "journey": "tango.recoverProgrammeSave",
+      "limit": "Synthetic two-revision refusal and lost acknowledgment in the real client; does not establish remote atomicity."
     }
   }
 }

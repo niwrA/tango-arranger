@@ -50,7 +50,8 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  let band=null,songs=[],setlists=[];
  const otherBand={id:randomUUID(),name:'Other orchestra',role:'admin',musicalRole:null};
  const inviteBandId=randomUUID();
- let legacyBackend=false;
+ let legacyBackend=false,loseCopyAcknowledgement=false;
+ const programmeWrites=[],programmeReceipts=new Map();
  const founder=randomUUID();
  const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  const handle=async route=>{
@@ -144,6 +145,11 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
     setlists=[{id:body.payload.setlistId,bandId:band.id,name:body.payload.name,revision:1,songIds:body.payload.songIds}];
     return reply(setlists[0]);
    case 'SaveBandProgramme':{
+    programmeWrites.push(body);
+    const receipt=programmeReceipts.get(body.id);
+    if(receipt){assert.deepEqual(body,receipt.command);return reply(receipt.programme);}
+    const current=setlists.find(set=>set.id===body.payload.setlistId);
+    if(current&&body.expectedRevision!==current.revision)return json({error:'revision_conflict'},409);
     assert.equal(body.expectedRevision,0);
     const entries=body.payload.entries;
     assert.equal(entries.length,mixedReview.external.programme.entries.length);
@@ -152,12 +158,15 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
     assert.equal(entries[1].title,'Reference vals');assert.equal(entries[1].publicationId,null);
     assert.equal(entries[1].rhythm,'vals');assert.equal(entries[1].bpm,180);
     assert.equal(entries[1].countInBy,'Piano');assert.equal(entries[1].countInMeasures,2);
-    assert.equal(entries[1].upbeatBeats,0.5);
+    assert.equal(entries[1].upbeatBeats,body.payload.name==='My revised programme'?0.75:0.5);
     assert.deepEqual(entries[1].references,[{url:'https://www.youtube.com/watch?v=example',label:'Original recording'},{url:'https://open.spotify.com/track/example',label:null}]);
     assert.equal(entries[2].kind,'intermission');assert.equal(entries[2].breakMinutes,15);
     assert.equal(entries[3].title,'Thank the musicians');assert.equal(entries[3].publicationId,null);
     const programme={id:body.payload.setlistId,bandId:band.id,name:body.payload.name,revision:1,songIds:entries.flatMap(entry=>entry.publicationId?[entry.publicationId]:[]),entries};
-    setlists.push(programme);return reply(programme);
+    setlists.push(programme);
+    programmeReceipts.set(body.id,{command:body,programme});
+    if(loseCopyAcknowledgement){loseCopyAcknowledgement=false;return route.abort();}
+    return reply(programme);
    }
    default:throw Error('Unexpected mocked operation '+body.type);
   }
@@ -365,6 +374,42 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await bandSelect.selectOption(band.id);
  await workspace.getByRole('heading',{name:band.name,exact:true}).waitFor();
  await workspace.getByRole('button',{name:'Setlists',exact:true}).click();
+ // The editor opened revision 1. Another publisher saves revision 2 before this draft's explicit save.
+ await programme.getByRole('button',{name:'Edit setlist',exact:true}).click();
+ const savedProgramme=setlists.find(set=>set.name==='Mixed programme');
+ const publishedSecond={...savedProgramme,revision:2};
+ setlists=setlists.map(set=>set.id===savedProgramme.id?publishedSecond:set);
+ await setName.fill('My revised programme');
+ await piece.getByLabel('Upbeat (beats)').fill('0.75');
+ await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
+ const conflict=workspace.getByRole('group',{name:'Setlist revision conflict'});
+ await conflict.waitFor();
+ assert.equal(await setName.inputValue(),'My revised programme');
+ assert.equal(await piece.getByLabel('Upbeat (beats)').inputValue(),'0.75');
+ assert.equal(await workspace.getByRole('button',{name:'Retry band action',exact:true}).count(),0);
+ assert.equal(await workspace.getByRole('button',{name:'Save setlist',exact:true}).isDisabled(),true);
+ assert.equal(programmeWrites.at(-1).payload.setlistId,savedProgramme.id);
+ assert.equal(programmeWrites.at(-1).expectedRevision,1);
+ await workspace.getByRole('button',{name:'Refresh bands and invitations'}).click();
+ await programme.getByText(/revision 2/).waitFor();
+ assert.equal(await piece.getByLabel('Upbeat (beats)').inputValue(),'0.75','Refresh must not replace the local draft');
+ const refusedWriteCount=programmeWrites.length;
+ await setName.press('Enter');
+ assert.equal(programmeWrites.length,refusedWriteCount,'Implicit submit must not create a replacement copy');
+ loseCopyAcknowledgement=true;
+ await conflict.getByRole('button',{name:'Save draft as a new setlist',exact:true}).click();
+ const pendingRetry=workspace.locator('.band-pending').filter({hasText:'Unacknowledged action'});
+ await pendingRetry.waitFor();
+ await workspace.getByText('The band request could not be completed. Local songs are unchanged.',{exact:true}).waitFor();
+ const sentAsCopy=programmeWrites.at(-1);
+ assert.notEqual(sentAsCopy.payload.setlistId,savedProgramme.id);
+ assert.equal(sentAsCopy.expectedRevision,0);
+ assert.equal(setlists.find(set=>set.id===savedProgramme.id),publishedSecond);
+ await pendingRetry.getByRole('button',{name:/Retry/}).click();
+ await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
+ assert.deepEqual(programmeWrites.at(-1),sentAsCopy,'Retry an uncertain save using the same operation and identity');
+ assert.equal(setlists.filter(set=>set.name==='My revised programme').length,1);
+ assert.equal(setlists.find(set=>set.id===savedProgramme.id),publishedSecond);
  // An older deployed backend falls back to simple lists without offering rich editing.
  legacyBackend=true;
  await workspace.getByRole('button',{name:'Refresh bands and invitations'}).click();

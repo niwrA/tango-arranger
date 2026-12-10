@@ -1205,6 +1205,54 @@
       },
       "synonyms": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.ProgrammeSaveEvidence",
+      "name": "ProgrammeSaveEvidence",
+      "description": "Information available after a save did not return success.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "stale-revision",
+              "unacknowledged"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ProgrammeSaveRecovery",
+      "name": "ProgrammeSaveRecovery",
+      "description": "Allowed next recovery choice. Neither choice applies or discards the original draft.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "enum": [
+              "review-or-save-copy",
+              "retry-same-operation"
+            ]
+          },
+          "retrySameOperation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "next",
+          "retrySameOperation"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
     }
   ],
   "capabilities": [
@@ -2397,6 +2445,62 @@
           "expected": {
             "order": {
               "archiveIds": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "tango.recoverProgrammeSave",
+      "name": "Choose a safe programme save recovery",
+      "description": "Protect unsaved cues and avoid duplicate or stale writes.",
+      "category": "Performance / Programme",
+      "effects": "none",
+      "children": [],
+      "input": [
+        {
+          "name": "evidence",
+          "type": "tango.ProgrammeSaveEvidence"
+        }
+      ],
+      "output": [
+        {
+          "name": "result",
+          "type": "tango.ProgrammeSaveRecovery"
+        }
+      ],
+      "status": "draft",
+      "criteria": [
+        "For a definitive stale revision, retain the editable draft and require explicit review or a new saved copy. Never replace the newer revision or silently update the expected revision.",
+        "For an unacknowledged request, preserve the original operation identity and payload so a retry cannot create a duplicate publication.",
+        "Neither recovery choice performs a write independently of user intent."
+      ],
+      "scenarios": [
+        {
+          "name": "Another publisher committed a newer revision",
+          "input": {
+            "evidence": {
+              "kind": "stale-revision"
+            }
+          },
+          "expected": {
+            "result": {
+              "next": "review-or-save-copy",
+              "retrySameOperation": false
+            }
+          }
+        },
+        {
+          "name": "Reply was lost after a possible commit",
+          "input": {
+            "evidence": {
+              "kind": "unacknowledged"
+            }
+          },
+          "expected": {
+            "result": {
+              "next": "retry-same-operation",
+              "retrySameOperation": true
             }
           }
         }
@@ -3732,6 +3836,77 @@
         }
       ],
       "status": "draft"
+    },
+    {
+      "id": "tango.recoverProgrammeSave",
+      "name": "Recover a programme draft after a save problem",
+      "goal": "Keep rehearsal instructions and avoid overwriting another publisher’s changes.",
+      "roleIds": [
+        "publisher"
+      ],
+      "category": "Performance / Programme",
+      "external": [
+        {
+          "name": "evidence",
+          "type": "tango.ProgrammeSaveEvidence"
+        }
+      ],
+      "steps": [
+        {
+          "id": "recover",
+          "capability": "tango.recoverProgrammeSave",
+          "bindings": {
+            "evidence": {
+              "from": "external",
+              "key": "evidence"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "The draft is retained and the user is offered a safe recovery path."
+      ],
+      "scenarios": [
+        {
+          "name": "Another publisher committed a newer revision",
+          "external": {
+            "evidence": {
+              "kind": "stale-revision"
+            }
+          },
+          "expected": {
+            "recover": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "next": "review-or-save-copy",
+                  "retrySameOperation": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reply was lost after a possible commit",
+          "external": {
+            "evidence": {
+              "kind": "unacknowledged"
+            }
+          },
+          "expected": {
+            "recover": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "next": "retry-same-operation",
+                  "retrySameOperation": true
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
     }
   ],
   "profiles": [],
@@ -3756,7 +3931,8 @@
         "tango.understandProgrammeEntry",
         "tango.prepareProgramme",
         "tango.reviewPublishedProgramme",
-        "tango.browseOfflineRevisions"
+        "tango.browseOfflineRevisions",
+        "tango.recoverProgrammeSave"
       ],
       "profiles": [],
       "experience": "Retain performance instructions and exact resources regardless of whether a piece has a score.",

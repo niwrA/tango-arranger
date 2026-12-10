@@ -17,6 +17,10 @@ The new **Choose a saved programme revision** scenario models ordering of local 
 
 The online setlist panel marks a v1 copy as saved only if the name, ordered publication IDs, song titles and snapshot hashes agree. An equivalent revision number alone is not sufficient. The browser test covers a same-revision copy whose sequence differs; its read-only origin is not mistaken for the cloud pin. No newer copy is chosen automatically and no mixed programme is silently reduced to v1.
 
+## Rejected and uncertain saves
+
+**Recover a programme draft after a save problem** separates two outcomes. A definitive stale-revision refusal keeps the draft editable and disables saving over the old revision. Refreshing only reads; the draft remains intact. The user can open the current revision (with the existing unsaved-edit warning) or explicitly save the draft to a new setlist. A missing acknowledgment is different: retry uses the original command and payload, including the same new setlist ID. The Chromium fixture verifies both with synthetic responses and a mocked receipt; actual storage atomicity remains backend integration evidence.
+
 ## Additional implemented seams
 
 The same model also checks three small pieces of the production application. The browser also exercises the specific Arrange and Practice cases below; the scope remains narrower than full coverage of either work area.
