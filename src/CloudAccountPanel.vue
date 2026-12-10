@@ -19,6 +19,11 @@ function downloadCopy(song:CloudComposition){
  void account.downloadComposition(song,bytes=>download(bytes,name+'-r'+song.revision+'.tango.zip'));
 }
 function openSong(song:CloudComposition){void account.downloadComposition(song,props.openCopy,true);}
+async function retryPendingCopy(){
+ const generation=sessionGeneration.value;
+ const receipt=await account.retryCopy();
+ if(receipt?.purpose==='band'&&generation===sessionGeneration.value&&props.view==='songs')emit('publishSong',receipt.saved.id);
+}
 const email=ref('');
 const code=ref('');
 async function confirmCode(){
@@ -68,7 +73,7 @@ async function requestLink(){
    <button type="button" class="secondary" :disabled="busy" @click="account.refreshLibrary()">Refresh cloud library</button>
    <div v-if="pendingCopyTitle" class="cloud-account-actions">
     <p>Unacknowledged cloud copy: {{pendingCopyTitle}}. Retry uses the same operation and bytes.</p>
-    <button type="button" class="secondary" :disabled="busy" @click="account.retryCopy()">Retry cloud copy</button>
+    <button type="button" class="secondary" :disabled="busy" @click="retryPendingCopy()">Retry cloud copy</button>
     <button type="button" class="secondary" :disabled="busy" @click="account.discardCopy()">Discard retry</button>
    </div>
    <div v-else-if="currentProject" class="cloud-account-actions">
