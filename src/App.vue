@@ -104,7 +104,7 @@ const appDisplayBuild=appBuildId||'unknown build';
 import changelogMarkdown from '../CHANGELOG.md?raw';
 import {demoProject,blankProject,generate,mergeScores,INSTRUMENTS,FACTORY_INSTRUMENTS,projectInstruments,syncActiveInstruments,setProjectRoster,INSTRUMENT_GROUPS,instrumentsForGroup,type InstrumentGroup,pianoStaffForPitch,partUsesGrandStaff,midiName,editorPitchName,parsePitch,scoreStats,type Project,type Note,type Instrument,type Role,defaultOrchestration,type ViolinTechnique,type BassTechnique,BASS_TECHNIQUES,bassTechniqueFor,type ArpeggioDirection,violinMarcatoBeatsFor,type FollowTarget,type FollowMethod,type Difficulty,type DynamicMark,DYNAMIC_MARKS,defaultInstrumentSettings,defaultExpression,convertTwoFourToFour,parseChordSequence,chordSequenceFromBeats,chordAt,chordTones,chordCompletions,completeChordToken,changeSectionKey,type SectionKeyChangeMode,instrumentActivity,transposeScore,defaultArticulation,measureArticulation,type Articulation,MAJOR_KEYS,MINOR_KEYS,sectionKey,soundingChord,stageHarmonyAt,transposeKeySignature,parseKeySignature,inferSectionKeys,sectionSpans,openingPickupBeats,sectionLetter,resizeSections,copySectionChords,noteEditorContext,noteEditorPitchClass,newNoteWrittenDuration,suggestedEditorNote,replaceInstrumentMeasure,resetInstrumentMeasure,instrumentRange,instrumentPitchPlayable,writtenInstrumentRange,writtenInstrumentPitchPlayable,editablePitchRange,adaptTransposedScore,planAdaptiveTransposition,planRegisterTransposition,instrumentFamily,noteSoundingDuration,noteSoundingVelocity,stringGlissandoPlayback,stringPitchAtBeat,ARTICULATION_GATES,figureMeasure,FIGURE_KINDS,assessPianoPlayability,type FigureKind} from './music';
 import {listRosterPresets,saveRosterPreset,removeRosterPreset,getDefaultRoster,setDefaultRoster,type RosterPreset} from './rosterPresets';
-import {download,exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,exportAbc,exportMobileSheetsBundle,validateMusicXmlDurations,saveProject,loadProject,isPortableProjectFileName,importMusicXml,importMidi,scoreFromParts,exportEditionPrintPack} from './io';
+import {download,exportProjectZip,exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,exportAbc,exportMobileSheetsBundle,validateMusicXmlDurations,saveProject,loadProject,isPortableProjectFileName,importMusicXml,importMidi,scoreFromParts,exportEditionPrintPack} from './io';
 import {newLocalSongId,saveLocalSong,listLocalSongs,readLocalSong,deleteLocalSong,lastOpenedSongId,rememberOpenedSongId,type LocalSongSummary} from './localProjects';
 import {measureLoopEvents} from './measureLoop';
 import {noteGridSpan,noteGridViewport,NOTE_GRID_CELL_PX,NOTE_GRID_LABEL_PX,type NoteGridViewport} from './noteGridWindow';
@@ -162,6 +162,13 @@ import {previewLeadSheetImport,projectFromLeadSheet,arrangeImportedSections,type
 // Local-first autosave: each song has a stable ID independent of its (editable) title.
 const localSongId=ref('');
 const homeOpen=ref(true);
+const homeSection=ref<'home'|'library'|'account'>('home');
+const libraryTab=ref<'songs'|'bands'|'offline'>('songs');
+const publishSourceId=ref('');
+const cloudSignedIn=cloudAccount.expiresAt;
+const cloudBusy=cloudAccount.busy;
+const libraryCloudView=computed(()=>homeSection.value!=='library'?'account':libraryTab.value==='bands'?'bands':'songs');
+watch(cloudAccount.sessionGeneration,()=>{publishSourceId.value='';});
 const libraryLoading=ref(true);
 const homeBusy=ref(false);
 const homePracticePick=ref(false);
@@ -406,11 +413,12 @@ async function initializeLocalLibrary(){
        }catch{/* Storage unavailable. */}
        message.value=`Restored ${saved.title} from this browser's local library.`;
      }}
-    homeOpen.value=!localSongId.value;
+    homeOpen.value=!localSongId.value||cloudAccount.pending.value||cloudAccount.codePending.value;
+    if(cloudAccount.pending.value||cloudAccount.codePending.value)homeSection.value='account';
     if(homeOpen.value)performanceMode.value=false;
     rememberOpenedSongId(localSongId.value);libraryReady.value=true;saveStatus.value='Autosave on · stored in this browser';
     libraryLoading.value=false;
-    if(localSongId.value&&!cloudAccount.pending.value)await restoreStartupActivity();
+    if(localSongId.value&&!homeOpen.value)await restoreStartupActivity();
   }catch(error){saveStatus.value=`Local storage unavailable: ${String(error)}`;message.value='Local autosave unavailable. Use Save .tango.json to keep a backup.';homeOpen.value=true;performanceMode.value=false;}
   finally{libraryLoading.value=false;}
 }
@@ -8377,8 +8385,9 @@ function endOfflineSetlist(){activeSetlist.value=null;setlistCopies.clear();}
 watch(localSongId,id=>{
  if(!setlistOpening.value&&activeSetlist.value&&setlistCopies.get(activeSetlist.value.manifest.songs[setlistIndex.value]?.id)!==id)endOfflineSetlist();
 });
-function showHome(){
- if(homeBusy.value)return;
+function showHome(section:'home'|'library'|'account'='home'){
+ if(homeBusy.value||setlistRecordingActive.value||setlistPracticeViews.value.some(view=>!view.confirmNavigation()))return;
+ homeSection.value=section;
  rememberActivity();
  closeDirectPracticePicker(false);
  stopPlayback();
@@ -8393,6 +8402,28 @@ function showHome(){
  performanceStageCompact.value=false;
  // Finish any pending edit without waiting for the normal autosave debounce.
  if(localSongId.value)void flushAutosave().catch(error=>{homeError.value='Could not save the current song: '+String(error);});
+}
+function openLibrary(tab:'songs'|'bands'|'offline'='songs'){
+ if(!homeOpen.value){showHome('library');if(!homeOpen.value)return;}
+ else {homeSection.value='library';homePracticePick.value=false;}
+ libraryTab.value=tab;
+ if(tab==='songs'&&cloudSignedIn.value&&!cloudAccount.library.value&&!cloudBusy.value)void cloudAccount.refreshLibrary();
+}
+function publishCloudSong(id:string){publishSourceId.value=id;openLibrary('bands');}
+async function saveLocalCloudCopy(id:string){
+ if(!libraryReady.value||homeBusy.value||!cloudSignedIn.value||cloudBusy.value)return;
+ await cloudAccount.saveCopy(localSongs.value.find(song=>song.id===id)?.title||'Untitled tango',async()=>{
+  await flushAutosave();const saved=await readLocalSong(id);
+  if(!saved)throw Error('Local song no longer available');
+  return exportProjectZip(saved);
+ });
+}
+async function openVerifiedCloudCopy(bytes:Blob){
+ if(homeBusy.value||!libraryReady.value)throw Error('Local library unavailable');
+ homeBusy.value=true;homeError.value='';
+ try{await flushAutosave();const imported=await decodeOfflineProject(bytes);await adoptLocalSong(imported);restoreArrange(true);rememberActivity();}
+ catch(error){homeError.value='Could not open cloud copy: '+String(error);throw error;}
+ finally{homeBusy.value=false;}
 }
 function startHomeSong(method:'blank'|'score'){homePracticePick.value=false;newSongStart.value=method;newSongOpen.value=true;}
 async function homeChooseSong(id:string,activity:Activity){
@@ -8442,7 +8473,7 @@ async function homePractise(inst:Instrument){
 </script>
 <template>
 <div ref="performanceShell" class="shell" :class="{'compact-help':compactHelp,'performance-stage-compact':performanceStageCompact,'performance-live':performanceMode,'is-home':homeOpen&&!newSongOpen}"><header class="app-topbar">
-  <button class="brand brand-link" type="button" :disabled="homeBusy||libraryLoading" @click="showHome" aria-label="Tango Arranger home" title="Home"><span class="logo" aria-hidden="true">𝄞</span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span><span class="brand-label"><strong>Tango Arranger</strong><small :title="runningAppBuild||'Commit unavailable'">{{appDisplayBuild}}<BackendStatusDot/></small></span></button>
+  <button class="brand brand-link" type="button" :disabled="homeBusy||libraryLoading" @click="showHome()" aria-label="Tango Arranger home" title="Home"><span class="logo" aria-hidden="true">𝄞</span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span><span class="brand-label"><strong>Tango Arranger</strong><small :title="runningAppBuild||'Commit unavailable'">{{appDisplayBuild}}<BackendStatusDot/></small></span></button>
   <template v-if="!homeOpen && !libraryLoading && localSongId">
   <div v-if="setlistVisible&&activeSetlist&&!performanceExpandedInstrument" class="offline-setlist-navigation" role="group" aria-label="Offline setlist navigation">
    <span :title="activeSetlist.manifest.name">{{activeSetlist.manifest.name}} · {{setlistIndex+1}}/{{activeSetlist.manifest.songs.length}}</span>
@@ -8696,20 +8727,31 @@ async function homePractise(inst:Instrument){
 
   <p v-if="!libraryReady" role="alert">{{saveStatus}}. Portable project backups are recommended.</p>
   <p v-if="homeError" role="alert">{{homeError}}</p>
-  <MidiDiagnostics v-if="!homePracticePick"/>
+  <nav v-if="!homePracticePick" class="home-main-tabs" aria-label="Workspace sections">
+   <button type="button" class="secondary" :aria-pressed="homeSection==='home'" @click="showHome()">Home</button>
+   <button type="button" class="secondary" :aria-pressed="homeSection==='library'" @click="openLibrary()"> <AppIcon name="folder-open"/> Library</button>
+   <button v-if="cloudAccount.configured" type="button" class="secondary" :aria-pressed="homeSection==='account'" @click="showHome('account')">{{cloudSignedIn?'Account':'Sign in'}}</button>
+  </nav>
+  <MidiDiagnostics v-if="!homePracticePick&&homeSection==='home'"/>
   <div v-if="homePracticePick" class="editor home-practice-picker"><div class="practice-picker-heading"><button type="button" class="secondary" @click="homePracticePick=false"><AppIcon name="arrow-left"/> Back</button><div><h2>Choose your part</h2><p>{{project.title||'Untitled tango'}} · Practice</p></div></div><div class="home-actions practice-picker-grid" role="group" aria-label="Choose instrument"><button v-for="inst in activeRoster" :key="inst" type="button" class="secondary practice-instrument-card" :disabled="homeBusy" @click="choosePracticeInstrument(inst)"><InstrumentBadge :instrument="inst" :roster="activeRoster" :label="rosterDisplayName(inst)"/><strong>{{rosterDisplayName(inst)}}</strong><AppIcon name="play"/></button></div></div>
   <template v-else>
-   <section v-if="localSongId" class="home-current-song" aria-label="Current song"><span class="home-current-icon"><AppIcon name="music"/></span><div><small>Current song</small><strong id="home-current-song-name">{{project.title.trim()||'Untitled tango'}}</strong></div></section>
-   <div class="home-activities">
+   <section v-if="localSongId&&homeSection==='home'" class="home-current-song" aria-label="Current song"><span class="home-current-icon"><AppIcon name="music"/></span><div><small>Current song</small><strong id="home-current-song-name">{{project.title.trim()||'Untitled tango'}}</strong></div></section>
+   <div v-if="homeSection==='home'" class="home-activities">
     <article class="editor home-activity-card"><div class="home-activity-heading"><span class="home-activity-icon"><AppIcon name="layers"/></span><div><h2>Arrange</h2><p>Create and edit arrangements.</p></div></div><div class="home-actions"><button v-if="localSongId" class="primary" :disabled="homeBusy" aria-describedby="home-current-song-name" @click="homeChooseSong(localSongId,'arrange')">Continue arrangement <AppIcon name="play"/></button><button :class="localSongId?'secondary':'primary'" :disabled="homeBusy" @click="startHomeSong('blank')">New song</button><button class="secondary" :disabled="homeBusy" @click="startHomeSong('score')">Import score</button><button class="secondary" :disabled="homeBusy" @click="openContextImport('project')">Open project file</button></div></article>
     <article class="editor home-activity-card"><div class="home-activity-heading"><span class="home-activity-icon"><AppIcon name="graduation-cap"/></span><div><h2>Practice</h2><p>Rehearse your own part.</p></div></div><div class="home-actions"><button v-if="localSongId" class="primary" :disabled="homeBusy" aria-describedby="home-current-song-name" @click="homeChooseSong(localSongId,'practice')">Choose your part <AppIcon name="play"/></button><a class="home-other-song" href="#home-songs">Choose another song</a></div></article>
     <article class="editor home-activity-card"><div class="home-activity-heading"><span class="home-activity-icon"><AppIcon name="presentation"/></span><div><h2>Perform</h2><p>Play with the stage display.</p></div></div><div class="home-actions"><button v-if="localSongId" class="primary" :disabled="homeBusy" aria-describedby="home-current-song-name" @click="homeChooseSong(localSongId,'perform')">Open stage <AppIcon name="play"/></button><a class="home-other-song" href="#home-songs">Choose another song</a></div></article>
    </div>
-   <CloudAccountPanel :current-project="localSongId ? project : undefined" @offline-saved="offlineLibraryRevision++"/>
-   <OfflineSetlistPanel :disabled="homeBusy||!libraryReady" :revision="offlineLibraryRevision" @open="startOfflineSetlist"/>
-   <section id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">Your songs</h2><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><div v-for="song in localSongs" :key="song.id" class="home-song-row"><div><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></section>
-   <section class="editor"><h2>Explore example songs</h2><p>Open an independent editable copy. The built-in original stays unchanged.</p><div v-for="song in homeExamples" :key="song.id" class="home-song-row"><div><strong>{{song.title}}</strong><small>{{song.description}}</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></section>
-   <details class="editor"><summary>Getting started</summary><p>Start with an example to listen to a complete arrangement. Arrange lets you edit melody, harmony, orchestration and individual notes. Practice opens instrument learning, and Perform opens the stage display. Your songs are saved in this browser; export a portable backup to move them to another device.</p></details>
+   <section v-if="homeSection==='library'" class="library-heading">
+    <h2>Music library</h2><p>Manage your own songs, shared band arrangements and concert programmes.</p>
+    <nav class="home-main-tabs library-tabs" aria-label="Library views">
+     <button v-for="tab in (['songs','bands','offline'] as const)" :key="tab" type="button" class="secondary" :aria-pressed="libraryTab===tab" @click="openLibrary(tab)">{{tab==='songs'?'My songs':tab==='bands'?'Bands & setlists':'Offline setlists'}}</button>
+    </nav>
+   </section>
+   <section v-show="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">{{homeSection==='library'?'Songs on this device':'Your songs'}}</h2><div v-if="homeSection==='library'" class="home-actions"><button type="button" class="primary" :disabled="homeBusy" @click="startHomeSong('blank')">New song</button><button type="button" class="secondary" :disabled="homeBusy" @click="startHomeSong('score')">Import score</button><button type="button" class="secondary" :disabled="homeBusy" @click="openContextImport('project')">Open project file</button></div><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><div v-for="song in localSongs" :key="song.id" class="home-song-row"><div><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button><button v-if="homeSection==='library'&&cloudSignedIn" type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Save '+song.title+' to cloud'" @click="saveLocalCloudCopy(song.id)">Save to cloud</button></div></div></section>
+   <CloudAccountPanel v-show="homeSection==='account'||(homeSection==='library'&&libraryTab!=='offline')" :view="libraryCloudView" :current-project="localSongId ? project : undefined" :open-copy="openVerifiedCloudCopy" :publish-source-id="publishSourceId" @publish-song="publishCloudSong" @publish-source-consumed="publishSourceId=''" @offline-saved="offlineLibraryRevision++"/>
+   <OfflineSetlistPanel v-show="homeSection==='library'&&libraryTab==='offline'" :disabled="homeBusy||!libraryReady" :revision="offlineLibraryRevision" @open="startOfflineSetlist"/>
+   <section v-if="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" class="editor"><h2>Explore example songs</h2><p>Open an independent editable copy. The built-in original stays unchanged.</p><div v-for="song in homeExamples" :key="song.id" class="home-song-row"><div><strong>{{song.title}}</strong><small>{{song.description}}</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></section>
+   <details v-if="homeSection==='home'" class="editor"><summary>Getting started</summary><p>Start with an example to listen to a complete arrangement. Arrange lets you edit melody, harmony, orchestration and individual notes. Practice opens instrument learning, and Perform opens the stage display. Your songs are saved in this browser; export a portable backup to move them to another device.</p></details>
   </template>
  </section>
  <section v-else-if="performanceMode" class="performance-workspace performance-expanded">
@@ -8782,7 +8824,7 @@ async function homePractise(inst:Instrument){
     <template v-for="part in performanceCueParts" :key="part.inst">
      <section v-if="part.inst===performanceExpandedInstrument" class="instrument-focus-panel" :class="{'is-learning':instrumentLearnMode,'is-bandoneon-keyboard':focusedPhysicalBandoneon}" role="dialog" aria-modal="true" :aria-label="'Focused '+part.display+' instrument'" :style="{'--cue-dynamic-alpha':stageDynamicAlpha(part.dynamics)}">
        <header class="instrument-focus-header">
-         <div class="instrument-focus-title"><button class="focus-home-brand" type="button" @click="showHome" aria-label="Tango Arranger home" title="Tango Arranger home"><span class="focus-brand-label">Tango Arranger <small>{{appDisplayBuild}}</small></span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span></button><small class="focus-title-line"><span>{{instrumentLearnMode?'Practice':'Instrument focus'}} · {{project.title||'Untitled tango'}}</span></small><h2>{{part.display}} <span>{{part.role}}</span></h2></div>
+         <div class="instrument-focus-title"><button class="focus-home-brand" type="button" @click="showHome()" aria-label="Tango Arranger home" title="Tango Arranger home"><span class="focus-brand-label">Tango Arranger <small>{{appDisplayBuild}}</small></span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span></button><small class="focus-title-line"><span>{{instrumentLearnMode?'Practice':'Instrument focus'}} · {{project.title||'Untitled tango'}}</span></small><h2>{{part.display}} <span>{{part.role}}</span></h2></div>
          <div class="instrument-focus-toolbar">
            <div v-if="setlistVisible&&activeSetlist" class="offline-setlist-navigation" role="group" aria-label="Offline setlist navigation">
    <span :title="activeSetlist.manifest.name">{{activeSetlist.manifest.name}} · {{setlistIndex+1}}/{{activeSetlist.manifest.songs.length}}</span>
@@ -9008,7 +9050,7 @@ async function homePractise(inst:Instrument){
   </div>
 </div>
 <template v-if="!homeOpen">
-<nav class="tabs workspace-menu" aria-label="Main work areas" ref="workspaceMenu"><button :class="{active:active==='structure'}" @click="active='structure'">Song</button><button :class="{active:active==='lead'}" @click="active='lead'">Lead sheet</button><button :class="{active:active==='arrange'}" @click="active==='rhythm'?returnArrangementRhythm():active='arrange'">Arrangement</button><button :class="{active:active==='notes'}" @click="active='notes'">Note editor</button><button :class="{active:active==='rhythm'}" @click="active='rhythm'">Rhythm designer</button><button :class="{active:active==='about'}" @click="active='about'">About &amp; releases</button></nav>
+<nav class="tabs workspace-menu" aria-label="Main work areas" ref="workspaceMenu"><button type="button" @click="openLibrary()"><AppIcon name="folder-open"/> Library</button><button :class="{active:active==='structure'}" @click="active='structure'">Song</button><button :class="{active:active==='lead'}" @click="active='lead'">Lead sheet</button><button :class="{active:active==='arrange'}" @click="active==='rhythm'?returnArrangementRhythm():active='arrange'">Arrangement</button><button :class="{active:active==='notes'}" @click="active='notes'">Note editor</button><button :class="{active:active==='rhythm'}" @click="active='rhythm'">Rhythm designer</button><button :class="{active:active==='about'}" @click="active='about'">About &amp; releases</button></nav>
 <Teleport to="body">
   <div v-if="pendingKeyChange" class="key-change-backdrop" @click.self="cancelSectionKeyChange" @keydown.esc.prevent="cancelSectionKeyChange">
     <form class="editor key-change-dialog" role="dialog" aria-modal="true" aria-labelledby="key-change-title" aria-describedby="key-change-description" @submit.prevent="applySectionKeyChange">
@@ -12212,5 +12254,5 @@ async function homePractise(inst:Instrument){
 </style>
 
 <style scoped>
-.shell.is-home>.app-topbar{display:flex!important;align-items:center;justify-content:space-between;min-height:58px!important;padding:8px 14px!important}.shell.is-home>.app-topbar>.brand.brand-link{display:flex!important;width:auto!important;min-height:42px!important;justify-content:flex-start!important;gap:8px!important;margin:0!important}.shell.is-home>.app-topbar>.brand.brand-link .logo{display:inline-flex!important}.shell.is-home>.app-topbar>.brand.brand-link .brand-label{display:flex!important;flex-direction:column;align-items:flex-start}.shell.is-home>.app-topbar>.brand.brand-link .brand-label strong{font-size:clamp(16px,4vw,20px)!important;letter-spacing:0}.shell.is-home>.app-topbar>.brand.brand-link .brand-label small{font-size:11px!important;text-align:left!important}.shell.is-home>.app-topbar>.brand.brand-link .home-brand-icon{display:none!important}.home-workspace{max-width:1160px;margin-inline:auto;display:grid;gap:14px;padding:clamp(12px,2.4vw,24px);width:100%;box-sizing:border-box}.home-intro{align-items:center;gap:8px}.home-intro h1{font-size:clamp(22px,4vw,32px);margin:0 0 3px}.home-intro p{margin:0;color:#aabfce;font-size:14px}.home-current-song{display:flex;align-items:center;gap:12px;padding:12px 14px;background:linear-gradient(110deg,#243d4b,#1d2e39);border:1px solid #536e80;border-radius:12px;min-width:0}.home-current-song>div{display:grid;gap:3px;min-width:0}.home-current-song small{font-size:11px;color:#a9c5d6;text-transform:uppercase;letter-spacing:.07em}.home-current-song strong{font-size:clamp(15px,2.4vw,20px);line-height:1.35;overflow-wrap:anywhere}.home-current-icon,.home-activity-icon{display:flex;align-items:center;justify-content:center;flex:0 0 42px;height:42px;background:#344b59;border-radius:10px;color:#ecd0a5}.home-current-icon :deep(.app-icon),.home-activity-icon :deep(.app-icon){width:23px;height:23px}.home-activities{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.home-activities .home-activity-card{display:flex;flex-direction:column;justify-content:flex-start;gap:12px;min-height:0!important;padding:14px;margin:0;background:#1a2934;border:1px solid #435866;border-radius:12px}.home-activity-heading{display:flex;align-items:center;gap:10px}.home-activity-heading h2{font-size:20px;margin:0 0 2px}.home-activity-heading p{font-size:13px;color:#b9c9d4;line-height:1.35;margin:0}.home-activity-card .home-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0}.home-activity-card .home-actions>button.primary{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;font-size:14px;padding:8px 12px}.home-activity-card .home-actions>button.secondary{min-height:40px;font-size:12px;padding:6px 9px}.home-other-song{font-size:13px;color:#a9c9df;text-decoration:none;padding:6px 2px}.home-other-song:hover{text-decoration:underline}.home-workspace :focus-visible{outline-offset:3px}.home-workspace .home-song-row{gap:8px;flex-wrap:wrap}.home-workspace .home-song-row>div:first-child{min-width:0;overflow-wrap:anywhere}.home-workspace .home-song-row .home-actions{gap:5px}.home-workspace .home-song-row .home-actions button{font-size:12px;min-height:38px;padding:6px 9px}@media(max-width:720px){.home-activities{grid-template-columns:1fr}.home-workspace{gap:10px;padding:12px}.home-activity-card .home-actions>button.primary{min-height:42px}.home-activity-heading h2{font-size:18px}.home-activity-heading p{font-size:13px}.home-activities .home-activity-card{gap:9px;padding:11px}.home-current-song{padding:10px}.home-intro-actions{margin-left:auto}.home-settings-popover{right:0;width:min(310px,calc(100vw - 32px));box-sizing:border-box}.home-intro h1{font-size:20px}.home-workspace .home-song-row{align-items:flex-start}.home-workspace .home-song-row .home-actions{width:100%}} 
+.shell.is-home>.app-topbar{display:flex!important;align-items:center;justify-content:space-between;min-height:58px!important;padding:8px 14px!important}.shell.is-home>.app-topbar>.brand.brand-link{display:flex!important;width:auto!important;min-height:42px!important;justify-content:flex-start!important;gap:8px!important;margin:0!important}.shell.is-home>.app-topbar>.brand.brand-link .logo{display:inline-flex!important}.shell.is-home>.app-topbar>.brand.brand-link .brand-label{display:flex!important;flex-direction:column;align-items:flex-start}.shell.is-home>.app-topbar>.brand.brand-link .brand-label strong{font-size:clamp(16px,4vw,20px)!important;letter-spacing:0}.shell.is-home>.app-topbar>.brand.brand-link .brand-label small{font-size:11px!important;text-align:left!important}.shell.is-home>.app-topbar>.brand.brand-link .home-brand-icon{display:none!important}.home-workspace{max-width:1160px;margin-inline:auto;display:grid;gap:14px;padding:clamp(12px,2.4vw,24px);width:100%;box-sizing:border-box}.home-intro{align-items:center;gap:8px}.home-intro h1{font-size:clamp(22px,4vw,32px);margin:0 0 3px}.home-intro p{margin:0;color:#aabfce;font-size:14px}.home-current-song{display:flex;align-items:center;gap:12px;padding:12px 14px;background:linear-gradient(110deg,#243d4b,#1d2e39);border:1px solid #536e80;border-radius:12px;min-width:0}.home-current-song>div{display:grid;gap:3px;min-width:0}.home-current-song small{font-size:11px;color:#a9c5d6;text-transform:uppercase;letter-spacing:.07em}.home-current-song strong{font-size:clamp(15px,2.4vw,20px);line-height:1.35;overflow-wrap:anywhere}.home-current-icon,.home-activity-icon{display:flex;align-items:center;justify-content:center;flex:0 0 42px;height:42px;background:#344b59;border-radius:10px;color:#ecd0a5}.home-current-icon :deep(.app-icon),.home-activity-icon :deep(.app-icon){width:23px;height:23px}.home-main-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.home-main-tabs button{min-height:44px;display:inline-flex;align-items:center;gap:6px}.home-main-tabs button[aria-pressed=true]{border-color:#b4a07d;box-shadow:inset 0 -3px #d2b988;font-weight:700}.library-heading h2{margin:0 0 4px}.library-heading p{margin:0 0 10px}.library-tabs{margin-top:8px}.home-activities{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.home-activities .home-activity-card{display:flex;flex-direction:column;justify-content:flex-start;gap:12px;min-height:0!important;padding:14px;margin:0;background:#1a2934;border:1px solid #435866;border-radius:12px}.home-activity-heading{display:flex;align-items:center;gap:10px}.home-activity-heading h2{font-size:20px;margin:0 0 2px}.home-activity-heading p{font-size:13px;color:#b9c9d4;line-height:1.35;margin:0}.home-activity-card .home-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0}.home-activity-card .home-actions>button.primary{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;font-size:14px;padding:8px 12px}.home-activity-card .home-actions>button.secondary{min-height:40px;font-size:12px;padding:6px 9px}.home-other-song{font-size:13px;color:#a9c9df;text-decoration:none;padding:6px 2px}.home-other-song:hover{text-decoration:underline}.home-workspace :focus-visible{outline-offset:3px}.home-workspace .home-song-row{gap:8px;flex-wrap:wrap}.home-workspace .home-song-row>div:first-child{min-width:0;overflow-wrap:anywhere}.home-workspace .home-song-row .home-actions{gap:5px}.home-workspace .home-song-row .home-actions button{font-size:12px;min-height:38px;padding:6px 9px}@media(max-width:720px){.home-activities{grid-template-columns:1fr}.home-workspace{gap:10px;padding:12px}.home-activity-card .home-actions>button.primary{min-height:42px}.home-activity-heading h2{font-size:18px}.home-activity-heading p{font-size:13px}.home-activities .home-activity-card{gap:9px;padding:11px}.home-current-song{padding:10px}.home-intro-actions{margin-left:auto}.home-settings-popover{right:0;width:min(310px,calc(100vw - 32px));box-sizing:border-box}.home-intro h1{font-size:20px}.home-workspace .home-song-row{align-items:flex-start}.home-workspace .home-song-row .home-actions{width:100%}} 
 </style>

@@ -73,7 +73,7 @@ async function run(){
     overviewFocus:ref(0),noteLoopFrom:ref(1),noteLoopTo:ref(1),performanceView:ref('ensemble'),pickupBeats:ref(0),
     activityContext:()=>globals.savedContext, savedContext:{arrange:{tab:'notes',bar:8,instrument:'Violin I',range:[2,9]}},
     homePractise:inst=>{globals.resumedPractice=inst;},
-    cloudAccount:{pending:ref(false)},
+    cloudAccount:{pending:ref(false),codePending:ref(false)},homeSection:ref('home'),
   };
   await evaluateStartup(globals);
   assert.equal(globals.localSongId.value,second);
@@ -83,6 +83,16 @@ async function run(){
   assert.equal(globals.selectedBar.value,Math.min(8,globals.loaded.bars.length-1));
   assert.equal(globals.noteInst.value,'Violin I');
   assert.equal(globals.noteLoopTo.value,Math.min(9,globals.loaded.bars.length));
+  globals.cloudAccount.pending.value=true;
+  await evaluateStartup(globals);
+  assert.equal(globals.homeOpen.value,true);
+  assert.equal(globals.homeSection.value,'account');
+  globals.cloudAccount.pending.value=false;
+  globals.cloudAccount.codePending.value=true;
+  await evaluateStartup(globals);
+  assert.equal(globals.homeOpen.value,true);
+  assert.equal(globals.homeSection.value,'account');
+  globals.cloudAccount.codePending.value=false;
   globals.savedContext.perform={view:'notes',bar:2};
   localStorage.setItem('tango-last-activity','perform');
   await evaluateStartup(globals);

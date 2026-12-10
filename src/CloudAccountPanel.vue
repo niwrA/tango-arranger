@@ -5,8 +5,8 @@ import type {Project} from './music';
 import {exportProjectZip,download} from './io';
 import type {CloudComposition} from './cloudClient';
 import {cloudAccount as account} from './cloudAccount';
-const props=defineProps<{currentProject?:Project}>();
-const emit=defineEmits<{offlineSaved:[]}>();
+const props=defineProps<{currentProject?:Project;view:'account'|'songs'|'bands';openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
+const emit=defineEmits<{offlineSaved:[];publishSong:[id:string];publishSourceConsumed:[]}>();
 const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending}=account;
 function saveCurrentCopy(){
  if(!props.currentProject)return;
@@ -17,6 +17,7 @@ function downloadCopy(song:CloudComposition){
  const name=song.title.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,100)||'tango';
  void account.downloadComposition(song,bytes=>download(bytes,name+'-r'+song.revision+'.tango.zip'));
 }
+function openSong(song:CloudComposition){void account.downloadComposition(song,props.openCopy,true);}
 const email=ref('');
 const code=ref('');
 async function confirmCode(){
@@ -39,19 +40,30 @@ async function requestLink(){
 
 <template>
  <section v-if="configured" class="editor cloud-account-panel" aria-labelledby="cloud-account-title">
-  <h2 id="cloud-account-title">Personal cloud library</h2>
-  <p>Optional. Local songs are never uploaded automatically. Save a separate cloud copy explicitly.</p>
+  <h2 id="cloud-account-title">{{view==='account'?'Account':view==='bands'?'Band workspace':'Personal cloud library'}}</h2>
   <div v-if="pending" class="cloud-account-actions">
    <p>Confirm this sign-in link to open your private cloud library.</p>
    <button type="button" class="primary" :disabled="busy" @click="account.confirmLink()">Confirm sign-in</button>
    <button type="button" class="secondary" :disabled="busy" @click="account.dismissLink()">Cancel</button>
   </div>
   <template v-else-if="expiresAt">
+   <div v-show="view==='account'">
    <p>Signed in on this app or tab. Reloading or closing it clears the session.</p>
    <div class="cloud-account-actions">
-    <button type="button" class="secondary" :disabled="busy" @click="account.refreshLibrary()">Refresh cloud library</button>
     <button type="button" class="secondary" :disabled="busy" @click="account.signOut()">Sign out</button>
    </div>
+   <details v-if="canInviteUser" :key="sessionGeneration" class="cloud-invite-user">
+    <summary>Invite someone to Tango Arranger</summary>
+    <p>Invite a new user without adding them to a band. They will receive access only after verifying their email.</p>
+    <form class="cloud-account-actions" @submit.prevent="inviteUser">
+     <label>Invitee email <input v-model="invitedEmail" type="email" required maxlength="254" :disabled="busy"/></label>
+     <button type="submit" class="secondary" :disabled="busy">Invite user</button>
+    </form>
+   </details>
+   </div>
+   <div v-show="view==='songs'">
+   <p>Cloud copies are private. Local songs are never uploaded automatically.</p>
+   <button type="button" class="secondary" :disabled="busy" @click="account.refreshLibrary()">Refresh cloud library</button>
    <div v-if="pendingCopyTitle" class="cloud-account-actions">
     <p>Unacknowledged cloud copy: {{pendingCopyTitle}}. Retry uses the same operation and bytes.</p>
     <button type="button" class="secondary" :disabled="busy" @click="account.retryCopy()">Retry cloud copy</button>
@@ -63,17 +75,10 @@ async function requestLink(){
    </div>
    <template v-if="library!==null">
     <p v-if="!library.length">Your cloud library is empty.</p>
-    <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span>{{song.title}} · revision {{song.revision}}</span><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
+    <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span>{{song.title}} · revision {{song.revision}}</span><button type="button" class="primary" :disabled="busy" :aria-label="'Open cloud copy of '+song.title" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Publish '+song.title+' to band'" @click="emit('publishSong',song.id)">Publish to band</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
    </template>
-   <details v-if="canInviteUser" :key="sessionGeneration" class="cloud-invite-user">
-    <summary>Invite someone to Tango Arranger</summary>
-    <p>Invite a new user without adding them to a band. They will receive access only after verifying their email.</p>
-    <form class="cloud-account-actions" @submit.prevent="inviteUser">
-     <label>Invitee email <input v-model="invitedEmail" type="email" required maxlength="254" :disabled="busy"/></label>
-     <button type="submit" class="secondary" :disabled="busy">Invite user</button>
-    </form>
-   </details>
-   <CloudBandPanel :key="sessionGeneration" @offline-saved="emit('offlineSaved')"/>
+   </div>
+   <CloudBandPanel v-show="view==='bands'" :key="sessionGeneration" :visible="view==='bands'" :open-copy="openCopy" :publish-source-id="publishSourceId" @publish-source-consumed="emit('publishSourceConsumed')" @offline-saved="emit('offlineSaved')"/>
   </template>
   <form v-else-if="codePending" class="cloud-account-actions" @submit.prevent="confirmCode">
    <p>In the installed app? Enter the 8-digit code from your email instead of opening the link.</p>
@@ -85,6 +90,7 @@ async function requestLink(){
    <label>Email <input v-model="email" type="email" autocomplete="email" required maxlength="254" :disabled="busy"/></label>
    <button type="submit" class="secondary" :disabled="busy">Request sign-in link</button>
   </form>
+  <p v-if="!expiresAt&&!pending&&!codePending">Sign in to access your cloud songs and bands. Local songs remain available without an account.</p>
   <p v-if="busy" role="status">Contacting the cloud service…</p>
   <p v-if="message" role="status">{{message}}</p>
  </section>
