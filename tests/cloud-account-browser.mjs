@@ -36,6 +36,10 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  let codeEntry=false, device;
  const emailCode='01234567';
  const title='Farol de papel';
+ const workId='00000000-0000-4000-8000-000000000011',otherWorkId='00000000-0000-4000-8000-000000000012',arrangementId='00000000-0000-4000-8000-000000000013',variantId='00000000-0000-4000-8000-000000000014';
+ const work={id:workId,title:'Pequeña',genre:'vals',composerCredits:['Osmar Maderna'],lyricistCredits:[]};
+ const catalogue={works:[work,{...work,id:otherWorkId,composerCredits:['Independent example']}],arrangements:[{id:arrangementId,workId,name:'Quartet',arrangerCredits:['Example arranger']}],variants:[{variant:{id:variantId,arrangementId,name:'Reduced ensemble',partIds:['Piano','Violin I'],derivedFrom:null},revision:3}]};
+ const revisionRequests=[];
  const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
@@ -60,7 +64,9 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
   }
   if(request.method()==='GET'){
    assert.equal(headers.authorization,'Bearer '+bearer);
-   assert.equal(url.pathname,'/api/v1/compositions/'+saves.at(-1).compositionId+'/snapshot');
+   if(url.pathname.startsWith('/api/v1/variants/')){
+    assert.equal(url.pathname,'/api/v1/variants/'+variantId+'/revisions/1/snapshot');
+   }else assert.equal(url.pathname,'/api/v1/compositions/'+saves.at(-1).compositionId+'/snapshot');
    return route.fulfill({status:200,headers:cors,contentType:'application/zip',body:uploads.at(-1).bytes});
   }
   assert.equal(request.method(),'POST');
@@ -99,6 +105,12 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
    const saved=saves.at(-1);
    assert.equal(body.compositionId,saved.compositionId);
    return json({correlationId:body.id,status:'ok',payload:{id:saved.compositionId,title,revision:1,updatedAt:expiresAt,attachment:saved.payload.attachment}});
+  }
+  if(body.type==='GetMusicCatalogue')return json({correlationId:body.id,status:'ok',payload:catalogue});
+  if(body.type==='GetVariantRevision'){
+   revisionRequests.push(body.payload);
+   assert.deepEqual(body.payload,{variantId,revision:1});
+   return json({correlationId:body.id,status:'ok',payload:{variantId,revision:1,commandId:saves.at(-1).id,attachment:saves.at(-1).payload.attachment,committedAt:expiresAt}});
   }
   assert.equal(body.type,'GetLibrary');
   return json({correlationId:body.id,status:'ok',payload:[{id:'00000000-0000-4000-8000-000000000001',title:'Private mock song',revision:1,updatedAt:expiresAt}]});
@@ -202,4 +214,22 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  assert.equal(new URL(page.url()).hash,'');
  const codeStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  for(const secret of [emailCode,device,bearer])assert.ok(!codeStorage.includes(secret));
+ await enterLibrary();
+ const canonical=page.getByRole('region',{name:'Works & arrangements'});
+ await canonical.getByRole('button',{name:'Load music catalogue'}).click();
+ const first=canonical.getByRole('button',{name:/Pequeña.*Osmar Maderna/});
+ const independent=canonical.getByRole('button',{name:/Pequeña.*Independent example/});
+ await first.waitFor();await independent.waitFor();
+ await canonical.getByRole('searchbox',{name:'Search works'}).fill('example arranger');
+ await independent.waitFor({state:'hidden'});
+ await first.click();
+ await canonical.getByText('Reduced ensemble',{exact:true}).waitFor();
+ await canonical.getByText('Latest revision 3',{exact:true}).waitFor();
+ await canonical.getByRole('spinbutton',{name:'Open revision'}).fill('1');
+ assert.equal(revisionRequests.length,0);
+ await canonical.getByRole('button',{name:'Open local copy'}).click();
+ await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
+ assert.deepEqual(revisionRequests,[{variantId,revision:1}]);
+ assert.equal(uploads.length,2,'Opening an immutable revision never uploads');
+
 });

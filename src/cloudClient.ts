@@ -1,3 +1,4 @@
+import {parseMusicCatalogue,parseVariantSnapshot,type MusicCatalogue,type RevisionRef} from './domain/musicCatalogue';
 import {backendStatusUrl} from './backendAvailability';
 
 export interface CloudSession {token:string;expiresAt:string}
@@ -125,6 +126,22 @@ export class CloudClient {
  async downloadBandSong(session:CloudSession,song:BandDownload,signal?:AbortSignal):Promise<Blob>{
   if(!uuidPattern.test(song.bandId)||!uuidPattern.test(song.songId))throw new CloudError('invalid_operation');
   return this.downloadSnapshot(session,'bands/'+song.bandId+'/songs/'+song.songId+'/snapshot',song.size,song.sha256,signal);
+ }
+ async musicCatalogue(session:CloudSession,signal?:AbortSignal):Promise<MusicCatalogue>{
+  this.requireSession(session);
+  const id=crypto.randomUUID();
+  const reply=record(await (await this.post('messages',{id,type:'GetMusicCatalogue',version:1,payload:{}},session.token,signal)).json());
+  if(reply.correlationId!==id||reply.status!=='ok')throw new CloudError('invalid_response');
+  return parseMusicCatalogue(reply.payload);
+ }
+ async downloadVariantRevision(session:CloudSession,reference:RevisionRef,signal?:AbortSignal):Promise<Blob>{
+  this.requireSession(session);
+  if(!uuidPattern.test(reference.variantId)||!Number.isSafeInteger(reference.revision)||reference.revision<1)throw new CloudError('invalid_operation');
+  const id=crypto.randomUUID();
+  const reply=record(await (await this.post('messages',{id,type:'GetVariantRevision',version:1,payload:{variantId:reference.variantId,revision:reference.revision}},session.token,signal)).json());
+  if(reply.correlationId!==id||reply.status!=='ok')throw new CloudError('invalid_response');
+  const snapshot=parseVariantSnapshot(reply.payload,reference);
+  return this.downloadSnapshot(session,'variants/'+snapshot.variantId+'/revisions/'+snapshot.revision+'/snapshot',snapshot.attachment.size,snapshot.attachment.sha256,signal);
  }
  private async downloadSnapshot(session:CloudSession,path:string,size:number,sha256:string,signal?:AbortSignal):Promise<Blob>{
   this.requireSession(session);
