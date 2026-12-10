@@ -75,7 +75,7 @@ async function requestLink(){
    </div>
    <template v-if="library!==null">
     <p v-if="!library.length">Your cloud library is empty.</p>
-    <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span>{{song.title}} · revision {{song.revision}}</span><button type="button" class="primary" :disabled="busy" :aria-label="'Open cloud copy of '+song.title" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Publish '+song.title+' to band'" @click="emit('publishSong',song.id)">Publish to band</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
+    <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span class="cloud-song-identity"><strong>{{song.title}} · revision {{song.revision}}</strong><small>Private cloud copy</small></span><button type="button" class="primary" :disabled="busy" :aria-label="'Open cloud copy of '+song.title" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Publish '+song.title+' to band'" @click="emit('publishSong',song.id)">Publish to band</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
    </template>
    </div>
    <CloudBandPanel v-show="view==='bands'" :key="sessionGeneration" :visible="view==='bands'" :open-copy="openCopy" :publish-source-id="publishSourceId" @publish-source-consumed="emit('publishSourceConsumed')" @offline-saved="emit('offlineSaved')"/>
@@ -104,4 +104,8 @@ async function requestLink(){
 .cloud-account-actions label{display:grid;gap:.25rem;flex:1;min-width:12rem}
 .cloud-account-actions input{width:100%;min-width:0}
 .cloud-song-list{list-style:none;padding:0;display:grid;gap:.5rem}.cloud-song-list li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.cloud-song-list li{padding:14px;border:1px solid color-mix(in srgb,currentColor 17%,transparent);border-radius:13px;background:color-mix(in srgb,currentColor 3%,transparent)}
+.cloud-song-identity{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;display:grid;gap:4px}
+.cloud-song-identity small{opacity:.75}
+@media(max-width:600px){.cloud-song-list li button{flex:1 1 auto}}
 </style>
