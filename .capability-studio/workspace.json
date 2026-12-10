@@ -37,7 +37,8 @@
               "vals",
               "milonga",
               "cortina",
-              "other"
+              "other",
+              "unspecified"
             ]
           }
         },
@@ -247,9 +248,13 @@
           },
           "expectedRevision": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 0
           },
           "newSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operationId": {
             "type": "string",
             "minLength": 1
           }
@@ -257,7 +262,8 @@
         "required": [
           "variantId",
           "expectedRevision",
-          "newSnapshotId"
+          "newSnapshotId",
+          "operationId"
         ],
         "additionalProperties": false
       },
@@ -1253,6 +1259,88 @@
       },
       "synonyms": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.VariantRevisionHead",
+      "name": "VariantRevisionHead",
+      "description": "Authoritative head of an existing variant. Revision zero is an empty variant, not a committed score. The owner scope is resolved separately.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "snapshotId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "variantId",
+          "revision",
+          "snapshotId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.CatalogueCreationOutcome",
+      "name": "CatalogueCreationOutcome",
+      "description": "Result of explicit owner-scoped definition creation; an identity already used by another operation is a conflict.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "created",
+              "conflict",
+              "not-found",
+              "invalid",
+              "quota-exceeded"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.CatalogueCreateOperation",
+      "name": "CatalogueCreateOperation",
+      "description": "Unique operation identity used to retry an identical creation in the same authenticated owner scope.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
     }
   ],
   "capabilities": [
@@ -1580,13 +1668,13 @@
         },
         {
           "name": "before",
-          "type": "tango.RevisionRef"
+          "type": "tango.VariantRevisionHead"
         }
       ],
       "output": [
         {
           "name": "after",
-          "type": "tango.RevisionRef"
+          "type": "tango.VariantRevisionHead"
         },
         {
           "name": "outcome",
@@ -1597,7 +1685,10 @@
         "Before state represents the authoritative current head, not an untrusted caller assertion.",
         "A successful commit advances the same variant by one revision and retains all old snapshots.",
         "A stale expected revision, invalid request or unauthorized actor leaves the head unchanged.",
-        "No other arrangement or roster variant changes."
+        "No other arrangement or roster variant changes.",
+        "Revision zero has no snapshot; the first successful commit creates revision one.",
+        "The same operation ID with identical input returns the original receipt even after later commits; this receipt is not a fresh head observation.",
+        "A rejected operation never retires or changes earlier snapshots."
       ],
       "scenarios": [],
       "effects": "write",
@@ -1622,10 +1713,11 @@
             }
           }
         ],
-        "idempotency": "unspecified"
+        "idempotency": "required"
       },
       "openQuestions": [
-        "Define the stable command identity and retry receipt before implementing persistence; choose authorization and acquisition contracts separately."
+        "The before/after state in the action represents an authorized transaction, not information disclosed to an unauthorized caller. Replay receipts are separate from head acquisition; further compose these contracts before exposing the action to clients.",
+        "Retention/deletion policy and verified roster extraction from portable score bytes remain open."
       ]
     },
     {
@@ -2504,6 +2596,124 @@
             }
           }
         }
+      ]
+    },
+    {
+      "id": "tango.createMusicalWork",
+      "name": "Create musical work",
+      "description": "A work is created explicitly under the verified owner; equal titles do not merge works.",
+      "category": "Library / Arrangements",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef"
+        },
+        {
+          "name": "operation",
+          "type": "tango.CatalogueCreateOperation"
+        },
+        {
+          "name": "definition",
+          "type": "tango.MusicalWork"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.CatalogueCreationOutcome"
+        }
+      ],
+      "criteria": [
+        "A work is created explicitly under the verified owner; equal titles do not merge works.",
+        "A work may have no arrangements or score.",
+        "An identical operation replay returns the original result; a reused operation with changed input is rejected.",
+        "Creation never changes an existing definition."
+      ],
+      "scenarios": [],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "openQuestions": [
+        "Owner-scoped authoritative acquisition and state transitions need further decomposition; backend acceptance scenarios verify this slice separately."
+      ]
+    },
+    {
+      "id": "tango.createMusicalArrangement",
+      "name": "Create musical arrangement",
+      "description": "The parent work must exist in the same owner scope.",
+      "category": "Library / Arrangements",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef"
+        },
+        {
+          "name": "operation",
+          "type": "tango.CatalogueCreateOperation"
+        },
+        {
+          "name": "definition",
+          "type": "tango.Arrangement"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.CatalogueCreationOutcome"
+        }
+      ],
+      "criteria": [
+        "The parent work must exist in the same owner scope.",
+        "Different interpretations or arrangers may coexist; credits are not permissions.",
+        "An identical operation replay returns the original result; a reused operation with changed input is rejected.",
+        "Creation never changes an existing definition."
+      ],
+      "scenarios": [],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "openQuestions": [
+        "Owner-scoped authoritative acquisition and state transitions need further decomposition; backend acceptance scenarios verify this slice separately."
+      ]
+    },
+    {
+      "id": "tango.createMusicalVariant",
+      "name": "Create musical variant",
+      "description": "The parent arrangement must exist in the same owner scope.",
+      "category": "Library / Arrangements",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef"
+        },
+        {
+          "name": "operation",
+          "type": "tango.CatalogueCreateOperation"
+        },
+        {
+          "name": "definition",
+          "type": "tango.Variant"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.CatalogueCreationOutcome"
+        }
+      ],
+      "criteria": [
+        "The parent arrangement must exist in the same owner scope.",
+        "A variant has at least one unique canonical part ID and starts without a committed revision.",
+        "An optional derivation must identify an existing exact revision of the same work in the same owner scope.",
+        "An identical operation replay returns the original result; a reused operation with changed input is rejected.",
+        "Creation never changes an existing definition."
+      ],
+      "scenarios": [],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "openQuestions": [
+        "Owner-scoped authoritative acquisition and state transitions need further decomposition; backend acceptance scenarios verify this slice separately."
       ]
     }
   ],

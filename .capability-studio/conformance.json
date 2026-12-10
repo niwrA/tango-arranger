@@ -60,6 +60,18 @@
       "test": "tests/cloud-band-browser.mjs",
       "journey": "tango.recoverProgrammeSave",
       "limit": "Synthetic two-revision refusal and lost acknowledgment in the real client; does not establish remote atomicity."
+    },
+    "tango.createMusicalWork": {
+      "level": "not-implemented",
+      "limit": "Frontend implementation not present; backend creation work is tracked in its separate conformance notes."
+    },
+    "tango.createMusicalArrangement": {
+      "level": "not-implemented",
+      "limit": "Frontend implementation not present; backend creation work is tracked in its separate conformance notes."
+    },
+    "tango.createMusicalVariant": {
+      "level": "not-implemented",
+      "limit": "Frontend implementation not present; backend creation work is tracked in its separate conformance notes."
     }
   }
 }
