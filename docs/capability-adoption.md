@@ -1,0 +1,27 @@
+# Capability-oriented development
+
+The initial portable workspace follows Capability Studio's v1 sharing contract. It specifies a narrow Library/programme slice, not all of Tango Arranger. The same workspace can be opened in Studio from the repository URL or imported as JSON. No runtime dependency on Studio is introduced. All definitions are draft; examples are synthetic independent expectations.
+
+## Realization and conformance (separate from functional intent)
+
+The existing Vue/TypeScript browser/PWA and C# Azure backend are implementation choices. Current portable project files, IndexedDB, account/session mechanisms and immutable band snapshot transport are implementation evidence, not the functional model. The intended work/arrangement/variant/revision hierarchy is not persisted yet.
+
+| Capability ID | First realization | Verification scope |
+|---|---|---|
+| tango.assessRosterCoverage | src/domain/libraryCapabilities.ts / assessRosterCoverage | tests/library-capabilities.cjs executes model scenarios against real pure implementation |
+| tango.classifyProgrammeEntry | src/domain/libraryCapabilities.ts / classifyProgrammeEntry | same independent example adapter |
+| tango.commitVariantRevision | not implemented | action contract draft; authorization, acquisition and retry semantics need refinement |
+| tango.publishArrangementRevision | existing independent snapshot publishing is only partial evidence | new stable variant/publication contract not yet realized |
+| tango.prepareProgrammeOffline | existing arrangement-only setlist is only partial evidence | complete mixed-programme archive and performance still outstanding |
+
+The two pure functions are a reusable starting point, not yet integrated with the Library UI. Roster matching compares resolved distinct canonical part IDs, not instrument families, skill or actual musical playability. The entry classifier assumes a valid entry and does not prove access or snapshot integrity. Keep the existing backend's authorization authoritative.
+
+## Next functional slices
+
+1. Stabilize the pending programme editor and Library workspace PRs.
+2. Refine work/arrangement/variant creation, explicit revision commit, acquisition and conflict outcomes with independent scenarios; implement stable identities in both repositories.
+3. Compose the import → associate work → choose/create arrangement/variant → commit → publish → programme pin journeys using explicit typed bindings and conditional activation rules. Refine write actions with authoritative state, idempotency and expected rejection outcomes before implementation.
+4. Compose programme preparation, disconnected execution and resume journeys. Add explicit state/resource integrity outcomes, optional scored entries and independent checks.
+5. Extend the same approach incrementally to authentication/access, musical editing, generation, practice feedback and live performance. Expose semantic capabilities to alternative channels and agents only when appropriate; do not make a UI framework or workflow engine normative.
+
+A separate realization can later pin an exact approved workspace revision and specify platform standards, accessibility, offline behavior and device constraints. No such standards artifact is claimed approved here. Use the actual Studio validator on the workspace when available; the initial adapter tests check references and selected scenarios only, not full schema conformance or complete business verification.
