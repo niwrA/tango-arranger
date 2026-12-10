@@ -24,8 +24,14 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
   const bytes=await readFile(new URL('../src/presets/'+name,import.meta.url));
   zip.file(name,bytes);songs.push({id:randomUUID(),title,file:name,sha256:createHash('sha256').update(bytes).digest('hex')});
  }
- zip.file('setlist.json',JSON.stringify({version:1,bandId:randomUUID(),setlistId:randomUUID(),name:'Offline rehearsal',revision:2,songs:[songs[0],songs[0],songs[1]]}));
- const buffer=await zip.generateAsync({type:'nodebuffer',compression:'STORE'});
+ const manifest={version:1,bandId:randomUUID(),setlistId:randomUUID(),name:'Offline rehearsal',revision:2,songs:[songs[0],songs[0],songs[1]]};
+ async function archive(changes={}){
+  zip.file('setlist.json',JSON.stringify({...manifest,...changes}));
+  return zip.generateAsync({type:'nodebuffer',compression:'STORE'});
+ }
+ const buffer=await archive();
+ const oldBuffer=await archive({revision:1});
+ const alternative=await archive({songs:[songs[1],songs[0],songs[0]]});
  const page=await context.newPage();page.setDefaultTimeout(20_000);
  await page.goto(origin);
  const openOffline=async()=>{
@@ -39,9 +45,45 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  await panel.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
  await page.reload();
  await openOffline();
- await panel.getByText('Offline rehearsal',{exact:true}).waitFor();
+ await panel.getByText('Offline rehearsal',{exact:true}).first().waitFor();
  assert.equal(await panel.getByText(/Revision 2 · 3 songs/).count(),1);
- await panel.getByRole('button',{name:'Perform setlist'}).click();
+ const rows=panel.locator('.home-song-row');
+ const pinTimes=()=>page.evaluate(()=>new Promise((resolve,reject)=>{
+  const request=indexedDB.open('tango-arranger-offline-setlists',1);
+  request.onerror=()=>reject(request.error);
+  request.onsuccess=()=>{
+   const db=request.result;
+   const read=db.transaction('setlists','readonly').objectStore('setlists').getAll();
+   read.onerror=()=>{db.close();reject(read.error);};
+   read.onsuccess=()=>{db.close();resolve(Object.fromEntries(read.result.map(record=>[record.id,record.importedAt])));};
+  };
+ }));
+ async function importBuffer(fileBuffer){
+  await panel.locator('input[type=file]').setInputFiles({name:'rehearsal.tango-setlist.zip',mimeType:'application/zip',buffer:fileBuffer});
+  await panel.getByRole('status').filter({hasText:/Setlist already saved|Verified setlist saved/}).waitFor();
+ }
+ await importBuffer(oldBuffer);
+ await rows.nth(1).waitFor();
+ await rows.first().getByText(/Revision 2 · 3 songs/).waitFor();
+ const beforeReimport=await pinTimes();
+ await importBuffer(oldBuffer);
+ assert.deepEqual(await pinTimes(),beforeReimport,'An exact retry preserves the first saved timestamp');
+ assert.match(await panel.getByRole('status').innerText(),/already saved/);
+ assert.equal(await rows.count(),2,'An exact reimport does not duplicate an archive');
+ await rows.first().getByText(/Revision 2 · 3 songs/).waitFor();
+ await importBuffer(alternative);
+ const distinct=panel.getByText(/^Different saved copy/);
+ await distinct.nth(1).waitFor();
+ assert.equal(new Set(await distinct.allTextContents()).size,2,'Same revision copies have distinct visible identities');
+ const afterAlternative=await pinTimes();
+ assert.equal(Object.keys(afterAlternative).length,3);
+ const alternativeId=Object.keys(afterAlternative).find(id=>!(id in beforeReimport));
+ const alternativeRow=rows.filter({hasText:alternativeId.slice(0,12)});
+ page.once('dialog',dialog=>dialog.accept());
+ await alternativeRow.getByRole('button',{name:'Remove archive',exact:true}).click();
+ await alternativeRow.waitFor({state:'hidden'});
+ assert.deepEqual(await pinTimes(),beforeReimport);
+ await rows.first().getByRole('button',{name:'Perform setlist'}).click();
  const nav=page.getByRole('group',{name:'Offline setlist navigation'});
  await nav.getByText('Offline rehearsal · 1/3').waitFor();
  await nav.getByRole('button',{name:'Next setlist song'}).click();
@@ -55,11 +97,11 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  await nav.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
  await openOffline();
- await panel.getByText('Offline rehearsal',{exact:true}).waitFor();
+ await panel.getByText('Offline rehearsal',{exact:true}).first().waitFor();
  assert.equal(await panel.getByText(/Revision 2 · 3 songs/).count(),1);
 
  // Practice should retain a common instrument across different arrangements.
- await panel.getByRole('button',{name:'Practice setlist'}).click();
+ await rows.first().getByRole('button',{name:'Practice setlist'}).click();
  const picker=page.getByRole('group',{name:'Choose instrument'});
  const piano=picker.getByRole('button').filter({hasText:/piano/i}).first();
  await piano.click();

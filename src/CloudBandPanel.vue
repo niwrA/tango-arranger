@@ -34,10 +34,17 @@ onMounted(()=>{void refreshOffline();});
 watch(()=>props.visible,visible=>{if(visible){void refreshOffline();if(!bands.value&&!busy.value)void refresh();}},{immediate:true});
 watch(()=>props.publishSourceId,id=>{if(id){sourceId.value=id;tab.value='repertoire';}},{immediate:true});
 function offlineStatus(set:BandSetlist){
- const revisions=offlineSets.value?.filter(item=>item.manifest.bandId===set.bandId&&item.manifest.setlistId===set.id).map(item=>item.manifest.revision);
- if(!revisions?.length)return '';
- if(revisions.includes(set.revision))return 'Saved offline · revision '+set.revision;
- return 'Offline revision '+Math.max(...revisions)+' · cloud revision '+set.revision;
+ const versions=offlineSets.value?.filter(item=>item.manifest.bandId===set.bandId&&item.manifest.setlistId===set.id);
+ if(!versions?.length)return '';
+ const exact=set.entries===undefined&&versions.some(item=>item.manifest.revision===set.revision&&item.manifest.name===set.name&&
+  item.manifest.songs.length===set.songIds.length&&item.manifest.songs.every((offline,index)=>{
+   const publication=set.songIds[index];
+   const online=publicationsById.value.get(publication);
+   return offline.id===publication&&offline.title===online?.title&&offline.sha256===online.attachment.sha256.toLowerCase();
+  }));
+ if(exact)return 'Saved offline · revision '+set.revision;
+ if(versions.some(item=>item.manifest.revision===set.revision))return 'Offline copy differs from cloud revision '+set.revision;
+ return 'Offline revision '+Math.max(...versions.map(item=>item.manifest.revision))+' · cloud revision '+set.revision;
 }
 function explain(error:unknown){
  if(error instanceof CloudError){
@@ -262,8 +269,8 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
   // Use exactly the same validation and immutable storage as manual archive import.
   const verified=await importOfflineSetlist(result);
   if(disposed)return;
-  await saveOfflineSetlist(verified);
-  if(!disposed){emit('offlineSaved');await refreshOffline();if(!disposed)notice.value='Verified setlist saved on this device. Open it from Offline setlists.';}
+  const added=await saveOfflineSetlist(verified);
+  if(!disposed){emit('offlineSaved');await refreshOffline();if(!disposed)notice.value=added?'Verified setlist saved on this device. Open it from Offline setlists.':'Setlist already saved on this device.';}
  }else{download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Library → Offline setlists to navigate the songs without a backend.';}
 });}
 </script>

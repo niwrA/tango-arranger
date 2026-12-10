@@ -6,6 +6,7 @@ const {createDomainLoader}=require('./load-domain.cjs');
 const load=createDomainLoader();
 const {assessRosterCoverage,classifyProgrammeEntry,planProgrammeReview}=load('src/domain/libraryCapabilities.ts');
 const {verifyArrangementReshape,ArrangementReshapeRejection}=load('src/arrangementEditSafety.ts');
+const {orderSavedOfflineRevisions}=load('src/domain/offlineArchiveCapabilities.ts');
 const {practiceScore}=load('src/practiceScore.ts');
 const {arrangementPlaybackWindow,arrangementCountInEnd}=load('src/arrangementPlayback.ts');
 const model=JSON.parse(fs.readFileSync(path.join(__dirname,'../.capability-studio/workspace.json'),'utf8'));
@@ -13,6 +14,9 @@ const adapters={
  'tango.assessRosterCoverage':({required,available})=>({coverage:assessRosterCoverage(required,available)}),
  'tango.classifyProgrammeEntry':({entry})=>({plan:classifyProgrammeEntry(entry)}),
  'tango.planProgrammeReview':({programme,available})=>({review:{rows:planProgrammeReview(programme.entries,available.ids)}}),
+ 'tango.orderSavedOfflineRevisions':({catalogue})=>({order:{archiveIds:orderSavedOfflineRevisions(catalogue.copies.map(copy=>({
+  id:copy.archiveId,manifest:{bandId:copy.bandId,setlistId:copy.programmeId,revision:copy.revision},importedAt:copy.firstSavedAt
+ }))).map(copy=>copy.id)}}),
  'tango.checkArrangementReshape':({request})=>{
   const {part,measureIndex,meterBeats,operation,protected:protectedBar,notes}=request;
   const score={[part]:notes.map(({tieContinuation,...note})=>({...note,xmlTieContinuation:tieContinuation}))};

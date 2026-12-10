@@ -231,6 +231,17 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await workspace.getByText('Downloaded bytes did not match the published arrangement. Nothing was saved.').waitFor();
  await enterOffline();
  assert.equal(await offline.getByText('Rehearsal',{exact:true}).count(),0);
+ // A separately imported copy can carry the same revision label but a different sequence.
+ zip.file('setlist.json',JSON.stringify({...manifest,songs:[manifest.songs[0]]}));
+ const differingCopy=await zip.generateAsync({type:'nodebuffer',compression:'STORE'});
+ await offline.locator('input[type=file]').setInputFiles({name:'older-copy.tango-setlist.zip',mimeType:'application/zip',buffer:differingCopy});
+ await offline.getByText(/Revision 1 · 1 songs/).waitFor();
+ await enterBands();
+ await workspace.getByText('Offline copy differs from cloud revision 1',{exact:true}).waitFor();
+ await enterOffline();
+ page.once('dialog',dialog=>dialog.accept());
+ await offline.getByRole('button',{name:'Remove archive',exact:true}).click();
+ await offline.getByText('Rehearsal',{exact:true}).waitFor({state:'hidden'});
  await enterBands();
  corruptSnapshot=false;
  await workspace.getByRole('button',{name:'Make available offline'}).click();
@@ -241,7 +252,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  assert.equal(await offline.getByText(/Revision 1 · 2 songs/).count(),1);
  await enterBands();
  await workspace.getByRole('button',{name:'Make available offline'}).click();
- await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
+ await workspace.getByText('Setlist already saved on this device.',{exact:true}).waitFor();
  await enterOffline();
  await offline.getByText('Rehearsal',{exact:true}).waitFor();
  assert.equal(await offline.getByText('Rehearsal',{exact:true}).count(),1);

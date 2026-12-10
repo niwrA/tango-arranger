@@ -1,3 +1,4 @@
+import {orderSavedOfflineRevisions} from './domain/offlineArchiveCapabilities';
 import JSZip from 'jszip';
 import {loadProject} from './io';
 import type {Project} from './music';
@@ -129,10 +130,23 @@ async function read<T>(action:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error??Error('Offline setlist read failed.'));
  });
 }
-export async function saveOfflineSetlist(set:OfflineSetlist){await write(store=>store.put(set));}
+export async function saveOfflineSetlist(set:OfflineSetlist):Promise<boolean>{
+ let added=false;
+ // A shared read-write transaction serializes imports across tabs. An exact
+ // content-addressed retry leaves the original bytes and saved timestamp alone.
+ await write(store=>{
+  const existing=store.get(set.id);
+  existing.onsuccess=()=>{
+   if(existing.result!==undefined)return;
+   store.add(set);
+   added=true;
+  };
+ });
+ return added;
+}
 export async function listOfflineSetlists():Promise<OfflineSetlistSummary[]>{
  const records=await read<OfflineSetlist[]>(store=>store.getAll());
- return records.map(({id,manifest,importedAt})=>({id,manifest,importedAt})).sort((a,b)=>b.importedAt-a.importedAt);
+ return orderSavedOfflineRevisions(records.map(({id,manifest,importedAt})=>({id,manifest,importedAt})));
 }
 export function readOfflineSetlist(id:string):Promise<OfflineSetlist|undefined>{return read(store=>store.get(id));}
 export function removeOfflineSetlist(id:string){return write(store=>store.delete(id));}

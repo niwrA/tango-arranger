@@ -47,6 +47,12 @@
       "level": "implementation",
       "test": "tests/library-capabilities.cjs",
       "limit": "Real written-score transport calculation; not band programme timing, audible output, or device latency."
+    },
+    "tango.orderSavedOfflineRevisions": {
+      "level": "browser-with-local-fixture",
+      "test": "tests/offline-setlist-browser.mjs",
+      "journey": "tango.browseOfflineRevisions",
+      "limit": "Verified v1 saved revisions and an exact reimport in real IndexedDB; not mixed-programme archives or cold offline PWA boot."
     }
   }
 }

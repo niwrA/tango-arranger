@@ -1129,6 +1129,82 @@
       },
       "synonyms": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.OfflineRevisionCatalogue",
+      "name": "OfflineRevisionCatalogue",
+      "description": "Saved local archive choices only. Separate bands may reuse a programme name.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "copies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "archiveId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bandId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "programmeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "firstSavedAt": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "archiveId",
+                "bandId",
+                "programmeId",
+                "revision",
+                "firstSavedAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "copies"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.OfflineRevisionOrder",
+      "name": "OfflineRevisionOrder",
+      "description": "Suggested display order for distinct, locally stored archive choices.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "archiveIds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "archiveIds"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
     }
   ],
   "capabilities": [
@@ -2182,6 +2258,149 @@
         }
       ],
       "status": "draft"
+    },
+    {
+      "id": "tango.orderSavedOfflineRevisions",
+      "name": "Order known offline revisions",
+      "description": "Browse locally saved versions without silently replacing or selecting one.",
+      "category": "Performance / Offline",
+      "effects": "none",
+      "children": [],
+      "input": [
+        {
+          "name": "catalogue",
+          "type": "tango.OfflineRevisionCatalogue"
+        }
+      ],
+      "output": [
+        {
+          "name": "order",
+          "type": "tango.OfflineRevisionOrder"
+        }
+      ],
+      "status": "draft",
+      "criteria": [
+        "Group by band and programme identity, not display title.",
+        "Within one programme show higher saved revisions before lower revisions regardless of import order.",
+        "Keep different contents with the same revision label separately selectable. This ordering makes no claim about the current cloud revision.",
+        "No writes and no automatic change to an open rehearsal."
+      ],
+      "scenarios": [
+        {
+          "name": "A historical import does not outrank a newer version",
+          "input": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "new",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "old",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 1,
+                  "firstSavedAt": 200
+                }
+              ]
+            }
+          },
+          "expected": {
+            "order": {
+              "archiveIds": [
+                "new",
+                "old"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Same revision contents remain distinct",
+          "input": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "older-copy",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "newer-copy",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 200
+                }
+              ]
+            }
+          },
+          "expected": {
+            "order": {
+              "archiveIds": [
+                "newer-copy",
+                "older-copy"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Recency orders independent programme groups",
+          "input": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "a-latest",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 7,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "b-one",
+                  "bandId": "band-b",
+                  "programmeId": "set-a",
+                  "revision": 1,
+                  "firstSavedAt": 300
+                },
+                {
+                  "archiveId": "a-earlier",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 4,
+                  "firstSavedAt": 190
+                }
+              ]
+            }
+          },
+          "expected": {
+            "order": {
+              "archiveIds": [
+                "b-one",
+                "a-latest",
+                "a-earlier"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Empty local catalogue",
+          "input": {
+            "catalogue": {
+              "copies": []
+            }
+          },
+          "expected": {
+            "order": {
+              "archiveIds": []
+            }
+          }
+        }
+      ]
     }
   ],
   "journeys": [
@@ -3346,6 +3565,173 @@
         }
       ],
       "status": "draft"
+    },
+    {
+      "id": "tango.browseOfflineRevisions",
+      "name": "Choose a saved programme revision",
+      "goal": "Find the intended offline revision without replacing an earlier pin.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Performance / Offline",
+      "external": [
+        {
+          "name": "catalogue",
+          "type": "tango.OfflineRevisionCatalogue"
+        }
+      ],
+      "steps": [
+        {
+          "id": "rank",
+          "capability": "tango.orderSavedOfflineRevisions",
+          "bindings": {
+            "catalogue": {
+              "from": "external",
+              "key": "catalogue"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "Know the order of locally saved revisions without inferring cloud state."
+      ],
+      "scenarios": [
+        {
+          "name": "A historical import does not outrank a newer version",
+          "external": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "new",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "old",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 1,
+                  "firstSavedAt": 200
+                }
+              ]
+            }
+          },
+          "expected": {
+            "rank": {
+              "state": "simulated",
+              "output": {
+                "order": {
+                  "archiveIds": [
+                    "new",
+                    "old"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Same revision contents remain distinct",
+          "external": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "older-copy",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "newer-copy",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 200
+                }
+              ]
+            }
+          },
+          "expected": {
+            "rank": {
+              "state": "simulated",
+              "output": {
+                "order": {
+                  "archiveIds": [
+                    "newer-copy",
+                    "older-copy"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Recency orders independent programme groups",
+          "external": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "a-latest",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 7,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "b-one",
+                  "bandId": "band-b",
+                  "programmeId": "set-a",
+                  "revision": 1,
+                  "firstSavedAt": 300
+                },
+                {
+                  "archiveId": "a-earlier",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 4,
+                  "firstSavedAt": 190
+                }
+              ]
+            }
+          },
+          "expected": {
+            "rank": {
+              "state": "simulated",
+              "output": {
+                "order": {
+                  "archiveIds": [
+                    "b-one",
+                    "a-latest",
+                    "a-earlier"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Empty local catalogue",
+          "external": {
+            "catalogue": {
+              "copies": []
+            }
+          },
+          "expected": {
+            "rank": {
+              "state": "simulated",
+              "output": {
+                "order": {
+                  "archiveIds": []
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
     }
   ],
   "profiles": [],
@@ -3369,7 +3755,8 @@
       "journeys": [
         "tango.understandProgrammeEntry",
         "tango.prepareProgramme",
-        "tango.reviewPublishedProgramme"
+        "tango.reviewPublishedProgramme",
+        "tango.browseOfflineRevisions"
       ],
       "profiles": [],
       "experience": "Retain performance instructions and exact resources regardless of whether a piece has a score.",

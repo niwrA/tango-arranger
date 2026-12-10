@@ -11,6 +11,12 @@ The [portable workspace](../.capability-studio/workspace.json) describes expecte
 
 An implementation bug must not be repaired by changing the expectation to match it. To change the contract, review the workspace diff separately. For example, changing the expected unavailable-pin action should first fail conformance until the requirements and UI are intentionally reconciled. Keep platform-specific labels, mock command handling and test evidence out of semantic definitions.
 
+## Offline revision choices
+
+The new **Choose a saved programme revision** scenario models ordering of local choices, not the current cloud revision. A real Chromium regression imports revision 2, then revision 1. Before the fix, the earlier revision moved to the first row. The UI now keeps versions of one band programme together, with the highest saved revision first. An exact reimport preserves its existing saved timestamp and record in a single IndexedDB transaction. Distinct archives with the same revision remain separate and gain a short copy identifier only when needed.
+
+The online setlist panel marks a v1 copy as saved only if the name, ordered publication IDs, song titles and snapshot hashes agree. An equivalent revision number alone is not sufficient. The browser test covers a same-revision copy whose sequence differs; its read-only origin is not mistaken for the cloud pin. No newer copy is chosen automatically and no mixed programme is silently reduced to v1.
+
 ## Additional implemented seams
 
 The same model also checks three small pieces of the production application. The browser also exercises the specific Arrange and Practice cases below; the scope remains narrower than full coverage of either work area.
