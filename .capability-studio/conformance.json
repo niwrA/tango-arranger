@@ -53,7 +53,7 @@
       "level": "browser-with-local-fixture",
       "test": "tests/offline-setlist-browser.mjs",
       "journey": "tango.browseOfflineRevisions",
-      "limit": "Verified v1 saved revisions, exact reimport in real IndexedDB and a disconnected Perform entry in an already-loaded tab; not cold offline launch, mixed archives or audio."
+      "limit": "Verified v1 revisions and exact reimport in IndexedDB; disconnected Perform preserves edits within the run but reopens the original in a new run. Not cold launch, mixed archives or audio."
     },
     "tango.recoverProgrammeSave": {
       "level": "browser-with-mock",

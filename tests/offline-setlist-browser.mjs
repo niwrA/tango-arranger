@@ -91,9 +91,25 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  assert.equal(await page.evaluate(()=>navigator.onLine),false);
  await nav.getByText('Offline rehearsal · 1/3').waitFor();
  await scoreTitle.getByText('Mariposita',{exact:true}).waitFor();
+ const playback=page.getByRole('group',{name:'Arrangement playback'});
+ const speedSummary=playback.locator('.playback-speed-summary');
+ const tempo=playback.getByRole('spinbutton',{name:'Song tempo in beats per minute'});
+ async function inspectTempo(expected){
+  if(!await tempo.isVisible())await speedSummary.click();
+  await tempo.waitFor();
+  assert.equal(await tempo.inputValue(),String(expected));
+ }
+ await inspectTempo(124);
+ await tempo.fill('101');
+ await tempo.press('Tab');
+ await inspectTempo(101);
+ await speedSummary.click();
  await nav.getByRole('button',{name:'Next setlist song'}).click();
  await nav.getByText('Offline rehearsal · 2/3').waitFor();
  await scoreTitle.getByText('Mariposita',{exact:true}).waitFor();
+ // A repeated publication keeps the working copy within this rehearsal.
+ await inspectTempo(101);
+ await speedSummary.click();
  await nav.getByRole('button',{name:'Next setlist song'}).click();
  await nav.getByText('Offline rehearsal · 3/3').waitFor();
  await scoreTitle.getByText('Tigre Viejo',{exact:true}).waitFor();
@@ -101,10 +117,22 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  await nav.getByRole('button',{name:'Previous setlist song'}).click();
  await nav.getByText('Offline rehearsal · 2/3').waitFor();
  await scoreTitle.getByText('Mariposita',{exact:true}).waitFor();
+ await inspectTempo(101);
+ await speedSummary.click();
+ await nav.getByRole('button',{name:'Exit setlist'}).click();
+ await nav.waitFor({state:'hidden'});
+ const home=page.getByRole('button',{name:'Tango Arranger home',exact:true});
+ await home.click();
+ await openOffline();
+ // A new run starts from the published bytes, not the previously edited copy.
+ await rows.first().getByRole('button',{name:'Perform setlist'}).click();
+ await nav.getByText('Offline rehearsal · 1/3').waitFor();
+ await inspectTempo(124);
+ await speedSummary.click();
  await nav.getByRole('button',{name:'Exit setlist'}).click();
  await nav.waitFor({state:'hidden'});
  await context.setOffline(false);
- await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
+ await home.click();
  await openOffline();
  await panel.getByText('Offline rehearsal',{exact:true}).first().waitFor();
  assert.equal(await panel.getByText(/Revision 2 · 3 songs/).count(),1);

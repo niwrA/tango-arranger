@@ -31,7 +31,7 @@ function remove(set:OfflineSetlistSummary){if(window.confirm('Remove this offlin
 <template>
  <section class="editor offline-setlists" aria-labelledby="offline-setlists-title">
   <h2 id="offline-setlists-title">Offline setlists</h2>
-  <p>Import a band setlist archive to keep its published arrangements on this device. Opening a setlist creates independent editable local song copies as needed. The imported originals remain unchanged.</p>
+  <p>Each new Practice or Perform run starts from the saved archive and creates editable copies in My songs as needed. Edits do not change the archive.</p>
   <p>Open Tango Arranger while connected before going offline. Keep the app open to use your saved setlists without a connection.</p>
   <input ref="picker" hidden type="file" accept=".zip,application/zip" @change="importFile"/>
   <button type="button" class="secondary" :disabled="busy||disabled" @click="picker?.click()">Import setlist archive</button>
