@@ -125,7 +125,7 @@ function harness(){
   requestAnimationFrame:callback=>{frames.set(++frameId,callback);return frameId;},
   cancelAnimationFrame:id=>frames.delete(id),
   navigator:{mediaDevices:{getUserMedia:()=>{permissionCalls++;return permissions.length?permissions.shift():Promise.resolve(makeStream());}}}};
- for(const [name,value] of Object.entries({playing:false,playbackOrigin:null,audioStatus:'',noteLoopPlaying:false,
+ for(const [name,value] of Object.entries({playing:false,playbackOrigin:null,audioStatus:'',performancePlaybackError:'',noteLoopPlaying:false,
   noteLoopBeat:-1,rhythmLoopPlaying:false,rhythmLoopBeat:-1}))ctx[name]=ref(value);
  function makeStream(){
   const track={stopped:false,stop(){this.stopped=true;}};

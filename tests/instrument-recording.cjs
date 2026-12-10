@@ -114,7 +114,7 @@ function harness(){
   auditionPitch:async()=>{},clearInterval(){},performanceTicker:null,noteLoopSession:0,rhythmLoopSession:0,
   synth:null,loopSynth:null,rhythmLoopSynth:null,instrumentSynths:new Map(),samplePlayers:new Map(),
   hit:null,document:{elementFromPoint:()=>({closest:()=>ctx.hit})}};
- for(const [name,value] of Object.entries({playing:false,playbackOrigin:null,audioStatus:'',noteLoopPlaying:false,
+ for(const [name,value] of Object.entries({playing:false,playbackOrigin:null,audioStatus:'',performancePlaybackError:'',noteLoopPlaying:false,
   noteLoopBeat:-1,rhythmLoopPlaying:false,rhythmLoopBeat:-1}))ctx[name]=ref(value);
  vm.runInNewContext(code,ctx,{filename:'App.instrument-recording-test.js'});
  const api=ctx.module.exports,state=api.state;
