@@ -129,3 +129,54 @@ test('Linked journey expectations agree with independently executed implementati
  }
  assert.ok(compared>0,'Expected at least one actual implementation comparison');
 });
+
+test('Feature catalogue and role journeys are independent connected views',()=>{
+ const features=new Map(model.features.map(f=>[f.id,f]));
+ const caps=new Set(model.capabilities.map(c=>c.id));
+ const contexts=new Set(model.domainModel.contexts.map(c=>c.id));
+ const roles=new Set(model.roles.map(r=>r.id));
+ const owners=new Map(model.domainModel.ownership.filter(o=>o.collection==='capabilities').map(o=>[o.definitionId,o.contextId]));
+ assert.equal(features.size,model.features.length);
+ for(const f of features.values()){
+  assert.ok(contexts.has(f.contextId),f.id);
+  assert.ok(f.capabilityIds.length,f.id);
+  assert.equal(new Set(f.capabilityIds).size,f.capabilityIds.length,f.id);
+  assert.ok(f.capabilityIds.some(id=>owners.get(id)===f.contextId),f.id);
+  for(const id of f.capabilityIds)assert.ok(caps.has(id),id);
+ }
+ for(const j of model.journeys){
+  assert.ok(j.roleIds.every(id=>roles.has(id)),j.id);
+  for(const step of j.steps)for(const id of step.featureIds??[])
+   assert.ok(features.get(id)?.capabilityIds.includes(step.capability),j.id+' / '+step.id+' / '+id);
+ }
+ const goal=model.journeys.find(j=>j.id==='tango.prepareConcertPiece');
+ assert.equal(goal.kind,'goal');
+ assert.deepEqual(goal.roleIds,['musician']);
+ const goalContexts=new Set(goal.steps.flatMap(step=>step.featureIds.map(id=>features.get(id).contextId)));
+ assert.deepEqual(goalContexts,new Set(['tango.bandProgrammes','tango.practiceCoaching']));
+ const atomic=model.journeys.find(j=>j.id==='tango.readPracticeDetectionScore');
+ assert.equal(atomic.kind,'task');
+ assert.ok(atomic.scenarios.length);
+});
+
+test('Concert rehearsal model replays programme rows against the actual independent planner',()=>{
+ const journey=model.journeys.find(j=>j.id==='tango.prepareConcertPiece');
+ for(const scenario of journey.scenarios){
+  const {programme,available,occurrence}=scenario.external;
+  const fixture=scenario.fixtures.findConcertSetlist;
+  assert.deepEqual(fixture.input,{programme,available},scenario.name);
+  const review={rows:planProgrammeReview(programme.entries,available.ids)};
+  assert.deepEqual(review,fixture.output,scenario.name);
+  const row=review.rows.find(row=>row.id===occurrence.occurrenceId);
+  const open=scenario.expected.chooseExactPiece.output.piece;
+  if(open.status==='exact'){
+   assert.equal(open.publicationId,row.publicationId);
+   assert.equal(row.action,'open-snapshot');
+   assert.deepEqual(scenario.external.verification,{publicationId:row.publicationId,verdict:'verified'});
+  }else{
+   for(const id of ['findMyPart','tryNotes','playAlongSlower','compareEarlier'])
+    assert.equal(scenario.expected[id].state,'excluded',scenario.name+' / '+id);
+   if(row.action==='open-snapshot')assert.notEqual(scenario.external.verification.publicationId,row.publicationId);
+  }
+ }
+});
