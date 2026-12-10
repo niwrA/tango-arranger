@@ -1,3 +1,4 @@
+import type {RevisionRef} from './domain/musicCatalogue';
 import {readonly,ref,shallowRef} from 'vue';
 import {backendStatusUrl} from './backendAvailability';
 import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type BandCommand,type BandDownload,type CloudCopyOperation,type CloudSession,type CloudComposition} from './cloudClient';
@@ -125,6 +126,8 @@ async function finishSignIn(value:CloudSession){
 }
 export const cloudAccount={
  configured:!!client,codePending:readonly(codePending),sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),canInviteUser:readonly(canInviteUser),
+ musicCatalogue(signal?:AbortSignal){return withSession((c,s)=>c.musicCatalogue(s,signal));},
+ downloadVariantRevision(reference:RevisionRef,signal?:AbortSignal){return withSession((c,s)=>c.downloadVariantRevision(s,reference,signal));},
  bandCommand(command:BandCommand,signal?:AbortSignal){return withSession((c,s)=>c.bandCommand(s,command,signal));},
  downloadBandSong(song:BandDownload,signal?:AbortSignal){return withSession((c,s)=>c.downloadBandSong(s,song,signal));},pending:readonly(pending),expiresAt:readonly(expiresAt),message:readonly(message),library:readonly(library),pendingCopyTitle:readonly(pendingCopyTitle),
  saveCopy(title:string,createBytes:()=>Promise<Blob>){return run(async()=>{
