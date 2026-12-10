@@ -166,7 +166,7 @@ test('Concert rehearsal model replays programme rows against the actual independ
   const fixture=scenario.fixtures.findConcertSetlist;
   assert.deepEqual(fixture.input,{programme,available},scenario.name);
   const review={rows:planProgrammeReview(programme.entries,available.ids)};
-  assert.deepEqual(review,fixture.output,scenario.name);
+  assert.deepEqual(review,fixture.output.review,scenario.name);
   const row=review.rows.find(row=>row.id===occurrence.occurrenceId);
   const open=scenario.expected.chooseExactPiece.output.piece;
   if(open.status==='exact'){
