@@ -31,3 +31,29 @@ export function classifyProgrammeEntry(entry:ProgrammeEntryRequirement):EntryPla
   case 'piece':return entry.publication!==null?{mode:'score',requiresSnapshot:true}:{mode:'instructions',requiresSnapshot:false};
  }
 }
+
+export type PublishedOccurrence = {
+ id:string;
+ kind:ProgrammeEntryRequirement['kind'];
+ publicationId:string|null;
+};
+export type ProgrammeReviewRow = EntryPlan & {
+ id:string;
+ action:'open-snapshot'|'unavailable'|'none';
+ publicationId:string|null;
+};
+
+/** Plan the member's read-only programme review. Identity comes from the
+ * occurrence, not the title or the newest publication. A listed snapshot is
+ * only a candidate: the download must independently authorize and verify it. */
+export function planProgrammeReview(
+ entries:readonly PublishedOccurrence[],
+ availablePublicationIds:readonly string[],
+):ProgrammeReviewRow[] {
+ const available=new Set(availablePublicationIds);
+ return entries.map(({id,kind,publicationId})=>{
+  const plan=classifyProgrammeEntry({kind,publication:publicationId===null?null:{}});
+  if(publicationId===null||!plan.requiresSnapshot)return {id,...plan,action:'none',publicationId:null};
+  return {id,...plan,action:available.has(publicationId)?'open-snapshot':'unavailable',publicationId};
+ });
+}

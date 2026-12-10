@@ -5,6 +5,10 @@ import {after,before,test} from 'node:test';
 import {chromium} from 'playwright';
 import {preview} from 'vite';
 
+const model=JSON.parse(await readFile(new URL('../.capability-studio/workspace.json',import.meta.url),'utf8'));
+const oneMatched=model.journeys.find(journey=>journey.id==='tango.readPracticeDetectionScore')
+ .scenarios.find(scenario=>scenario.name==='One expected note matched').expected.evaluate.output.result;
+
 let server,browser,origin;
 before(async()=>{
  server=await preview({preview:{host:'127.0.0.1',port:0,strictPort:true}});
@@ -179,9 +183,14 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  const review=page.getByRole('region',{name:'Feedback from your last recording',exact:true});
  await review.getByRole('heading',{name:'Review take'}).waitFor();
  const scorecard=review.getByRole('region',{name:'Practice score',exact:true});
- await scorecard.getByText('100%',{exact:true}).waitFor();
+ await scorecard.getByText(oneMatched.percent+'%',{exact:true}).waitFor();
+ await scorecard.getByRole('heading',{name:oneMatched.matched+' of '+oneMatched.expected+' expected pitches matched'}).waitFor();
  const categories=scorecard.getByRole('list',{name:'Detection counts',exact:true});
  assert.equal(await categories.getByRole('listitem').count(),5);
+ for(const [key,label] of Object.entries({matched:'Pitch matched',wrong:'Wrong pitch',missed:'No detection',unresolved:'Repeat unresolved',extra:'Extra detection'})){
+  const item=categories.getByRole('listitem').filter({hasText:label});
+  assert.equal(await item.locator('strong').innerText(),String(oneMatched[key]));
+ }
  await scorecard.getByText('Personal best set',{exact:true}).waitFor();
  await review.getByText('Reference: Tango sounding lengths.',{exact:false}).waitFor();
  const reference=review.getByRole('button',{name:/expected G4/});

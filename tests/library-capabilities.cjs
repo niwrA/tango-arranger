@@ -3,11 +3,54 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {test}=require('node:test');
 const {createDomainLoader}=require('./load-domain.cjs');
-const {assessRosterCoverage,classifyProgrammeEntry}=createDomainLoader()('src/domain/libraryCapabilities.ts');
+const load=createDomainLoader();
+const {assessRosterCoverage,classifyProgrammeEntry,planProgrammeReview}=load('src/domain/libraryCapabilities.ts');
+const {verifyArrangementReshape,ArrangementReshapeRejection}=load('src/arrangementEditSafety.ts');
+const {orderSavedOfflineRevisions}=load('src/domain/offlineArchiveCapabilities.ts');
+const {programmeSaveRecovery}=load('src/domain/programmeSaveRecovery.ts');
+const {practiceScore}=load('src/practiceScore.ts');
+const {arrangementPlaybackWindow,arrangementCountInEnd}=load('src/arrangementPlayback.ts');
 const model=JSON.parse(fs.readFileSync(path.join(__dirname,'../.capability-studio/workspace.json'),'utf8'));
 const adapters={
  'tango.assessRosterCoverage':({required,available})=>({coverage:assessRosterCoverage(required,available)}),
- 'tango.classifyProgrammeEntry':({entry})=>({plan:classifyProgrammeEntry(entry)})
+ 'tango.classifyProgrammeEntry':({entry})=>({plan:classifyProgrammeEntry(entry)}),
+ 'tango.planProgrammeReview':({programme,available})=>({review:{rows:planProgrammeReview(programme.entries,available.ids)}}),
+ 'tango.orderSavedOfflineRevisions':({catalogue})=>({order:{archiveIds:orderSavedOfflineRevisions(catalogue.copies.map(copy=>({
+  id:copy.archiveId,manifest:{bandId:copy.bandId,setlistId:copy.programmeId,revision:copy.revision},importedAt:copy.firstSavedAt
+ }))).map(copy=>copy.id)}}),
+ 'tango.recoverProgrammeSave':({evidence})=>({result:programmeSaveRecovery(evidence.kind)}),
+ 'tango.checkArrangementReshape':({request})=>{
+  const {part,measureIndex,meterBeats,operation,protected:protectedBar,notes}=request;
+  const score={[part]:notes.map(({tieContinuation,...note})=>({...note,xmlTieContinuation:tieContinuation}))};
+  const project={beats:meterBeats,protectedBars:{[part+':'+measureIndex]:protectedBar}};
+  try{
+   verifyArrangementReshape(project,score,[part],[measureIndex,measureIndex],operation);
+   return {result:{outcome:'eligible',part,measureIndex}};
+  }catch(error){
+   if(!(error instanceof ArrangementReshapeRejection))throw error;
+   return {result:{outcome:error.reason,part:error.part,measureIndex:error.measureIndex}};
+  }
+ },
+ 'tango.scorePracticeDetections':({request})=>{
+  // The recorder's classification is the input, not an outcome recomputed in
+  // this adapter. Time and duration are immaterial to this scoring contract.
+  const rows=request.detections.map((kind,index)=>{
+   const target={pitch:60,startBeat:index,durationBeats:1};
+   const played={...target,pitch:kind==='wrong'?61:60};
+   if(kind==='extra')return {kind,played};
+   if(kind==='missed')return {kind,target};
+   if(kind==='unresolved-repeat')return {kind,target,played};
+   if(kind==='matched'||kind==='wrong')return {kind:'matched',target,played,pitchMatches:kind==='matched'};
+   throw Error('Unknown detection '+kind);
+  });
+  return {result:practiceScore(rows)};
+ },
+ 'tango.resolveScorePlaybackStart':({request})=>{
+  const {totalMeasures,meterBeats,bpm,measureIndex,pickupBeats,withCountIn,firstAttackBeat}=request;
+  const window=arrangementPlaybackWindow(totalMeasures,meterBeats,bpm,measureIndex,pickupBeats,withCountIn);
+  return {result:{measureIndex:window.startMeasure,scoreStartBeat:window.startBeat,transportStartBeat:window.transportStartBeat,
+   countInBeats:window.countInBeats,countInEndBeat:arrangementCountInEnd(window,meterBeats,firstAttackBeat)}};
+ }
 };
 test('Portable capability and journey references resolve',()=>{
  const terms=new Set(model.terms.map(t=>t.id)),caps=new Map(model.capabilities.map(c=>[c.id,c]));
@@ -28,15 +71,61 @@ test('Portable capability and journey references resolve',()=>{
  }
  for(const application of model.applications)for(const id of application.journeys)assert.ok(model.journeys.some(j=>j.id===id),id);
 });
+function freeze(value){if(value!==null&&typeof value==='object'){for(const nested of Object.values(value))freeze(nested);Object.freeze(value);}}
 for(const [id,run] of Object.entries(adapters)){
  const definition=model.capabilities.find(c=>c.id===id);
  assert.ok(definition?.scenarios.length,id);
  for(const scenario of definition.scenarios)test(id+' — '+scenario.name,()=>{
   const before=JSON.stringify(scenario.input);
+  freeze(scenario.input);
   assert.deepEqual(run(scenario.input),scenario.expected);
   assert.equal(JSON.stringify(scenario.input),before,'Pure capability must not mutate inputs');
  });
 }
 test('Roster comparison does not imply matching by family or number',()=>{
  assert.deepEqual(assessRosterCoverage({partIds:['Violin I']},{partIds:['Violin II']}),{status:'missing',missingPartIds:['Violin I'],unusedPartIds:['Violin II']});
+});
+
+test('Each model capability has an explicit conformance level and valid evidence paths',()=>{
+ const root=path.join(__dirname,'..');
+ const evidence=JSON.parse(fs.readFileSync(path.join(root,'.capability-studio/conformance.json'),'utf8'));
+ assert.equal(evidence.version,1);
+ assert.deepEqual(Object.keys(evidence.capabilities).sort(),model.capabilities.map(x=>x.id).sort());
+ for(const [id,entry] of Object.entries(evidence.capabilities)){
+  assert.ok(['implementation','browser-with-mock','browser-with-local-fixture','partial','not-implemented'].includes(entry.level),id);
+  assert.ok(entry.limit,id);
+  if(entry.level==='not-implemented'){assert.ok(!entry.test,id);continue;}
+  assert.match(entry.test,/^tests\/[\w-]+\.(?:cjs|mjs)$/);
+  assert.ok(fs.existsSync(path.join(root,entry.test)),entry.test);
+  if(entry.level==='implementation'||entry.level.startsWith('browser-with-'))assert.ok(adapters[id],id);
+  if(entry.level.startsWith('browser-with-')){
+   const journey=model.journeys.find(x=>x.id===entry.journey);
+   assert.ok(journey?.steps.some(step=>step.capability===id),id);
+   assert.ok(journey.scenarios?.length,id);
+  }
+ }
+});
+
+test('Linked journey expectations agree with independently executed implementation steps',()=>{
+ let compared=0;
+ for(const journey of model.journeys){
+  // The full Studio engine owns conditional and multi-step reference simulation.
+  if(journey.steps.length!==1)continue;
+  const [step]=journey.steps,run=adapters[step.capability];
+  if(!run)continue;
+  assert.ok(journey.scenarios?.length,journey.id);
+  for(const scenario of journey.scenarios){
+   const input=Object.fromEntries(Object.entries(step.bindings).map(([name,binding])=>{
+    assert.equal(binding.from,'external',journey.id);
+    assert.ok(Object.hasOwn(scenario.external,binding.key),journey.id+': '+binding.key);
+    return [name,scenario.external[binding.key]];
+   }));
+   const expectation=scenario.expected?.[step.id];
+   assert.equal(expectation?.state,'simulated',journey.id);
+   freeze(input);
+   assert.deepEqual(run(input),expectation.output,journey.id+' — '+scenario.name);
+   compared++;
+  }
+ }
+ assert.ok(compared>0,'Expected at least one actual implementation comparison');
 });

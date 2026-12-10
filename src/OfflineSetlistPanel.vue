@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import {onMounted,ref,watch} from 'vue';
+import {computed,onMounted,ref,watch} from 'vue';
 import {importOfflineSetlist,saveOfflineSetlist,listOfflineSetlists,readOfflineSetlist,removeOfflineSetlist,type OfflineSetlist,type OfflineSetlistSummary} from './offlineSetlists';
 const props=defineProps<{disabled?:boolean;revision?:number}>();
 const emit=defineEmits<{open:[set:OfflineSetlist,activity:'practice'|'perform']}>();
 const sets=ref<OfflineSetlistSummary[]>([]),busy=ref(false),notice=ref('');
 const picker=ref<HTMLInputElement|null>(null);
+const versionKey=(set:OfflineSetlistSummary)=>[set.manifest.bandId,set.manifest.setlistId,set.manifest.revision].join(':');
+const savedCopiesByRevision=computed(()=>{
+ const counts=new Map<string,number>();
+ for(const set of sets.value){const key=versionKey(set);counts.set(key,(counts.get(key)??0)+1);}
+ return counts;
+});
 async function refresh(){sets.value=await listOfflineSetlists();}
 async function run(action:()=>Promise<void>){
  if(busy.value||props.disabled)return;
@@ -17,7 +23,7 @@ watch(()=>props.revision,refreshFromStorage);
 function importFile(event:Event){
  const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';
  if(!file)return;
- void run(async()=>{const set=await importOfflineSetlist(file);await saveOfflineSetlist(set);await refresh();notice.value='Verified setlist saved on this device. No account or network is needed to open it.';});
+ void run(async()=>{const set=await importOfflineSetlist(file);const added=await saveOfflineSetlist(set);await refresh();notice.value=added?'Verified setlist saved on this device. You can open it without signing in once Tango Arranger is running.':'Setlist already saved on this device.';});
 }
 function open(id:string,activity:'practice'|'perform'){void run(async()=>{const set=await readOfflineSetlist(id);if(!set)throw Error('Setlist is no longer available.');emit('open',set,activity);});}
 function remove(set:OfflineSetlistSummary){if(window.confirm('Remove this offline setlist? Previously opened local song copies will remain.'))void run(async()=>{await removeOfflineSetlist(set.id);await refresh();});}
@@ -25,11 +31,12 @@ function remove(set:OfflineSetlistSummary){if(window.confirm('Remove this offlin
 <template>
  <section class="editor offline-setlists" aria-labelledby="offline-setlists-title">
   <h2 id="offline-setlists-title">Offline setlists</h2>
-  <p>Import a band setlist archive to keep its published arrangements on this device. Opening a setlist creates independent editable local song copies as needed. The imported originals remain unchanged.</p>
+  <p>Each new Practice or Perform run starts from the saved archive and creates editable copies in My songs as needed. Edits do not change the archive.</p>
+  <p>Open Tango Arranger while connected before going offline. Keep the app open to use your saved setlists without a connection. If you need sound, try playback while connected first.</p>
   <input ref="picker" hidden type="file" accept=".zip,application/zip" @change="importFile"/>
   <button type="button" class="secondary" :disabled="busy||disabled" @click="picker?.click()">Import setlist archive</button>
   <div v-for="set in sets" :key="set.id" class="home-song-row">
-   <div><strong>{{set.manifest.name}}</strong><small>Revision {{set.manifest.revision}} · {{set.manifest.songs.length}} songs · {{new Date(set.importedAt).toLocaleDateString()}}</small></div>
+   <div><strong>{{set.manifest.name}}</strong><small>Revision {{set.manifest.revision}} · {{set.manifest.songs.length}} songs · {{new Date(set.importedAt).toLocaleDateString()}}</small><small v-if="(savedCopiesByRevision.get(versionKey(set))??0)>1">Different saved copy · {{set.id.slice(0,12)}}</small></div>
    <div class="home-actions">
     <button type="button" class="secondary" :disabled="busy||disabled" @click="open(set.id,'practice')">Practice setlist</button>
     <button type="button" class="secondary" :disabled="busy||disabled" @click="open(set.id,'perform')">Perform setlist</button>

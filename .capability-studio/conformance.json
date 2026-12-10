@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "capabilities": {
+    "tango.assessRosterCoverage": {
+      "level": "implementation",
+      "test": "tests/library-capabilities.cjs",
+      "limit": "Pure exact-part comparison only. Roster selection is not wired into the Library."
+    },
+    "tango.classifyProgrammeEntry": {
+      "level": "implementation",
+      "test": "tests/library-capabilities.cjs",
+      "limit": "Classifies valid inputs; does not determine authorisation or playback."
+    },
+    "tango.planProgrammeReview": {
+      "level": "browser-with-mock",
+      "test": "tests/cloud-band-browser.mjs",
+      "journey": "tango.reviewPublishedProgramme",
+      "limit": "The real Vue flow uses synthetic backend responses. No claim about Azure or stored variant lineage."
+    },
+    "tango.commitVariantRevision": {
+      "level": "not-implemented",
+      "limit": "Immutable arrangement variant revisions and conflict outcomes are not implemented."
+    },
+    "tango.publishArrangementRevision": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Verified snapshot-copy and exact revision selection through a mocked backend, not the future canonical variant contract."
+    },
+    "tango.prepareProgrammeOffline": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Legacy score-only archive is exercised across sign-out and offline use; mixed programmes are deliberately not truncated or exported."
+    },
+    "tango.checkArrangementReshape": {
+      "level": "browser-with-local-fixture",
+      "test": "tests/note-expression-actions-browser.mjs",
+      "journey": "tango.reviewArrangementReshape",
+      "limit": "Real preflight and editor refusal with an unchanged exported written score; not all Arrangement operations."
+    },
+    "tango.scorePracticeDetections": {
+      "level": "browser-with-local-fixture",
+      "test": "tests/tutor-microphone-recording-browser.mjs",
+      "journey": "tango.readPracticeDetectionScore",
+      "limit": "Real UI with a synthetic one-note microphone take; not physical performance or general detection accuracy."
+    },
+    "tango.resolveScorePlaybackStart": {
+      "level": "browser-with-local-fixture",
+      "test": "tests/offline-setlist-browser.mjs",
+      "journey": "tango.startScoredPerformance",
+      "limit": "Independent transport calculation plus real visual count-in and pickup transitions. Not saved band timing, audible output or device latency."
+    },
+    "tango.orderSavedOfflineRevisions": {
+      "level": "browser-with-local-fixture",
+      "test": "tests/offline-setlist-browser.mjs",
+      "journey": "tango.browseOfflineRevisions",
+      "limit": "Verified v1 revisions and exact reimport in IndexedDB; disconnected Perform preserves edits within the run but reopens the original in a new run. Reports first-use audio failure, and offline transport starts after an online warm-up. Not cold launch, mixed archives or physical audio."
+    },
+    "tango.recoverProgrammeSave": {
+      "level": "browser-with-mock",
+      "test": "tests/cloud-band-browser.mjs",
+      "journey": "tango.recoverProgrammeSave",
+      "limit": "Synthetic two-revision refusal and lost acknowledgment in the real client; does not establish remote atomicity."
+    }
+  }
+}

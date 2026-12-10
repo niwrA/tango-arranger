@@ -704,6 +704,555 @@
       },
       "synonyms": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.PublishedOccurrenceSequence",
+      "name": "PublishedOccurrenceSequence",
+      "description": "Ordered saved occurrences with optional band snapshot identities. No canonical work or variant lineage is implied.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "enum": [
+                    "piece",
+                    "intermission",
+                    "announcement"
+                  ]
+                },
+                "publicationId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "publicationId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.AvailablePublicationIds",
+      "name": "AvailablePublicationIds",
+      "description": "Exact published snapshot identities currently known in the selected band. Listing is not download authorization.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ProgrammeReviewRows",
+      "name": "ProgrammeReviewRows",
+      "description": "One ordered decision per occurrence, retaining its exact identity and eligible action.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "mode": {
+                  "enum": [
+                    "score",
+                    "instructions",
+                    "break",
+                    "announcement"
+                  ]
+                },
+                "requiresSnapshot": {
+                  "type": "boolean"
+                },
+                "action": {
+                  "enum": [
+                    "open-snapshot",
+                    "unavailable",
+                    "none"
+                  ]
+                },
+                "publicationId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "mode",
+                "requiresSnapshot",
+                "action",
+                "publicationId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ArrangementReshapeRequest",
+      "name": "ArrangementReshapeRequest",
+      "description": "Written notes and protected measures for one part. Measure indices are zero-based; note times are absolute beats.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "minLength": 1
+          },
+          "measureIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "meterBeats": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "operation": {
+            "enum": [
+              "replace",
+              "rhythm"
+            ]
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number"
+                },
+                "duration": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "pitch": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "source": {
+                  "enum": [
+                    "generated",
+                    "manual",
+                    "imported"
+                  ]
+                },
+                "tieContinuation": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "start",
+                "duration",
+                "pitch",
+                "source",
+                "tieContinuation"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "part",
+          "measureIndex",
+          "meterBeats",
+          "operation",
+          "protected",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ArrangementReshapeEligibility",
+      "name": "ArrangementReshapeEligibility",
+      "description": "Preflight outcome, not a promise that an edit was applied.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "eligible",
+              "protected-material",
+              "crossing-sustain"
+            ]
+          },
+          "part": {
+            "type": "string",
+            "minLength": 1
+          },
+          "measureIndex": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "outcome",
+          "part",
+          "measureIndex"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticeDetectionSummaryRequest",
+      "name": "PracticeDetectionSummaryRequest",
+      "description": "Independent detected outcomes for a selected passage, before judging timing or intonation.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "detections": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "matched",
+                "wrong",
+                "missed",
+                "unresolved-repeat",
+                "extra"
+              ]
+            }
+          }
+        },
+        "required": [
+          "detections"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticeDetectionScore",
+      "name": "PracticeDetectionScore",
+      "description": "Percentage based only on detected and expected attacks; absent if there were no targets.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matched": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wrong": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unresolved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "extra": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expected": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "percent",
+          "matched",
+          "wrong",
+          "missed",
+          "unresolved",
+          "extra",
+          "expected"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ScorePlaybackStartRequest",
+      "name": "ScorePlaybackStartRequest",
+      "description": "Start position for one written score at constant base tempo. This does not read the musical cues on a saved band programme.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "totalMeasures": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "meterBeats": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "bpm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "measureIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pickupBeats": {
+            "type": "number",
+            "minimum": 0
+          },
+          "withCountIn": {
+            "type": "boolean"
+          },
+          "firstAttackBeat": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "totalMeasures",
+          "meterBeats",
+          "bpm",
+          "measureIndex",
+          "pickupBeats",
+          "withCountIn",
+          "firstAttackBeat"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ScorePlaybackStart",
+      "name": "ScorePlaybackStart",
+      "description": "Score position, preparatory length and elapsed beat at which count-in stops. Not a wall-clock/device latency measurement.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "measureIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scoreStartBeat": {
+            "type": "number"
+          },
+          "transportStartBeat": {
+            "type": "number"
+          },
+          "countInBeats": {
+            "type": "number"
+          },
+          "countInEndBeat": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "measureIndex",
+          "scoreStartBeat",
+          "transportStartBeat",
+          "countInBeats",
+          "countInEndBeat"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.OfflineRevisionCatalogue",
+      "name": "OfflineRevisionCatalogue",
+      "description": "Saved local archive choices only. Separate bands may reuse a programme name.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "copies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "archiveId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bandId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "programmeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "firstSavedAt": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "archiveId",
+                "bandId",
+                "programmeId",
+                "revision",
+                "firstSavedAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "copies"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.OfflineRevisionOrder",
+      "name": "OfflineRevisionOrder",
+      "description": "Suggested display order for distinct, locally stored archive choices.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "archiveIds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "archiveIds"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ProgrammeSaveEvidence",
+      "name": "ProgrammeSaveEvidence",
+      "description": "Information available after a save did not return success.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "stale-revision",
+              "unacknowledged"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ProgrammeSaveRecovery",
+      "name": "ProgrammeSaveRecovery",
+      "description": "Allowed next recovery choice. Neither choice applies or discards the original draft.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "enum": [
+              "review-or-save-copy",
+              "retry-same-operation"
+            ]
+          },
+          "retrySameOperation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "next",
+          "retrySameOperation"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
     }
   ],
   "capabilities": [
@@ -1148,6 +1697,814 @@
       "openQuestions": [
         "Define storage state ports, quota and atomic archive acceptance; mixed-programme preparation is not yet implemented."
       ]
+    },
+    {
+      "category": "Programme / Review",
+      "effects": "none",
+      "children": [],
+      "id": "tango.planProgrammeReview",
+      "name": "Plan the published programme review",
+      "description": "Give each saved occurrence its own review row and exact snapshot action when possible, without downloading or changing anything.",
+      "input": [
+        {
+          "name": "programme",
+          "type": "tango.PublishedOccurrenceSequence"
+        },
+        {
+          "name": "available",
+          "type": "tango.AvailablePublicationIds"
+        }
+      ],
+      "output": [
+        {
+          "name": "review",
+          "type": "tango.ProgrammeReviewRows"
+        }
+      ],
+      "status": "draft",
+      "criteria": [
+        "Preserve declared occurrence order and identities, including repeated uses of one publication.",
+        "Only a scored piece with its exact listed publication can offer a snapshot open. An unavailable pin is not a scoreless piece.",
+        "Never fetch a score, infer a substitute, or mutate the programme. An eventual open must independently authorize and verify the snapshot."
+      ],
+      "scenarios": [
+        {
+          "name": "Mixed rehearsal and exact snapshot",
+          "input": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "opening",
+                  "kind": "piece",
+                  "publicationId": "opening-published"
+                },
+                {
+                  "id": "reference-vals",
+                  "kind": "piece",
+                  "publicationId": null
+                },
+                {
+                  "id": "intermission",
+                  "kind": "intermission",
+                  "publicationId": null
+                },
+                {
+                  "id": "announcement",
+                  "kind": "announcement",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "opening-published",
+                "same-title-newer-publication"
+              ]
+            }
+          },
+          "expected": {
+            "review": {
+              "rows": [
+                {
+                  "id": "opening",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "open-snapshot",
+                  "publicationId": "opening-published"
+                },
+                {
+                  "id": "reference-vals",
+                  "mode": "instructions",
+                  "requiresSnapshot": false,
+                  "action": "none",
+                  "publicationId": null
+                },
+                {
+                  "id": "intermission",
+                  "mode": "break",
+                  "requiresSnapshot": false,
+                  "action": "none",
+                  "publicationId": null
+                },
+                {
+                  "id": "announcement",
+                  "mode": "announcement",
+                  "requiresSnapshot": false,
+                  "action": "none",
+                  "publicationId": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Missing pin never uses a replacement",
+          "input": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "pinned",
+                  "kind": "piece",
+                  "publicationId": "previous-revision"
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "same-title-newer-publication"
+              ]
+            }
+          },
+          "expected": {
+            "review": {
+              "rows": [
+                {
+                  "id": "pinned",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "unavailable",
+                  "publicationId": "previous-revision"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Repeated pieces remain separate occurrences",
+          "input": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "opening",
+                  "kind": "piece",
+                  "publicationId": "shared"
+                },
+                {
+                  "id": "encore",
+                  "kind": "piece",
+                  "publicationId": "shared"
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "shared"
+              ]
+            }
+          },
+          "expected": {
+            "review": {
+              "rows": [
+                {
+                  "id": "opening",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "open-snapshot",
+                  "publicationId": "shared"
+                },
+                {
+                  "id": "encore",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "open-snapshot",
+                  "publicationId": "shared"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Empty programme returns no review rows",
+          "input": {
+            "programme": {
+              "entries": []
+            },
+            "available": {
+              "ids": []
+            }
+          },
+          "expected": {
+            "review": {
+              "rows": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "tango.checkArrangementReshape",
+      "name": "Check written-material safety before reshaping",
+      "description": "Avoid erasing protected material or splitting a sustained written note.",
+      "category": "Arrangement / Editing",
+      "effects": "none",
+      "children": [],
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.ArrangementReshapeRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "result",
+          "type": "tango.ArrangementReshapeEligibility"
+        }
+      ],
+      "criteria": [
+        "A bulk replacement cannot touch protected, manually entered, or imported material.",
+        "A sounding note spanning the chosen bar boundary blocks a reshape.",
+        "Approval of this preflight does not mutate notes or override protection elsewhere."
+      ],
+      "scenarios": [
+        {
+          "name": "Generated notes entirely inside measure",
+          "input": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "replace",
+              "protected": false,
+              "notes": [
+                {
+                  "start": 4,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                },
+                {
+                  "start": 7,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                }
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "outcome": "eligible",
+              "part": "Violin I",
+              "measureIndex": 1
+            }
+          }
+        },
+        {
+          "name": "Manual attack is not regenerated",
+          "input": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "replace",
+              "protected": false,
+              "notes": [
+                {
+                  "start": 4,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "manual",
+                  "tieContinuation": false
+                }
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "outcome": "protected-material",
+              "part": "Violin I",
+              "measureIndex": 1
+            }
+          }
+        },
+        {
+          "name": "Protected empty measure is not regenerated",
+          "input": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "replace",
+              "protected": true,
+              "notes": []
+            }
+          },
+          "expected": {
+            "result": {
+              "outcome": "protected-material",
+              "part": "Violin I",
+              "measureIndex": 1
+            }
+          }
+        },
+        {
+          "name": "Sustain enters from the previous measure",
+          "input": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "rhythm",
+              "protected": false,
+              "notes": [
+                {
+                  "start": 3,
+                  "duration": 2,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                },
+                {
+                  "start": 5,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                }
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "outcome": "crossing-sustain",
+              "part": "Violin I",
+              "measureIndex": 1
+            }
+          }
+        },
+        {
+          "name": "Explicit tie into the next measure",
+          "input": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "rhythm",
+              "protected": false,
+              "notes": [
+                {
+                  "start": 7,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                },
+                {
+                  "start": 8,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": true
+                }
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "outcome": "crossing-sustain",
+              "part": "Violin I",
+              "measureIndex": 1
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.scorePracticeDetections",
+      "name": "Score detected practice notes",
+      "description": "Explain a take without conflating correctly detected attacks with timing, release or intonation.",
+      "category": "Practice / Feedback",
+      "effects": "none",
+      "children": [],
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.PracticeDetectionSummaryRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "result",
+          "type": "tango.PracticeDetectionScore"
+        }
+      ],
+      "criteria": [
+        "Each target and each extra detection adds one opportunity. Only correct detections earn credit.",
+        "Keep the five detection counts visible and use no percentage when no target exists."
+      ],
+      "scenarios": [
+        {
+          "name": "All five outcomes count",
+          "input": {
+            "request": {
+              "detections": [
+                "matched",
+                "wrong",
+                "missed",
+                "unresolved-repeat",
+                "extra"
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "percent": 20,
+              "matched": 1,
+              "wrong": 1,
+              "missed": 1,
+              "unresolved": 1,
+              "extra": 1,
+              "expected": 4
+            }
+          }
+        },
+        {
+          "name": "Extra detection reduces the score",
+          "input": {
+            "request": {
+              "detections": [
+                "matched",
+                "matched",
+                "extra"
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "percent": 67,
+              "matched": 2,
+              "wrong": 0,
+              "missed": 0,
+              "unresolved": 0,
+              "extra": 1,
+              "expected": 2
+            }
+          }
+        },
+        {
+          "name": "No target is not a zero score",
+          "input": {
+            "request": {
+              "detections": [
+                "extra"
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "percent": null,
+              "matched": 0,
+              "wrong": 0,
+              "missed": 0,
+              "unresolved": 0,
+              "extra": 1,
+              "expected": 0
+            }
+          }
+        },
+        {
+          "name": "No target matched earns zero",
+          "input": {
+            "request": {
+              "detections": [
+                "missed"
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "percent": 0,
+              "matched": 0,
+              "wrong": 0,
+              "missed": 1,
+              "unresolved": 0,
+              "extra": 0,
+              "expected": 1
+            }
+          }
+        },
+        {
+          "name": "One expected note matched",
+          "input": {
+            "request": {
+              "detections": [
+                "matched"
+              ]
+            }
+          },
+          "expected": {
+            "result": {
+              "percent": 100,
+              "matched": 1,
+              "wrong": 0,
+              "missed": 0,
+              "unresolved": 0,
+              "extra": 0,
+              "expected": 1
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.resolveScorePlaybackStart",
+      "name": "Resolve score start and count-in",
+      "description": "Give the musician a correct preparatory count without losing an upbeat.",
+      "category": "Performance / Transport",
+      "effects": "none",
+      "children": [],
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.ScorePlaybackStartRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "result",
+          "type": "tango.ScorePlaybackStart"
+        }
+      ],
+      "criteria": [
+        "The existing score transport uses one preparatory measure when enabled.",
+        "A pickup shifts the start to its written position. Count through pickup rests until its first attack without changing the score.",
+        "A later selected measure uses its own start and does not apply the song pickup."
+      ],
+      "scenarios": [
+        {
+          "name": "Pickup has half a beat of rest before its attack",
+          "input": {
+            "request": {
+              "totalMeasures": 4,
+              "meterBeats": 4,
+              "bpm": 120,
+              "measureIndex": 0,
+              "pickupBeats": 1,
+              "withCountIn": true,
+              "firstAttackBeat": 3.5
+            }
+          },
+          "expected": {
+            "result": {
+              "measureIndex": 0,
+              "scoreStartBeat": 3,
+              "transportStartBeat": -1,
+              "countInBeats": 4,
+              "countInEndBeat": 4.5
+            }
+          }
+        },
+        {
+          "name": "Selected measure ignores opening pickup",
+          "input": {
+            "request": {
+              "totalMeasures": 4,
+              "meterBeats": 4,
+              "bpm": 120,
+              "measureIndex": 2,
+              "pickupBeats": 1,
+              "withCountIn": true,
+              "firstAttackBeat": 8
+            }
+          },
+          "expected": {
+            "result": {
+              "measureIndex": 2,
+              "scoreStartBeat": 8,
+              "transportStartBeat": 4,
+              "countInBeats": 4,
+              "countInEndBeat": 4
+            }
+          }
+        },
+        {
+          "name": "Disabling count-in preserves the pickup",
+          "input": {
+            "request": {
+              "totalMeasures": 4,
+              "meterBeats": 4,
+              "bpm": 120,
+              "measureIndex": 0,
+              "pickupBeats": 1,
+              "withCountIn": false,
+              "firstAttackBeat": 3.5
+            }
+          },
+          "expected": {
+            "result": {
+              "measureIndex": 0,
+              "scoreStartBeat": 3,
+              "transportStartBeat": 3,
+              "countInBeats": 0,
+              "countInEndBeat": 0
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.orderSavedOfflineRevisions",
+      "name": "Order known offline revisions",
+      "description": "Browse locally saved versions without silently replacing or selecting one.",
+      "category": "Performance / Offline",
+      "effects": "none",
+      "children": [],
+      "input": [
+        {
+          "name": "catalogue",
+          "type": "tango.OfflineRevisionCatalogue"
+        }
+      ],
+      "output": [
+        {
+          "name": "order",
+          "type": "tango.OfflineRevisionOrder"
+        }
+      ],
+      "status": "draft",
+      "criteria": [
+        "Group by band and programme identity, not display title.",
+        "Within one programme show higher saved revisions before lower revisions regardless of import order.",
+        "Keep different contents with the same revision label separately selectable. This ordering makes no claim about the current cloud revision.",
+        "No writes and no automatic change to an open rehearsal."
+      ],
+      "scenarios": [
+        {
+          "name": "A historical import does not outrank a newer version",
+          "input": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "new",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "old",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 1,
+                  "firstSavedAt": 200
+                }
+              ]
+            }
+          },
+          "expected": {
+            "order": {
+              "archiveIds": [
+                "new",
+                "old"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Same revision contents remain distinct",
+          "input": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "older-copy",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "newer-copy",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 200
+                }
+              ]
+            }
+          },
+          "expected": {
+            "order": {
+              "archiveIds": [
+                "newer-copy",
+                "older-copy"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Recency orders independent programme groups",
+          "input": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "a-latest",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 7,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "b-one",
+                  "bandId": "band-b",
+                  "programmeId": "set-a",
+                  "revision": 1,
+                  "firstSavedAt": 300
+                },
+                {
+                  "archiveId": "a-earlier",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 4,
+                  "firstSavedAt": 190
+                }
+              ]
+            }
+          },
+          "expected": {
+            "order": {
+              "archiveIds": [
+                "b-one",
+                "a-latest",
+                "a-earlier"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Empty local catalogue",
+          "input": {
+            "catalogue": {
+              "copies": []
+            }
+          },
+          "expected": {
+            "order": {
+              "archiveIds": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "tango.recoverProgrammeSave",
+      "name": "Choose a safe programme save recovery",
+      "description": "Protect unsaved cues and avoid duplicate or stale writes.",
+      "category": "Performance / Programme",
+      "effects": "none",
+      "children": [],
+      "input": [
+        {
+          "name": "evidence",
+          "type": "tango.ProgrammeSaveEvidence"
+        }
+      ],
+      "output": [
+        {
+          "name": "result",
+          "type": "tango.ProgrammeSaveRecovery"
+        }
+      ],
+      "status": "draft",
+      "criteria": [
+        "For a definitive stale revision, retain the editable draft and require explicit review or a new saved copy. Never replace the newer revision or silently update the expected revision.",
+        "For an unacknowledged request, preserve the original operation identity and payload so a retry cannot create a duplicate publication.",
+        "Neither recovery choice performs a write independently of user intent."
+      ],
+      "scenarios": [
+        {
+          "name": "Another publisher committed a newer revision",
+          "input": {
+            "evidence": {
+              "kind": "stale-revision"
+            }
+          },
+          "expected": {
+            "result": {
+              "next": "review-or-save-copy",
+              "retrySameOperation": false
+            }
+          }
+        },
+        {
+          "name": "Reply was lost after a possible commit",
+          "input": {
+            "evidence": {
+              "kind": "unacknowledged"
+            }
+          },
+          "expected": {
+            "result": {
+              "next": "retry-same-operation",
+              "retrySameOperation": true
+            }
+          }
+        }
+      ]
     }
   ],
   "journeys": [
@@ -1587,6 +2944,969 @@
       ],
       "scenarios": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.reviewPublishedProgramme",
+      "name": "Review a published band programme",
+      "goal": "See the ordered programme and know exactly which written arrangements can be opened, without changing the saved setlist.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Performance / Programme",
+      "external": [
+        {
+          "name": "programme",
+          "type": "tango.PublishedOccurrenceSequence"
+        },
+        {
+          "name": "available",
+          "type": "tango.AvailablePublicationIds"
+        }
+      ],
+      "steps": [
+        {
+          "id": "review",
+          "capability": "tango.planProgrammeReview",
+          "bindings": {
+            "programme": {
+              "from": "external",
+              "key": "programme"
+            },
+            "available": {
+              "from": "external",
+              "key": "available"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "See programme order and distinguish score links, instructions, breaks and announcements.",
+        "A missing snapshot never falls back to another publication."
+      ],
+      "scenarios": [
+        {
+          "name": "Mixed rehearsal and exact snapshot",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "opening",
+                  "kind": "piece",
+                  "publicationId": "opening-published"
+                },
+                {
+                  "id": "reference-vals",
+                  "kind": "piece",
+                  "publicationId": null
+                },
+                {
+                  "id": "intermission",
+                  "kind": "intermission",
+                  "publicationId": null
+                },
+                {
+                  "id": "announcement",
+                  "kind": "announcement",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "opening-published",
+                "same-title-newer-publication"
+              ]
+            }
+          },
+          "expected": {
+            "review": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "opening",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "opening-published"
+                    },
+                    {
+                      "id": "reference-vals",
+                      "mode": "instructions",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    },
+                    {
+                      "id": "announcement",
+                      "mode": "announcement",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Missing pin never uses a replacement",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "pinned",
+                  "kind": "piece",
+                  "publicationId": "previous-revision"
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "same-title-newer-publication"
+              ]
+            }
+          },
+          "expected": {
+            "review": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "pinned",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "unavailable",
+                      "publicationId": "previous-revision"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Repeated pieces remain separate occurrences",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "opening",
+                  "kind": "piece",
+                  "publicationId": "shared"
+                },
+                {
+                  "id": "encore",
+                  "kind": "piece",
+                  "publicationId": "shared"
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "shared"
+              ]
+            }
+          },
+          "expected": {
+            "review": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "opening",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "shared"
+                    },
+                    {
+                      "id": "encore",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "shared"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Empty programme returns no review rows",
+          "external": {
+            "programme": {
+              "entries": []
+            },
+            "available": {
+              "ids": []
+            }
+          },
+          "expected": {
+            "review": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": []
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.reviewArrangementReshape",
+      "name": "Review a bulk arrangement edit",
+      "goal": "Avoid erasing protected material or splitting a sustained written note.",
+      "roleIds": [
+        "arranger"
+      ],
+      "category": "Arrangement / Editing",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.ArrangementReshapeRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "evaluate",
+          "capability": "tango.checkArrangementReshape",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "A bulk replacement cannot touch protected, manually entered, or imported material.",
+        "A sounding note spanning the chosen bar boundary blocks a reshape.",
+        "Approval of this preflight does not mutate notes or override protection elsewhere."
+      ],
+      "scenarios": [
+        {
+          "name": "Generated notes entirely inside measure",
+          "external": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "replace",
+              "protected": false,
+              "notes": [
+                {
+                  "start": 4,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                },
+                {
+                  "start": 7,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                }
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "outcome": "eligible",
+                  "part": "Violin I",
+                  "measureIndex": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Manual attack is not regenerated",
+          "external": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "replace",
+              "protected": false,
+              "notes": [
+                {
+                  "start": 4,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "manual",
+                  "tieContinuation": false
+                }
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "outcome": "protected-material",
+                  "part": "Violin I",
+                  "measureIndex": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Protected empty measure is not regenerated",
+          "external": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "replace",
+              "protected": true,
+              "notes": []
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "outcome": "protected-material",
+                  "part": "Violin I",
+                  "measureIndex": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Sustain enters from the previous measure",
+          "external": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "rhythm",
+              "protected": false,
+              "notes": [
+                {
+                  "start": 3,
+                  "duration": 2,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                },
+                {
+                  "start": 5,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                }
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "outcome": "crossing-sustain",
+                  "part": "Violin I",
+                  "measureIndex": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Explicit tie into the next measure",
+          "external": {
+            "request": {
+              "part": "Violin I",
+              "measureIndex": 1,
+              "meterBeats": 4,
+              "operation": "rhythm",
+              "protected": false,
+              "notes": [
+                {
+                  "start": 7,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": false
+                },
+                {
+                  "start": 8,
+                  "duration": 1,
+                  "pitch": 60,
+                  "source": "generated",
+                  "tieContinuation": true
+                }
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "outcome": "crossing-sustain",
+                  "part": "Violin I",
+                  "measureIndex": 1
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.readPracticeDetectionScore",
+      "name": "Review note detection after a practice take",
+      "goal": "Explain a take without conflating correctly detected attacks with timing, release or intonation.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Practice / Feedback",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.PracticeDetectionSummaryRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "evaluate",
+          "capability": "tango.scorePracticeDetections",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "Each target and each extra detection adds one opportunity. Only correct detections earn credit.",
+        "Keep the five detection counts visible and use no percentage when no target exists."
+      ],
+      "scenarios": [
+        {
+          "name": "All five outcomes count",
+          "external": {
+            "request": {
+              "detections": [
+                "matched",
+                "wrong",
+                "missed",
+                "unresolved-repeat",
+                "extra"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "percent": 20,
+                  "matched": 1,
+                  "wrong": 1,
+                  "missed": 1,
+                  "unresolved": 1,
+                  "extra": 1,
+                  "expected": 4
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Extra detection reduces the score",
+          "external": {
+            "request": {
+              "detections": [
+                "matched",
+                "matched",
+                "extra"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "percent": 67,
+                  "matched": 2,
+                  "wrong": 0,
+                  "missed": 0,
+                  "unresolved": 0,
+                  "extra": 1,
+                  "expected": 2
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No target is not a zero score",
+          "external": {
+            "request": {
+              "detections": [
+                "extra"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "percent": null,
+                  "matched": 0,
+                  "wrong": 0,
+                  "missed": 0,
+                  "unresolved": 0,
+                  "extra": 1,
+                  "expected": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No target matched earns zero",
+          "external": {
+            "request": {
+              "detections": [
+                "missed"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "percent": 0,
+                  "matched": 0,
+                  "wrong": 0,
+                  "missed": 1,
+                  "unresolved": 0,
+                  "extra": 0,
+                  "expected": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "One expected note matched",
+          "external": {
+            "request": {
+              "detections": [
+                "matched"
+              ]
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "percent": 100,
+                  "matched": 1,
+                  "wrong": 0,
+                  "missed": 0,
+                  "unresolved": 0,
+                  "extra": 0,
+                  "expected": 1
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.startScoredPerformance",
+      "name": "Start performance from a written score",
+      "goal": "Give the musician a correct preparatory count without losing an upbeat.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Performance / Transport",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.ScorePlaybackStartRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "evaluate",
+          "capability": "tango.resolveScorePlaybackStart",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "The existing score transport uses one preparatory measure when enabled.",
+        "A pickup shifts the start to its written position. Count through pickup rests until its first attack without changing the score.",
+        "A later selected measure uses its own start and does not apply the song pickup."
+      ],
+      "scenarios": [
+        {
+          "name": "Pickup has half a beat of rest before its attack",
+          "external": {
+            "request": {
+              "totalMeasures": 4,
+              "meterBeats": 4,
+              "bpm": 120,
+              "measureIndex": 0,
+              "pickupBeats": 1,
+              "withCountIn": true,
+              "firstAttackBeat": 3.5
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "measureIndex": 0,
+                  "scoreStartBeat": 3,
+                  "transportStartBeat": -1,
+                  "countInBeats": 4,
+                  "countInEndBeat": 4.5
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Selected measure ignores opening pickup",
+          "external": {
+            "request": {
+              "totalMeasures": 4,
+              "meterBeats": 4,
+              "bpm": 120,
+              "measureIndex": 2,
+              "pickupBeats": 1,
+              "withCountIn": true,
+              "firstAttackBeat": 8
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "measureIndex": 2,
+                  "scoreStartBeat": 8,
+                  "transportStartBeat": 4,
+                  "countInBeats": 4,
+                  "countInEndBeat": 4
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Disabling count-in preserves the pickup",
+          "external": {
+            "request": {
+              "totalMeasures": 4,
+              "meterBeats": 4,
+              "bpm": 120,
+              "measureIndex": 0,
+              "pickupBeats": 1,
+              "withCountIn": false,
+              "firstAttackBeat": 3.5
+            }
+          },
+          "expected": {
+            "evaluate": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "measureIndex": 0,
+                  "scoreStartBeat": 3,
+                  "transportStartBeat": 3,
+                  "countInBeats": 0,
+                  "countInEndBeat": 0
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.browseOfflineRevisions",
+      "name": "Choose a saved programme revision",
+      "goal": "Find the intended offline revision without replacing an earlier pin.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Performance / Offline",
+      "external": [
+        {
+          "name": "catalogue",
+          "type": "tango.OfflineRevisionCatalogue"
+        }
+      ],
+      "steps": [
+        {
+          "id": "rank",
+          "capability": "tango.orderSavedOfflineRevisions",
+          "bindings": {
+            "catalogue": {
+              "from": "external",
+              "key": "catalogue"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "Know the order of locally saved revisions without inferring cloud state."
+      ],
+      "scenarios": [
+        {
+          "name": "A historical import does not outrank a newer version",
+          "external": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "new",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "old",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 1,
+                  "firstSavedAt": 200
+                }
+              ]
+            }
+          },
+          "expected": {
+            "rank": {
+              "state": "simulated",
+              "output": {
+                "order": {
+                  "archiveIds": [
+                    "new",
+                    "old"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Same revision contents remain distinct",
+          "external": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "older-copy",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "newer-copy",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 2,
+                  "firstSavedAt": 200
+                }
+              ]
+            }
+          },
+          "expected": {
+            "rank": {
+              "state": "simulated",
+              "output": {
+                "order": {
+                  "archiveIds": [
+                    "newer-copy",
+                    "older-copy"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Recency orders independent programme groups",
+          "external": {
+            "catalogue": {
+              "copies": [
+                {
+                  "archiveId": "a-latest",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 7,
+                  "firstSavedAt": 100
+                },
+                {
+                  "archiveId": "b-one",
+                  "bandId": "band-b",
+                  "programmeId": "set-a",
+                  "revision": 1,
+                  "firstSavedAt": 300
+                },
+                {
+                  "archiveId": "a-earlier",
+                  "bandId": "band-a",
+                  "programmeId": "set-a",
+                  "revision": 4,
+                  "firstSavedAt": 190
+                }
+              ]
+            }
+          },
+          "expected": {
+            "rank": {
+              "state": "simulated",
+              "output": {
+                "order": {
+                  "archiveIds": [
+                    "b-one",
+                    "a-latest",
+                    "a-earlier"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Empty local catalogue",
+          "external": {
+            "catalogue": {
+              "copies": []
+            }
+          },
+          "expected": {
+            "rank": {
+              "state": "simulated",
+              "output": {
+                "order": {
+                  "archiveIds": []
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.recoverProgrammeSave",
+      "name": "Recover a programme draft after a save problem",
+      "goal": "Keep rehearsal instructions and avoid overwriting another publisher’s changes.",
+      "roleIds": [
+        "publisher"
+      ],
+      "category": "Performance / Programme",
+      "external": [
+        {
+          "name": "evidence",
+          "type": "tango.ProgrammeSaveEvidence"
+        }
+      ],
+      "steps": [
+        {
+          "id": "recover",
+          "capability": "tango.recoverProgrammeSave",
+          "bindings": {
+            "evidence": {
+              "from": "external",
+              "key": "evidence"
+            }
+          }
+        }
+      ],
+      "outcomes": [
+        "The draft is retained and the user is offered a safe recovery path."
+      ],
+      "scenarios": [
+        {
+          "name": "Another publisher committed a newer revision",
+          "external": {
+            "evidence": {
+              "kind": "stale-revision"
+            }
+          },
+          "expected": {
+            "recover": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "next": "review-or-save-copy",
+                  "retrySameOperation": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reply was lost after a possible commit",
+          "external": {
+            "evidence": {
+              "kind": "unacknowledged"
+            }
+          },
+          "expected": {
+            "recover": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "next": "retry-same-operation",
+                  "retrySameOperation": true
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
     }
   ],
   "profiles": [],
@@ -1609,11 +3929,47 @@
       "description": "Prepare and understand ordered musical programmes.",
       "journeys": [
         "tango.understandProgrammeEntry",
-        "tango.prepareProgramme"
+        "tango.prepareProgramme",
+        "tango.reviewPublishedProgramme",
+        "tango.browseOfflineRevisions",
+        "tango.recoverProgrammeSave"
       ],
       "profiles": [],
       "experience": "Retain performance instructions and exact resources regardless of whether a piece has a score.",
       "status": "draft"
+    },
+    {
+      "id": "tango.arrange",
+      "name": "Arrange",
+      "description": "Write or revise musical material.",
+      "journeys": [
+        "tango.reviewArrangementReshape"
+      ],
+      "profiles": [],
+      "status": "draft",
+      "experience": "Write or revise musical material."
+    },
+    {
+      "id": "tango.practice",
+      "name": "Practice",
+      "description": "Rehearse a written part with feedback.",
+      "journeys": [
+        "tango.readPracticeDetectionScore"
+      ],
+      "profiles": [],
+      "status": "draft",
+      "experience": "Rehearse a written part with feedback."
+    },
+    {
+      "id": "tango.perform",
+      "name": "Perform",
+      "description": "Follow and start a written score.",
+      "journeys": [
+        "tango.startScoredPerformance"
+      ],
+      "profiles": [],
+      "status": "draft",
+      "experience": "Follow and start a written score."
     }
   ],
   "roles": [

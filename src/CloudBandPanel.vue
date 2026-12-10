@@ -7,6 +7,9 @@ import {cloudAccount as account} from './cloudAccount';
 import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parseSong,parseSetlist,musicalReferenceUrl,type ProgrammeEntry,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
 
+import {programmeSaveRecovery} from './domain/programmeSaveRecovery';
+import {planProgrammeReview,type ProgrammeReviewRow} from './domain/libraryCapabilities';
+
 const props=defineProps<{visible:boolean;openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
 const emit=defineEmits<{offlineSaved:[];publishSourceConsumed:[]}>();
 const offlineSets=shallowRef<OfflineSetlistSummary[]|null>(null);
@@ -17,7 +20,7 @@ const pending=shallowRef<{command:BandCommand;description:string}|null>(null);
 const bandName=ref(''),founderRole=ref('');
 const inviteEmail=ref(''),inviteName=ref(''),inviteRole=ref<BandRole>('member'),inviteMusicalRole=ref('');
 const sourceId=ref(''),setName=ref(''),setId=ref(''),setRevision=ref(0),setEntries=ref<ProgrammeEntry[]>([]),addSongId=ref('');
-const supportsProgrammes=ref(false),editingRich=ref(false);
+const supportsProgrammes=ref(false),editingRich=ref(false),setConflict=ref(false);
 const roles:BandRole[]=['member','publisher','admin'];
 const canPublish=computed(()=>library.value?.band.role==='publisher'||library.value?.band.role==='admin');
 const isAdmin=computed(()=>library.value?.band.role==='admin');
@@ -32,10 +35,17 @@ onMounted(()=>{void refreshOffline();});
 watch(()=>props.visible,visible=>{if(visible){void refreshOffline();if(!bands.value&&!busy.value)void refresh();}},{immediate:true});
 watch(()=>props.publishSourceId,id=>{if(id){sourceId.value=id;tab.value='repertoire';}},{immediate:true});
 function offlineStatus(set:BandSetlist){
- const revisions=offlineSets.value?.filter(item=>item.manifest.bandId===set.bandId&&item.manifest.setlistId===set.id).map(item=>item.manifest.revision);
- if(!revisions?.length)return '';
- if(revisions.includes(set.revision))return 'Saved offline · revision '+set.revision;
- return 'Offline revision '+Math.max(...revisions)+' · cloud revision '+set.revision;
+ const versions=offlineSets.value?.filter(item=>item.manifest.bandId===set.bandId&&item.manifest.setlistId===set.id);
+ if(!versions?.length)return '';
+ const exact=set.entries===undefined&&versions.some(item=>item.manifest.revision===set.revision&&item.manifest.name===set.name&&
+  item.manifest.songs.length===set.songIds.length&&item.manifest.songs.every((offline,index)=>{
+   const publication=set.songIds[index];
+   const online=publicationsById.value.get(publication);
+   return offline.id===publication&&offline.title===online?.title&&offline.sha256===online.attachment.sha256.toLowerCase();
+  }));
+ if(exact)return 'Saved offline · revision '+set.revision;
+ if(versions.some(item=>item.manifest.revision===set.revision))return 'Offline copy differs from cloud revision '+set.revision;
+ return 'Offline revision '+Math.max(...versions.map(item=>item.manifest.revision))+' · cloud revision '+set.revision;
 }
 function explain(error:unknown){
  if(error instanceof CloudError){
@@ -74,7 +84,7 @@ function confirmReplaceSet(){
  return !hasUnsavedSet()||window.confirm('Discard unsaved setlist changes? Choose Cancel to keep editing.');
 }
 function resetSet(){
- setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];addSongId.value='';editingRich.value=false;
+ setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];addSongId.value='';editingRich.value=false;setConflict.value=false;
  savedSetSnapshot=setSnapshot();
 }
 function newSet(){if(confirmReplaceSet())resetSet();}
@@ -104,15 +114,28 @@ async function refresh(){await run(async()=>{await loadOverview();if(!selected.v
 async function sendPending(){
  const operation=pending.value;
  if(!operation)return;
- const result=await account.bandCommand(operation.command,controller.signal);
- if(disposed||pending.value!==operation)return;
  const type=operation.command.type;
+ let result:unknown;
+ try{result=await account.bandCommand(operation.command,controller.signal);}
+ catch(error){
+  if(disposed||pending.value!==operation)return;
+  if(type==='SaveBandSetlist'||type==='SaveBandProgramme'){
+   const evidence=error instanceof CloudError&&error.status===409&&error.code==='revision_conflict'?'stale-revision':'unacknowledged';
+   if(!programmeSaveRecovery(evidence).retrySameOperation){
+    pending.value=null;setConflict.value=true;
+    notice.value='Someone saved another revision. Your draft is still here; nothing was overwritten.';
+    return;
+   }
+  }
+  throw error;
+ }
+ if(disposed||pending.value!==operation)return;
  if(type==='CreateBand'||type==='AcceptBandInvitation'){
   const band=parseBand(result);
   selected.value=band.id;library.value=null;members.value=[];resetSet();
  }else if(type==='PublishBandSong'){parseSong(result);sourceId.value='';emit('publishSourceConsumed');}
  else if(type==='SaveBandSetlist'||type==='SaveBandProgramme'){
-  const set=parseSetlist(result);setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;
+  const set=parseSetlist(result);setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;setConflict.value=false;
   savedSetSnapshot=setSnapshot();
  }
  pending.value=null;
@@ -164,7 +187,7 @@ function addPublishedSong(){
 }
 function editSet(set:BandSetlist){
  if(!confirmReplaceSet())return;
- setName.value=set.name;setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;
+ setName.value=set.name;setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;setConflict.value=false;
  setEntries.value=set.entries?JSON.parse(JSON.stringify(set.entries)) as ProgrammeEntry[]:set.songIds.map(id=>newEntry(id));
  addSongId.value='';savedSetSnapshot=setSnapshot();
 }
@@ -179,8 +202,12 @@ function changeKind(entry:ProgrammeEntry){
  }
  if(entry.kind!=='intermission')entry.breakMinutes=null;
 }
-function saveSet(){
- if(!canPublish.value||!setName.value.trim())return;
+function saveSetAsCopy(event:MouseEvent){
+ const button=event.currentTarget as HTMLButtonElement;
+ if(button.form?.reportValidity())saveSet(true);
+}
+function saveSet(asNew=false){
+ if(!canPublish.value||!setName.value.trim()||asNew!==setConflict.value)return;
  const entries=setEntries.value.map(entry=>({...entry,title:entry.title.trim(),notes:entry.notes?.trim()||null,
   countInBy:entry.countInBy?.trim()||null,
   references:entry.references.map(reference=>({url:reference.url.trim(),label:reference.label?.trim()||null}))}));
@@ -189,11 +216,11 @@ function saveSet(){
  }
  const rich=editingRich.value||entries.some(entry=>!entry.publicationId||entry.kind!=='piece'||
   entry.title!==songTitle(entry.publicationId)||entry.notes||entry.references.length||entry.rhythm||entry.bpm!==null||entry.countInBy||entry.countInMeasures!==null||entry.upbeatBeats!==null||entry.breakMinutes!==null);
- const payload={bandId:selected.value,setlistId:setId.value||crypto.randomUUID(),name:setName.value.trim()};
+ const payload={bandId:selected.value,setlistId:(!asNew&&setId.value)||crypto.randomUUID(),name:setName.value.trim()};
  if(rich){
   if(!supportsProgrammes.value){notice.value='This backend does not yet support flexible programmes.';return;}
-  mutate('SaveBandProgramme',{...payload,entries},'Save setlist',setRevision.value);
- }else mutate('SaveBandSetlist',{...payload,songIds:entries.map(entry=>entry.publicationId!)},'Save setlist',setRevision.value);
+  mutate('SaveBandProgramme',{...payload,entries},'Save setlist',asNew?0:setRevision.value);
+ }else mutate('SaveBandSetlist',{...payload,songIds:entries.map(entry=>entry.publicationId!)},'Save setlist',asNew?0:setRevision.value);
 }
 function numericField(entry:ProgrammeEntry,key:'bpm'|'countInMeasures'|'upbeatBeats'|'breakMinutes',event:Event){
  const input=event.target as HTMLInputElement;
@@ -202,6 +229,28 @@ function numericField(entry:ProgrammeEntry,key:'bpm'|'countInMeasures'|'upbeatBe
 function addBreak(){
  if(setEntries.value.length>=100)return;
  setEntries.value.push({...newEntry(),title:'Break',kind:'intermission'});
+}
+const publicationsById=computed(()=>new Map(library.value?.songs.map(song=>[song.id,song])));
+const programmeReview=computed(()=>{
+ const published=[...publicationsById.value.keys()];
+ return new Map(library.value?.setlists.flatMap(set=>{
+  if(set.entries===undefined)return [];
+  const plans=planProgrammeReview(set.entries,published);
+  return [[set.id,set.entries.map((entry,index)=>({entry,plan:plans[index]}))] as const];
+ }));
+});
+function programmeEntryLabel(plan:ProgrammeReviewRow){
+ switch(plan.mode){
+  case 'score':return plan.action==='unavailable'?'Arrangement unavailable':'Arrangement linked';
+  case 'instructions':return 'No arrangement linked';
+  case 'break':return 'Intermission';
+  case 'announcement':return 'Announcement';
+ }
+}
+function openProgrammeSnapshot(plan:ProgrammeReviewRow){
+ if(plan.action!=='open-snapshot'||plan.publicationId===null)return;
+ const song=publicationsById.value.get(plan.publicationId);
+ if(song)openSong(song);
 }
 function referenceLabel(reference:{url:string;label:string|null}){
  if(reference.label)return reference.label;
@@ -238,9 +287,9 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
   // Use exactly the same validation and immutable storage as manual archive import.
   const verified=await importOfflineSetlist(result);
   if(disposed)return;
-  await saveOfflineSetlist(verified);
-  if(!disposed){emit('offlineSaved');await refreshOffline();if(!disposed)notice.value='Verified setlist saved on this device. Open it from Offline setlists.';}
- }else{download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Home → Offline setlists to navigate the songs without a backend.';}
+  const added=await saveOfflineSetlist(verified);
+  if(!disposed){emit('offlineSaved');await refreshOffline();if(!disposed)notice.value=added?'Verified setlist saved on this device. Open it from Offline setlists.':'Setlist already saved on this device.';}
+ }else{download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Library → Offline setlists to navigate the songs without a backend.';}
 });}
 </script>
 
@@ -304,9 +353,10 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
      <details v-else class="programme-preview">
       <summary>View programme</summary>
       <ol>
-       <li v-for="entry in set.entries" :key="entry.id">
+       <li v-for="{entry,plan} in programmeReview.get(set.id)" :key="entry.id">
         <strong>{{entry.title}}</strong>
-        <small>{{entry.kind==='piece'?(entry.publicationId?'Arrangement linked':'No arrangement linked'):entry.kind}}</small>
+        <small>{{programmeEntryLabel(plan)}}</small>
+        <button v-if="plan.action==='open-snapshot'" type="button" class="secondary" :aria-label="'Open arrangement for '+entry.title" @click="openProgrammeSnapshot(plan)">Open local copy</button>
         <small v-if="entry.rhythm||entry.bpm!==null">{{[entry.rhythm,entry.bpm!==null?entry.bpm+' BPM':null].filter(Boolean).join(' · ')}}</small>
         <small v-if="entry.countInMeasures!==null||entry.countInBy||entry.upbeatBeats!==null">
          {{[entry.countInMeasures!==null?(entry.countInMeasures===0?'No count-in':entry.countInMeasures+' measure(s) count-in'):null,entry.countInBy?'Lead: '+entry.countInBy:null,entry.upbeatBeats!==null?entry.upbeatBeats+' upbeat beats':null].filter(Boolean).join(' · ')}}
@@ -319,7 +369,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
       <small>Offline rehearsal and performance of flexible programmes require a newer archive format.</small>
      </details>
     </div>
-    <form v-if="canPublish" class="band-fields" @submit.prevent="saveSet">
+    <form v-if="canPublish" class="band-fields" @submit.prevent="saveSet()">
      <label>Setlist name<input v-model="setName" required maxlength="120"/></label>
      <div v-for="(entry,index) in setEntries" :key="entry.id" class="band-fields programme-entry">
       <div class="band-row">
@@ -354,7 +404,11 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
       <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="setEntries.push(newEntry())">Add piece without arrangement</button>
       <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="addBreak">Add break</button>
      </div>
-     <div class="band-actions"><button type="submit" class="secondary">Save setlist</button><button type="button" class="secondary" @click="newSet">New setlist</button></div>
+     <div v-if="setConflict" class="band-pending" role="group" aria-label="Setlist revision conflict">
+      <p>Your draft is still here. Refresh and open the current revision to review it, or save this draft as a separate setlist.</p>
+      <button type="button" class="secondary" @click="saveSetAsCopy">Save draft as a new setlist</button>
+     </div>
+     <div class="band-actions"><button type="submit" class="secondary" :disabled="setConflict">Save setlist</button><button type="button" class="secondary" @click="newSet">New setlist</button></div>
     </form>
    </fieldset>
    <fieldset v-else :disabled="busy||!!pending" class="band-fields">

@@ -97,6 +97,7 @@ import type {PolySynth,Synth} from 'tone';
 import {startAudioFromGesture} from './toneSession';
 // Tone.js is loaded only after the first user audio gesture.
 let Tone:typeof import('tone');
+const performancePlaybackError=ref('');
 // The commit identifies the JavaScript actually running, not the latest remote build.
 const runningAppBuild=import.meta.env.VITE_APP_BUILD_SHA||'';
 const appBuildId=runningAppBuild.slice(0,7);
@@ -212,6 +213,7 @@ async function flushAutosave(){
   await saveQueue;
 }
 function stopPlayback(){
+  performancePlaybackError.value='';
   // Some isolated capture test harnesses execute this transport helper without the full Vue setup.
   if(typeof waitingForSingerCue!=='undefined')waitingForSingerCue.value=false;
   if(typeof arrangementCountingIn!=='undefined')arrangementCountingIn.value=false;
@@ -853,7 +855,11 @@ watch(performanceBar,bar=>{if(performanceMode.value){try{localStorage.setItem('t
 const performanceSection=computed(()=>performanceBar.value===0&&pickupBeats.value?'':project.value.bars[performanceBar.value]?.section??'A');
 const performanceMeasureBeat=computed(()=>performanceBeat.value%project.value.beats+1);
 // Keep the score on the requested measure during the audible preparatory bar.
-const focusPulsePosition=computed(()=>playing.value&&arrangementCountingIn.value?Math.max(0,performanceTransportBeat.value-playbackStartBeat.value):performanceBeat.value);
+// Count the preparatory measure independently, then follow the written beat
+// through pickup rests, even while the count-in click continues.
+const focusPulsePosition=computed(()=>playing.value&&arrangementCountingIn.value&&performanceTransportBeat.value<selectedArrangementStartBeat
+ ?Math.max(0,performanceTransportBeat.value-playbackStartBeat.value)
+ :performanceBeat.value);
 const focusPulseBeat=computed(()=>Math.floor(focusPulsePosition.value%project.value.beats)+1);
 const focusPulseGlow=computed(()=>playing.value?(.12+.55*Math.pow(1-focusPulsePosition.value%1,2.4)).toFixed(3):'0');
 const performanceScoreFrom=1;
@@ -6013,9 +6019,15 @@ async function play(origin:PlaybackOrigin,withCountIn=arrangementCountIn.value){
     transport.start(projectInstruments(project.value).some(isGuitarPart)?'+0.075':undefined);
     playing.value=true;playbackOrigin.value=origin;
   }catch(error){
+    if(session!==noteLoopSession)return;
     stopPlayback();
     audioStatus.value='Playback unavailable: '+String(error);
     message.value=audioStatus.value;
+    if(performanceMode.value){
+      performancePlaybackError.value=!navigator.onLine
+        ?'Playback unavailable offline. Reconnect, reopen Tango Arranger, and play a little of the arrangement before going offline.'
+        :audioStatus.value;
+    }
   }
 }
 // Contextual previews use the same audio transport as arrangement playback.
@@ -8613,6 +8625,10 @@ async function homePractise(inst:Instrument){
   <button type="button" class="secondary" :disabled="!libraryReady||appUpdateBusy||reloadingApp" @click="applyAppUpdate">{{reloadingApp?'Saving…':'Save song &amp; reload'}}</button>
 </div>
 <div v-if="statusVisible && !statusDismissed && !performanceMode && actionableError" class="topbar-status topbar-error-only" role="alert" aria-live="assertive"><span class="topbar-status-text">{{message}}</span><button type="button" class="topbar-status-close" title="Dismiss status message" aria-label="Dismiss status message" @click="statusDismissed=true;statusVisible=false"><AppIcon name="x"/></button></div>
+<div v-if="performanceMode&&!homeOpen&&performancePlaybackError" class="topbar-status topbar-error-only" role="alert">
+  <span class="topbar-status-text">{{performancePlaybackError}}</span>
+  <button type="button" class="topbar-status-close" aria-label="Dismiss playback message" @click="performancePlaybackError=''"><AppIcon name="x"/></button>
+</div>
 <div v-if="projectDrawerOpen" class="app-modal-backdrop" @click.self="closeSongSettings" @keydown.esc.stop.prevent="closeSongSettings" @keydown.tab="trapModalTab">
   <section id="song-settings-modal" class="app-modal" role="dialog" aria-modal="true" aria-labelledby="song-settings-title">
     <div class="app-modal-heading"><div><h2 id="song-settings-title">Song settings</h2><p>{{project.title||'Untitled tango'}}</p></div><button class="secondary icon-action modal-close" type="button" title="Close song settings" aria-label="Close song settings" @click="closeSongSettings"><AppIcon name="x"/></button></div>
@@ -8767,9 +8783,9 @@ async function homePractise(inst:Instrument){
       <button v-for="(span,si) in performanceSections" :key="`${span.label}:${span.start}`" type="button" class="performance-section-jump" :class="{'performance-section-jump-active':performanceSection===span.label}" :aria-current="performanceSection===span.label?'true':undefined" :aria-label="`Jump to section ${span.label}, measure ${span.start+1}`" @click="performanceSeek(span.start)">{{sectionLetter(si)}}</button>
      </div>
     </div>
-    <div class="performance-top-beat" :aria-label="`Beat ${Math.floor(performanceMeasureBeat)} of ${project.beats}`">
+    <div class="performance-top-beat" :aria-label="`${arrangementCountingIn?'Count-in beat':'Beat'} ${focusPulseBeat} of ${project.beats}`">
       <div v-if="arrangementCountingIn" class="performance-beat-display" role="status">Count-in</div><div v-else class="performance-beat-display"><strong>{{Math.floor(performanceMeasureBeat)}}</strong><span class="performance-top-beat-count">/{{project.beats}}</span><span class="performance-compact-tempo" :title="'Effective playback tempo: '+stagePlaybackBpm+' BPM'">{{stagePlaybackBpm}}</span></div>
-      <div class="performance-beat-strip" aria-hidden="true"><span v-for="beat in project.beats" :key="beat" :class="{'current':beat===Math.floor(performanceMeasureBeat),'elapsed':beat<performanceMeasureBeat}"></span></div>
+      <div class="performance-beat-strip" aria-hidden="true"><span v-for="beat in project.beats" :key="beat" :class="{'current':beat===focusPulseBeat,'elapsed':beat<focusPulseBeat}"></span></div>
     </div>
    </div>
    <PerformanceLyricLine v-if="performanceView==='ensemble' && performanceVocalCue && performanceVocalCue.visible"
