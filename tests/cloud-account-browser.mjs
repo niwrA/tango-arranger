@@ -132,6 +132,16 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
  await enterLibrary();
+ const local=page.getByRole('region',{name:'Songs on this device'});
+ const search=local.getByRole('searchbox',{name:'Search music'});
+ await search.fill('no matching title');
+ await local.getByText('No songs match your search.',{exact:false}).waitFor();
+ await search.fill('FAROL DE PAPEL');
+ await local.getByRole('button',{name:'arrange '+title,exact:true}).waitFor();
+ await local.getByRole('button',{name:'Cards',exact:true}).click();
+ assert.equal(await local.locator('.library-song-collection').evaluate(el=>el.classList.contains('layout-cards')),true);
+ await local.getByRole('button',{name:'List',exact:true}).click();
+ await search.fill('');
  const save=page.getByRole('button',{name:'Save '+title+' to cloud',exact:true});
  await save.waitFor();
  assert.equal(uploads.length,0,'Opening the song must not upload it');
