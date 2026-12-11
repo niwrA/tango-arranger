@@ -233,3 +233,134 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  assert.equal(uploads.length,2,'Opening an immutable revision never uploads');
 
 });
+
+test('Seven-day sign-in survives reopening, retries when offline and clears after logout', {timeout:300_000},async t=>{
+ const app='https://www.tango-arranger.nl',api='https://api.tango-arranger.nl';
+ const token='A'.repeat(64),secret='B'.repeat(64),binding='C'.repeat(64);
+ const expiresAt=new Date(Math.floor(Date.now()/1000)*1000+7*86400_000).toISOString();
+ const name='__Host-tango-session';
+ const env={VITE_BACKEND_ORIGIN:api,VITE_CLOUD_ACCOUNT_ENABLED:'true',VITE_CLOUD_BROWSER_SESSION_ENABLED:'true'};
+ const old=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
+ Object.assign(process.env,env);
+ t.after(()=>{for(const key of Object.keys(env)){if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];}});
+ const outDir=await mkdtemp(join(tmpdir(),'tango-cookie-prod-'));
+ t.after(()=>rm(outDir,{recursive:true,force:true}));
+ await build({mode:'production',build:{outDir,emptyOutDir:true},logLevel:'error'});
+ const server=await preview({mode:'production',build:{outDir},preview:{host:'localhost',port:0,strictPort:true}});
+ t.after(()=>new Promise((resolve,reject)=>server.httpServer.close(e=>e?reject(e):resolve())));
+ const local='http://localhost:'+server.httpServer.address().port;
+ const options=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{};
+ const browser=await chromium.launch(options);
+ t.after(()=>browser.close());
+ let active=false,reachable=true,redeems=0,logoutCount=0,signInEmails=0,device;
+ let failNextConfirmation=false,currentBinding=binding;
+ let accountReads=0;
+ const cors={'access-control-allow-origin':app,'access-control-allow-credentials':'true','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,x-tango-session'};
+ const cookie=value=>name+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict';
+ const context=await browser.newContext({serviceWorkers:'block'});
+ await context.route('**/*',async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.origin===app)return route.fulfill({response:await route.fetch({url:local+url.pathname+url.search,maxRedirects:0})});
+  if(url.origin!==api)return route.abort();
+  if(!reachable)return route.abort();
+  if(request.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  const headers=await request.allHeaders();
+  assert.equal(headers.authorization,undefined);
+  const json=(body,status=200,extra={})=>route.fulfill({status,headers:{...cors,...extra},contentType:'application/json',body:JSON.stringify(body)});
+  if(url.pathname.endsWith('/status'))return json({service:'tango-arranger-backend',protocolVersion:1});
+  assert.equal(request.method(),'POST');
+  if(url.pathname.endsWith('/request')){
+   const body=request.postDataJSON();
+   assert.equal(body.email,'player@example.test');
+   assert.match(body.device,/^[0-9a-f]{64}$/);
+   signInEmails++;device=body.device;
+   return json({codeEntry:true},202);
+  }
+  if(url.pathname.endsWith('/redeem')){
+   assert.deepEqual(request.postDataJSON(),device?{device,code:'01234567',browserSession:true}:{token,browserSession:true});
+   redeems++;active=true;
+   return json({binding,expiresAt},200,{'set-cookie':cookie(secret)+'; Expires='+new Date(expiresAt).toUTCString()});
+  }
+  const hasCookie=(headers.cookie??'').includes(name+'='+secret);
+  if(!active||!hasCookie)return json({},401);
+  if(url.pathname.endsWith('/session')){
+   if(failNextConfirmation){failNextConfirmation=false;return route.abort('internetdisconnected');}
+   return json({binding:currentBinding,expiresAt});
+  }
+  assert.equal(headers['x-tango-session'],binding);
+  if(url.pathname.endsWith('/logout')){
+   active=false;logoutCount++;
+   return route.fulfill({status:204,headers:{...cors,'set-cookie':cookie('')+'; Max-Age=0'}});
+  }
+  const body=request.postDataJSON();
+  assert.equal(body.type,'GetAccountCapabilities');accountReads++;
+  return json({status:'ok',correlationId:body.id,payload:{capabilities:[]}});
+ });
+ const panel=page=>page.locator('.cloud-account-panel');
+ const openAccount=page=>page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:/^(Account|Sign in)$/}).click();
+ let page=await context.newPage();
+ await page.goto(app+'/#login='+token);
+ await panel(page).getByRole('button',{name:'Confirm sign-in'}).click();
+ await panel(page).getByRole('button',{name:'Sign out'}).waitFor();
+ const saved=(await context.cookies(api)).find(c=>c.name===name);
+ assert.ok(saved?.httpOnly&&saved.secure&&saved.sameSite==='Strict');
+ assert.equal(saved.domain,'api.tango-arranger.nl');
+ assert.equal(saved.expires,Date.parse(expiresAt)/1000);
+ assert.equal(await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage),document.cookie])).then(s=>s.includes(secret)),false);
+ await page.reload();
+ await openAccount(page);
+ await panel(page).getByRole('button',{name:'Sign out'}).waitFor();
+ await page.close();
+
+ reachable=false;
+ page=await context.newPage();
+ await page.goto(app+'/');
+ await openAccount(page);
+ await panel(page).getByRole('button',{name:'Check existing sign-in'}).waitFor();
+ reachable=true;
+ await panel(page).getByRole('button',{name:'Check existing sign-in'}).click();
+ await panel(page).getByRole('button',{name:'Sign out'}).waitFor();
+ assert.equal(redeems,1,'Reopening never requests another emailed credential');
+ assert.equal((await context.cookies(api)).find(c=>c.name===name)?.expires,saved.expires,'Restoring never extends the original expiry');
+ await panel(page).getByRole('button',{name:'Sign out'}).click();
+ await panel(page).getByText('Signed out.',{exact:true}).waitFor();
+ assert.equal((await context.cookies(api)).some(c=>c.name===name),false);
+ await page.reload();
+ await openAccount(page);
+ await panel(page).getByRole('button',{name:'Request sign-in link'}).waitFor();
+ assert.equal(logoutCount,1);
+
+ const submitCode=async()=>{
+  await panel(page).getByLabel('Email',{exact:true}).fill('player@example.test');
+  await panel(page).getByRole('button',{name:'Request sign-in link'}).click();
+  await panel(page).getByLabel('Sign-in code').fill('01234567');
+  failNextConfirmation=true;
+  await panel(page).getByRole('button',{name:'Confirm code'}).click();
+  await panel(page).getByText(/sign-in was accepted.*couldn’t confirm/).waitFor();
+  assert.equal(await panel(page).getByRole('button',{name:'Confirm code'}).count(),0);
+  assert.equal(await panel(page).getByRole('button',{name:'Request sign-in link'}).count(),0);
+  assert.equal(await panel(page).getByRole('button',{name:'Sign out'}).count(),0);
+ };
+ await submitCode();
+ assert.equal(redeems,2);
+ assert.equal(signInEmails,1);
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await panel(page).getByText(/Signed in on this app/).waitFor();
+ assert.equal(redeems,2,'Reconnect checks the issued cookie instead of redeeming the code again');
+ assert.equal(signInEmails,1);
+ assert.equal((await context.cookies(api)).find(c=>c.name===name)?.expires,saved.expires);
+ assert.equal(await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]))
+  .then(value=>[binding,secret,'01234567'].some(item=>value.includes(item))),false);
+ await panel(page).getByRole('button',{name:'Sign out'}).click();
+ await panel(page).getByText('Signed out.',{exact:true}).waitFor();
+ await submitCode();
+ const previousReads=accountReads;
+ currentBinding='D'.repeat(64);
+ await panel(page).getByRole('button',{name:'Check existing sign-in'}).click();
+ await panel(page).getByText(/This browser did not keep your sign-in/).waitFor();
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ assert.equal(await panel(page).getByRole('button',{name:'Sign out'}).count(),0);
+ assert.equal(accountReads,previousReads,'Retry must not access the account for a different binding');
+ assert.equal(redeems,3);
+ assert.equal(signInEmails,2);
+});

@@ -27,3 +27,21 @@ See [progressive conformance](capability-conformance.md) for executable journey 
 5. Extend the same approach incrementally to authentication/access, musical editing, generation, practice feedback and live performance. Expose semantic capabilities to alternative channels and agents only when appropriate; do not make a UI framework or workflow engine normative.
 
 A separate realization can later pin an exact approved workspace revision and specify platform standards, accessibility, offline behavior and device constraints. No such standards artifact is claimed approved here. Use the actual Studio validator on the workspace when available; the initial adapter tests check references and selected scenarios only, not full schema conformance or complete business verification.
+
+### Cloud session continuity acceptance
+
+A musician who has signed in to cloud songs or bands should be able to close
+and reopen the same app or browser and continue without requesting another
+email before the original seven-day session ends. This is a fixed duration,
+not a new seven days on each visit. A signed-out, expired or revoked session
+requires fresh verification. A login in another app or browser is not implied,
+and a tab displaying a superseded account must not act on a different one.
+A temporary inability to check the session must not erase local songs or lock
+local editing. Independent acceptance cases cover reopen, transient offline
+startup, sign-out and expiry, using synthetic accounts only. Transport and
+hosting prerequisites are documented separately.
+
+If an emailed code was accepted but the browser's immediate check cannot reach
+the service, retry the check on reconnect or from Account, without sending or
+redeeming another code. Only the same issued session and original expiry may
+be confirmed; a different account must not be opened as a result of the retry.

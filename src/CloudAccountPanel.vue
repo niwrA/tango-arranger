@@ -8,7 +8,7 @@ import type {CloudComposition} from './cloudClient';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project;view:'account'|'songs'|'bands';openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
 const emit=defineEmits<{offlineSaved:[];publishSong:[id:string];publishSourceConsumed:[]}>();
-const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending}=account;
+const {configured,busy,pending,expiresAt,message,browserSession,restoreUnavailable,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending,confirmationPending}=account;
 function saveCurrentCopy(){
  if(!props.currentProject)return;
  const project=JSON.parse(JSON.stringify(props.currentProject)) as Project;
@@ -54,7 +54,8 @@ async function requestLink(){
   </div>
   <template v-else-if="expiresAt">
    <div v-show="view==='account'">
-   <p>Signed in on this app or tab. Reloading or closing it clears the session.</p>
+   <p v-if="browserSession">Signed in until {{new Date(expiresAt).toLocaleString()}} on this app or browser.</p>
+   <p v-else>Signed in on this app or tab. Reloading or closing it clears the session.</p>
    <div class="cloud-account-actions">
     <button type="button" class="secondary" :disabled="busy" @click="account.signOut()">Sign out</button>
    </div>
@@ -93,11 +94,12 @@ async function requestLink(){
    <button type="submit" class="primary" :disabled="busy">Confirm code</button>
    <button type="button" class="secondary" :disabled="busy" @click="code='';account.restartCode()">Start over</button>
   </form>
-  <form v-else class="cloud-account-actions" @submit.prevent="requestLink">
+  <form v-else-if="!confirmationPending" class="cloud-account-actions" @submit.prevent="requestLink">
    <label>Email <input v-model="email" type="email" autocomplete="email" required maxlength="254" :disabled="busy"/></label>
    <button type="submit" class="secondary" :disabled="busy">Request sign-in link</button>
   </form>
-  <p v-if="!expiresAt&&!pending&&!codePending">Sign in to access your cloud songs and bands. Local songs remain available without an account.</p>
+  <p v-if="!expiresAt&&!pending&&!codePending&&!confirmationPending">Sign in to access your cloud songs and bands. Local songs remain available without an account.</p>
+  <button v-if="restoreUnavailable&&!expiresAt&&!pending&&!codePending" type="button" class="secondary" :disabled="busy" @click="account.restore()">Check existing sign-in</button>
   <p v-if="busy" role="status">Contacting the cloud service…</p>
   <p v-if="message" role="status">{{message}}</p>
  </section>
