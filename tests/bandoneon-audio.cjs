@@ -89,7 +89,7 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  assert.equal(firstOutput.gain.calls.at(-1)[1],1);
  assert.deepEqual(ctx.gains[4].gain.calls,[]);
  act.release();
- assert.ok(ctx.oscs[0].stops[0]>1.35&&ctx.oscs[0].stops[0]<1.38);
+ assert.ok(ctx.oscs[0].stops[0]>1.34&&ctx.oscs[0].stops[0]<1.36);
  assert.equal(ctx.gains[3].gain.calls.at(-1)[1],0);
  stopBandoneonVoices(ctx,instrument=>instrument==='Bandoneon II');
  assert.ok(ctx.oscs[2].stops[0]<ctx.oscs[2].starts[0]);
@@ -190,4 +190,20 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  assert.deepEqual(ctx.oscs[0].frequency.calls.map(x=>x[1]),ctx.oscs[2].frequency.calls.map(x=>x[1]),'pressure does not retune either reed');
  assert.deepEqual(output.map(g=>g.gain.calls),levelBefore,'shared pressure leaves all part mixer settings intact');
  console.log('PASS staggered held reeds converge to the same absolute pressure independently of attack pressure');
+}
+
+{
+ const ctx=mockAudio();
+ playBandoneonNote(ctx,'Bandoneon I',normal({pitch:45}),2,{hand:'left',direction:'pull'});
+ playBandoneonNote(ctx,'Bandoneon I',normal({pitch:45}),3,{hand:'left',direction:'push'});
+ playBandoneonNote(ctx,'Bandoneon I',normal({pitch:45}),4,{hand:'left',direction:'push'});
+ assert.equal(ctx.waves.length,4,'cache at most two reed pairs per context');
+ assert.notEqual(ctx.oscs[0].wave,ctx.oscs[2].wave);
+ assert.equal(ctx.oscs[2].wave,ctx.oscs[4].wave);
+ const octave=ctx.gains[2].gain.calls;
+ assert.ok(octave[1][1]>octave[0][1]*2);
+ assert.ok(octave[1][2]>2.015&&octave[1][2]<2.055,'second reed blooms after the note begins');
+ assert.deepEqual(ctx.oscs[0].frequency.calls.map(p=>p[1]),ctx.oscs[2].frequency.calls.map(p=>p[1]),'push/pull changes color, not pitch');
+ assert.equal(ctx.oscs.length,6,'still two oscillators per written pitch');
+ console.log('PASS pull/push have distinct reusable reed pairs and a delayed upper reed bloom');
 }

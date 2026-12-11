@@ -20,15 +20,21 @@ type BandoneonOptions={
  pressure?:number;
 };
 
-// Two free reeds an octave apart, not two wet-detuned accordion voices.
-// Different harmonic balances model the low/high reeds before the hand/register filter.
-const lowPartials=[1,.22,.32,.12,.14,.075,.058,.032,.023,.017];
-const highPartials=[1,.15,.24,.12,.07,.047,.026,.016];
-const waveCache=new WeakMap<BaseAudioContext,[PeriodicWave,PeriodicWave]>();
-function reedWaves(ctx:BaseAudioContext):[PeriodicWave,PeriodicWave]{
- const previous=waveCache.get(ctx);
+// Two octave reeds; direction selects a different physical reed pair. Keep the
+// even partials of the low reed present (especially in the bass), without
+// detune, samples, or per-sample processing. These are tuned synth profiles,
+// not measured transfer functions.
+const reedProfiles={
+ pull:[[1,.32,.28,.19,.102,.107,.041,.046,.023,.018],[1,.18,.21,.10,.060,.038,.024,.014]],
+ push:[[1,.36,.25,.23,.112,.128,.045,.055,.022,.021],[1,.23,.20,.14,.065,.044,.024,.016]],
+} as const;
+type ReedPair=[PeriodicWave,PeriodicWave];
+const waveCache=new WeakMap<BaseAudioContext,Partial<Record<BellowsDirection,ReedPair>>>();
+function reedWaves(ctx:BaseAudioContext,direction:BellowsDirection):ReedPair{
+ const bank=waveCache.get(ctx)??{};
+ const previous=bank[direction];
  if(previous)return previous;
- const make=(coefficients:number[],phase:number)=>{
+ const make=(coefficients:readonly number[],phase:number)=>{
   const real=new Float32Array(coefficients.length+1),imag=new Float32Array(real.length);
   coefficients.forEach((v,i)=>{
    const n=i+1;
@@ -37,8 +43,9 @@ function reedWaves(ctx:BaseAudioContext):[PeriodicWave,PeriodicWave]{
   });
   return ctx.createPeriodicWave(real,imag,{disableNormalization:true});
  };
- const pair:[PeriodicWave,PeriodicWave]=[make(lowPartials,0),make(highPartials,.22)];
- waveCache.set(ctx,pair);
+ const [low,high]=reedProfiles[direction];
+ const pair:ReedPair=[make(low,0),make(high,direction==='push'?.30:.20)];
+ bank[direction]=pair;waveCache.set(ctx,bank);
  return pair;
 }
 function clamp(x:number,min:number,max:number){return Math.max(min,Math.min(max,x));}
@@ -87,7 +94,7 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
  const curve=sliceBellowsPressureCurve(event.bellowsPressureCurve,0,duration/event.durationSeconds);
  const pressureScale=curve?.[0]?.pressure??clamp(Number.isFinite(options.pressure)?options.pressure!:1,.05,1.5);
  const livePressure=held&&validBellowsPressure(options.pressure);
- const [lowWave,highWave]=reedWaves(ctx);
+ const [lowWave,highWave]=reedWaves(ctx,push?'push':'pull');
  const trackedVoices=activeVoices.get(ctx)??new Set<TrackedVoice>();
  activeVoices.set(ctx,trackedVoices);
 
@@ -99,10 +106,10 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
  const bellows: {param:AudioParam;stages:Stage[]}[]=[];
  let airflow:GainNode|undefined;
  let airflowLevels:Stage[]=[{time:start,level:1}];
- const liveReedFilters:{param:AudioParam;stages:Stage[];cutoffFor:(pressure:number)=>number}[]=[];
+ const liveReedControls:{param:AudioParam;stages:Stage[];valueAt:(pressure:number)=>number}[]=[];
  let outputLevels:Stage[]=[{time:ctx.currentTime,level:adjustment(options.gainDb??0)}];
  const quick=event.bellowsQuickRelease===true||event.bellowsAttack==='short';
- let stopAt=held?Infinity:end+(quick?.013:.095);
+ let stopAt=held?Infinity:end+(quick?.013:.059);
  let tracked:TrackedVoice;
  let ended=0,disposed=false;
  const dispose=()=>{
@@ -133,14 +140,14 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   return [{time,level:previous},{time:time+.025,level:value}];
  }
  const voice:BandoneonVoice={
-  release:when=>finish(commandTime(ctx,when),.065),
+  release:when=>finish(commandTime(ctx,when),quick?.012:.048),
   stop:when=>finish(commandTime(ctx,when),.012),
   setPressure:(value,when)=>{
    if(!airflow||!livePressure||disposed||!validBellowsPressure(value))return;
    const t=Math.max(start,commandTime(ctx,when));
    if(t>=stopAt)return;
    airflowLevels=rampLivePressure(airflow.gain,airflowLevels,t,value/pressureScale);
-   for(const filter of liveReedFilters)filter.stages=rampLivePressure(filter.param,filter.stages,t,filter.cutoffFor(value));
+   for(const control of liveReedControls)control.stages=rampLivePressure(control.param,control.stages,t,control.valueAt(value));
   },
   setGainDb:(db,when)=>{
    if(disposed||!Number.isFinite(db))return;
@@ -185,9 +192,10 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   const left=options.hand?options.hand==='left':root<60;
   const register=clamp((root-36)/55,0,1);
   const initial=dynamics(event.velocity),final=dynamics(event.endVelocity??event.velocity);
-  const attack=Math.min(duration*.24,((left ? .024 : .017)-.006*initial)*(push?.84:1));
+  const drive=clamp(initial*pressureScale,0,1.5);
+  const attack=Math.min(duration*.24,((left ? .023 : .016)-.007*drive)*(push?.86:1));
   const settle=Math.min(duration*.19,.055);
-  const level=.135*(1-.20*register)*pressureScale*(push?.96:1)/paths.length;
+  const level=.129*(1-.20*register)*pressureScale*(push?.96:1)/paths.length;
   // Envelope tracks bellows pressure without killing the held tone.
   const stages:Stage[]=[
    {time:start,level:0},
@@ -202,17 +210,48 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   const swellTime=Math.max(stages.at(-1)!.time,end-Math.min(.04,duration*.14));
   if(event.endVelocity!==undefined)stages.push({time:swellTime,level:level*final});
   if(!held){
-   stages.push({time:end,level:level*final},{time:end+(quick?.008:.086),level:0});
+   stages.push({time:end,level:level*final},{time:end+(quick?.008:.052),level:0});
   }
 
   const fundamental=ctx.createOscillator(),octave=ctx.createOscillator();
   const low=ctx.createGain(),high=ctx.createGain(),filter=ctx.createBiquadFilter(),pressure=ctx.createGain();
   fundamental.setPeriodicWave(lowWave);octave.setPeriodicWave(highWave);
   low.gain.value=left ? .90 : .82;
-  high.gain.value=(left ? .34 : .48)*(.95-.14*register)*(push?1.12:1);
+  // The second reed starts lighter and catches up. Do not delay the
+  // fundamental or scheduled note-on: this is spectral growth, not latency.
+  // At quiet pressure it stays lighter even after the onset.
+  const octaveAt=(force:number)=>(left?.32:.46)*(1-.19*register)*(push?1.08:1)*
+   (.72+.36*clamp(force,0,1.4));
+  const bloom=Math.min(duration*.47,(left?.040:.030)*(push?.86:1)*(1-.24*Math.min(1,drive)));
+  const forceAt=(at:number)=>{
+   let pressure=pressureScale;
+   if(curve){
+    const after=curve.findIndex(point=>point.at>=at);
+    if(after<0)pressure=curve.at(-1)!.pressure;
+    else if(after===0)pressure=curve[0].pressure;
+    else{
+     const a=curve[after-1],b=curve[after];
+     pressure=a.pressure+(b.pressure-a.pressure)*(at-a.at)/(b.at-a.at);
+    }
+   }
+   return (initial+(final-initial)*at)*pressure;
+  };
+  const bloomAt=bloom/duration;
+  const octaveStages:Stage[]=[
+   {time:start,level:octaveAt(drive)*(left?.34:.46)},
+   ...[...new Set([bloomAt,...(curve?.slice(1).map(point=>point.at)??[]),
+    ...(!curve&&event.endVelocity!==undefined?[ (swellTime-start)/duration ]:[])])].sort((a,b)=>a-b).map(at=>({
+    time:start+at*duration,
+    level:octaveAt(forceAt(at))*(at>=bloomAt?1:(left?.34:.46)+(left?.66:.54)*at/bloomAt),
+   })),
+  ];
+  high.gain.value=octaveStages[0].level;
+  high.gain.setValueAtTime(octaveStages[0].level,start);
+  for(const stage of octaveStages.slice(1))high.gain.linearRampToValueAtTime(stage.level,stage.time);
+  if(livePressure)liveReedControls.push({param:high.gain,stages:octaveStages,valueAt:value=>octaveAt(initial*value)});
   filter.type='lowpass';filter.Q.value=left ? .30 : .48;
-  const cutoff=(left?1750:2650)+(left?1500:1950)*register;
-  const filterAt=(pressure:number)=>Math.min(ctx.sampleRate*.45,cutoff*(.78+.46*pressure)*(push?1.08:1));
+  const cutoff=(left?1840:2550)+(left?1560:1860)*register;
+  const filterAt=(pressure:number)=>Math.min(ctx.sampleRate*.45,cutoff*(.71+.62*pressure)*(push?1.10:1));
   const filterStages:Stage[]=[{time:start,level:filterAt(initial*pressureScale)}];
   if(curve){
    for(const point of curve.slice(1)){
@@ -222,7 +261,7 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   }else if(event.endVelocity!==undefined)filterStages.push({time:swellTime,level:filterAt(final*pressureScale)});
   filter.frequency.setValueAtTime(filterStages[0].level,start);
   for(const stage of filterStages.slice(1))filter.frequency.linearRampToValueAtTime(stage.level,stage.time);
-  if(livePressure)liveReedFilters.push({param:filter.frequency,stages:filterStages,cutoffFor:value=>filterAt(initial*value)});
+  if(livePressure)liveReedControls.push({param:filter.frequency,stages:filterStages,valueAt:value=>filterAt(initial*value)});
   for(const [oscillator,ratio] of [[fundamental,1],[octave,2]] as const){
    const hz=(p:number)=>Math.min(ctx.sampleRate*.225,pitchHz(p,referenceHz))*ratio;
    oscillator.frequency.setValueAtTime(hz(root),start);

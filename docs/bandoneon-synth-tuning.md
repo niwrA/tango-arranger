@@ -1,0 +1,27 @@
+# Bandoneon browser synth: reed response
+
+The band's existing modeled Bandoneon voice should respond to pressure,
+direction and articulation without changing the note, its grid position,
+the reference tuning or the user's mix. The same voice is used for arrangement
+playback, Practice preview, layout audition and playable input.
+
+This is perceptual tuning, not a physical solver or a transfer function
+measured from a particular instrument. The [AMI Simulation research](https://github.com/niwrA/ami-simulation)
+motivated listening for clearer lower-reed harmonics and different behaviour
+under pressure, not copying research code, coefficients, or recordings.
+The fundamental and octave stay locked to the written pitch and its movements.
+Direction changes the cached reed spectrum, not the tuning; the second reed
+fills in after the first has started moving. Staccato and reversal tails
+remain short; sustained release is gentler without washing into the next note.
+
+The existing node topology is unchanged: two native oscillators per pitch,
+the existing gains and one filter. Up to four periodic waves are cached per
+audio context, with no samples, worklet or event-time network access. Runtime
+pressure changes adjust the upper reed and filter on the existing smooth
+control schedule. No new controls or saved project fields.
+
+Independent checks: compare opposite directions on the same concert A,
+measure pressure-driven loudness and upper-partial growth, confirm a short
+tap is audible without a lingering tail, and render an eight-note chord in
+real Web Audio. For musical acceptance on the target device, compare the same
+short bass taps, mid/high slurred line, and swell under matched playback levels.
