@@ -42,3 +42,7 @@ after the attack and finish with a 7 ms reed cutoff, not the sustained
 52 ms tail. The score, onsets and authored gates are unchanged. Lowering
 Practice speed keeps the authored detachment; clipping a sustained note
 at a preview boundary does not create a short-note attack.
+
+The lowest left-hand notes gain more upper-reed content under firm bellows
+pressure, with a slight unevenness in reed balance during the first 100 ms.
+The effect tapers out toward the middle register and doesn't detune either reed.

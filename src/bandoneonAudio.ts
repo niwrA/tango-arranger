@@ -228,8 +228,11 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   // The second reed starts lighter and catches up. Do not delay the
   // fundamental or scheduled note-on: this is spectral growth, not latency.
   // At quiet pressure it stays lighter even after the onset.
+  // The low left-hand reeds get a little firmer and less even under
+  // pressure. Blend by register so there is no timbre step between keys.
+  const bassTexture=left?clamp((55-root)/18,0,1):0;
   const octaveAt=(force:number)=>(left?.32:.46)*(1-.19*register)*(push?1.08:1)*
-   (.72+.36*clamp(force,0,1.4));
+   (.72+.36*clamp(force,0,1.4)+.48*bassTexture*clamp((force-.13)/.84,0,1));
   const bloom=Math.min(duration*.47,(left?.040:.030)*(push?.86:1)*(1-.24*Math.min(1,drive)));
   const forceAt=(at:number)=>{
    let pressure=pressureScale;
@@ -245,12 +248,22 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
    return (initial+(final-initial)*at)*pressure;
   };
   const bloomAt=bloom/duration;
+  // A bounded opening shiver, in reed balance rather than pitch. End it
+  // before the short-note cutoff. Live pressure remains free to override.
+  const rippleDepth=.14*bassTexture*clamp(drive,0,1);
+  const rippleEnd=Math.min(.10,duration*.72);
+  const rippleTimes=rippleDepth>0?[.25,.5,.75,1].map(f=>f*rippleEnd/duration):[];
+  const mixAt=(at:number)=>{
+   const phase=at*duration/rippleEnd;
+   const uneven=phase>=1?1:1+rippleDepth*Math.sin(phase*Math.PI*4.6)*(1-phase);
+   const maturity=at>=bloomAt?1:(left?.34:.46)+(left?.66:.54)*at/bloomAt;
+   return octaveAt(forceAt(at))*maturity*uneven;
+  };
   const octaveStages:Stage[]=[
-   {time:start,level:octaveAt(drive)*(left?.34:.46)},
-   ...[...new Set([bloomAt,...(curve?.slice(1).map(point=>point.at)??[]),
+   {time:start,level:mixAt(0)},
+   ...[...new Set([bloomAt,...rippleTimes,...(curve?.slice(1).map(point=>point.at)??[]),
     ...(!curve&&event.endVelocity!==undefined?[ (swellTime-start)/duration ]:[])])].sort((a,b)=>a-b).map(at=>({
-    time:start+at*duration,
-    level:octaveAt(forceAt(at))*(at>=bloomAt?1:(left?.34:.46)+(left?.66:.54)*at/bloomAt),
+    time:start+at*duration,level:mixAt(at),
    })),
   ];
   high.gain.value=octaveStages[0].level;

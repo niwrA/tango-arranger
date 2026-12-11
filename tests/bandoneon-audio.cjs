@@ -249,3 +249,15 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  close(longEnv.at(-1)[2]-longEnv.at(-2)[2],.052);
  console.log('PASS slowed detached note stays dry; cropped sustain keeps its original decay');
 }
+
+{
+ const low=mockAudio(),right=mockAudio(),quiet=mockAudio();
+ playBandoneonNote(low,'Bandoneon I',normal({pitch:38}),2,{hand:'left',pressure:1.28});
+ playBandoneonNote(right,'Bandoneon I',normal({pitch:38}),2,{hand:'right',pressure:1.28});
+ playBandoneonNote(quiet,'Bandoneon I',normal({pitch:38}),2,{hand:'left',pressure:.48});
+ assert.equal(low.oscs.length,2);
+ assert.ok(low.gains[2].gain.calls.length>right.gains[2].gain.calls.length,'uneven reed opening is confined to the low left hand');
+ assert.ok(low.gains[2].gain.calls.at(-1)[1]>quiet.gains[2].gain.calls.at(-1)[1]*1.3);
+ assert.deepEqual(low.oscs.map(o=>o.frequency.calls),quiet.oscs.map(o=>o.frequency.calls));
+ console.log('PASS bass reed texture follows pressure without changing the tuned frequencies');
+}
