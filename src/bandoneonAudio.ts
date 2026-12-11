@@ -108,7 +108,11 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
  let airflowLevels:Stage[]=[{time:start,level:1}];
  const liveReedControls:{param:AudioParam;stages:Stage[];valueAt:(pressure:number)=>number}[]=[];
  let outputLevels:Stage[]=[{time:ctx.currentTime,level:adjustment(options.gainDb??0)}];
- const quick=event.bellowsQuickRelease===true||event.bellowsAttack==='short';
+ const sourceDuration=event.bellowsAttack==='short'?duration:
+  Number.isFinite(event.bandoneonArticulationSeconds)&&event.bandoneonArticulationSeconds!>0?
+   event.bandoneonArticulationSeconds!:duration;
+ const shortNote=!held&&(event.bandoneonDetached===true||sourceDuration<=.16)&&!event.gesture&&event.slideTo===undefined;
+ const quick=event.bellowsQuickRelease===true||event.bellowsAttack==='short'||shortNote;
  let stopAt=held?Infinity:end+(quick?.013:.059);
  let tracked:TrackedVoice;
  let ended=0,disposed=false;
@@ -211,7 +215,10 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   const swellTime=Math.max(stages.at(-1)!.time,end-Math.min(.04,duration*.14));
   if(event.endVelocity!==undefined)stages.push({time:swellTime,level:level*final});
   if(!held){
-   stages.push({time:end,level:level*final},{time:end+(quick?.008:.052),level:0});
+   // A tango attack carries the energy; the gate already establishes the
+   // shortened sounding length. Don't fill its silence with a reed tail.
+   const endLevel=shortNote&&(!shape||shape==='short')?level*final*.44:level*final;
+   stages.push({time:end,level:endLevel},{time:end+(quick?.007:.052),level:0});
   }
 
   const fundamental=ctx.createOscillator(),octave=ctx.createOscillator();
@@ -262,7 +269,7 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   }else if(event.endVelocity!==undefined)filterStages.push({time:swellTime,level:filterAt(final*pressureScale)});
   // A short high note needs an edge before its upper reed fully blooms.
   // Brighten only written short attacks, not held or sustained notes.
-  const shortness=held?0:clamp((.20-duration)/.11,0,1);
+  const shortness=held?0:clamp((.20-sourceDuration)/.11,0,1);
   const bite=.72*clamp((root-65)/15,0,1)*shortness;
   if(bite>0){
    const decay=Math.min(.066,duration*.82);

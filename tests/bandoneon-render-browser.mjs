@@ -1,19 +1,22 @@
 // Real Web Audio rendering, no device microphone, network or audio output needed.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
 
 test('Bandoneon reed onset, octave, pressure and release render correctly in Web Audio',async t=>{
  const {outputFiles}=await build({
-  stdin:{contents:"import {playBandoneonNote} from './src/bandoneonAudio.ts'; window.playReeds=playBandoneonNote;",resolveDir:process.cwd()},
+  stdin:{contents:"import {playBandoneonNote} from './src/bandoneonAudio.ts'; import {measureLoopEvents} from './src/measureLoop.ts'; window.playReeds=playBandoneonNote; window.loopEvents=measureLoopEvents;",resolveDir:process.cwd()},
   bundle:true,write:false,format:'iife',platform:'browser',
  });
  const browser=await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{});
  t.after(()=>browser.close());
  const page=await browser.newPage();
  await page.addScriptTag({content:outputFiles[0].text});
- const m=await page.evaluate(async()=>{
+ const song=JSON.parse(await readFile(new URL('../src/presets/la-melodia-de-nuestros-adios.json',import.meta.url),'utf8'));
+ const score={bpm:song.bpm,beats:song.beats,bando:song.generatedScore['Bandoneon I'].filter(n=>n.start<4),violin:song.generatedScore['Violin I'].filter(n=>n.start<4)};
+ const m=await page.evaluate(async score=>{
   const sr=48000, f=220, start=.05;
   async function render(notes){
    const ctx=new OfflineAudioContext(1,sr,sr);
@@ -48,7 +51,16 @@ test('Bandoneon reed onset, octave, pressure and release render correctly in Web
     partial(pull,4*f,.15,.35)/partial(pull,f,.15,.35));
   const sheen=wave=>[4,5,6].reduce((sum,h)=>sum+partial(wave,880*h,.065,.09),0)/
     partial(wave,880,.065,.09);
+  const fixtures=Object.fromEntries([['Bandoneon I',score.bando],['Violin I',score.violin]].map(([part,notes])=>[
+   part,window.loopEvents(notes.filter(n=>n.start===0&&n.articulation==='staccato'),0,score.beats,score.bpm,0,[],part,{bpm:score.bpm,beats:score.beats,bars:[]})[0],
+  ]));
+  const e=fixtures['Bandoneon I'];
+  const scoreTap=await render([[e.pitch,e.velocity,e.durationSeconds,{hand:'right'},e]]);
   return {
+   violinGate:fixtures['Violin I'].durationSeconds,
+   bandoneonGate:e.durationSeconds,
+   scoreTapSounds:rms(scoreTap,start+.025,start+.050),
+   scoreTapTail:rms(scoreTap,start+e.durationSeconds+.010,start+e.durationSeconds+.038),
    highShortSheen:sheen(shortHigh),highLongSheen:sheen(longHigh),
    before:rms(pull,0,.048),on:rms(pull,.06,.076),steady:rms(pull,.15,.35),
    earlyLevel:rms(pull,.054,.062),
@@ -60,7 +72,9 @@ test('Bandoneon reed onset, octave, pressure and release render correctly in Web
    finite:[pull,push,quiet,loud,tap,chord].every(a=>a.every(Number.isFinite)),
    chordPeak:chord.reduce((m,x)=>Math.max(m,Math.abs(x)),0),
   };
- });
+ },score);
+ assert.ok(Math.abs(m.violinGate-m.bandoneonGate)<1e-8,JSON.stringify(m));
+ assert.ok(m.scoreTapSounds>.005&&m.scoreTapTail<1e-7,JSON.stringify(m));
  assert.equal(m.before,0);
  assert.ok(m.on>.005&&m.steady>.02,JSON.stringify(m));
  assert.ok(m.earlyLevel>m.steady*.70,JSON.stringify(m));

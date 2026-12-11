@@ -126,6 +126,16 @@ export function pianoPedalWindows(notes:readonly Note[],start:number,end:number)
  }
  return merged;
 }
+// Internal render metadata only. A preview crop must not turn a sustained
+// bandoneon note into a staccato attack. Symbols never enter score JSON.
+const bandoneonSource=Symbol('bandoneonArticulationSource');
+type BandoneonRangeNote=Note&{[bandoneonSource]?:{beats:number;detached:boolean}};
+export function bandoneonArticulationSource(note:BandoneonRangeNote){
+ return note[bandoneonSource]??{
+  beats:noteSoundingDuration(note),
+  detached:(note.articulation==='staccato'||note.articulation==='marcato_staccato')&&(note.gate??0)<=.65,
+ };
+}
 export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infinity,transpose=0,nativePedal=false,instrument?:Instrument,beatsPerMeasure?:number,secondsAtBeat?:(beat:number)=>number):Note[]{
  const groups=instrument&&isOneBowPart(instrument)?completeOneBowGroups(notes):[];
  const bound=new Set(groups.flat());
@@ -141,7 +151,8 @@ export function playbackNotesInRange(notes:readonly Note[],start:number,end=Infi
   const pressureCurve=sliceBellowsPressureCurve(n.bellowsPressureCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
   const bowExpressionCurve=sliceBellowsPressureCurve(n.bowExpressionCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
   const vibratoStart=clipBowVibrato(n.bowVibratoStart,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration);
-  return [{...n,start:onset,duration,...(n.bowedTremolo?.rateCurve?{bowedTremolo:clipBowedTremolo(n.bowedTremolo,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration)}:{}),...(n.bowVibratoStart!==undefined?{bowVibratoStart:vibratoStart,bowVibratoRateCurve:vibratoStart===undefined?undefined:sliceBowVibratoRate(n.bowVibratoRateCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration),vibrato:vibratoStart!==undefined}:{}),...(bowExpressionCurve?{bowExpressionCurve,bowExpression:bowExpressionCurve[0].pressure}:{}),gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
+  const source=instrument?.startsWith('Bandoneon')?{[bandoneonSource]:bandoneonArticulationSource(n)}:{};
+  return [{...n,...source,start:onset,duration,...(n.bowedTremolo?.rateCurve?{bowedTremolo:clipBowedTremolo(n.bowedTremolo,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration)}:{}),...(n.bowVibratoStart!==undefined?{bowVibratoStart:vibratoStart,bowVibratoRateCurve:vibratoStart===undefined?undefined:sliceBowVibratoRate(n.bowVibratoRateCurve,(onset-n.start)/n.duration,(onset-n.start+duration)/n.duration),vibrato:vibratoStart!==undefined}:{}),...(bowExpressionCurve?{bowExpressionCurve,bowExpression:bowExpressionCurve[0].pressure}:{}),gate:Math.min(1,(Math.min(end,audibleEnd)-onset)/duration),
    ...(pressureCurve?{bellowsPressureCurve:pressureCurve,bellowsPressure:pressureCurve[0].pressure}:{})}].filter(n=>n.gate>0);
  });
  if(!groups.length)return separate;

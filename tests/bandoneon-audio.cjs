@@ -238,3 +238,14 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  verify(81,'right');
  console.log('PASS both registers speak promptly and settle back to their held level');
 }
+
+{
+ const detached=mockAudio(),sustained=mockAudio();
+ playBandoneonNote(detached,'Bandoneon I',normal({durationSeconds:.22,bandoneonArticulationSeconds:.11,bandoneonDetached:true}),2);
+ playBandoneonNote(sustained,'Bandoneon I',normal({durationSeconds:.10,bandoneonArticulationSeconds:.52}),2);
+ const shortEnv=detached.gains[3].gain.calls,longEnv=sustained.gains[3].gain.calls;
+ assert.ok(shortEnv.at(-2)[1]<shortEnv[2][1]*.5,'detached note falls away after its crest');
+ close(shortEnv.at(-1)[2]-shortEnv.at(-2)[2],.007);
+ close(longEnv.at(-1)[2]-longEnv.at(-2)[2],.052);
+ console.log('PASS slowed detached note stays dry; cropped sustain keeps its original decay');
+}

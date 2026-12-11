@@ -34,3 +34,11 @@ an explicit Short attack uses the same lift during live input and replay.
 The volume rises more promptly and briefly peaks above its sustained level,
 independently of treble brightness. The existing amplitude ramp returns to
 the same held level. Knee and arrastre keep their authored accent shapes.
+
+Bandoneon and bowed parts share the tango score gates: staccato sounds for
+28% of the written length, marcato-staccato for 58% with a stronger attack,
+unless the author overrides the gate. Detached bandoneon notes lean off
+after the attack and finish with a 7 ms reed cutoff, not the sustained
+52 ms tail. The score, onsets and authored gates are unchanged. Lowering
+Practice speed keeps the authored detachment; clipping a sustained note
+at a preview boundary does not create a short-note attack.
