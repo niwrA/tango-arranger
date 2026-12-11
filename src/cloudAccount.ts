@@ -6,12 +6,15 @@ import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type BandCo
 const origin=import.meta.env.VITE_BACKEND_ORIGIN;
 // Explicit build-time opt-in. A status-only origin does not enable account actions.
 const cloudEnabled=import.meta.env.DEV||import.meta.env.VITE_CLOUD_ACCOUNT_ENABLED==='true';
-const client=cloudEnabled&&origin&&backendStatusUrl(origin)?new CloudClient(origin):null;
+const browserSession=import.meta.env.VITE_CLOUD_BROWSER_SESSION_ENABLED==='true'&&
+ window.location.origin==='https://www.tango-arranger.nl'&&origin==='https://api.tango-arranger.nl';
+const client=cloudEnabled&&origin&&backendStatusUrl(origin)?new CloudClient(origin,undefined,browserSession):null;
 const busy=ref(false), pending=ref(false), expiresAt=ref<string|null>(null), message=ref('');
+const restoreUnavailable=ref(false);
 const library=shallowRef<CloudComposition[]|null>(null);
 const sessionGeneration=ref(0);
 const canInviteUser=ref(false);
-// Bearer and unredeemed link exist only in this module's memory, not browser storage or reactive state.
+// Legacy bearer and unused link live only here; durable sessions use an HttpOnly cookie.
 let session:CloudSession|null=null, link:string|null=null;
 // The short-lived request secret can survive a reload in this same app session.
 // It cannot sign in by itself. Neither the emailed code nor the bearer is persisted.
@@ -68,6 +71,7 @@ export function captureCloudLogin(){
 }
 function explain(error:unknown):string{
  if(error instanceof CloudError){
+  if(error.code==='browser_session_not_retained')return 'This browser did not keep your sign-in. Open Tango Arranger from its Home Screen icon and try again.';
   if(error.status===503)return 'Cloud sign-in or service is not currently enabled or available.';
   if(error.status===403)return 'You do not have permission for this action.';
   if(error.status===429)return 'Too many requests. Try again after at least a minute.';
@@ -120,18 +124,33 @@ async function withSession<T>(action:(client:CloudClient,session:CloudSession)=>
   throw error;
  }
 }
-async function finishSignIn(value:CloudSession){
- setCodeRequest(null);
- installSession(value);
- // Older backends or failed capability requests never expose privileged actions.
+async function loadAccountCapabilities(value:CloudSession){
  try{
   const capabilities=await withSession((c,s)=>c.accountCapabilities(s));
-  canInviteUser.value=capabilities.includes('InviteUser');
- }catch{canInviteUser.value=false;}
- if(session)message.value='Signed in on this app or tab. Local songs are unchanged.';
+  if(session===value)canInviteUser.value=capabilities.includes('InviteUser');
+ }catch{if(session===value)canInviteUser.value=false;}
+}
+async function finishSignIn(value:CloudSession){
+ setCodeRequest(null);restoreUnavailable.value=false;
+ installSession(value);
+ await loadAccountCapabilities(value);
+ if(session===value)message.value='Signed in on this app or tab. Local songs are unchanged.';
+}
+export function restoreCloudLogin(){
+ if(!client?.browserSession||session||pending.value||codePending.value||busy.value)return;
+ return run(async()=>{
+  restoreUnavailable.value=false;
+  try{
+   const restored=await client.restoreSession();
+   if(restored){installSession(restored);void loadAccountCapabilities(restored);}
+  }catch{
+   restoreUnavailable.value=true;
+   message.value='Couldn’t check your existing sign-in. Local songs are still available.';
+  }
+ });
 }
 export const cloudAccount={
- configured:!!client,codePending:readonly(codePending),sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),canInviteUser:readonly(canInviteUser),
+ configured:!!client,browserSession,restoreUnavailable:readonly(restoreUnavailable),restore:restoreCloudLogin,codePending:readonly(codePending),sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),canInviteUser:readonly(canInviteUser),
  musicCatalogue(signal?:AbortSignal){return withSession((c,s)=>c.musicCatalogue(s,signal));},
  downloadVariantRevision(reference:RevisionRef,signal?:AbortSignal){return withSession((c,s)=>c.downloadVariantRevision(s,reference,signal));},
  bandCommand(command:BandCommand,signal?:AbortSignal){return withSession((c,s)=>c.bandCommand(s,command,signal));},
@@ -219,9 +238,16 @@ export const cloudAccount={
  });},
  signOut(){return run(async()=>{
   const active=session;
-  clearSession();
   if(!active)return;
-  try{await client!.logout(active);message.value='Signed out.';}
-  catch{message.value='Signed out locally. Server revocation could not be confirmed; the session will expire.';}
+  if(!client!.browserSession)clearSession();
+  try{await client!.logout(active);if(session===active)clearSession();message.value='Signed out.';}
+  catch(error){
+   if(client!.browserSession){
+    if(error instanceof CloudError&&error.status===401){
+     if(session===active)clearSession();
+     message.value='This session is no longer active in this app.';
+    }else message.value='Sign-out couldn’t be confirmed. Reconnect and try again.';
+   }else message.value='Signed out locally. Server revocation could not be confirmed; the session will expire.';
+  }
  });}
 };

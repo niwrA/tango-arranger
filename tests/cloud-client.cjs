@@ -74,5 +74,52 @@ const token='A'.repeat(64),sessionToken='B'.repeat(64),expiresAt=new Date(Date.n
  await assert.rejects(retrieve.downloadComposition(session,selected),/invalid_snapshot_size/);
  const malformed=new CloudClient('https://backend.example.test',async()=>reply({token:'bad',expiresAt}));
  await assert.rejects(malformed.redeem(token),/invalid_response/);
+ // Test the durable transport with a synthetic browser cookie jar. Nothing
+ // accessible to application code carries the opaque credential.
+ const binding='C'.repeat(64),nextBinding='D'.repeat(64);
+ const expected={binding,expiresAt};
+ let cookie=null,networkAvailable=true;
+ const cookieFetch=async(url,options)=>{
+  assert.equal(options.credentials,'include');
+  assert.equal(options.headers.Authorization,undefined);
+  assert.equal(options.cache,'no-store');
+  if(!networkAvailable)throw new TypeError('offline');
+  const body=JSON.parse(options.body);
+  if(url.pathname.endsWith('/redeem')){
+   assert.deepEqual(body,{device:token,code:'01234567',browserSession:true});
+   cookie=binding;
+   return reply(expected);
+  }
+  if(url.pathname.endsWith('/session')){
+   assert.equal(options.headers['X-Tango-Session'],undefined);
+   return cookie?reply({binding:cookie,expiresAt}):reply({},401);
+  }
+  if(options.headers['X-Tango-Session']!==cookie)return reply({},401);
+  if(url.pathname.endsWith('/logout')){cookie=null;return new Response(null,{status:204});}
+  return reply({correlationId:body.id,status:'ok',payload:[]});
+ };
+ const makeBrowser=()=>new CloudClient('https://api.tango-arranger.nl',cookieFetch,true);
+ assert.equal(await makeBrowser().restoreSession(),null);
+ const signed=await makeBrowser().redeemCode(token,'01234567');
+ assert.deepEqual(signed,expected);
+ assert.equal(signed.token,undefined);
+ const reopened=makeBrowser();
+ networkAvailable=false;
+ await assert.rejects(reopened.restoreSession(),/network_error/);
+ networkAvailable=true;
+ assert.deepEqual(await reopened.restoreSession(),expected);
+ assert.deepEqual(await reopened.library(signed),[]);
+ cookie=nextBinding;
+ await assert.rejects(reopened.library(signed),e=>e.status===401);
+ await assert.rejects(reopened.logout(signed),e=>e.status===401);
+ const newer=await reopened.restoreSession();
+ assert.equal(newer.binding,nextBinding);
+ await reopened.logout(newer);
+ assert.equal(await makeBrowser().restoreSession(),null);
+ await assert.rejects(makeBrowser().library({binding,expiresAt:'2000-01-01'}),e=>e.status===401);
+ const noCookie=new CloudClient('https://api.tango-arranger.nl',async(url)=>url.pathname.endsWith('/redeem')?reply(expected):reply({},401),true);
+ await assert.rejects(noCookie.redeem(token),/browser_session_not_retained/);
+ const leakedToken=new CloudClient('https://api.tango-arranger.nl',async()=>reply({...expected,token:sessionToken}),true);
+ await assert.rejects(leakedToken.restoreSession(),/invalid_response/);
  console.log('Cloud client: origin confinement, link scrubbing, explicit requests, strict responses and session expiry passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

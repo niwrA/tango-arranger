@@ -1,7 +1,7 @@
 import {parseMusicCatalogue,parseVariantSnapshot,type MusicCatalogue,type RevisionRef} from './domain/musicCatalogue';
 import {backendStatusUrl} from './backendAvailability';
 
-export interface CloudSession {token:string;expiresAt:string}
+export type CloudSession={expiresAt:string}&({token:string;binding?:never}|{binding:string;token?:never});
 export interface CloudComposition {id:string;title:string;revision:number;updatedAt:string}
 export type BandCommandType='GetBands'|'GetBandInvitations'|'CreateBand'|'AcceptBandInvitation'|'GetBandLibrary'|'GetBandLibraryV2'|'GetBandMembers'|'InviteBandMember'|'ChangeBandMember'|'PublishBandSong'|'SaveBandSetlist'|'SaveBandProgramme';
 export interface BandCommand {readonly id:string;readonly type:BandCommandType;readonly payload:object;readonly expectedRevision?:number}
@@ -25,9 +25,14 @@ function record(value:unknown):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value))throw new CloudError('invalid_response');
  return value as Record<string,unknown>;
 }
-function validSession(value:unknown):CloudSession{
+function validSession(value:unknown,browserSession:boolean):CloudSession{
  const v=record(value);
- if(typeof v.token!=='string'||!tokenPattern.test(v.token)||typeof v.expiresAt!=='string'||!(Date.parse(v.expiresAt)>Date.now()))throw new CloudError('invalid_response');
+ if(typeof v.expiresAt!=='string'||!(Date.parse(v.expiresAt)>Date.now()))throw new CloudError('invalid_response');
+ if(browserSession){
+  if(v.token!==undefined||typeof v.binding!=='string'||!tokenPattern.test(v.binding))throw new CloudError('invalid_response');
+  return {binding:v.binding,expiresAt:v.expiresAt};
+ }
+ if(typeof v.token!=='string'||!tokenPattern.test(v.token))throw new CloudError('invalid_response');
  return {token:v.token,expiresAt:v.expiresAt};
 }
 function composition(value:unknown):CloudComposition{
@@ -46,15 +51,19 @@ export function consumeLoginFragment(location:Pick<Location,'hash'|'pathname'|'s
 }
 export class CloudClient {
  private readonly origin:string;
- constructor(configured:string,private readonly send:typeof fetch=(input,init)=>fetch(input,init)){
+ constructor(configured:string,private readonly send:typeof fetch=(input,init)=>fetch(input,init),readonly browserSession=false){
   const endpoint=backendStatusUrl(configured);
   if(!endpoint)throw new CloudError('invalid_origin');
   this.origin=endpoint.origin;
  }
- private async request(path:string,method:'POST'|'PUT',body:unknown,token?:string,signal?:AbortSignal):Promise<Response>{
+ private authHeaders(session?:CloudSession):Record<string,string>{
+  if(!session)return {};
+  this.requireSession(session);
+  return this.browserSession?{'X-Tango-Session':session.binding!}:{Authorization:'Bearer '+session.token};
+ }
+ private async request(path:string,method:'POST'|'PUT',body:unknown,session?:CloudSession,signal?:AbortSignal):Promise<Response>{
   const binary=method==='PUT';
-  const headers:Record<string,string>={'Content-Type':binary?'application/octet-stream':'application/json'};
-  if(token){if(!tokenPattern.test(token))throw new CloudError('invalid_session');headers.Authorization='Bearer '+token;}
+  const headers={'Content-Type':binary?'application/octet-stream':'application/json',...this.authHeaders(session)};
   const timeout=new AbortController();
   const cancel=()=>timeout.abort();
   if(signal?.aborted)cancel();
@@ -62,7 +71,7 @@ export class CloudClient {
   const timer=setTimeout(cancel,20_000);
   try{
    const response=await this.send(new URL('/api/v1/'+path,this.origin),{
-    method,headers,body:binary?body as Blob:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:timeout.signal
+    method,headers,body:binary?body as Blob:JSON.stringify(body),credentials:this.browserSession?'include':'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:timeout.signal
    });
    if(!response.ok){
     // Only recognized protocol error codes cross this boundary; never display arbitrary server text.
@@ -83,20 +92,20 @@ export class CloudClient {
   }catch(error){if(error instanceof CloudError)throw error;throw new CloudError(timeout.signal.aborted?'cancelled_or_timed_out':'network_error');}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
  }
- private post(path:string,body:unknown,token?:string,signal?:AbortSignal){
-  return this.request(path,'POST',body,token,signal);
+ private post(path:string,body:unknown,session?:CloudSession,signal?:AbortSignal){
+  return this.request(path,'POST',body,session,signal);
  }
  private requireSession(session:CloudSession){
-  if(!tokenPattern.test(session.token)||!(Date.parse(session.expiresAt)>Date.now()))throw new CloudError('expired_session',401);
+  if(!(this.browserSession?session.binding&&tokenPattern.test(session.binding):session.token&&tokenPattern.test(session.token))||!(Date.parse(session.expiresAt)>Date.now()))throw new CloudError('expired_session',401);
  }
  async saveCopy(session:CloudSession,operation:CloudCopyOperation,signal?:AbortSignal):Promise<CloudComposition>{
   this.requireSession(session);
   const {commandId,compositionId,attachmentId,title,bytes,sha256}=operation;
   if(![commandId,compositionId,attachmentId].every(id=>uuidPattern.test(id))||!tokenPattern.test(sha256)||!bytes.size||bytes.size>maxSnapshotBytes||!title.trim()||title.length>250)throw new CloudError('invalid_operation');
-  const staged=await this.request('attachments/'+commandId+'/'+attachmentId,'PUT',bytes,session.token,signal);
+  const staged=await this.request('attachments/'+commandId+'/'+attachmentId,'PUT',bytes,session,signal);
   if(staged.status!==204)throw new CloudError('invalid_response');
   this.requireSession(session);
-  const reply=record(await (await this.post('messages',{id:commandId,type:'SaveComposition',version:1,compositionId,expectedRevision:0,payload:{title,attachment:{attachmentId,size:bytes.size,sha256}}},session.token,signal)).json());
+  const reply=record(await (await this.post('messages',{id:commandId,type:'SaveComposition',version:1,compositionId,expectedRevision:0,payload:{title,attachment:{attachmentId,size:bytes.size,sha256}}},session,signal)).json());
   if(reply.correlationId!==commandId||reply.status!=='ok')throw new CloudError('invalid_response');
   const saved=composition(reply.payload);
   const detail=record(reply.payload),attachment=record(detail.attachment);
@@ -106,7 +115,7 @@ export class CloudClient {
  async bandCommand(session:CloudSession,command:BandCommand,signal?:AbortSignal):Promise<unknown>{
   this.requireSession(session);
   if(!uuidPattern.test(command.id))throw new CloudError('invalid_operation');
-  const reply=record(await (await this.post('messages',{...command,version:1},session.token,signal)).json());
+  const reply=record(await (await this.post('messages',{...command,version:1},session,signal)).json());
   if(reply.correlationId!==command.id||reply.status!=='ok')throw new CloudError('invalid_response');
   return reply.payload;
  }
@@ -114,7 +123,7 @@ export class CloudClient {
   this.requireSession(session);
   if(!uuidPattern.test(song.id))throw new CloudError('invalid_operation');
   const id=crypto.randomUUID();
-  const reply=record(await (await this.post('messages',{id,type:'GetComposition',version:1,compositionId:song.id,payload:{}},session.token,signal)).json());
+  const reply=record(await (await this.post('messages',{id,type:'GetComposition',version:1,compositionId:song.id,payload:{}},session,signal)).json());
   if(reply.correlationId!==id||reply.status!=='ok')throw new CloudError('invalid_response');
   const detail=composition(reply.payload);
   if(detail.id!==song.id||detail.revision!==song.revision)throw new CloudError('revision_conflict',409);
@@ -130,7 +139,7 @@ export class CloudClient {
  async musicCatalogue(session:CloudSession,signal?:AbortSignal):Promise<MusicCatalogue>{
   this.requireSession(session);
   const id=crypto.randomUUID();
-  const reply=record(await (await this.post('messages',{id,type:'GetMusicCatalogue',version:1,payload:{}},session.token,signal)).json());
+  const reply=record(await (await this.post('messages',{id,type:'GetMusicCatalogue',version:1,payload:{}},session,signal)).json());
   if(reply.correlationId!==id||reply.status!=='ok')throw new CloudError('invalid_response');
   return parseMusicCatalogue(reply.payload);
  }
@@ -138,7 +147,7 @@ export class CloudClient {
   this.requireSession(session);
   if(!uuidPattern.test(reference.variantId)||!Number.isSafeInteger(reference.revision)||reference.revision<1)throw new CloudError('invalid_operation');
   const id=crypto.randomUUID();
-  const reply=record(await (await this.post('messages',{id,type:'GetVariantRevision',version:1,payload:{variantId:reference.variantId,revision:reference.revision}},session.token,signal)).json());
+  const reply=record(await (await this.post('messages',{id,type:'GetVariantRevision',version:1,payload:{variantId:reference.variantId,revision:reference.revision}},session,signal)).json());
   if(reply.correlationId!==id||reply.status!=='ok')throw new CloudError('invalid_response');
   const snapshot=parseVariantSnapshot(reply.payload,reference);
   return this.downloadSnapshot(session,'variants/'+snapshot.variantId+'/revisions/'+snapshot.revision+'/snapshot',snapshot.attachment.size,snapshot.attachment.sha256,signal);
@@ -153,7 +162,7 @@ export class CloudClient {
   const timer=setTimeout(cancel,20_000);
   try{
    const url=new URL('/api/v1/'+path,this.origin);
-   const response=await this.send(url,{method:'GET',headers:{Authorization:'Bearer '+session.token},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:timeout.signal});
+   const response=await this.send(url,{method:'GET',headers:this.authHeaders(session),credentials:this.browserSession?'include':'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:timeout.signal});
    if(!response.ok)throw new CloudError('http_'+response.status,response.status);
    const reader=response.body?.getReader();
    if(!reader)throw new CloudError('invalid_response');
@@ -184,20 +193,32 @@ export class CloudClient {
  }
  async redeemCode(device:string,code:string,signal?:AbortSignal):Promise<CloudSession>{
   if(!tokenPattern.test(device)||!/^[0-9]{8}$/.test(code))throw new CloudError('invalid_code');
-  return validSession(await (await this.post('auth/redeem',{device,code},undefined,signal)).json());
+  return this.redeemProof({device,code},signal);
  }
  async redeem(token:string,signal?:AbortSignal):Promise<CloudSession>{
   if(!tokenPattern.test(token))throw new CloudError('invalid_link');
-  return validSession(await (await this.post('auth/redeem',{token},undefined,signal)).json());
+  return this.redeemProof({token},signal);
+ }
+ private async redeemProof(proof:{token:string}|{device:string;code:string},signal?:AbortSignal){
+  const issued=validSession(await (await this.post('auth/redeem',{...proof,...(this.browserSession?{browserSession:true}:{})},undefined,signal)).json(),this.browserSession);
+  if(!this.browserSession)return issued;
+  const restored=await this.restoreSession(signal);
+  if(!restored||restored.binding!==issued.binding)throw new CloudError('browser_session_not_retained');
+  return restored;
+ }
+ async restoreSession(signal?:AbortSignal):Promise<CloudSession|null>{
+  if(!this.browserSession)return null;
+  try{return validSession(await (await this.post('auth/session',{},undefined,signal)).json(),true);}
+  catch(error){if(error instanceof CloudError&&error.status===401)return null;throw error;}
  }
  async logout(session:CloudSession,signal?:AbortSignal):Promise<void>{
-  const response=await this.post('auth/logout',{},session.token,signal);
+  const response=await this.post('auth/logout',{},session,signal);
   if(response.status!==204)throw new CloudError('invalid_response');
  }
  async accountCapabilities(session:CloudSession):Promise<string[]>{
   this.requireSession(session);
   const id=crypto.randomUUID();
-  const reply=record(await (await this.post('messages',{id,type:'GetAccountCapabilities',version:1,payload:{}},session.token)).json());
+  const reply=record(await (await this.post('messages',{id,type:'GetAccountCapabilities',version:1,payload:{}},session)).json());
   if(reply.correlationId!==id||reply.status!=='ok')throw new CloudError('invalid_response');
   const capabilities=record(reply.payload).capabilities;
   if(!Array.isArray(capabilities)||!capabilities.every(value=>typeof value==='string'))throw new CloudError('invalid_response');
@@ -208,13 +229,13 @@ export class CloudClient {
   const value=email.trim();
   if(!value||value.length>254||!value.includes('@'))throw new CloudError('invalid_email');
   const id=crypto.randomUUID();
-  const reply=record(await (await this.post('messages',{id,type:'InviteUser',version:1,payload:{email:value}},session.token)).json());
+  const reply=record(await (await this.post('messages',{id,type:'InviteUser',version:1,payload:{email:value}},session)).json());
   if(reply.correlationId!==id||reply.status!=='ok'||record(reply.payload).status!=='accepted')throw new CloudError('invalid_response');
  }
  async library(session:CloudSession,signal?:AbortSignal):Promise<CloudComposition[]>{
   this.requireSession(session);
   const id=crypto.randomUUID();
-  const reply=record(await (await this.post('messages',{id,type:'GetLibrary',version:1,payload:{}},session.token,signal)).json());
+  const reply=record(await (await this.post('messages',{id,type:'GetLibrary',version:1,payload:{}},session,signal)).json());
   if(reply.correlationId!==id||reply.status!=='ok'||!Array.isArray(reply.payload))throw new CloudError('invalid_response');
   return reply.payload.map(composition);
  }

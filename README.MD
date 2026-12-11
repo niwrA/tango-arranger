@@ -291,3 +291,12 @@ These support **design hypotheses**, not numeric activity thresholds or the accu
 ## Portable functional specification
 
 The [Capability Studio workspace](.capability-studio/workspace.json) and [manifest](.capability-studio/manifest.json) define the initial channel-independent music library and programme contracts. See [adoption notes](docs/capability-adoption.md) and [agent instructions](AGENTS.md). This partial functional specification is independent of the Vue client, Azure backend and delivery status. Run `npm run test:capabilities` for the first independent implementation checks.
+
+**Optional lasting cloud sign-in:** After the backend's dedicated HTTPS host
+and credentialed CORS are verified, set `TANGO_BACKEND_ORIGIN` to
+`https://api.tango-arranger.nl` and set `TANGO_CLOUD_BROWSER_SESSION_ENABLED=true`
+alongside the existing cloud account flag, then rebuild main. This only runs
+on `https://www.tango-arranger.nl`; otherwise the existing in-memory mode is
+unchanged. The installed iPhone app can still use the emailed code to sign in
+directly. Sign in once after rollout: the browser can then restore the session
+after reopening, without extending its seven-day limit.
