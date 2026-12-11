@@ -261,3 +261,15 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  assert.deepEqual(low.oscs.map(o=>o.frequency.calls),quiet.oscs.map(o=>o.frequency.calls));
  console.log('PASS bass reed texture follows pressure without changing the tuned frequencies');
 }
+
+{
+ const ctx=mockAudio();
+ const p=options=>playBandoneonNote(ctx,'Bandoneon I',normal({pitch:38}),2,options);
+ p({hand:'left'});p({hand:'right'});p({hand:'left'});
+ const [bass,upper,ordinary,sharedUpper,cachedBass]=ctx.oscs.map(o=>o.wave);
+ assert.equal(upper,sharedUpper);
+ assert.equal(bass,cachedBass);
+ assert.equal(bass.imag[1],ordinary.imag[1]);
+ for(const h of [4,6,8,10])assert.ok(bass.imag[h]>ordinary.imag[h],'higher partial '+h+' gains energy');
+ console.log('PASS bass low-reed overtones add definition without moving its fundamental');
+}

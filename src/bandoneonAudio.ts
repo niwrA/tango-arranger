@@ -29,11 +29,15 @@ const reedProfiles={
  push:[[1,.36,.25,.23,.112,.128,.045,.055,.022,.021],[1,.23,.20,.14,.065,.044,.024,.016]],
 } as const;
 type ReedPair=[PeriodicWave,PeriodicWave];
-const waveCache=new WeakMap<BaseAudioContext,Partial<Record<BellowsDirection,ReedPair>>>();
-function reedWaves(ctx:BaseAudioContext,direction:BellowsDirection):ReedPair{
- const bank=waveCache.get(ctx)??{};
- const previous=bank[direction];
- if(previous)return previous;
+type ReedBank={low:Map<number,PeriodicWave>;high:PeriodicWave};
+const waveCache=new WeakMap<BaseAudioContext,Partial<Record<BellowsDirection,ReedBank>>>();
+// Add upper harmonics to the *low* reed without lifting its fundamental or
+// relying on the octave reed for all the colour. More even than odd, with a
+// little of both so the bass still reads as a single note. Four small steps
+// across the low register share their tables across every voice.
+const lowReedOvertones=[0,0,.026,.067,.028,.091,.028,.075,.020,.064,.017,.041];
+function reedWaves(ctx:BaseAudioContext,direction:BellowsDirection,bass:number):ReedPair{
+ const banks=waveCache.get(ctx)??{};
  const make=(coefficients:readonly number[],phase:number)=>{
   const real=new Float32Array(coefficients.length+1),imag=new Float32Array(real.length);
   coefficients.forEach((v,i)=>{
@@ -43,10 +47,15 @@ function reedWaves(ctx:BaseAudioContext,direction:BellowsDirection):ReedPair{
   });
   return ctx.createPeriodicWave(real,imag,{disableNormalization:true});
  };
- const [low,high]=reedProfiles[direction];
- const pair:ReedPair=[make(low,0),make(high,direction==='push'?.30:.20)];
- bank[direction]=pair;waveCache.set(ctx,bank);
- return pair;
+ const [base,high]=reedProfiles[direction];
+ const bucket=Math.round(clamp(bass,0,1)*4);
+ const current=banks[direction]??{low:new Map<number,PeriodicWave>(),high:make(high,direction==='push'?.30:.20)};
+ if(!current.low.has(bucket)){
+  const coefficients=bucket===0?base:lowReedOvertones.map((amp,i)=>(base[i]??0)+amp*bucket/4);
+  current.low.set(bucket,make(coefficients,0));
+ }
+ banks[direction]=current;waveCache.set(ctx,banks);
+ return [current.low.get(bucket)!,current.high];
 }
 function clamp(x:number,min:number,max:number){return Math.max(min,Math.min(max,x));}
 function commandTime(ctx:BaseAudioContext,when?:number){
@@ -94,7 +103,6 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
  const curve=sliceBellowsPressureCurve(event.bellowsPressureCurve,0,duration/event.durationSeconds);
  const pressureScale=curve?.[0]?.pressure??clamp(Number.isFinite(options.pressure)?options.pressure!:1,.05,1.5);
  const livePressure=held&&validBellowsPressure(options.pressure);
- const [lowWave,highWave]=reedWaves(ctx,push?'push':'pull');
  const trackedVoices=activeVoices.get(ctx)??new Set<TrackedVoice>();
  activeVoices.set(ctx,trackedVoices);
 
@@ -223,6 +231,8 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
 
   const fundamental=ctx.createOscillator(),octave=ctx.createOscillator();
   const low=ctx.createGain(),high=ctx.createGain(),filter=ctx.createBiquadFilter(),pressure=ctx.createGain();
+  const bassTexture=left?clamp((55-root)/18,0,1):0;
+  const [lowWave,highWave]=reedWaves(ctx,push?'push':'pull',bassTexture);
   fundamental.setPeriodicWave(lowWave);octave.setPeriodicWave(highWave);
   low.gain.value=left ? .90 : .82;
   // The second reed starts lighter and catches up. Do not delay the
@@ -230,7 +240,6 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   // At quiet pressure it stays lighter even after the onset.
   // The low left-hand reeds get a little firmer and less even under
   // pressure. Blend by register so there is no timbre step between keys.
-  const bassTexture=left?clamp((55-root)/18,0,1):0;
   const octaveAt=(force:number)=>(left?.32:.46)*(1-.19*register)*(push?1.08:1)*
    (.72+.36*clamp(force,0,1.4)+.48*bassTexture*clamp((force-.13)/.84,0,1));
   const bloom=Math.min(duration*.47,(left?.040:.030)*(push?.86:1)*(1-.24*Math.min(1,drive)));

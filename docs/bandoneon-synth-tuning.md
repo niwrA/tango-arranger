@@ -15,8 +15,8 @@ fills in after the first has started moving. Staccato and reversal tails
 remain short; sustained release is gentler without washing into the next note.
 
 The existing node topology is unchanged: two native oscillators per pitch,
-the existing gains and one filter. Up to four periodic waves are cached per
-audio context, with no samples, worklet or event-time network access. Runtime
+the existing gains and one filter. Up to twelve periodic waves are cached per
+audio context (one upper and five low-reed profiles per direction), with no samples, worklet or event-time network access. Runtime
 pressure changes adjust the upper reed and filter on the existing smooth
 control schedule. No new controls or saved project fields.
 
@@ -46,3 +46,7 @@ at a preview boundary does not create a short-note attack.
 The lowest left-hand notes gain more upper-reed content under firm bellows
 pressure, with a slight unevenness in reed balance during the first 100 ms.
 The effect tapers out toward the middle register and doesn't detune either reed.
+
+The lowest register also adds a few upper partials to the low reed itself.
+The fundamental and octave tuning are unchanged and the mid/treble use
+the original waveforms. The variants share the same two oscillators.
