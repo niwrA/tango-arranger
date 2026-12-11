@@ -83,3 +83,24 @@ test('Vue script parses and retains audio error handling',()=>{
   assert.match(vue,/Measure loop unavailable:/);
 });
 console.log(`${passed} measure-loop checks passed`);
+
+{
+ const load=createDomainLoader();
+ const {buildPracticePreview}=load('src/practicePreviewAudio.ts');
+ const project={bpm:84,beats:4,bars:[]};
+ const n={pitch:82,start:0,duration:.5,articulation:'staccato',velocity:88};
+ const event=(note,end,bpm,written=false)=>buildPracticePreview([note],0,end,bpm,4,0,written,'Bandoneon I',project)[0];
+ const normal=event(n,4,84),slow=event(n,4,42);
+ assert.equal(normal.bandoneonDetached,true);
+ assert.equal(slow.bandoneonDetached,true);
+ assert.ok(Math.abs(normal.bandoneonArticulationSeconds-.1)<1e-8);
+ assert.equal(normal.bandoneonArticulationSeconds,slow.bandoneonArticulationSeconds);
+ assert.equal(slow.durationSeconds,2*normal.durationSeconds);
+ assert.equal(event(n,4,84,true).bandoneonDetached,false);
+ const long={...n,articulation:'legato',duration:1,gate:1};
+ const clipped=event(long,.14,84);
+ assert.ok(Math.abs(clipped.durationSeconds-normal.durationSeconds)<1e-8);
+ assert.ok(clipped.bandoneonArticulationSeconds>.7);
+ assert.equal(clipped.bandoneonDetached,false);
+ console.log('PASS Practice speed and clipping preserve the score’s bandoneon articulation intent');
+}

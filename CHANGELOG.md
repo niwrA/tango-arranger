@@ -1,3 +1,7 @@
+## More expressive Bandoneon sound (2026-12-11)
+
+- Bandoneon notes speak on time, with the upper reed filling in behind the lower reed. Push and pull have different colours, more bellows pressure brings out the upper reed, and releases are tighter. Uses the same two browser oscillators per pitch, without new downloads or changes to your score.
+
 ## Offline setlists (2026-12-09)
 
 - Import verified setlist ZIPs directly from Home, persist pinned publications separately from local edits, and navigate ordered songs in Practice/Perform without cloud requests. A rehearsal run creates independent editable local copies; original snapshots and repeated order remain intact. Browser acceptance pending.

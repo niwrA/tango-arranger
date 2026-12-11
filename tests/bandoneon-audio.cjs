@@ -89,7 +89,7 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  assert.equal(firstOutput.gain.calls.at(-1)[1],1);
  assert.deepEqual(ctx.gains[4].gain.calls,[]);
  act.release();
- assert.ok(ctx.oscs[0].stops[0]>1.35&&ctx.oscs[0].stops[0]<1.38);
+ assert.ok(ctx.oscs[0].stops[0]>1.34&&ctx.oscs[0].stops[0]<1.36);
  assert.equal(ctx.gains[3].gain.calls.at(-1)[1],0);
  stopBandoneonVoices(ctx,instrument=>instrument==='Bandoneon II');
  assert.ok(ctx.oscs[2].stops[0]<ctx.oscs[2].starts[0]);
@@ -190,4 +190,86 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  assert.deepEqual(ctx.oscs[0].frequency.calls.map(x=>x[1]),ctx.oscs[2].frequency.calls.map(x=>x[1]),'pressure does not retune either reed');
  assert.deepEqual(output.map(g=>g.gain.calls),levelBefore,'shared pressure leaves all part mixer settings intact');
  console.log('PASS staggered held reeds converge to the same absolute pressure independently of attack pressure');
+}
+
+{
+ const ctx=mockAudio();
+ playBandoneonNote(ctx,'Bandoneon I',normal({pitch:45}),2,{hand:'left',direction:'pull'});
+ playBandoneonNote(ctx,'Bandoneon I',normal({pitch:45}),3,{hand:'left',direction:'push'});
+ playBandoneonNote(ctx,'Bandoneon I',normal({pitch:45}),4,{hand:'left',direction:'push'});
+ assert.equal(ctx.waves.length,4,'cache at most two reed pairs per context');
+ assert.notEqual(ctx.oscs[0].wave,ctx.oscs[2].wave);
+ assert.equal(ctx.oscs[2].wave,ctx.oscs[4].wave);
+ const octave=ctx.gains[2].gain.calls;
+ assert.ok(octave[1][1]>octave[0][1]*2);
+ assert.ok(octave[1][2]>2.015&&octave[1][2]<2.055,'second reed blooms after the note begins');
+ assert.deepEqual(ctx.oscs[0].frequency.calls.map(p=>p[1]),ctx.oscs[2].frequency.calls.map(p=>p[1]),'push/pull changes color, not pitch');
+ assert.equal(ctx.oscs.length,6,'still two oscillators per written pitch');
+ console.log('PASS pull/push have distinct reusable reed pairs and a delayed upper reed bloom');
+}
+
+{
+ const play=(pitch,duration,opts={},extra={})=>{
+  const ctx=mockAudio();
+  playBandoneonNote(ctx,'Bandoneon I',normal({pitch,durationSeconds:duration,...extra}),2,{hand:'right',...opts});
+  return ctx.filters[0].frequency.calls;
+ };
+ const [attack,settle]=play(82,.095);
+ assert.ok(attack[1]>1.6*settle[1],'the upper range opens up briefly');
+ assert.ok(settle[2]>2.04&&settle[2]<2.095,'edge falls away before release');
+ close(settle[1],play(82,.5)[0][1]);
+ assert.deepEqual(play(57,.095),play(57,.5),'bass tone does not get the treble accent');
+ assert.deepEqual(play(82,.095,{held:true}),play(82,.5),'ordinary held touch does not predict the eventual duration');
+ assert.ok(play(82,.5,{held:true},{bellowsAttack:'short'})[0][1]>settle[1],'explicit short taps get the same treatment');
+ console.log('PASS short treble has a brighter edge without changing bass or sustained notes');
+}
+
+{
+ const verify=(pitch,hand)=>{
+  const ctx=mockAudio();
+  playBandoneonNote(ctx,'Bandoneon I',normal({pitch}),2,{hand});
+  const [on,peak,steady]=ctx.gains[3].gain.calls;
+  assert.equal(on[2],2);
+  assert.ok(peak[2]>2.004&&peak[2]<2.016,'a quick ramp, not an instantaneous click');
+  assert.ok(peak[1]>steady[1]*1.17&&peak[1]<steady[1]*1.27);
+  assert.ok(steady[2]<2.051,'the accent is limited to the onset');
+ };
+ verify(45,'left');
+ verify(81,'right');
+ console.log('PASS both registers speak promptly and settle back to their held level');
+}
+
+{
+ const detached=mockAudio(),sustained=mockAudio();
+ playBandoneonNote(detached,'Bandoneon I',normal({durationSeconds:.22,bandoneonArticulationSeconds:.11,bandoneonDetached:true}),2);
+ playBandoneonNote(sustained,'Bandoneon I',normal({durationSeconds:.10,bandoneonArticulationSeconds:.52}),2);
+ const shortEnv=detached.gains[3].gain.calls,longEnv=sustained.gains[3].gain.calls;
+ assert.ok(shortEnv.at(-2)[1]<shortEnv[2][1]*.5,'detached note falls away after its crest');
+ close(shortEnv.at(-1)[2]-shortEnv.at(-2)[2],.007);
+ close(longEnv.at(-1)[2]-longEnv.at(-2)[2],.052);
+ console.log('PASS slowed detached note stays dry; cropped sustain keeps its original decay');
+}
+
+{
+ const low=mockAudio(),right=mockAudio(),quiet=mockAudio();
+ playBandoneonNote(low,'Bandoneon I',normal({pitch:38}),2,{hand:'left',pressure:1.28});
+ playBandoneonNote(right,'Bandoneon I',normal({pitch:38}),2,{hand:'right',pressure:1.28});
+ playBandoneonNote(quiet,'Bandoneon I',normal({pitch:38}),2,{hand:'left',pressure:.48});
+ assert.equal(low.oscs.length,2);
+ assert.ok(low.gains[2].gain.calls.length>right.gains[2].gain.calls.length,'uneven reed opening is confined to the low left hand');
+ assert.ok(low.gains[2].gain.calls.at(-1)[1]>quiet.gains[2].gain.calls.at(-1)[1]*1.3);
+ assert.deepEqual(low.oscs.map(o=>o.frequency.calls),quiet.oscs.map(o=>o.frequency.calls));
+ console.log('PASS bass reed texture follows pressure without changing the tuned frequencies');
+}
+
+{
+ const ctx=mockAudio();
+ const p=options=>playBandoneonNote(ctx,'Bandoneon I',normal({pitch:38}),2,options);
+ p({hand:'left'});p({hand:'right'});p({hand:'left'});
+ const [bass,upper,ordinary,sharedUpper,cachedBass]=ctx.oscs.map(o=>o.wave);
+ assert.equal(upper,sharedUpper);
+ assert.equal(bass,cachedBass);
+ assert.equal(bass.imag[1],ordinary.imag[1]);
+ for(const h of [4,6,8,10])assert.ok(bass.imag[h]>ordinary.imag[h],'higher partial '+h+' gains energy');
+ console.log('PASS bass low-reed overtones add definition without moving its fundamental');
 }
