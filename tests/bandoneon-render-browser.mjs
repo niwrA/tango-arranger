@@ -51,6 +51,7 @@ test('Bandoneon reed onset, octave, pressure and release render correctly in Web
   return {
    highShortSheen:sheen(shortHigh),highLongSheen:sheen(longHigh),
    before:rms(pull,0,.048),on:rms(pull,.06,.076),steady:rms(pull,.15,.35),
+   earlyLevel:rms(pull,.054,.062),
    fundamental:partial(pull,f,.15,.35),octave:partial(pull,2*f,.15,.35),
    offPitch:partial(pull,f+11,.15,.35),earlyMix:ratio(pull,.057,.075),steadyMix:ratio(pull,.15,.35),
    quietMix:ratio(quiet,.15,.35),loudMix:ratio(loud,.15,.35),spectralDifference,
@@ -62,6 +63,7 @@ test('Bandoneon reed onset, octave, pressure and release render correctly in Web
  });
  assert.equal(m.before,0);
  assert.ok(m.on>.005&&m.steady>.02,JSON.stringify(m));
+ assert.ok(m.earlyLevel>m.steady*.70,JSON.stringify(m));
  assert.ok(m.fundamental>10*m.offPitch&&m.octave>.015,JSON.stringify(m));
  assert.ok(m.steadyMix>m.earlyMix*1.14,JSON.stringify(m));
  assert.ok(m.loudMix>m.quietMix*1.07&&m.loud>2*m.quiet,JSON.stringify(m));

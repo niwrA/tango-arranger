@@ -223,3 +223,18 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  assert.ok(play(82,.5,{held:true},{bellowsAttack:'short'})[0][1]>settle[1],'explicit short taps get the same treatment');
  console.log('PASS short treble has a brighter edge without changing bass or sustained notes');
 }
+
+{
+ const verify=(pitch,hand)=>{
+  const ctx=mockAudio();
+  playBandoneonNote(ctx,'Bandoneon I',normal({pitch}),2,{hand});
+  const [on,peak,steady]=ctx.gains[3].gain.calls;
+  assert.equal(on[2],2);
+  assert.ok(peak[2]>2.004&&peak[2]<2.016,'a quick ramp, not an instantaneous click');
+  assert.ok(peak[1]>steady[1]*1.17&&peak[1]<steady[1]*1.27);
+  assert.ok(steady[2]<2.051,'the accent is limited to the onset');
+ };
+ verify(45,'left');
+ verify(81,'right');
+ console.log('PASS both registers speak promptly and settle back to their held level');
+}

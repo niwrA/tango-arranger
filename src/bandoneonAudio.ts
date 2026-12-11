@@ -193,18 +193,19 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
   const register=clamp((root-36)/55,0,1);
   const initial=dynamics(event.velocity),final=dynamics(event.endVelocity??event.velocity);
   const drive=clamp(initial*pressureScale,0,1.5);
-  const attack=Math.min(duration*.24,((left ? .023 : .016)-.007*drive)*(push?.86:1));
-  const settle=Math.min(duration*.19,.055);
+  const attack=Math.min(duration*.24,((left ? .015 : .011)-.0045*drive)*(push?.88:1));
+  const settle=Math.min(duration*.27,left?.034:.029);
+  const accent=1.16+.10*clamp(drive,0,1);
   const level=.129*(1-.20*register)*pressureScale*(push?.96:1)/paths.length;
   // Envelope tracks bellows pressure without killing the held tone.
   const stages:Stage[]=[
    {time:start,level:0},
-   {time:start+attack,level:level*initial*1.08},
+   {time:start+attack,level:level*initial*accent},
    {time:start+attack+settle,level:level*initial},
   ];
   const shape=event.bellowsAttack;
   const lift=shape==='arrastre'?Math.min(.105,duration*.52):Math.min(.035,duration*.32);
-  if(shape==='short')stages.splice(1,2,{time:start+Math.min(.009,duration*.25),level:level*initial*1.20},{time:start+duration*.58,level:level*initial*.88});
+  if(shape==='short')stages.splice(1,2,{time:start+Math.min(.006,duration*.23),level:level*initial*(accent+.09)},{time:start+duration*.58,level:level*initial*.88});
   if(shape==='knee')stages.splice(1,2,{time:start+Math.min(.008,lift*.4),level:level*initial*1.52},{time:start+lift,level:level*initial*.78},{time:start+lift*1.6,level:level*initial});
   if(shape==='arrastre')stages.splice(1,2,{time:start+lift*.28,level:level*initial*.32},{time:start+lift,level:level*initial*1.48},{time:start+Math.min(lift+.04,duration*.88),level:level*initial});
   const swellTime=Math.max(stages.at(-1)!.time,end-Math.min(.04,duration*.14));

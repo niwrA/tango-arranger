@@ -30,3 +30,7 @@ Short notes in the upper register get a brief lift from the existing filter.
 It grows gradually as pitch rises and sounding duration shortens, then settles before note-off.
 Lower notes and ordinary sustained or held notes keep the original response;
 an explicit Short attack uses the same lift during live input and replay.
+
+The volume rises more promptly and briefly peaks above its sustained level,
+independently of treble brightness. The existing amplitude ramp returns to
+the same held level. Knee and arrastre keep their authored accent shapes.
