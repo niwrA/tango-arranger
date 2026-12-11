@@ -25,3 +25,8 @@ measure pressure-driven loudness and upper-partial growth, confirm a short
 tap is audible without a lingering tail, and render an eight-note chord in
 real Web Audio. For musical acceptance on the target device, compare the same
 short bass taps, mid/high slurred line, and swell under matched playback levels.
+
+Short notes in the upper register get a brief lift from the existing filter.
+It grows gradually as pitch rises and sounding duration shortens, then settles before note-off.
+Lower notes and ordinary sustained or held notes keep the original response;
+an explicit Short attack uses the same lift during live input and replay.

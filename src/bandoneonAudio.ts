@@ -259,6 +259,17 @@ export function playBandoneonNote(ctx:BaseAudioContext,instrument:string,event:E
     filterStages.push({time:start+point.at*duration,level:filterAt(velocity*point.pressure)});
    }
   }else if(event.endVelocity!==undefined)filterStages.push({time:swellTime,level:filterAt(final*pressureScale)});
+  // A short high note needs an edge before its upper reed fully blooms.
+  // Brighten only written short attacks, not held or sustained notes.
+  const shortness=held?0:clamp((.20-duration)/.11,0,1);
+  const bite=.72*clamp((root-65)/15,0,1)*shortness;
+  if(bite>0){
+   const decay=Math.min(.066,duration*.82);
+   const times=[...new Set([...filterStages.map(stage=>stage.time),start+decay])].sort((a,b)=>a-b);
+   const brighter=times.map(time=>({time,level:Math.min(ctx.sampleRate*.45,
+    levelAt(filterStages,time)*(1+bite*clamp(1-(time-start)/decay,0,1)))}));
+   filterStages.splice(0,filterStages.length,...brighter);
+  }
   filter.frequency.setValueAtTime(filterStages[0].level,start);
   for(const stage of filterStages.slice(1))filter.frequency.linearRampToValueAtTime(stage.level,stage.time);
   if(livePressure)liveReedControls.push({param:filter.frequency,stages:filterStages,valueAt:value=>filterAt(initial*value)});

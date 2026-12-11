@@ -36,16 +36,20 @@ test('Bandoneon reed onset, octave, pressure and release render correctly in Web
   }
   const opts={hand:'left',direction:'pull'};
   const n=(options,extra)=>[57,86,.5,options,extra];
-  const [pull,push,quiet,loud,tap,chord]=await Promise.all([
+  const [pull,push,quiet,loud,tap,chord,shortHigh,longHigh]=await Promise.all([
    render([n(opts)]),render([n({...opts,direction:'push'})]),
    render([n({...opts,pressure:.45})]),render([n({...opts,pressure:1.35})]),
    render([n(opts,{bellowsAttack:'short'})]),
    render([45,52,57,60,64,69,72,76].map(p=>[p,105,.5,{pressure:1.25}])),
+   render([[81,86,.092,{hand:'right'}]]),render([[81,86,.5,{hand:'right'}]]),
   ]);
   const ratio=(wave,lo,hi)=>partial(wave,2*f,lo,hi)/partial(wave,f,lo,hi);
   const spectralDifference=Math.abs(partial(push,4*f,.15,.35)/partial(push,f,.15,.35)-
     partial(pull,4*f,.15,.35)/partial(pull,f,.15,.35));
+  const sheen=wave=>[4,5,6].reduce((sum,h)=>sum+partial(wave,880*h,.065,.09),0)/
+    partial(wave,880,.065,.09);
   return {
+   highShortSheen:sheen(shortHigh),highLongSheen:sheen(longHigh),
    before:rms(pull,0,.048),on:rms(pull,.06,.076),steady:rms(pull,.15,.35),
    fundamental:partial(pull,f,.15,.35),octave:partial(pull,2*f,.15,.35),
    offPitch:partial(pull,f+11,.15,.35),earlyMix:ratio(pull,.057,.075),steadyMix:ratio(pull,.15,.35),
@@ -62,6 +66,7 @@ test('Bandoneon reed onset, octave, pressure and release render correctly in Web
  assert.ok(m.steadyMix>m.earlyMix*1.14,JSON.stringify(m));
  assert.ok(m.loudMix>m.quietMix*1.07&&m.loud>2*m.quiet,JSON.stringify(m));
  assert.ok(m.spectralDifference>.012,JSON.stringify(m));
+ assert.ok(m.highShortSheen>m.highLongSheen*1.16,JSON.stringify(m));
  assert.ok(m.tapOn>.015&&m.afterTap<1e-7&&m.afterRelease<1e-7,JSON.stringify(m));
  assert.ok(m.finite&&m.chordPeak<1&&m.chordPeak>.15,JSON.stringify(m));
 });

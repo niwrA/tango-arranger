@@ -207,3 +207,19 @@ const normal=(options={})=>({pitch:69,velocity:80,durationSeconds:.5,...options}
  assert.equal(ctx.oscs.length,6,'still two oscillators per written pitch');
  console.log('PASS pull/push have distinct reusable reed pairs and a delayed upper reed bloom');
 }
+
+{
+ const play=(pitch,duration,opts={},extra={})=>{
+  const ctx=mockAudio();
+  playBandoneonNote(ctx,'Bandoneon I',normal({pitch,durationSeconds:duration,...extra}),2,{hand:'right',...opts});
+  return ctx.filters[0].frequency.calls;
+ };
+ const [attack,settle]=play(82,.095);
+ assert.ok(attack[1]>1.6*settle[1],'the upper range opens up briefly');
+ assert.ok(settle[2]>2.04&&settle[2]<2.095,'edge falls away before release');
+ close(settle[1],play(82,.5)[0][1]);
+ assert.deepEqual(play(57,.095),play(57,.5),'bass tone does not get the treble accent');
+ assert.deepEqual(play(82,.095,{held:true}),play(82,.5),'ordinary held touch does not predict the eventual duration');
+ assert.ok(play(82,.5,{held:true},{bellowsAttack:'short'})[0][1]>settle[1],'explicit short taps get the same treatment');
+ console.log('PASS short treble has a brighter edge without changing bass or sustained notes');
+}
