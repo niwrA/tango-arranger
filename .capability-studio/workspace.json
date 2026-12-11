@@ -1341,6 +1341,525 @@
       },
       "synonyms": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.SelectedProgrammeOccurrence",
+      "name": "SelectedProgrammeOccurrence",
+      "description": "The performer’s specific occurrence in a saved concert programme, not a title or a catalogue head.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "occurrenceId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "occurrenceId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PinnedPracticePiece",
+      "name": "PinnedPracticePiece",
+      "description": "Accept or refuse the exact immutable band publication for the selected occurrence.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "exact",
+              "blocked"
+            ]
+          },
+          "occurrenceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "publicationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "enum": [
+              "exact",
+              "missing-pin",
+              "no-score",
+              "not-found",
+              "verification-failed"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "occurrenceId",
+          "publicationId",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticePartChoice",
+      "name": "PracticePartChoice",
+      "description": "Part identifiers from the opened score and either an assigned or explicitly chosen part; no decision by instrument family alone.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "partIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "assignedPartId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chosenPartId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "partIds",
+          "assignedPartId",
+          "chosenPartId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.SelectedPracticePart",
+      "name": "SelectedPracticePart",
+      "description": "Exact accepted score and part, or a request for a valid choice.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "selected",
+              "needs-choice"
+            ]
+          },
+          "publicationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "partId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "publicationId",
+          "partId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticeSectionChoice",
+      "name": "PracticeSectionChoice",
+      "description": "Section and authored inclusive measure range of the exact opened score, selected by the performer.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "minLength": 1
+          },
+          "firstMeasure": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "lastMeasure": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "section",
+          "firstMeasure",
+          "lastMeasure"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticeFocus",
+      "name": "PracticeFocus",
+      "description": "The exact score, written part and inclusive practice range shared by all rehearsal activities.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "publicationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "partId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "firstMeasure": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "lastMeasure": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "section": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "publicationId",
+          "partId",
+          "firstMeasure",
+          "lastMeasure",
+          "section"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticePlan",
+      "name": "PracticePlan",
+      "description": "Choices for repeating the current guide, slower play-along, and looking at a previous result.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "repeatGuide": {
+            "type": "boolean"
+          },
+          "useBacking": {
+            "type": "boolean"
+          },
+          "compareEarlier": {
+            "type": "boolean"
+          },
+          "tempoRatio": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "exclusiveMaximum": 1
+          },
+          "backingAvailable": {
+            "type": "boolean"
+          },
+          "headphonesEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repeatGuide",
+          "useBacking",
+          "compareEarlier",
+          "tempoRatio",
+          "backingAvailable",
+          "headphonesEnabled"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticeObservation",
+      "name": "PracticeObservation",
+      "description": "A rehearsal action or an explicit unavailable outcome, without claiming detection or playback equivalence.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "listen",
+              "note-by-note",
+              "backing"
+            ]
+          },
+          "state": {
+            "enum": [
+              "done",
+              "unavailable"
+            ]
+          },
+          "tempoRatio": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "state",
+          "tempoRatio"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticeComparisonInputs",
+      "name": "PracticeComparisonInputs",
+      "description": "Current and optional earlier summary; exact target and matched settings must be confirmed before comparison.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "object",
+            "properties": {
+              "publicationId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "partId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "firstMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "lastMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "section": {
+                "type": "string",
+                "minLength": 1
+              },
+              "settingsKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "detectionPercent": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "publicationId",
+              "partId",
+              "firstMeasure",
+              "lastMeasure",
+              "section",
+              "settingsKey",
+              "detectionPercent"
+            ],
+            "additionalProperties": false
+          },
+          "earlier": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "publicationId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "partId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "firstMeasure": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "lastMeasure": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "section": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "settingsKey": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "detectionPercent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "publicationId",
+                  "partId",
+                  "firstMeasure",
+                  "lastMeasure",
+                  "section",
+                  "settingsKey",
+                  "detectionPercent"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "current",
+          "earlier"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticeComparison",
+      "name": "PracticeComparison",
+      "description": "Compares like for like; missing or different evidence is not a score.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "comparable",
+              "no-history",
+              "not-comparable"
+            ]
+          },
+          "changeInPoints": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -100,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "changeInPoints"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PracticeFinish",
+      "name": "PracticeFinish",
+      "description": "The musician knows the scope of what was practised and can stop or continue later.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "done"
+            ]
+          },
+          "nextSection": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "state",
+          "nextSection"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.PublishedSnapshotVerification",
+      "name": "PublishedSnapshotVerification",
+      "description": "Observed authorization and integrity result for the opened immutable band copy; this report cannot be inferred merely from a catalogue listing.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "publicationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "enum": [
+              "verified",
+              "denied",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "publicationId",
+          "verdict"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
     }
   ],
   "capabilities": [
@@ -2715,6 +3234,883 @@
       "openQuestions": [
         "Owner-scoped authoritative acquisition and state transitions need further decomposition; backend acceptance scenarios verify this slice separately."
       ]
+    },
+    {
+      "id": "tango.openPinnedPracticePiece",
+      "name": "Choose the piece from the concert setlist",
+      "description": "Resolve the selected occurrence to its exact available publication, without a substitute.",
+      "category": "Band / Setlists",
+      "input": [
+        {
+          "name": "review",
+          "type": "tango.ProgrammeReviewRows"
+        },
+        {
+          "name": "choice",
+          "type": "tango.SelectedProgrammeOccurrence"
+        },
+        {
+          "name": "verification",
+          "type": "tango.PublishedSnapshotVerification"
+        }
+      ],
+      "output": [
+        {
+          "name": "piece",
+          "type": "tango.PinnedPracticePiece"
+        }
+      ],
+      "criteria": [
+        "Select by occurrence ID (repeated entries and equal titles are distinct).",
+        "Refuse a missing pin, reference-only/non-score occurrence, or unrecognized occurrence; never open a later version in its place.",
+        "Allow Practice only after authorized retrieval and verification of the same publication ID; a review row or even a verified different version is not sufficient."
+      ],
+      "scenarios": [
+        {
+          "name": "Assigned violin II: listen, repeat, play along at 75% and compare",
+          "input": {
+            "review": {
+              "rows": [
+                {
+                  "id": "rehearsal-piece",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "open-snapshot",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "open-snapshot",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "mode": "break",
+                  "requiresSnapshot": false,
+                  "action": "none",
+                  "publicationId": null
+                }
+              ]
+            },
+            "choice": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "verification": {
+              "publicationId": "concert-v2-pinned",
+              "verdict": "verified"
+            }
+          },
+          "expected": {
+            "piece": {
+              "status": "exact",
+              "occurrenceId": "rehearsal-piece",
+              "publicationId": "concert-v2-pinned",
+              "reason": "exact"
+            }
+          }
+        },
+        {
+          "name": "Exact snapshot missing even though a newer score is available",
+          "input": {
+            "review": {
+              "rows": [
+                {
+                  "id": "rehearsal-piece",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "unavailable",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "unavailable",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "mode": "break",
+                  "requiresSnapshot": false,
+                  "action": "none",
+                  "publicationId": null
+                }
+              ]
+            },
+            "choice": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "verification": {
+              "publicationId": null,
+              "verdict": "unavailable"
+            }
+          },
+          "expected": {
+            "piece": {
+              "status": "blocked",
+              "occurrenceId": "rehearsal-piece",
+              "publicationId": "concert-v2-pinned",
+              "reason": "missing-pin"
+            }
+          }
+        },
+        {
+          "name": "Reference-only concert piece does not open a practice score",
+          "input": {
+            "review": {
+              "rows": [
+                {
+                  "id": "rehearsal-piece",
+                  "mode": "instructions",
+                  "requiresSnapshot": false,
+                  "action": "none",
+                  "publicationId": null
+                }
+              ]
+            },
+            "choice": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "verification": {
+              "publicationId": null,
+              "verdict": "unavailable"
+            }
+          },
+          "expected": {
+            "piece": {
+              "status": "blocked",
+              "occurrenceId": "rehearsal-piece",
+              "publicationId": null,
+              "reason": "no-score"
+            }
+          }
+        },
+        {
+          "name": "Authorized download from a different publication does not start Practice",
+          "input": {
+            "review": {
+              "rows": [
+                {
+                  "id": "rehearsal-piece",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "open-snapshot",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "mode": "score",
+                  "requiresSnapshot": true,
+                  "action": "open-snapshot",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "mode": "break",
+                  "requiresSnapshot": false,
+                  "action": "none",
+                  "publicationId": null
+                }
+              ]
+            },
+            "choice": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "verification": {
+              "publicationId": "same-title-v3",
+              "verdict": "verified"
+            }
+          },
+          "expected": {
+            "piece": {
+              "status": "blocked",
+              "occurrenceId": "rehearsal-piece",
+              "publicationId": "concert-v2-pinned",
+              "reason": "verification-failed"
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/CloudBandPanel.vue",
+          "symbol": "openProgrammeSnapshot",
+          "note": "The existing review offers exact snapshot open; continuing directly into the selected practice route is not proven."
+        }
+      ]
+    },
+    {
+      "id": "tango.selectAssignedPracticePart",
+      "name": "Use my part or choose it",
+      "description": "Prefer an explicit valid part choice, then a confirmed canonical assignment, otherwise ask the musician.",
+      "category": "Practice / Rehearsal",
+      "input": [
+        {
+          "name": "piece",
+          "type": "tango.PinnedPracticePiece"
+        },
+        {
+          "name": "choice",
+          "type": "tango.PracticePartChoice"
+        }
+      ],
+      "output": [
+        {
+          "name": "part",
+          "type": "tango.SelectedPracticePart"
+        }
+      ],
+      "criteria": [
+        "Carry the exact verified publication throughout.",
+        "Only accept a part ID that exists in this exact score. No inference from band role, display name, instrument family or free-text musical assignment.",
+        "Do not skip the chooser if no confirmed canonical assignment exists."
+      ],
+      "scenarios": [
+        {
+          "name": "Assigned violin II: listen, repeat, play along at 75% and compare",
+          "input": {
+            "piece": {
+              "status": "exact",
+              "occurrenceId": "rehearsal-piece",
+              "publicationId": "concert-v2-pinned",
+              "reason": "exact"
+            },
+            "choice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": "violin-ii",
+              "chosenPartId": null
+            }
+          },
+          "expected": {
+            "part": {
+              "status": "selected",
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii"
+            }
+          }
+        },
+        {
+          "name": "An absent assigned part needs an explicit choice",
+          "input": {
+            "piece": {
+              "status": "exact",
+              "occurrenceId": "rehearsal-piece",
+              "publicationId": "concert-v2-pinned",
+              "reason": "exact"
+            },
+            "choice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": "violin-iii",
+              "chosenPartId": null
+            }
+          },
+          "expected": {
+            "part": {
+              "status": "needs-choice",
+              "publicationId": "concert-v2-pinned",
+              "partId": null
+            }
+          }
+        },
+        {
+          "name": "Choose violin II manually; headphone backing and historical result are unavailable",
+          "input": {
+            "piece": {
+              "status": "exact",
+              "occurrenceId": "rehearsal-piece",
+              "publicationId": "concert-v2-pinned",
+              "reason": "exact"
+            },
+            "choice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": null,
+              "chosenPartId": "violin-ii"
+            }
+          },
+          "expected": {
+            "part": {
+              "status": "selected",
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii"
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/App.vue",
+          "symbol": "homePractise",
+          "note": "Manual selection is available; automatic canonical assignment is not demonstrated."
+        }
+      ]
+    },
+    {
+      "id": "tango.focusPracticeSection",
+      "name": "Pick section B (or the section to work on)",
+      "description": "Select the section in the opened part and carry their identities to all practice activities.",
+      "category": "Practice / Rehearsal",
+      "input": [
+        {
+          "name": "part",
+          "type": "tango.SelectedPracticePart"
+        },
+        {
+          "name": "section",
+          "type": "tango.PracticeSectionChoice"
+        }
+      ],
+      "output": [
+        {
+          "name": "focus",
+          "type": "tango.PracticeFocus"
+        }
+      ],
+      "criteria": [
+        "Use the inclusive selected measure range in the exact score; do not identify a section by a display name across editions.",
+        "Do not reset the range when switching between guide, listening or recorded practice."
+      ],
+      "scenarios": [
+        {
+          "name": "Assigned violin II: listen, repeat, play along at 75% and compare",
+          "input": {
+            "part": {
+              "status": "selected",
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii"
+            },
+            "section": {
+              "section": "B",
+              "firstMeasure": 9,
+              "lastMeasure": 16
+            }
+          },
+          "expected": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/InstrumentLearnView.vue",
+          "symbol": "setRange",
+          "note": "The existing practice screen lets a musician select a section and range."
+        }
+      ]
+    },
+    {
+      "id": "tango.listenToPracticeSection",
+      "name": "Listen to the reference section",
+      "description": "Hear the expected part and its rhythm before attempting it.",
+      "category": "Practice / Rehearsal",
+      "input": [
+        {
+          "name": "focus",
+          "type": "tango.PracticeFocus"
+        }
+      ],
+      "output": [
+        {
+          "name": "observation",
+          "type": "tango.PracticeObservation"
+        }
+      ],
+      "criteria": [
+        "Use the selected score, part and section without adjusting the written score."
+      ],
+      "scenarios": [
+        {
+          "name": "Assigned violin II: listen, repeat, play along at 75% and compare",
+          "input": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            }
+          },
+          "expected": {
+            "observation": {
+              "mode": "listen",
+              "state": "done",
+              "tempoRatio": null
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/InstrumentLearnView.vue",
+          "symbol": "listenToNotes",
+          "note": "The tutor listens to notes in the selected range."
+        }
+      ]
+    },
+    {
+      "id": "tango.tryPartNoteByNote",
+      "name": "Work through the notes with the guide",
+      "description": "Try one guided pass; the same reusable building block can be invoked again by the musician.",
+      "category": "Practice / Rehearsal",
+      "input": [
+        {
+          "name": "focus",
+          "type": "tango.PracticeFocus"
+        },
+        {
+          "name": "after",
+          "type": "tango.PracticeObservation",
+          "description": "The previous completed attempt in the same practice focus."
+        }
+      ],
+      "output": [
+        {
+          "name": "observation",
+          "type": "tango.PracticeObservation"
+        }
+      ],
+      "criteria": [
+        "Use the written targets in the same section and allow another pass on explicit request.",
+        "Do not infer musical timing proficiency from an untimed note-by-note pass."
+      ],
+      "scenarios": [
+        {
+          "name": "tryNotes · Assigned violin II: listen, repeat, play along at 75% and compare",
+          "input": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            },
+            "after": {
+              "mode": "listen",
+              "state": "done",
+              "tempoRatio": null
+            }
+          },
+          "expected": {
+            "observation": {
+              "mode": "note-by-note",
+              "state": "done",
+              "tempoRatio": null
+            }
+          }
+        },
+        {
+          "name": "tryNotesAgain · Assigned violin II: listen, repeat, play along at 75% and compare",
+          "input": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            },
+            "after": {
+              "mode": "note-by-note",
+              "state": "done",
+              "tempoRatio": null
+            }
+          },
+          "expected": {
+            "observation": {
+              "mode": "note-by-note",
+              "state": "done",
+              "tempoRatio": null
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/InstrumentLearnView.vue",
+          "symbol": "restart",
+          "note": "Tutor progress and optional repeat are separate from recording assessment."
+        }
+      ]
+    },
+    {
+      "id": "tango.playPartWithSlowerBacking",
+      "name": "Play along more slowly",
+      "description": "Apply a temporary slower pace while playing the same section with available accompaniment.",
+      "category": "Practice / Rehearsal",
+      "input": [
+        {
+          "name": "focus",
+          "type": "tango.PracticeFocus"
+        },
+        {
+          "name": "plan",
+          "type": "tango.PracticePlan"
+        },
+        {
+          "name": "after",
+          "type": "tango.PracticeObservation",
+          "description": "The previous completed attempt in the same practice focus."
+        }
+      ],
+      "output": [
+        {
+          "name": "observation",
+          "type": "tango.PracticeObservation"
+        }
+      ],
+      "criteria": [
+        "Use the selected part, range and tempo for the pass without rewriting the score.",
+        "For microphone practice, prefer explicit headphone opt-in and suitable backing; if unavailable offer silent practice rather than previewing a false take."
+      ],
+      "scenarios": [
+        {
+          "name": "playAlongSlower · Assigned violin II: listen, repeat, play along at 75% and compare",
+          "input": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            },
+            "plan": {
+              "repeatGuide": true,
+              "useBacking": true,
+              "compareEarlier": true,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": true
+            },
+            "after": {
+              "mode": "note-by-note",
+              "state": "done",
+              "tempoRatio": null
+            }
+          },
+          "expected": {
+            "observation": {
+              "mode": "backing",
+              "state": "done",
+              "tempoRatio": 0.75
+            }
+          }
+        },
+        {
+          "name": "playAlongSlower · Choose violin II manually; headphone backing and historical result are unavailable",
+          "input": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            },
+            "plan": {
+              "repeatGuide": false,
+              "useBacking": true,
+              "compareEarlier": true,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": false
+            },
+            "after": {
+              "mode": "note-by-note",
+              "state": "done",
+              "tempoRatio": null
+            }
+          },
+          "expected": {
+            "observation": {
+              "mode": "backing",
+              "state": "unavailable",
+              "tempoRatio": null
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/InstrumentLearnView.vue",
+          "symbol": "prepareTakeBacking",
+          "note": "The existing take recorder gates backing on headphone opt-in and arranged backing parts. A slowed backing cue is not proven end-to-end here."
+        }
+      ]
+    },
+    {
+      "id": "tango.compareScopedPracticeProgress",
+      "name": "See whether the same section has improved",
+      "description": "Compare with a compatible earlier result or explicitly show why none can be compared.",
+      "category": "Practice / Rehearsal",
+      "input": [
+        {
+          "name": "focus",
+          "type": "tango.PracticeFocus"
+        },
+        {
+          "name": "history",
+          "type": "tango.PracticeComparisonInputs"
+        },
+        {
+          "name": "after",
+          "type": "tango.PracticeObservation",
+          "description": "The previous completed attempt in the same practice focus."
+        }
+      ],
+      "output": [
+        {
+          "name": "comparison",
+          "type": "tango.PracticeComparison"
+        }
+      ],
+      "criteria": [
+        "Compare only an available earlier result with the same exact publication, written part, range and comparable assessment settings.",
+        "No suitable prior result is not deterioration, zero or proof of progress.",
+        "A local best is not necessarily yesterday; display day-specific progress only if dated history exists."
+      ],
+      "scenarios": [
+        {
+          "name": "compareEarlier · Assigned violin II: listen, repeat, play along at 75% and compare",
+          "input": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 60
+              }
+            },
+            "after": {
+              "mode": "note-by-note",
+              "state": "done",
+              "tempoRatio": null
+            }
+          },
+          "expected": {
+            "comparison": {
+              "status": "comparable",
+              "changeInPoints": 20
+            }
+          }
+        },
+        {
+          "name": "compareEarlier · Choose violin II manually; headphone backing and historical result are unavailable",
+          "input": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": null
+            },
+            "after": {
+              "mode": "note-by-note",
+              "state": "done",
+              "tempoRatio": null
+            }
+          },
+          "expected": {
+            "comparison": {
+              "status": "no-history",
+              "changeInPoints": null
+            }
+          }
+        },
+        {
+          "name": "compareEarlier · Another edition’s earlier result is not comparable",
+          "input": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": {
+                "publicationId": "same-title-v3",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 60
+              }
+            },
+            "after": {
+              "mode": "note-by-note",
+              "state": "done",
+              "tempoRatio": null
+            }
+          },
+          "expected": {
+            "comparison": {
+              "status": "not-comparable",
+              "changeInPoints": null
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/InstrumentLearnView.vue",
+          "symbol": "recordPracticeBest",
+          "note": "The app tracks a local best by written target and settings. Time-specific history and immutable publication association are not verified."
+        }
+      ]
+    },
+    {
+      "id": "tango.finishConcertPractice",
+      "name": "Stop knowing what to practise next",
+      "description": "Finish or prepare the next pass without changing the saved setlist or written arrangement.",
+      "category": "Practice / Rehearsal",
+      "input": [
+        {
+          "name": "focus",
+          "type": "tango.PracticeFocus"
+        },
+        {
+          "name": "after",
+          "type": "tango.PracticeObservation",
+          "description": "The previous completed attempt in the same practice focus."
+        }
+      ],
+      "output": [
+        {
+          "name": "finish",
+          "type": "tango.PracticeFinish"
+        }
+      ],
+      "criteria": [
+        "Retain the same section in the continuation cue.",
+        "Do not claim durable progress persistence or change the saved arrangement just because rehearsal stops."
+      ],
+      "scenarios": [
+        {
+          "name": "finishOrContinue · Assigned violin II: listen, repeat, play along at 75% and compare",
+          "input": {
+            "focus": {
+              "publicationId": "concert-v2-pinned",
+              "partId": "violin-ii",
+              "firstMeasure": 9,
+              "lastMeasure": 16,
+              "section": "B"
+            },
+            "after": {
+              "mode": "note-by-note",
+              "state": "done",
+              "tempoRatio": null
+            }
+          },
+          "expected": {
+            "finish": {
+              "state": "done",
+              "nextSection": "B"
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/App.vue",
+          "symbol": "rememberPracticeContext",
+          "note": "Local range memory exists; exact concert-practice goal state is not guaranteed."
+        }
+      ]
     }
   ],
   "journeys": [
@@ -2750,7 +4146,10 @@
               "from": "external",
               "key": "available"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.scoreEditions"
+          ]
         }
       ],
       "outcomes": [
@@ -2908,7 +4307,8 @@
           }
         }
       ],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
     },
     {
       "id": "tango.understandProgrammeEntry",
@@ -2933,7 +4333,10 @@
               "from": "external",
               "key": "entry"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.followScore"
+          ]
         }
       ],
       "outcomes": [
@@ -3073,7 +4476,8 @@
           }
         }
       ],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
     },
     {
       "id": "tango.publishToBand",
@@ -3106,14 +4510,18 @@
               "from": "external",
               "key": "request"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.shareScore"
+          ]
         }
       ],
       "outcomes": [
         "The exact selected revision becomes available to the destination band, or the operation is rejected without sharing."
       ],
       "scenarios": [],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
     },
     {
       "id": "tango.prepareProgramme",
@@ -3146,14 +4554,18 @@
               "from": "external",
               "key": "programme"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.prepareOffline"
+          ]
         }
       ],
       "outcomes": [
         "The whole programme and every required score snapshot are usable offline, or preparation is explicitly rejected."
       ],
       "scenarios": [],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
     },
     {
       "id": "tango.reviewPublishedProgramme",
@@ -3186,7 +4598,10 @@
               "from": "external",
               "key": "available"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.browseSetlist"
+          ]
         }
       ],
       "outcomes": [
@@ -3376,7 +4791,8 @@
           }
         }
       ],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
     },
     {
       "id": "tango.reviewArrangementReshape",
@@ -3401,7 +4817,10 @@
               "from": "external",
               "key": "request"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.editArrangement"
+          ]
         }
       ],
       "outcomes": [
@@ -3589,7 +5008,8 @@
           }
         }
       ],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
     },
     {
       "id": "tango.readPracticeDetectionScore",
@@ -3614,7 +5034,10 @@
               "from": "external",
               "key": "request"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.practiceProgress"
+          ]
         }
       ],
       "outcomes": [
@@ -3759,7 +5182,8 @@
           }
         }
       ],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
     },
     {
       "id": "tango.startScoredPerformance",
@@ -3784,7 +5208,10 @@
               "from": "external",
               "key": "request"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.followScore"
+          ]
         }
       ],
       "outcomes": [
@@ -3878,7 +5305,8 @@
           }
         }
       ],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
     },
     {
       "id": "tango.browseOfflineRevisions",
@@ -3903,7 +5331,10 @@
               "from": "external",
               "key": "catalogue"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.prepareOffline"
+          ]
         }
       ],
       "outcomes": [
@@ -4045,7 +5476,8 @@
           }
         }
       ],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
     },
     {
       "id": "tango.recoverProgrammeSave",
@@ -4070,7 +5502,10 @@
               "from": "external",
               "key": "evidence"
             }
-          }
+          },
+          "featureIds": [
+            "tango.feature.editSetlist"
+          ]
         }
       ],
       "outcomes": [
@@ -4116,7 +5551,2439 @@
           }
         }
       ],
-      "status": "draft"
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.prepareConcertPiece",
+      "kind": "goal",
+      "name": "Prepare a new concert piece from my setlist",
+      "goal": "Become ready to play my part in a new piece for a concert, or leave knowing what to work on next.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Concert preparation",
+      "external": [
+        {
+          "name": "programme",
+          "type": "tango.PublishedOccurrenceSequence"
+        },
+        {
+          "name": "available",
+          "type": "tango.AvailablePublicationIds"
+        },
+        {
+          "name": "occurrence",
+          "type": "tango.SelectedProgrammeOccurrence"
+        },
+        {
+          "name": "partChoice",
+          "type": "tango.PracticePartChoice"
+        },
+        {
+          "name": "section",
+          "type": "tango.PracticeSectionChoice"
+        },
+        {
+          "name": "plan",
+          "type": "tango.PracticePlan"
+        },
+        {
+          "name": "history",
+          "type": "tango.PracticeComparisonInputs"
+        },
+        {
+          "name": "verification",
+          "type": "tango.PublishedSnapshotVerification"
+        }
+      ],
+      "steps": [
+        {
+          "id": "findConcertSetlist",
+          "capability": "tango.planProgrammeReview",
+          "bindings": {
+            "programme": {
+              "from": "external",
+              "key": "programme"
+            },
+            "available": {
+              "from": "external",
+              "key": "available"
+            }
+          },
+          "featureIds": [
+            "tango.feature.browseSetlist"
+          ],
+          "title": "Find the setlist for my concert",
+          "intent": "Open the saved concert programme and find where the new piece sits in the running order. Sign in only if access is needed."
+        },
+        {
+          "id": "chooseExactPiece",
+          "capability": "tango.openPinnedPracticePiece",
+          "bindings": {
+            "review": {
+              "from": "step",
+              "step": "findConcertSetlist",
+              "key": "review"
+            },
+            "choice": {
+              "from": "external",
+              "key": "occurrence"
+            },
+            "verification": {
+              "from": "external",
+              "key": "verification"
+            }
+          },
+          "featureIds": [
+            "tango.feature.browseSetlist"
+          ],
+          "title": "Open the new piece from the setlist",
+          "intent": "Use this occurrence's verified score, never a later edition with the same title."
+        },
+        {
+          "id": "findMyPart",
+          "capability": "tango.selectAssignedPracticePart",
+          "bindings": {
+            "piece": {
+              "from": "step",
+              "step": "chooseExactPiece",
+              "key": "piece"
+            },
+            "choice": {
+              "from": "external",
+              "key": "partChoice"
+            }
+          },
+          "featureIds": [
+            "tango.feature.practiceRange"
+          ],
+          "title": "Use my assigned part or choose it",
+          "intent": "Keep the written part from this edition; if there is no confirmed assignment, make an explicit choice."
+        },
+        {
+          "id": "pickSectionB",
+          "capability": "tango.focusPracticeSection",
+          "bindings": {
+            "part": {
+              "from": "step",
+              "step": "findMyPart",
+              "key": "part"
+            },
+            "section": {
+              "from": "external",
+              "key": "section"
+            }
+          },
+          "featureIds": [
+            "tango.feature.practiceRange"
+          ],
+          "title": "Focus on section B",
+          "intent": "Keep this section and measure range when switching between listening, practising and feedback."
+        },
+        {
+          "id": "listenFirst",
+          "capability": "tango.listenToPracticeSection",
+          "bindings": {
+            "focus": {
+              "from": "step",
+              "step": "pickSectionB",
+              "key": "focus"
+            }
+          },
+          "featureIds": [
+            "tango.feature.practiceReference"
+          ],
+          "title": "Listen before I play",
+          "intent": "Hear what the selected part should sound like and pick up the rhythm."
+        },
+        {
+          "id": "tryNotes",
+          "capability": "tango.tryPartNoteByNote",
+          "bindings": {
+            "focus": {
+              "from": "step",
+              "step": "pickSectionB",
+              "key": "focus"
+            },
+            "after": {
+              "from": "step",
+              "step": "listenFirst",
+              "key": "observation"
+            }
+          },
+          "featureIds": [
+            "tango.feature.practiceReference"
+          ],
+          "title": "Try it note by note",
+          "intent": "Work through the passage at my own pace before trying it in time."
+        },
+        {
+          "id": "tryNotesAgain",
+          "capability": "tango.tryPartNoteByNote",
+          "bindings": {
+            "focus": {
+              "from": "step",
+              "step": "pickSectionB",
+              "key": "focus"
+            },
+            "after": {
+              "from": "step",
+              "step": "tryNotes",
+              "key": "observation"
+            }
+          },
+          "featureIds": [
+            "tango.feature.practiceReference"
+          ],
+          "title": "Give the passage another pass",
+          "intent": "Repeat the same section if I still need to work out the notes."
+        },
+        {
+          "id": "playAlongSlower",
+          "capability": "tango.playPartWithSlowerBacking",
+          "bindings": {
+            "focus": {
+              "from": "step",
+              "step": "pickSectionB",
+              "key": "focus"
+            },
+            "plan": {
+              "from": "external",
+              "key": "plan"
+            },
+            "after": {
+              "from": "step",
+              "step": "tryNotes",
+              "key": "observation"
+            }
+          },
+          "featureIds": [
+            "tango.feature.practiceBacking"
+          ],
+          "title": "Play along at a slower tempo",
+          "intent": "Keep the written section intact and try it with accompaniment if I have suitable backing and headphones."
+        },
+        {
+          "id": "compareEarlier",
+          "capability": "tango.compareScopedPracticeProgress",
+          "bindings": {
+            "focus": {
+              "from": "step",
+              "step": "pickSectionB",
+              "key": "focus"
+            },
+            "history": {
+              "from": "external",
+              "key": "history"
+            },
+            "after": {
+              "from": "step",
+              "step": "tryNotes",
+              "key": "observation"
+            }
+          },
+          "featureIds": [
+            "tango.feature.practiceProgress"
+          ],
+          "title": "Check how this attempt compares",
+          "intent": "Compare similar evidence for this exact score, part and section, or say no comparison is available."
+        },
+        {
+          "id": "finishOrContinue",
+          "capability": "tango.finishConcertPractice",
+          "bindings": {
+            "focus": {
+              "from": "step",
+              "step": "pickSectionB",
+              "key": "focus"
+            },
+            "after": {
+              "from": "step",
+              "step": "tryNotes",
+              "key": "observation"
+            }
+          },
+          "featureIds": [
+            "tango.feature.practiceProgress"
+          ],
+          "title": "Stop or decide where to pick up next",
+          "intent": "Leave knowing what I practised and what I might try next, without changing the saved arrangement."
+        }
+      ],
+      "outcomes": [
+        "Rehearse the chosen exact publication, own part and section without writing to the programme or score.",
+        "A missing or mismatched score never silently starts Practice on another edition.",
+        "Duration, slower tempo and note-guide attempts stay scoped to the chosen section.",
+        "When history is missing or incompatible, distinguish that from progress or decline.",
+        "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.",
+        "The musician rehearsed the selected section and identified the continuation.",
+        "A considered comparison has compatible earlier evidence."
+      ],
+      "openQuestions": [
+        "The user opens a cloud score as a local copy and selects Practice separately today. Confirm or implement a direct setlist-to-practice transition preserving the verified publication and confirmed part; sign-in only when a cloud read requires it.",
+        "Verify slower accompaniment through the entire concert route on a real device with headphones. Do not equate synthetic audio events with listening evidence.",
+        "The local best is not a dated history. Showing yesterday’s progress needs compatible, time-labeled data."
+      ],
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/CloudBandPanel.vue",
+          "symbol": "openProgrammeSnapshot",
+          "note": "Current UI: separately open the exact verified copy from the setlist."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "bd659fbbf754d276e61d2922e357944ffaa86569",
+          "path": "src/InstrumentLearnView.vue",
+          "symbol": "listenToNotes",
+          "note": "Current UI: select the section and listen or practise. The full linked journey is design evidence only."
+        }
+      ],
+      "status": "draft",
+      "activationRules": [
+        {
+          "id": "exact-piece-required",
+          "targets": [
+            "findMyPart"
+          ],
+          "condition": {
+            "source": {
+              "from": "step",
+              "step": "chooseExactPiece",
+              "key": "piece"
+            },
+            "path": [
+              "status"
+            ],
+            "equals": "exact"
+          },
+          "whenTrue": "required",
+          "whenFalse": "excluded"
+        },
+        {
+          "id": "part-required",
+          "targets": [
+            "pickSectionB",
+            "listenFirst",
+            "tryNotes",
+            "finishOrContinue"
+          ],
+          "condition": {
+            "all": [
+              {
+                "source": {
+                  "from": "step",
+                  "step": "chooseExactPiece",
+                  "key": "piece"
+                },
+                "path": [
+                  "status"
+                ],
+                "equals": "exact"
+              },
+              {
+                "source": {
+                  "from": "step",
+                  "step": "findMyPart",
+                  "key": "part"
+                },
+                "path": [
+                  "status"
+                ],
+                "equals": "selected"
+              }
+            ]
+          },
+          "whenTrue": "required",
+          "whenFalse": "excluded"
+        },
+        {
+          "id": "repeat-guide-if-wanted",
+          "targets": [
+            "tryNotesAgain"
+          ],
+          "condition": {
+            "all": [
+              {
+                "all": [
+                  {
+                    "source": {
+                      "from": "step",
+                      "step": "chooseExactPiece",
+                      "key": "piece"
+                    },
+                    "path": [
+                      "status"
+                    ],
+                    "equals": "exact"
+                  },
+                  {
+                    "source": {
+                      "from": "step",
+                      "step": "findMyPart",
+                      "key": "part"
+                    },
+                    "path": [
+                      "status"
+                    ],
+                    "equals": "selected"
+                  }
+                ]
+              },
+              {
+                "source": {
+                  "from": "external",
+                  "key": "plan"
+                },
+                "path": [
+                  "repeatGuide"
+                ],
+                "equals": true
+              }
+            ]
+          },
+          "whenTrue": "required",
+          "whenFalse": "excluded"
+        },
+        {
+          "id": "slower-backing-if-wanted",
+          "targets": [
+            "playAlongSlower"
+          ],
+          "condition": {
+            "all": [
+              {
+                "all": [
+                  {
+                    "source": {
+                      "from": "step",
+                      "step": "chooseExactPiece",
+                      "key": "piece"
+                    },
+                    "path": [
+                      "status"
+                    ],
+                    "equals": "exact"
+                  },
+                  {
+                    "source": {
+                      "from": "step",
+                      "step": "findMyPart",
+                      "key": "part"
+                    },
+                    "path": [
+                      "status"
+                    ],
+                    "equals": "selected"
+                  }
+                ]
+              },
+              {
+                "source": {
+                  "from": "external",
+                  "key": "plan"
+                },
+                "path": [
+                  "useBacking"
+                ],
+                "equals": true
+              }
+            ]
+          },
+          "whenTrue": "required",
+          "whenFalse": "excluded"
+        },
+        {
+          "id": "history-if-requested",
+          "targets": [
+            "compareEarlier"
+          ],
+          "condition": {
+            "all": [
+              {
+                "all": [
+                  {
+                    "source": {
+                      "from": "step",
+                      "step": "chooseExactPiece",
+                      "key": "piece"
+                    },
+                    "path": [
+                      "status"
+                    ],
+                    "equals": "exact"
+                  },
+                  {
+                    "source": {
+                      "from": "step",
+                      "step": "findMyPart",
+                      "key": "part"
+                    },
+                    "path": [
+                      "status"
+                    ],
+                    "equals": "selected"
+                  }
+                ]
+              },
+              {
+                "source": {
+                  "from": "external",
+                  "key": "plan"
+                },
+                "path": [
+                  "compareEarlier"
+                ],
+                "equals": true
+              }
+            ]
+          },
+          "whenTrue": "required",
+          "whenFalse": "excluded"
+        }
+      ],
+      "outcomeChecks": [
+        {
+          "id": "exact-piece-required",
+          "outcome": "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.",
+          "condition": {
+            "source": {
+              "from": "step",
+              "step": "chooseExactPiece",
+              "key": "piece"
+            },
+            "path": [
+              "status"
+            ],
+            "equals": "exact"
+          }
+        },
+        {
+          "id": "practice-ready",
+          "outcome": "The musician rehearsed the selected section and identified the continuation.",
+          "condition": {
+            "all": [
+              {
+                "source": {
+                  "from": "step",
+                  "step": "finishOrContinue",
+                  "key": "finish"
+                },
+                "path": [
+                  "state"
+                ],
+                "equals": "done"
+              },
+              {
+                "source": {
+                  "from": "step",
+                  "step": "tryNotes",
+                  "key": "observation"
+                },
+                "path": [
+                  "state"
+                ],
+                "equals": "done"
+              }
+            ]
+          },
+          "when": {
+            "all": [
+              {
+                "source": {
+                  "from": "step",
+                  "step": "chooseExactPiece",
+                  "key": "piece"
+                },
+                "path": [
+                  "status"
+                ],
+                "equals": "exact"
+              },
+              {
+                "source": {
+                  "from": "step",
+                  "step": "findMyPart",
+                  "key": "part"
+                },
+                "path": [
+                  "status"
+                ],
+                "equals": "selected"
+              }
+            ]
+          }
+        },
+        {
+          "id": "usable-comparison",
+          "outcome": "A considered comparison has compatible earlier evidence.",
+          "condition": {
+            "source": {
+              "from": "step",
+              "step": "compareEarlier",
+              "key": "comparison"
+            },
+            "path": [
+              "status"
+            ],
+            "equals": "comparable"
+          },
+          "when": {
+            "all": [
+              {
+                "all": [
+                  {
+                    "source": {
+                      "from": "step",
+                      "step": "chooseExactPiece",
+                      "key": "piece"
+                    },
+                    "path": [
+                      "status"
+                    ],
+                    "equals": "exact"
+                  },
+                  {
+                    "source": {
+                      "from": "step",
+                      "step": "findMyPart",
+                      "key": "part"
+                    },
+                    "path": [
+                      "status"
+                    ],
+                    "equals": "selected"
+                  }
+                ]
+              },
+              {
+                "source": {
+                  "from": "external",
+                  "key": "plan"
+                },
+                "path": [
+                  "compareEarlier"
+                ],
+                "equals": true
+              }
+            ]
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "Assigned violin II: listen, repeat, play along at 75% and compare",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "rehearsal-piece",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "kind": "intermission",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "concert-v2-pinned",
+                "same-title-v3"
+              ]
+            },
+            "occurrence": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "partChoice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": "violin-ii",
+              "chosenPartId": null
+            },
+            "section": {
+              "section": "B",
+              "firstMeasure": 9,
+              "lastMeasure": 16
+            },
+            "plan": {
+              "repeatGuide": true,
+              "useBacking": true,
+              "compareEarlier": true,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": true
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 60
+              }
+            },
+            "verification": {
+              "publicationId": "concert-v2-pinned",
+              "verdict": "verified"
+            }
+          },
+          "fixtures": {
+            "findConcertSetlist": {
+              "input": {
+                "programme": {
+                  "entries": [
+                    {
+                      "id": "rehearsal-piece",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "kind": "intermission",
+                      "publicationId": null
+                    }
+                  ]
+                },
+                "available": {
+                  "ids": [
+                    "concert-v2-pinned",
+                    "same-title-v3"
+                  ]
+                }
+              },
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "expected": {
+            "findConcertSetlist": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            },
+            "chooseExactPiece": {
+              "state": "simulated",
+              "output": {
+                "piece": {
+                  "status": "exact",
+                  "occurrenceId": "rehearsal-piece",
+                  "publicationId": "concert-v2-pinned",
+                  "reason": "exact"
+                }
+              }
+            },
+            "findMyPart": {
+              "state": "simulated",
+              "output": {
+                "part": {
+                  "status": "selected",
+                  "publicationId": "concert-v2-pinned",
+                  "partId": "violin-ii"
+                }
+              }
+            },
+            "pickSectionB": {
+              "state": "simulated",
+              "output": {
+                "focus": {
+                  "publicationId": "concert-v2-pinned",
+                  "partId": "violin-ii",
+                  "firstMeasure": 9,
+                  "lastMeasure": 16,
+                  "section": "B"
+                }
+              }
+            },
+            "listenFirst": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "listen",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "tryNotes": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "note-by-note",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "tryNotesAgain": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "note-by-note",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "playAlongSlower": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "backing",
+                  "state": "done",
+                  "tempoRatio": 0.75
+                }
+              }
+            },
+            "compareEarlier": {
+              "state": "simulated",
+              "output": {
+                "comparison": {
+                  "status": "comparable",
+                  "changeInPoints": 20
+                }
+              }
+            },
+            "finishOrContinue": {
+              "state": "simulated",
+              "output": {
+                "finish": {
+                  "state": "done",
+                  "nextSection": "B"
+                }
+              }
+            }
+          },
+          "expectedOutcomes": {
+            "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.": "supported",
+            "The musician rehearsed the selected section and identified the continuation.": "supported",
+            "A considered comparison has compatible earlier evidence.": "supported"
+          }
+        },
+        {
+          "name": "Exact snapshot missing even though a newer score is available",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "rehearsal-piece",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "kind": "intermission",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "same-title-v3"
+              ]
+            },
+            "occurrence": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "partChoice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": "violin-ii",
+              "chosenPartId": null
+            },
+            "section": {
+              "section": "B",
+              "firstMeasure": 9,
+              "lastMeasure": 16
+            },
+            "plan": {
+              "repeatGuide": true,
+              "useBacking": true,
+              "compareEarlier": true,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": true
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 60
+              }
+            },
+            "verification": {
+              "publicationId": null,
+              "verdict": "unavailable"
+            }
+          },
+          "fixtures": {
+            "findConcertSetlist": {
+              "input": {
+                "programme": {
+                  "entries": [
+                    {
+                      "id": "rehearsal-piece",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "kind": "intermission",
+                      "publicationId": null
+                    }
+                  ]
+                },
+                "available": {
+                  "ids": [
+                    "same-title-v3"
+                  ]
+                }
+              },
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "unavailable",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "unavailable",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "expected": {
+            "findConcertSetlist": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "unavailable",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "unavailable",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            },
+            "chooseExactPiece": {
+              "state": "simulated",
+              "output": {
+                "piece": {
+                  "status": "blocked",
+                  "occurrenceId": "rehearsal-piece",
+                  "publicationId": "concert-v2-pinned",
+                  "reason": "missing-pin"
+                }
+              }
+            },
+            "findMyPart": {
+              "state": "excluded"
+            },
+            "pickSectionB": {
+              "state": "excluded"
+            },
+            "listenFirst": {
+              "state": "excluded"
+            },
+            "tryNotes": {
+              "state": "excluded"
+            },
+            "tryNotesAgain": {
+              "state": "excluded"
+            },
+            "playAlongSlower": {
+              "state": "excluded"
+            },
+            "compareEarlier": {
+              "state": "excluded"
+            },
+            "finishOrContinue": {
+              "state": "excluded"
+            }
+          },
+          "expectedOutcomes": {
+            "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.": "refuted",
+            "The musician rehearsed the selected section and identified the continuation.": "not-applicable",
+            "A considered comparison has compatible earlier evidence.": "not-applicable"
+          }
+        },
+        {
+          "name": "Authorized download from a different publication does not start Practice",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "rehearsal-piece",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "kind": "intermission",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "concert-v2-pinned",
+                "same-title-v3"
+              ]
+            },
+            "occurrence": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "partChoice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": "violin-ii",
+              "chosenPartId": null
+            },
+            "section": {
+              "section": "B",
+              "firstMeasure": 9,
+              "lastMeasure": 16
+            },
+            "plan": {
+              "repeatGuide": true,
+              "useBacking": true,
+              "compareEarlier": true,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": true
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 60
+              }
+            },
+            "verification": {
+              "publicationId": "same-title-v3",
+              "verdict": "verified"
+            }
+          },
+          "fixtures": {
+            "findConcertSetlist": {
+              "input": {
+                "programme": {
+                  "entries": [
+                    {
+                      "id": "rehearsal-piece",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "kind": "intermission",
+                      "publicationId": null
+                    }
+                  ]
+                },
+                "available": {
+                  "ids": [
+                    "concert-v2-pinned",
+                    "same-title-v3"
+                  ]
+                }
+              },
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "expected": {
+            "findConcertSetlist": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            },
+            "chooseExactPiece": {
+              "state": "simulated",
+              "output": {
+                "piece": {
+                  "status": "blocked",
+                  "occurrenceId": "rehearsal-piece",
+                  "publicationId": "concert-v2-pinned",
+                  "reason": "verification-failed"
+                }
+              }
+            },
+            "findMyPart": {
+              "state": "excluded"
+            },
+            "pickSectionB": {
+              "state": "excluded"
+            },
+            "listenFirst": {
+              "state": "excluded"
+            },
+            "tryNotes": {
+              "state": "excluded"
+            },
+            "tryNotesAgain": {
+              "state": "excluded"
+            },
+            "playAlongSlower": {
+              "state": "excluded"
+            },
+            "compareEarlier": {
+              "state": "excluded"
+            },
+            "finishOrContinue": {
+              "state": "excluded"
+            }
+          },
+          "expectedOutcomes": {
+            "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.": "refuted",
+            "The musician rehearsed the selected section and identified the continuation.": "not-applicable",
+            "A considered comparison has compatible earlier evidence.": "not-applicable"
+          }
+        },
+        {
+          "name": "Reference-only concert piece does not open a practice score",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "rehearsal-piece",
+                  "kind": "piece",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "concert-v2-pinned",
+                "same-title-v3"
+              ]
+            },
+            "occurrence": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "partChoice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": "violin-ii",
+              "chosenPartId": null
+            },
+            "section": {
+              "section": "B",
+              "firstMeasure": 9,
+              "lastMeasure": 16
+            },
+            "plan": {
+              "repeatGuide": true,
+              "useBacking": true,
+              "compareEarlier": true,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": true
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 60
+              }
+            },
+            "verification": {
+              "publicationId": null,
+              "verdict": "unavailable"
+            }
+          },
+          "fixtures": {
+            "findConcertSetlist": {
+              "input": {
+                "programme": {
+                  "entries": [
+                    {
+                      "id": "rehearsal-piece",
+                      "kind": "piece",
+                      "publicationId": null
+                    }
+                  ]
+                },
+                "available": {
+                  "ids": [
+                    "concert-v2-pinned",
+                    "same-title-v3"
+                  ]
+                }
+              },
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "instructions",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "expected": {
+            "findConcertSetlist": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "instructions",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            },
+            "chooseExactPiece": {
+              "state": "simulated",
+              "output": {
+                "piece": {
+                  "status": "blocked",
+                  "occurrenceId": "rehearsal-piece",
+                  "publicationId": null,
+                  "reason": "no-score"
+                }
+              }
+            },
+            "findMyPart": {
+              "state": "excluded"
+            },
+            "pickSectionB": {
+              "state": "excluded"
+            },
+            "listenFirst": {
+              "state": "excluded"
+            },
+            "tryNotes": {
+              "state": "excluded"
+            },
+            "tryNotesAgain": {
+              "state": "excluded"
+            },
+            "playAlongSlower": {
+              "state": "excluded"
+            },
+            "compareEarlier": {
+              "state": "excluded"
+            },
+            "finishOrContinue": {
+              "state": "excluded"
+            }
+          },
+          "expectedOutcomes": {
+            "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.": "refuted",
+            "The musician rehearsed the selected section and identified the continuation.": "not-applicable",
+            "A considered comparison has compatible earlier evidence.": "not-applicable"
+          }
+        },
+        {
+          "name": "An absent assigned part needs an explicit choice",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "rehearsal-piece",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "kind": "intermission",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "concert-v2-pinned",
+                "same-title-v3"
+              ]
+            },
+            "occurrence": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "partChoice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": "violin-iii",
+              "chosenPartId": null
+            },
+            "section": {
+              "section": "B",
+              "firstMeasure": 9,
+              "lastMeasure": 16
+            },
+            "plan": {
+              "repeatGuide": true,
+              "useBacking": true,
+              "compareEarlier": true,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": true
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 60
+              }
+            },
+            "verification": {
+              "publicationId": "concert-v2-pinned",
+              "verdict": "verified"
+            }
+          },
+          "fixtures": {
+            "findConcertSetlist": {
+              "input": {
+                "programme": {
+                  "entries": [
+                    {
+                      "id": "rehearsal-piece",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "kind": "intermission",
+                      "publicationId": null
+                    }
+                  ]
+                },
+                "available": {
+                  "ids": [
+                    "concert-v2-pinned",
+                    "same-title-v3"
+                  ]
+                }
+              },
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "expected": {
+            "findConcertSetlist": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            },
+            "chooseExactPiece": {
+              "state": "simulated",
+              "output": {
+                "piece": {
+                  "status": "exact",
+                  "occurrenceId": "rehearsal-piece",
+                  "publicationId": "concert-v2-pinned",
+                  "reason": "exact"
+                }
+              }
+            },
+            "findMyPart": {
+              "state": "simulated",
+              "output": {
+                "part": {
+                  "status": "needs-choice",
+                  "publicationId": "concert-v2-pinned",
+                  "partId": null
+                }
+              }
+            },
+            "pickSectionB": {
+              "state": "excluded"
+            },
+            "listenFirst": {
+              "state": "excluded"
+            },
+            "tryNotes": {
+              "state": "excluded"
+            },
+            "tryNotesAgain": {
+              "state": "excluded"
+            },
+            "playAlongSlower": {
+              "state": "excluded"
+            },
+            "compareEarlier": {
+              "state": "excluded"
+            },
+            "finishOrContinue": {
+              "state": "excluded"
+            }
+          },
+          "expectedOutcomes": {
+            "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.": "supported",
+            "The musician rehearsed the selected section and identified the continuation.": "not-applicable",
+            "A considered comparison has compatible earlier evidence.": "not-applicable"
+          }
+        },
+        {
+          "name": "Choose violin II manually; headphone backing and historical result are unavailable",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "rehearsal-piece",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "kind": "intermission",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "concert-v2-pinned",
+                "same-title-v3"
+              ]
+            },
+            "occurrence": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "partChoice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": null,
+              "chosenPartId": "violin-ii"
+            },
+            "section": {
+              "section": "B",
+              "firstMeasure": 9,
+              "lastMeasure": 16
+            },
+            "plan": {
+              "repeatGuide": false,
+              "useBacking": true,
+              "compareEarlier": true,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": false
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": null
+            },
+            "verification": {
+              "publicationId": "concert-v2-pinned",
+              "verdict": "verified"
+            }
+          },
+          "fixtures": {
+            "findConcertSetlist": {
+              "input": {
+                "programme": {
+                  "entries": [
+                    {
+                      "id": "rehearsal-piece",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "kind": "intermission",
+                      "publicationId": null
+                    }
+                  ]
+                },
+                "available": {
+                  "ids": [
+                    "concert-v2-pinned",
+                    "same-title-v3"
+                  ]
+                }
+              },
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "expected": {
+            "findConcertSetlist": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            },
+            "chooseExactPiece": {
+              "state": "simulated",
+              "output": {
+                "piece": {
+                  "status": "exact",
+                  "occurrenceId": "rehearsal-piece",
+                  "publicationId": "concert-v2-pinned",
+                  "reason": "exact"
+                }
+              }
+            },
+            "findMyPart": {
+              "state": "simulated",
+              "output": {
+                "part": {
+                  "status": "selected",
+                  "publicationId": "concert-v2-pinned",
+                  "partId": "violin-ii"
+                }
+              }
+            },
+            "pickSectionB": {
+              "state": "simulated",
+              "output": {
+                "focus": {
+                  "publicationId": "concert-v2-pinned",
+                  "partId": "violin-ii",
+                  "firstMeasure": 9,
+                  "lastMeasure": 16,
+                  "section": "B"
+                }
+              }
+            },
+            "listenFirst": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "listen",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "tryNotes": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "note-by-note",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "tryNotesAgain": {
+              "state": "excluded"
+            },
+            "playAlongSlower": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "backing",
+                  "state": "unavailable",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "compareEarlier": {
+              "state": "simulated",
+              "output": {
+                "comparison": {
+                  "status": "no-history",
+                  "changeInPoints": null
+                }
+              }
+            },
+            "finishOrContinue": {
+              "state": "simulated",
+              "output": {
+                "finish": {
+                  "state": "done",
+                  "nextSection": "B"
+                }
+              }
+            }
+          },
+          "expectedOutcomes": {
+            "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.": "supported",
+            "The musician rehearsed the selected section and identified the continuation.": "supported",
+            "A considered comparison has compatible earlier evidence.": "refuted"
+          }
+        },
+        {
+          "name": "Another edition’s earlier result is not comparable",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "rehearsal-piece",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "kind": "intermission",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "concert-v2-pinned",
+                "same-title-v3"
+              ]
+            },
+            "occurrence": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "partChoice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": "violin-ii",
+              "chosenPartId": null
+            },
+            "section": {
+              "section": "B",
+              "firstMeasure": 9,
+              "lastMeasure": 16
+            },
+            "plan": {
+              "repeatGuide": true,
+              "useBacking": true,
+              "compareEarlier": true,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": true
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": {
+                "publicationId": "same-title-v3",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 60
+              }
+            },
+            "verification": {
+              "publicationId": "concert-v2-pinned",
+              "verdict": "verified"
+            }
+          },
+          "fixtures": {
+            "findConcertSetlist": {
+              "input": {
+                "programme": {
+                  "entries": [
+                    {
+                      "id": "rehearsal-piece",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "kind": "intermission",
+                      "publicationId": null
+                    }
+                  ]
+                },
+                "available": {
+                  "ids": [
+                    "concert-v2-pinned",
+                    "same-title-v3"
+                  ]
+                }
+              },
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "expected": {
+            "findConcertSetlist": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            },
+            "chooseExactPiece": {
+              "state": "simulated",
+              "output": {
+                "piece": {
+                  "status": "exact",
+                  "occurrenceId": "rehearsal-piece",
+                  "publicationId": "concert-v2-pinned",
+                  "reason": "exact"
+                }
+              }
+            },
+            "findMyPart": {
+              "state": "simulated",
+              "output": {
+                "part": {
+                  "status": "selected",
+                  "publicationId": "concert-v2-pinned",
+                  "partId": "violin-ii"
+                }
+              }
+            },
+            "pickSectionB": {
+              "state": "simulated",
+              "output": {
+                "focus": {
+                  "publicationId": "concert-v2-pinned",
+                  "partId": "violin-ii",
+                  "firstMeasure": 9,
+                  "lastMeasure": 16,
+                  "section": "B"
+                }
+              }
+            },
+            "listenFirst": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "listen",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "tryNotes": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "note-by-note",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "tryNotesAgain": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "note-by-note",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "playAlongSlower": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "backing",
+                  "state": "done",
+                  "tempoRatio": 0.75
+                }
+              }
+            },
+            "compareEarlier": {
+              "state": "simulated",
+              "output": {
+                "comparison": {
+                  "status": "not-comparable",
+                  "changeInPoints": null
+                }
+              }
+            },
+            "finishOrContinue": {
+              "state": "simulated",
+              "output": {
+                "finish": {
+                  "state": "done",
+                  "nextSection": "B"
+                }
+              }
+            }
+          },
+          "expectedOutcomes": {
+            "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.": "supported",
+            "The musician rehearsed the selected section and identified the continuation.": "supported",
+            "A considered comparison has compatible earlier evidence.": "refuted"
+          }
+        },
+        {
+          "name": "Stop after one guided pass without backing or comparison",
+          "external": {
+            "programme": {
+              "entries": [
+                {
+                  "id": "rehearsal-piece",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "repeat-in-setlist",
+                  "kind": "piece",
+                  "publicationId": "concert-v2-pinned"
+                },
+                {
+                  "id": "intermission",
+                  "kind": "intermission",
+                  "publicationId": null
+                }
+              ]
+            },
+            "available": {
+              "ids": [
+                "concert-v2-pinned",
+                "same-title-v3"
+              ]
+            },
+            "occurrence": {
+              "occurrenceId": "rehearsal-piece"
+            },
+            "partChoice": {
+              "partIds": [
+                "violin-i",
+                "violin-ii"
+              ],
+              "assignedPartId": "violin-ii",
+              "chosenPartId": null
+            },
+            "section": {
+              "section": "B",
+              "firstMeasure": 9,
+              "lastMeasure": 16
+            },
+            "plan": {
+              "repeatGuide": false,
+              "useBacking": false,
+              "compareEarlier": false,
+              "tempoRatio": 0.75,
+              "backingAvailable": true,
+              "headphonesEnabled": true
+            },
+            "history": {
+              "current": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 80
+              },
+              "earlier": {
+                "publicationId": "concert-v2-pinned",
+                "partId": "violin-ii",
+                "firstMeasure": 9,
+                "lastMeasure": 16,
+                "section": "B",
+                "settingsKey": "mic-75-headphones-backing",
+                "detectionPercent": 60
+              }
+            },
+            "verification": {
+              "publicationId": "concert-v2-pinned",
+              "verdict": "verified"
+            }
+          },
+          "fixtures": {
+            "findConcertSetlist": {
+              "input": {
+                "programme": {
+                  "entries": [
+                    {
+                      "id": "rehearsal-piece",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "kind": "piece",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "kind": "intermission",
+                      "publicationId": null
+                    }
+                  ]
+                },
+                "available": {
+                  "ids": [
+                    "concert-v2-pinned",
+                    "same-title-v3"
+                  ]
+                }
+              },
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "expected": {
+            "findConcertSetlist": {
+              "state": "simulated",
+              "output": {
+                "review": {
+                  "rows": [
+                    {
+                      "id": "rehearsal-piece",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "repeat-in-setlist",
+                      "mode": "score",
+                      "requiresSnapshot": true,
+                      "action": "open-snapshot",
+                      "publicationId": "concert-v2-pinned"
+                    },
+                    {
+                      "id": "intermission",
+                      "mode": "break",
+                      "requiresSnapshot": false,
+                      "action": "none",
+                      "publicationId": null
+                    }
+                  ]
+                }
+              }
+            },
+            "chooseExactPiece": {
+              "state": "simulated",
+              "output": {
+                "piece": {
+                  "status": "exact",
+                  "occurrenceId": "rehearsal-piece",
+                  "publicationId": "concert-v2-pinned",
+                  "reason": "exact"
+                }
+              }
+            },
+            "findMyPart": {
+              "state": "simulated",
+              "output": {
+                "part": {
+                  "status": "selected",
+                  "publicationId": "concert-v2-pinned",
+                  "partId": "violin-ii"
+                }
+              }
+            },
+            "pickSectionB": {
+              "state": "simulated",
+              "output": {
+                "focus": {
+                  "publicationId": "concert-v2-pinned",
+                  "partId": "violin-ii",
+                  "firstMeasure": 9,
+                  "lastMeasure": 16,
+                  "section": "B"
+                }
+              }
+            },
+            "listenFirst": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "listen",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "tryNotes": {
+              "state": "simulated",
+              "output": {
+                "observation": {
+                  "mode": "note-by-note",
+                  "state": "done",
+                  "tempoRatio": null
+                }
+              }
+            },
+            "tryNotesAgain": {
+              "state": "excluded"
+            },
+            "playAlongSlower": {
+              "state": "excluded"
+            },
+            "compareEarlier": {
+              "state": "excluded"
+            },
+            "finishOrContinue": {
+              "state": "simulated",
+              "output": {
+                "finish": {
+                  "state": "done",
+                  "nextSection": "B"
+                }
+              }
+            }
+          },
+          "expectedOutcomes": {
+            "The concert piece opened is the selected pinned publication; otherwise rehearsal does not start.": "supported",
+            "The musician rehearsed the selected section and identified the continuation.": "supported",
+            "A considered comparison has compatible earlier evidence.": "not-applicable"
+          }
+        }
+      ]
     }
   ],
   "profiles": [],
@@ -4164,7 +8031,8 @@
       "name": "Practice",
       "description": "Rehearse a written part with feedback.",
       "journeys": [
-        "tango.readPracticeDetectionScore"
+        "tango.readPracticeDetectionScore",
+        "tango.prepareConcertPiece"
       ],
       "profiles": [],
       "status": "draft",
@@ -4202,6 +8070,524 @@
   "categories": [
     "Library / Arrangements",
     "Library / Bands",
-    "Performance / Programme"
+    "Performance / Programme",
+    "Programme / Review",
+    "Arrangement / Editing",
+    "Practice / Feedback",
+    "Performance / Transport",
+    "Performance / Offline",
+    "Band / Setlists",
+    "Practice / Rehearsal",
+    "Concert preparation"
+  ],
+  "domainModel": {
+    "domains": [
+      {
+        "id": "tango.repertoire",
+        "name": "Repertoire",
+        "purpose": "Find, distinguish and distribute musical material and programme occurrences."
+      },
+      {
+        "id": "tango.rehearsal",
+        "name": "Rehearsal and performance",
+        "purpose": "Prepare an exact part, build readiness and use the written programme in performance."
+      },
+      {
+        "id": "tango.arranging",
+        "name": "Arrangement",
+        "purpose": "Make deliberate musical changes to written scores."
+      }
+    ],
+    "contexts": [
+      {
+        "id": "tango.libraryEditions",
+        "name": "Works and score editions",
+        "responsibility": "Own work, arrangement and variant identities, exact revisions and roster coverage.",
+        "domainIds": [
+          "tango.repertoire"
+        ]
+      },
+      {
+        "id": "tango.bandProgrammes",
+        "name": "Band programmes",
+        "responsibility": "Own saved programme occurrences, exact band snapshot references and authorized publication or programme changes.",
+        "domainIds": [
+          "tango.repertoire"
+        ]
+      },
+      {
+        "id": "tango.practiceCoaching",
+        "name": "Practice",
+        "responsibility": "Own the selected rehearsal part and section, reference aids, practice attempts and their feedback.",
+        "domainIds": [
+          "tango.rehearsal"
+        ]
+      },
+      {
+        "id": "tango.performanceTransport",
+        "name": "Performance transport",
+        "responsibility": "Own score-following timing and locally saved programme selection for performance.",
+        "domainIds": [
+          "tango.rehearsal"
+        ]
+      },
+      {
+        "id": "tango.arrangementEditing",
+        "name": "Arrangement editing",
+        "responsibility": "Own eligibility and safety of score-editing operations.",
+        "domainIds": [
+          "tango.arranging"
+        ]
+      }
+    ],
+    "ownership": [
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.assessRosterCoverage",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.commitVariantRevision",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.createMusicalWork",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.createMusicalArrangement",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.createMusicalVariant",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.publishArrangementRevision",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.planProgrammeReview",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.recoverProgrammeSave",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.openPinnedPracticePiece",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.scorePracticeDetections",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.selectAssignedPracticePart",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.focusPracticeSection",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.listenToPracticeSection",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.tryPartNoteByNote",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.playPartWithSlowerBacking",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.compareScopedPracticeProgress",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.finishConcertPractice",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.classifyProgrammeEntry",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.prepareProgrammeOffline",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.resolveScorePlaybackStart",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.orderSavedOfflineRevisions",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.checkArrangementReshape",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.SelectedProgrammeOccurrence",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PinnedPracticePiece",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticePartChoice",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.SelectedPracticePart",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticeSectionChoice",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticeFocus",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticePlan",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticeObservation",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticeComparisonInputs",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticeComparison",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticeFinish",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.MusicalWork",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.Arrangement",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PartRoster",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.RosterCoverage",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.Variant",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.RevisionRef",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.RevisionRequest",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.RevisionOutcome",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.VariantRevisionHead",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.CatalogueCreationOutcome",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.CatalogueCreateOperation",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ActorRef",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.BandPublicationRef",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PublicationRequest",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PublicationOutcome",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.MusicalReference",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ProgrammeEntry",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.Programme",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PublishedOccurrenceSequence",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.AvailablePublicationIds",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ProgrammeReviewRows",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ProgrammeSaveEvidence",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ProgrammeSaveRecovery",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticeDetectionSummaryRequest",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PracticeDetectionScore",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.EntryPlan",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PreparationOutcome",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ScorePlaybackStartRequest",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ScorePlaybackStart",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.OfflineRevisionCatalogue",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.OfflineRevisionOrder",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ArrangementReshapeRequest",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ArrangementReshapeEligibility",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.PublishedSnapshotVerification",
+        "contextId": "tango.bandProgrammes"
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "tango.feature.scoreEditions",
+      "name": "Find and compare score editions",
+      "description": "Distinguish works, arrangement versions and exact roster coverage.",
+      "contextId": "tango.libraryEditions",
+      "capabilityIds": [
+        "tango.assessRosterCoverage",
+        "tango.commitVariantRevision",
+        "tango.createMusicalWork",
+        "tango.createMusicalArrangement",
+        "tango.createMusicalVariant"
+      ]
+    },
+    {
+      "id": "tango.feature.shareScore",
+      "name": "Share a score with a band",
+      "description": "Explicitly publish the selected arrangement rather than editing the source or later score revisions.",
+      "contextId": "tango.bandProgrammes",
+      "capabilityIds": [
+        "tango.publishArrangementRevision"
+      ]
+    },
+    {
+      "id": "tango.feature.browseSetlist",
+      "name": "Find a piece in a concert setlist",
+      "description": "Browse ordered concert occurrences and open only their exact associated score.",
+      "contextId": "tango.bandProgrammes",
+      "capabilityIds": [
+        "tango.planProgrammeReview",
+        "tango.openPinnedPracticePiece"
+      ]
+    },
+    {
+      "id": "tango.feature.editSetlist",
+      "name": "Prepare a band setlist",
+      "description": "Manage the running order and recover an unsaved draft without overwriting conflicting changes.",
+      "contextId": "tango.bandProgrammes",
+      "capabilityIds": [
+        "tango.recoverProgrammeSave"
+      ]
+    },
+    {
+      "id": "tango.feature.prepareOffline",
+      "name": "Take a programme offline",
+      "description": "Select and prepare an available saved revision without silently substituting another.",
+      "contextId": "tango.performanceTransport",
+      "capabilityIds": [
+        "tango.prepareProgrammeOffline",
+        "tango.orderSavedOfflineRevisions"
+      ]
+    },
+    {
+      "id": "tango.feature.followScore",
+      "name": "Follow a performance score",
+      "description": "Distinguish musical and nonmusical entries and start the score with the appropriate timing.",
+      "contextId": "tango.performanceTransport",
+      "capabilityIds": [
+        "tango.classifyProgrammeEntry",
+        "tango.resolveScorePlaybackStart"
+      ]
+    },
+    {
+      "id": "tango.feature.editArrangement",
+      "name": "Edit a written arrangement safely",
+      "description": "Check eligibility before bulk edits change authored music.",
+      "contextId": "tango.arrangementEditing",
+      "capabilityIds": [
+        "tango.checkArrangementReshape"
+      ]
+    },
+    {
+      "id": "tango.feature.practiceRange",
+      "name": "Practise my part in a section",
+      "description": "Find the exact written part and select a practice section without silently changing score revisions.",
+      "contextId": "tango.practiceCoaching",
+      "capabilityIds": [
+        "tango.selectAssignedPracticePart",
+        "tango.focusPracticeSection"
+      ]
+    },
+    {
+      "id": "tango.feature.practiceReference",
+      "name": "Listen and play note by note",
+      "description": "Listen to the selected written material and rehearse it against the note guide.",
+      "contextId": "tango.practiceCoaching",
+      "capabilityIds": [
+        "tango.listenToPracticeSection",
+        "tango.tryPartNoteByNote"
+      ]
+    },
+    {
+      "id": "tango.feature.practiceBacking",
+      "name": "Play along at a slower tempo",
+      "description": "Play the chosen section against accompaniment at a deliberate slower tempo when supported.",
+      "contextId": "tango.practiceCoaching",
+      "capabilityIds": [
+        "tango.playPartWithSlowerBacking"
+      ]
+    },
+    {
+      "id": "tango.feature.practiceProgress",
+      "name": "Review practice feedback and progress",
+      "description": "Review the take or compare a compatible earlier reference, and decide what to practise next.",
+      "contextId": "tango.practiceCoaching",
+      "capabilityIds": [
+        "tango.scorePracticeDetections",
+        "tango.compareScopedPracticeProgress",
+        "tango.finishConcertPractice"
+      ]
+    }
   ]
 }

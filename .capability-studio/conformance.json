@@ -72,6 +72,46 @@
     "tango.createMusicalVariant": {
       "level": "not-implemented",
       "limit": "Frontend implementation not present; backend creation work is tracked in its separate conformance notes."
+    },
+    "tango.openPinnedPracticePiece": {
+      "level": "partial",
+      "limit": "Separate exact open is implemented in programme review; integrated practice transfer and live environment are not verified.",
+      "test": "tests/cloud-band-browser.mjs"
+    },
+    "tango.selectAssignedPracticePart": {
+      "level": "partial",
+      "limit": "Manual selection is observed; an automatic exact part handoff from band assignment is a design option.",
+      "test": "tests/tutor-microphone-recording-browser.mjs"
+    },
+    "tango.focusPracticeSection": {
+      "level": "partial",
+      "limit": "Section selection exists; complete end-to-end context retention is not verified.",
+      "test": "tests/tutor-microphone-recording-browser.mjs"
+    },
+    "tango.listenToPracticeSection": {
+      "level": "partial",
+      "limit": "Reference playback control exists; device audio is not verified by the portable fixture.",
+      "test": "tests/tutor-microphone-recording-browser.mjs"
+    },
+    "tango.tryPartNoteByNote": {
+      "level": "partial",
+      "limit": "The note guide can repeat; the modeled concert journey is not an end-to-end acceptance test.",
+      "test": "tests/tutor-playable-surface.cjs"
+    },
+    "tango.playPartWithSlowerBacking": {
+      "level": "partial",
+      "limit": "Headphone backing is observed; the precise slower-tempo workflow is a model scenario until verified.",
+      "test": "tests/tutor-microphone-recording-browser.mjs"
+    },
+    "tango.compareScopedPracticeProgress": {
+      "level": "partial",
+      "limit": "Local best comparison exists; querying yesterday and guaranteeing exact publication identity across sessions are design gaps.",
+      "test": "tests/practice-score.cjs"
+    },
+    "tango.finishConcertPractice": {
+      "level": "partial",
+      "limit": "Local remembered practice context is separate from durable or cross-device progress.",
+      "test": "tests/tutor-microphone-recording-browser.mjs"
     }
   }
 }
