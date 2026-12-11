@@ -200,10 +200,12 @@ export class CloudClient {
   return this.redeemProof({token},signal);
  }
  private async redeemProof(proof:{token:string}|{device:string;code:string},signal?:AbortSignal){
-  const issued=validSession(await (await this.post('auth/redeem',{...proof,...(this.browserSession?{browserSession:true}:{})},undefined,signal)).json(),this.browserSession);
-  if(!this.browserSession)return issued;
+  return validSession(await (await this.post('auth/redeem',{...proof,...(this.browserSession?{browserSession:true}:{})},undefined,signal)).json(),this.browserSession);
+ }
+ async confirmBrowserSession(issued:CloudSession,signal?:AbortSignal):Promise<CloudSession>{
   const restored=await this.restoreSession(signal);
-  if(!restored||restored.binding!==issued.binding)throw new CloudError('browser_session_not_retained');
+  if(!restored||restored.binding!==issued.binding||Date.parse(restored.expiresAt)!==Date.parse(issued.expiresAt))
+   throw new CloudError('browser_session_not_retained');
   return restored;
  }
  async restoreSession(signal?:AbortSignal):Promise<CloudSession|null>{

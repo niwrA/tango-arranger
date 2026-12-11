@@ -10,7 +10,11 @@ const browserSession=import.meta.env.VITE_CLOUD_BROWSER_SESSION_ENABLED==='true'
  window.location.origin==='https://www.tango-arranger.nl'&&origin==='https://api.tango-arranger.nl';
 const client=cloudEnabled&&origin&&backendStatusUrl(origin)?new CloudClient(origin,undefined,browserSession):null;
 const busy=ref(false), pending=ref(false), expiresAt=ref<string|null>(null), message=ref('');
-const restoreUnavailable=ref(false);
+const restoreUnavailable=ref(false), confirmationPending=ref(false);
+// Only the non-secret binding and original expiry of a browser redemption are retained.
+// After a definitive mismatch, do not silently restore another account in this view.
+let issuedBrowserSession:CloudSession|null=null;
+let suppressUnboundRestore=false;
 const library=shallowRef<CloudComposition[]|null>(null);
 const sessionGeneration=ref(0);
 const canInviteUser=ref(false);
@@ -136,8 +140,33 @@ async function finishSignIn(value:CloudSession){
  await loadAccountCapabilities(value);
  if(session===value)message.value='Signed in on this app or tab. Local songs are unchanged.';
 }
+async function confirmIssuedBrowserSession(){
+ const issued=issuedBrowserSession;
+ if(!issued)return;
+ let confirmed:CloudSession;
+ try{confirmed=await client!.confirmBrowserSession(issued);}
+ catch(error){
+  if(error instanceof CloudError&&error.code==='browser_session_not_retained'){
+   issuedBrowserSession=null;confirmationPending.value=false;restoreUnavailable.value=false;
+   throw error;
+  }
+  restoreUnavailable.value=true;
+  message.value='Your sign-in was accepted, but this app couldn’t confirm it yet. Reconnect and check again; no new email is needed.';
+  return;
+ }
+ issuedBrowserSession=null;confirmationPending.value=false;suppressUnboundRestore=false;
+ await finishSignIn(confirmed);
+}
+async function acceptIssuedSignIn(value:CloudSession){
+ if(!client!.browserSession){await finishSignIn(value);return;}
+ issuedBrowserSession=value;confirmationPending.value=true;suppressUnboundRestore=true;
+ setCodeRequest(null);
+ await confirmIssuedBrowserSession();
+}
 export function restoreCloudLogin(){
  if(!client?.browserSession||session||pending.value||codePending.value||busy.value)return;
+ if(issuedBrowserSession)return run(confirmIssuedBrowserSession);
+ if(suppressUnboundRestore)return;
  return run(async()=>{
   restoreUnavailable.value=false;
   try{
@@ -150,7 +179,7 @@ export function restoreCloudLogin(){
  });
 }
 export const cloudAccount={
- configured:!!client,browserSession,restoreUnavailable:readonly(restoreUnavailable),restore:restoreCloudLogin,codePending:readonly(codePending),sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),canInviteUser:readonly(canInviteUser),
+ configured:!!client,browserSession,confirmationPending:readonly(confirmationPending),restoreUnavailable:readonly(restoreUnavailable),restore:restoreCloudLogin,codePending:readonly(codePending),sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),canInviteUser:readonly(canInviteUser),
  musicCatalogue(signal?:AbortSignal){return withSession((c,s)=>c.musicCatalogue(s,signal));},
  downloadVariantRevision(reference:RevisionRef,signal?:AbortSignal){return withSession((c,s)=>c.downloadVariantRevision(s,reference,signal));},
  bandCommand(command:BandCommand,signal?:AbortSignal){return withSession((c,s)=>c.bandCommand(s,command,signal));},
@@ -189,6 +218,7 @@ export const cloudAccount={
   }
  });},
  requestLink(email:string){return run(async()=>{
+  if(issuedBrowserSession)return;
   const device=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
   const expires=Date.now()+900_000;
   if(await client!.requestLink(email,undefined,device)){
@@ -207,7 +237,7 @@ export const cloudAccount={
    setCodeRequest(null);message.value='Request a new sign-in email first.';return;
   }
   if(!/^[0-9]{8}$/.test(code)){message.value='Enter the 8-digit code from your email.';return;}
-  try{await finishSignIn(await client!.redeemCode(active.device,code));}
+  try{await acceptIssuedSignIn(await client!.redeemCode(active.device,code));}
   catch(error){
    if(error instanceof CloudError&&error.status===401){
     message.value='That code didn’t work. Check it or request a new email if it expired or was already used.';
@@ -223,7 +253,7 @@ export const cloudAccount={
   if(!token)return;
   // A new sign-in never silently mixes data from an earlier account.
   clearSession();
-  await finishSignIn(await client!.redeem(token));
+  await acceptIssuedSignIn(await client!.redeem(token));
  });},
  refreshLibrary(){return run(async()=>{
   const active=session;

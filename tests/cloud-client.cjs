@@ -100,7 +100,8 @@ const token='A'.repeat(64),sessionToken='B'.repeat(64),expiresAt=new Date(Date.n
  };
  const makeBrowser=()=>new CloudClient('https://api.tango-arranger.nl',cookieFetch,true);
  assert.equal(await makeBrowser().restoreSession(),null);
- const signed=await makeBrowser().redeemCode(token,'01234567');
+ const issued=await makeBrowser().redeemCode(token,'01234567');
+ const signed=await makeBrowser().confirmBrowserSession(issued);
  assert.deepEqual(signed,expected);
  assert.equal(signed.token,undefined);
  const reopened=makeBrowser();
@@ -118,7 +119,11 @@ const token='A'.repeat(64),sessionToken='B'.repeat(64),expiresAt=new Date(Date.n
  assert.equal(await makeBrowser().restoreSession(),null);
  await assert.rejects(makeBrowser().library({binding,expiresAt:'2000-01-01'}),e=>e.status===401);
  const noCookie=new CloudClient('https://api.tango-arranger.nl',async(url)=>url.pathname.endsWith('/redeem')?reply(expected):reply({},401),true);
- await assert.rejects(noCookie.redeem(token),/browser_session_not_retained/);
+ await assert.rejects(noCookie.confirmBrowserSession(await noCookie.redeem(token)),/browser_session_not_retained/);
+ const wrongAccount=new CloudClient('https://api.tango-arranger.nl',async()=>reply({binding:nextBinding,expiresAt}),true);
+ await assert.rejects(wrongAccount.confirmBrowserSession(issued),/browser_session_not_retained/);
+ const extended=new CloudClient('https://api.tango-arranger.nl',async()=>reply({binding,expiresAt:new Date(Date.parse(expiresAt)+1000).toISOString()}),true);
+ await assert.rejects(extended.confirmBrowserSession(issued),/browser_session_not_retained/);
  const leakedToken=new CloudClient('https://api.tango-arranger.nl',async()=>reply({...expected,token:sessionToken}),true);
  await assert.rejects(leakedToken.restoreSession(),/invalid_response/);
  console.log('Cloud client: origin confinement, link scrubbing, explicit requests, strict responses and session expiry passed.');

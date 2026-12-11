@@ -40,3 +40,8 @@ A temporary inability to check the session must not erase local songs or lock
 local editing. Independent acceptance cases cover reopen, transient offline
 startup, sign-out and expiry, using synthetic accounts only. Transport and
 hosting prerequisites are documented separately.
+
+If an emailed code was accepted but the browser's immediate check cannot reach
+the service, retry the check on reconnect or from Account, without sending or
+redeeming another code. Only the same issued session and original expiry may
+be confirmed; a different account must not be opened as a result of the retry.
