@@ -49,6 +49,11 @@
       "journey": "tango.startScoredPerformance",
       "limit": "Independent transport calculation plus real visual count-in and pickup transitions. Not saved band timing, audible output or device latency."
     },
+    "tango.interpretOfflineLaunchReadiness": {
+      "level": "implementation",
+      "test": "tests/library-capabilities.cjs",
+      "limit": "Pure exact-build readiness rule. Separately, tests/offline-launch-browser.mjs exercises actual Chromium cache, fresh process and update refusal. No physical iOS or offline sample playback claim."
+    },
     "tango.orderSavedOfflineRevisions": {
       "level": "browser-with-local-fixture",
       "test": "tests/offline-setlist-browser.mjs",
