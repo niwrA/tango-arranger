@@ -1137,6 +1137,45 @@
       "status": "draft"
     },
     {
+      "id": "tango.OfflineLaunchEvidence",
+      "name": "OfflineLaunchEvidence",
+      "description": "Current-build identity and independently observed completeness of the files needed to open the workspace.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "activeBuildMatches",
+          "allRequiredFilesPresent"
+        ],
+        "properties": {
+          "activeBuildMatches": {
+            "type": "boolean"
+          },
+          "allRequiredFilesPresent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "synonyms": []
+    },
+    {
+      "id": "tango.OfflineLaunchDecision",
+      "name": "OfflineLaunchDecision",
+      "description": "Whether this device has a complete current app available to open; says nothing about an arrangement or sound.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["state"],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["ready", "not-ready"]
+          }
+        }
+      },
+      "synonyms": []
+    },
+    {
       "id": "tango.OfflineRevisionCatalogue",
       "name": "OfflineRevisionCatalogue",
       "description": "Saved local archive choices only. Separate bands may reuse a programme name.",
@@ -2272,6 +2311,91 @@
       "status": "draft",
       "openQuestions": [
         "Define band-owned revision lineage and whether source withdrawal affects new publication; preserve existing authorized offline copies under the agreed policy."
+      ]
+    },
+    {
+      "id": "tango.interpretOfflineLaunchReadiness",
+      "name": "Determine whether the workspace can reopen offline",
+      "category": "Performance / Offline",
+      "description": "Report readiness only after complete local app files for the running release are observed. This does not claim that songs, remote links, or instrument sample libraries are available.",
+      "input": [
+        {
+          "name": "evidence",
+          "type": "tango.OfflineLaunchEvidence"
+        }
+      ],
+      "output": [
+        {
+          "name": "decision",
+          "type": "tango.OfflineLaunchDecision"
+        }
+      ],
+      "criteria": [
+        "The app may report ready only for a complete set matching the running version.",
+        "An older or incomplete copy never makes the current version ready.",
+        "Readiness is independent of sample playback and cloud access."
+      ],
+      "scenarios": [
+        {
+          "name": "Complete current workspace",
+          "input": {
+            "evidence": {
+              "activeBuildMatches": true,
+              "allRequiredFilesPresent": true
+            }
+          },
+          "expected": {
+            "decision": { "state": "ready" }
+          }
+        },
+        {
+          "name": "Incomplete current workspace",
+          "input": {
+            "evidence": {
+              "activeBuildMatches": true,
+              "allRequiredFilesPresent": false
+            }
+          },
+          "expected": {
+            "decision": { "state": "not-ready" }
+          }
+        },
+        {
+          "name": "Complete but older workspace",
+          "input": {
+            "evidence": {
+              "activeBuildMatches": false,
+              "allRequiredFilesPresent": true
+            }
+          },
+          "expected": {
+            "decision": { "state": "not-ready" }
+          }
+        },
+        {
+          "name": "No complete workspace",
+          "input": {
+            "evidence": {
+              "activeBuildMatches": false,
+              "allRequiredFilesPresent": false
+            }
+          },
+          "expected": {
+            "decision": { "state": "not-ready" }
+          }
+        }
+      ],
+      "effects": "none",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "path": "src/domain/offlineLaunchCapabilities.ts",
+          "symbol": "interpretOfflineLaunch"
+        },
+        {
+          "path": "tests/offline-launch-browser.mjs"
+        }
       ]
     },
     {
@@ -8243,6 +8367,11 @@
       },
       {
         "collection": "capabilities",
+        "definitionId": "tango.interpretOfflineLaunchReadiness",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "capabilities",
         "definitionId": "tango.orderSavedOfflineRevisions",
         "contextId": "tango.performanceTransport"
       },
@@ -8453,6 +8582,16 @@
       },
       {
         "collection": "terms",
+        "definitionId": "tango.OfflineLaunchEvidence",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.OfflineLaunchDecision",
+        "contextId": "tango.performanceTransport"
+      },
+      {
+        "collection": "terms",
         "definitionId": "tango.OfflineRevisionCatalogue",
         "contextId": "tango.performanceTransport"
       },
@@ -8527,7 +8666,8 @@
       "contextId": "tango.performanceTransport",
       "capabilityIds": [
         "tango.prepareProgrammeOffline",
-        "tango.orderSavedOfflineRevisions"
+        "tango.orderSavedOfflineRevisions",
+        "tango.interpretOfflineLaunchReadiness"
       ]
     },
     {
