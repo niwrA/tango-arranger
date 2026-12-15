@@ -361,7 +361,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
     <button v-for="section in (['repertoire','members'] as const)" :key="section" type="button" class="secondary" :aria-pressed="bandTab===section" @click="bandTab=section">{{section[0].toUpperCase()+section.slice(1)}}</button>
     <button type="button" class="secondary" @click="emit('openBandView','setlists')">Open setlists<span v-if="draftDirty"> · Draft</span></button>
    </div>
-   <div v-else class="setlist-context"><div><strong>{{library.band.name}}</strong><small>{{library.setlists.length}} saved programmes · {{library.band.musicalRole||'Unassigned'}}</small></div><button type="button" class="secondary" @click="emit('openBandView','bands')">Band repertoire</button></div>
+   <div v-else class="setlist-context"><div><strong>{{library.band.name}}</strong><small>{{library.setlists.length}} saved programmes · {{library.band.musicalRole||'Unassigned'}}</small></div><button type="button" class="secondary" @click="bandTab='repertoire';emit('openBandView','bands')">Band repertoire</button></div>
    <fieldset v-if="tab==='repertoire'" :disabled="busy||!!pending" class="band-fields">
     <legend>Published arrangements</legend>
     <div class="repertoire-heading"><label>Search repertoire<input type="search" v-model="repertoireQuery" placeholder="Find a song"/></label><small>{{repertoireSongs.length}} of {{library.songs.length}} arrangements</small></div>
