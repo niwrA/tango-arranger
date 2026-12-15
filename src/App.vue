@@ -166,14 +166,14 @@ import {previewLeadSheetImport,projectFromLeadSheet,arrangeImportedSections,type
 const localSongId=ref('');
 const homeOpen=ref(true);
 const homeSection=ref<'home'|'library'|'account'>('home');
-const libraryTab=ref<'songs'|'bands'|'offline'>('songs');
+const libraryTab=ref<'songs'|'bands'|'setlists'|'offline'>('songs');
 const librarySearch=ref('');
 const librarySort=ref<LibrarySort>('recent');
 const libraryLayout=ref<'list'|'cards'>('list');
 const publishSourceId=ref('');
 const cloudSignedIn=cloudAccount.expiresAt;
 const cloudBusy=cloudAccount.busy;
-const libraryCloudView=computed(()=>homeSection.value!=='library'?'account':libraryTab.value==='bands'?'bands':'songs');
+const libraryCloudView=computed(()=>homeSection.value!=='library'?'account':libraryTab.value==='bands'||libraryTab.value==='setlists'?libraryTab.value:'songs');
 watch(cloudAccount.sessionGeneration,()=>{publishSourceId.value='';});
 const libraryLoading=ref(true);
 const homeBusy=ref(false);
@@ -8421,7 +8421,7 @@ function showHome(section:'home'|'library'|'account'='home'){
  // Finish any pending edit without waiting for the normal autosave debounce.
  if(localSongId.value)void flushAutosave().catch(error=>{homeError.value='Could not save the current song: '+String(error);});
 }
-function openLibrary(tab:'songs'|'bands'|'offline'='songs'){
+function openLibrary(tab:'songs'|'bands'|'setlists'|'offline'='songs'){
  if(!homeOpen.value){showHome('library');if(!homeOpen.value)return;}
  else {homeSection.value='library';homePracticePick.value=false;}
  libraryTab.value=tab;
@@ -8770,11 +8770,12 @@ async function homePractise(inst:Instrument){
    <section v-if="homeSection==='library'" class="library-heading">
     <div class="library-hero"><div><small class="library-eyebrow">YOUR COLLECTION</small><h2>Music library</h2><p>From the first score to the next concert.</p></div><div class="library-hero-stat"><strong>{{localSongs.length}}</strong><span>Saved on this device</span></div></div>
     <nav class="home-main-tabs library-tabs" aria-label="Library views">
-     <button v-for="tab in (['songs','bands','offline'] as const)" :key="tab" type="button" class="secondary" :aria-pressed="libraryTab===tab" @click="openLibrary(tab)">{{tab==='songs'?'My songs':tab==='bands'?'Bands & setlists':'Offline setlists'}}</button>
+     <button v-for="tab in (['songs','bands','setlists','offline'] as const)" :key="tab" type="button" class="secondary" :aria-pressed="libraryTab===tab" @click="openLibrary(tab)">{{tab==='songs'?'My songs':tab==='bands'?'Bands':tab==='setlists'?'Setlists':'Offline setlists'}}</button>
     </nav>
    </section>
    <section v-show="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">{{homeSection==='library'?'Songs on this device':'Your songs'}}</h2><div v-if="homeSection==='library'" class="home-actions library-add-actions"><button type="button" class="primary" :disabled="homeBusy" @click="startHomeSong('blank')">New song</button><button type="button" class="secondary" :disabled="homeBusy" @click="startHomeSong('score')">Import score</button><button type="button" class="secondary" :disabled="homeBusy" @click="openContextImport('project')">Open project file</button></div><div v-if="homeSection==='library'" class="library-toolbar"><label class="library-search"><span>Search music</span><input type="search" v-model="librarySearch" placeholder="Search saved song titles"/></label><label>Sort by<select v-model="librarySort"><option value="recent">Recently edited</option><option value="title">Title A–Z</option></select></label><div class="library-layout-switch" role="group" aria-label="Music layout"><button type="button" class="secondary" :aria-pressed="libraryLayout==='list'" @click="libraryLayout='list'">List</button><button type="button" class="secondary" :aria-pressed="libraryLayout==='cards'" @click="libraryLayout='cards'">Cards</button></div></div><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><p v-else-if="!visibleLocalSongs.length" role="status">No songs match your search. <button type="button" class="secondary" @click="librarySearch=''">Clear search</button></p><div :class="homeSection==='library'?['library-song-collection','layout-'+libraryLayout]:undefined"><div v-for="song in visibleLocalSongs" :key="song.id" class="home-song-row"><div class="library-song-identity"><span v-if="homeSection==='library'" class="library-song-icon" aria-hidden="true"><AppIcon name="music"/></span><div><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures</small><small v-if="homeSection==='library'">On this device<span v-if="song.id===localSongId"> · Current song</span></small></div></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button><button v-if="homeSection==='library'&&cloudSignedIn" type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Save '+song.title+' to cloud'" @click="saveLocalCloudCopy(song.id)">Save to cloud</button><button v-if="homeSection==='library'&&cloudSignedIn" type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Share '+song.title+' with band'" title="Save a private copy, then choose the band and confirm publication" @click="saveLocalCloudCopy(song.id,true)">Share with band</button></div></div></div></section>
-   <CloudAccountPanel v-show="homeSection==='account'||(homeSection==='library'&&libraryTab!=='offline')" :view="libraryCloudView" :current-project="localSongId ? project : undefined" :open-copy="openVerifiedCloudCopy" :publish-source-id="publishSourceId" @publish-song="publishCloudSong" @publish-source-consumed="publishSourceId=''" @offline-saved="offlineLibraryRevision++"/>
+   <p v-if="homeSection==='library'&&(libraryTab==='bands'||libraryTab==='setlists')&&!cloudAccount.configured" class="editor">Band music and shared setlists are not available in this build. You can still use music and saved setlists on this device.</p>
+   <CloudAccountPanel v-show="homeSection==='account'||(homeSection==='library'&&libraryTab!=='offline')" :view="libraryCloudView" :current-project="localSongId ? project : undefined" :open-copy="openVerifiedCloudCopy" :publish-source-id="publishSourceId" @publish-song="publishCloudSong" @publish-source-consumed="publishSourceId=''" @offline-saved="offlineLibraryRevision++" @open-band-view="openLibrary($event)"/>
    <OfflineSetlistPanel v-show="homeSection==='library'&&libraryTab==='offline'" :disabled="homeBusy||!libraryReady" :revision="offlineLibraryRevision" @open="startOfflineSetlist"/>
    <section v-if="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" class="editor library-examples"><h2>Explore example songs</h2><p>Open an independent editable copy. The built-in original stays unchanged.</p><div v-for="song in homeExamples" :key="song.id" class="home-song-row"><div><strong>{{song.title}}</strong><small>{{song.description}}</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></section>
    <details v-if="homeSection==='home'" class="editor"><summary>Getting started</summary><p>Start with an example to listen to a complete arrangement. Arrange lets you edit melody, harmony, orchestration and individual notes. Practice opens instrument learning, and Perform opens the stage display. Your songs are saved in this browser; export a portable backup to move them to another device.</p></details>
