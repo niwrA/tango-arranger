@@ -15,6 +15,7 @@ const emit=defineEmits<{offlineSaved:[];publishSourceConsumed:[];openBandView:[v
 const offlineSets=shallowRef<OfflineSetlistSummary[]|null>(null);
 const bands=shallowRef<BandSummary[]|null>(null),invitations=shallowRef<BandInvitation[]>([]);
 const selected=ref(''),library=shallowRef<BandLibrary|null>(null),members=ref<BandMember[]>([]);
+const openingSong=ref(false);
 const busy=ref(false),notice=ref(''),bandTab=ref<'repertoire'|'members'>('repertoire');
 const tab=computed(()=>props.view==='setlists'?'setlists':bandTab.value);
 const pending=shallowRef<{command:BandCommand;description:string}|null>(null);
@@ -113,7 +114,7 @@ function resetSet(){
  setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];pickerQuery.value='';draggedEntry.value=null;editingRich.value=false;setConflict.value=false;
  savedSetSnapshot.value=setSnapshot();
 }
-function newSet(){if(confirmReplaceSet()){resetSet();editorOpen.value=true;}}
+function newSet(){if(!openingSong.value&&confirmReplaceSet()){resetSet();editorOpen.value=true;}}
 function closeEditor(){if(confirmReplaceSet())resetSet();}
 function chooseDraftTarget(event:Event){
  const input=event.target as HTMLSelectElement;
@@ -217,7 +218,7 @@ function addSongToDraft(song:BandSong){
  notice.value=setName.value.trim()?'Added to setlist draft: '+setName.value.trim()+'. Save the setlist to publish the change.':'Added to the unnamed setlist draft. Save the setlist to publish the change.';
 }
 function editSet(set:BandSetlist){
- if(!confirmReplaceSet())return;
+ if(openingSong.value||!confirmReplaceSet())return;
  editorOpen.value=true;
  setName.value=set.name;setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;setConflict.value=false;
  setEntries.value=set.entries?JSON.parse(JSON.stringify(set.entries)) as ProgrammeEntry[]:set.songIds.map(id=>newEntry(id));
@@ -292,7 +293,15 @@ function referenceLabel(reference:{url:string;label:string|null}){
 function songTitle(id:string){return library.value?.songs.find(x=>x.id===id)?.title||'Unavailable publication';}
 function safeName(name:string){return name.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,100)||'tango';}
 async function fetchSong(song:BandSong){return account.downloadBandSong({bandId:song.bandId,songId:song.id,size:song.attachment.size,sha256:song.attachment.sha256},controller.signal);}
-function openSong(song:BandSong){void run(async()=>{const bytes=await fetchSong(song);if(!disposed)await props.openCopy(bytes);});}
+function openSong(song:BandSong){
+ if(busy.value||disposed||!confirmReplaceSet())return;
+ // Keep the draft intact until navigation succeeds, and prevent edits after consent.
+ void run(async()=>{
+  openingSong.value=true;
+  try{const bytes=await fetchSong(song);if(!disposed)await props.openCopy(bytes);}
+  finally{openingSong.value=false;}
+ });
+}
 function downloadSong(song:BandSong){void run(async()=>{
  const bytes=await fetchSong(song);
  if(!disposed)download(bytes,safeName(song.title)+'.tango.zip');
@@ -413,7 +422,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
       <small>Offline rehearsal and performance of flexible programmes require a newer archive format.</small>
      </details>
     </div></aside>
-    <form v-if="canPublish&&editorOpen" class="band-fields programme-editor" @submit.prevent="saveSet()">
+    <form v-if="canPublish&&editorOpen" class="band-fields programme-editor" :inert="openingSong" @submit.prevent="saveSet()">
      <div class="programme-section-heading"><div><small class="band-kicker">{{setId?'EDIT PROGRAMME':'NEW PROGRAMME'}}</small><h4>{{setName.trim()||'Untitled setlist'}}</h4></div><span class="draft-state">{{draftDirty?'Unsaved changes':setId?'Saved · r'+setRevision:'Draft'}}</span><button type="button" class="secondary" @click="closeEditor">Close editor</button></div>
      <label>Setlist name<input v-model="setName" required maxlength="120" placeholder="Rehearsal or concert name"/></label>
      <div class="programme-picker"><div class="programme-section-heading"><h4>Add music</h4><small>Click a song to append it</small></div><label>Search songs to add<input type="search" v-model="pickerQuery" placeholder="Search band repertoire" @keydown.enter.prevent/></label>
