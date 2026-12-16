@@ -1,3 +1,7 @@
+## Practice take continuity
+
+- Keep the completed practice take when changing exercises, review it in its recorded context, and retain it if a replacement is refused or cancelled. See [acceptance cases](docs/practice-take-continuity.md). Persistent take history and physical-device acceptance remain separate.
+
 ## Optional cloud integration (2026-12-09)
 
 - TA-LIBRARY: [Music library domain and arrangement variants](docs/music-library-domain.md) defines the agreed next direction: stable work identity, independent arrangements/arrangers, roster variants, immutable revisions and explicit band/setlist pins. Library navigation and flexible programme editing are in #126 and #125; stabilize CI first. Domain persistence and full mixed-programme offline execution remain planned, not complete.

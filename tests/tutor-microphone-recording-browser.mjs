@@ -205,6 +205,32 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
   assert.ok(await scorecard.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'The scorecard fits without clipping');
  }
 
+ // The exercise range can change without rewriting or discarding the prior take.
+ await review.getByRole('button',{name:'Close recording results',exact:true}).click();
+ await section.selectOption('1');
+ await score.getByText(/measures 2–2/).waitFor();
+ await button('Show last recording').click();
+ await review.getByRole('button',{name:'Measure 1',exact:true}).waitFor();
+ assert.equal(await review.getByRole('button',{name:'Measure 2',exact:true}).count(),0);
+ await review.getByRole('button',{name:'Close recording results',exact:true}).click();
+ let rejectedReplacement='';
+ page.once('dialog',async dialog=>{rejectedReplacement=dialog.message();await dialog.dismiss();});
+ await record();
+ assert.match(rejectedReplacement,/unexported practice take/i);
+ assert.ok(!await guide.count(),'Declining replacement does not start another recording');
+ await button('Show last recording').click();
+ await review.getByText('More review options',{exact:true}).click();
+ await review.getByRole('button',{name:'Note details',exact:true}).click();
+ await review.getByRole('cell',{name:'1 · 1.00',exact:true}).waitFor();
+ await review.getByRole('button',{name:'Timeline',exact:true}).click();
+ await review.getByText('More review options',{exact:true}).click();
+ await review.getByRole('button',{name:'Close recording results',exact:true}).click();
+ await section.selectOption('0');
+ await score.getByText(/measures 1–1/).waitFor();
+ await button('Show last recording').click();
+ // The rest of the scenario intentionally records several more takes.
+ page.on('dialog',async dialog=>{assert.match(dialog.message(),/unexported practice take/i);await dialog.accept();});
+
  await review.getByText('Pitch and timing details',{exact:true}).click();
  await review.locator('.practice-trace-track').waitFor();
  await review.getByText('Pitch and timing details',{exact:true}).click();
@@ -212,6 +238,7 @@ test('Tutor mic take has a silent 3/4 guide, independent headphone click and bac
  const exportButton=review.getByRole('button',{name:'Export take JSON',exact:true});
  const [download]=await Promise.all([page.waitForEvent('download'),exportButton.click()]);
  const take=JSON.parse(await readFile(await download.path(),'utf8'));
+ assert.deepEqual(take.measureRange,{from:1,to:1,beatsPerMeasure:3});
  assert.equal(take.postprocessOptions.releaseMode,'level-aware');
  assert.equal(take.postprocessOptions.onsetGridBeats,0);
  assert.equal(take.postprocessOptions.durationGridBeats,0);
