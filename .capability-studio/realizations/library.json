@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "kind": "realization",
+  "identity": {
+    "id": "tango.browser.library",
+    "version": "0.1.0"
+  },
+  "name": "Music library browser realization — candidate",
+  "specification": {
+    "workspaceId": "niwra.tango-arranger",
+    "repository": "niwrA/tango-arranger",
+    "path": ".capability-studio/workspace.json",
+    "commit": "ed1a67f7622ef2247185fad4487e51970e619cec"
+  },
+  "applicationId": "tango.library",
+  "channel": "web",
+  "platform": "browser",
+  "technology": {
+    "ui": "Vue 3",
+    "language": "TypeScript",
+    "build": "Vite",
+    "runtime": "Browser/PWA",
+    "hosting": "Azure Static Web Apps"
+  },
+  "standards": [
+    {
+      "standard": {
+        "id": "tango.design-system",
+        "version": "0.1.0"
+      },
+      "requirementIds": [
+        "selection",
+        "density",
+        "library",
+        "feedback",
+        "accessible"
+      ]
+    }
+  ],
+  "exceptions": []
+}
