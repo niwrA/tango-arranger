@@ -149,7 +149,16 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await search.fill('no matching title');
  await local.getByText('No songs match your search.',{exact:false}).waitFor();
  await search.fill('FAROL DE PAPEL');
- await local.getByRole('button',{name:'arrange '+title,exact:true}).waitFor();
+ const choice=local.getByRole('group',{name:'Saved songs'}).getByRole('button',{name:new RegExp(title,'i')});
+ await choice.click();
+ assert.equal(await choice.getAttribute('aria-pressed'),'true');
+ const detail=local.getByRole('complementary',{name:'Selected song actions'});
+ await detail.getByRole('button',{name:'arrange '+title,exact:true}).waitFor();
+ await search.fill('no matching title');
+ assert.equal(await detail.count(),0,'Filtering out the selected song must hide its commands');
+ await search.fill('FAROL DE PAPEL');
+ await detail.getByRole('button',{name:'arrange '+title,exact:true}).waitFor();
+ assert.equal(await choice.getAttribute('aria-pressed'),'true','Filtering preserves the exact selected identity');
  await local.getByRole('button',{name:'Cards',exact:true}).click();
  assert.equal(await local.locator('.library-song-collection').evaluate(el=>el.classList.contains('layout-cards')),true);
  await local.getByRole('button',{name:'List',exact:true}).click();
