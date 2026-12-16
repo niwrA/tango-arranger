@@ -2,5 +2,6 @@
   "version": 1,
   "workspaceId": "niwra.tango-arranger",
   "workspace": "workspace.json",
-  "description": "Portable functional specification of Tango Arranger."
+  "description": "Portable functional specification of Tango Arranger.",
+  "workBoard": "work.json"
 }
