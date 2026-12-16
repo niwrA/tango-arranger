@@ -1,0 +1,638 @@
+{
+  "schemaVersion": 1,
+  "kind": "studio-design-draft",
+  "base": {
+    "id": "studio.visual-language",
+    "version": "1.0.0"
+  },
+  "library": {
+    "schemaVersion": 1,
+    "kind": "studio-design-library",
+    "identity": {
+      "id": "tango.visual-language",
+      "version": "0.1.0"
+    },
+    "name": "Tango Arranger visual language",
+    "description": "Proposed design derived from observed dark slate and warm gold CSS; light colors and shared patterns are design candidates. CaSt preview renderers are placeholders, not actual Tango components.",
+    "standard": {
+      "id": "tango.design-system",
+      "version": "0.1.0"
+    },
+    "tokens": [
+      {
+        "id": "canvas",
+        "label": "Canvas",
+        "type": "color",
+        "light": "#F5F3EF",
+        "dark": "#10151B"
+      },
+      {
+        "id": "surface",
+        "label": "Surface",
+        "type": "color",
+        "light": "#FFFFFF",
+        "dark": "#171E26"
+      },
+      {
+        "id": "elevated",
+        "label": "Elevated surface",
+        "type": "color",
+        "light": "#E9E4DC",
+        "dark": "#222C36"
+      },
+      {
+        "id": "ink",
+        "label": "Text",
+        "type": "color",
+        "light": "#20262C",
+        "dark": "#E8E9EC"
+      },
+      {
+        "id": "muted",
+        "label": "Secondary text",
+        "type": "color",
+        "light": "#52606A",
+        "dark": "#AAB4BD"
+      },
+      {
+        "id": "accent",
+        "label": "Accent",
+        "type": "color",
+        "light": "#805A27",
+        "dark": "#C5A06A"
+      },
+      {
+        "id": "border",
+        "label": "Divider",
+        "type": "color",
+        "light": "#C5BDB1",
+        "dark": "#34404B"
+      },
+      {
+        "id": "glass-tint",
+        "label": "Glass tint",
+        "type": "color",
+        "light": "#D6BD98",
+        "dark": "#C5A06A"
+      },
+      {
+        "id": "glass-rim",
+        "label": "Reflective edge",
+        "type": "color",
+        "light": "#9C713B",
+        "dark": "#E7C38E"
+      },
+      {
+        "id": "focus",
+        "label": "Focus ring",
+        "type": "color",
+        "light": "#805A27",
+        "dark": "#F1CF95"
+      },
+      {
+        "id": "glass-opacity",
+        "label": "Glass intensity",
+        "type": "number",
+        "light": 18,
+        "dark": 14,
+        "min": 0,
+        "max": 75,
+        "unit": "%"
+      },
+      {
+        "id": "glass-edge",
+        "label": "Edge intensity",
+        "type": "number",
+        "light": 60,
+        "dark": 50,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      {
+        "id": "radius",
+        "label": "Control radius",
+        "type": "number",
+        "light": 8,
+        "dark": 8,
+        "min": 0,
+        "max": 24,
+        "unit": "px"
+      },
+      {
+        "id": "spacing",
+        "label": "Spacing unit",
+        "type": "number",
+        "light": 8,
+        "dark": 8,
+        "min": 4,
+        "max": 20,
+        "unit": "px"
+      },
+      {
+        "id": "elevation",
+        "label": "Elevation",
+        "type": "number",
+        "light": 4,
+        "dark": 4,
+        "min": 0,
+        "max": 16,
+        "unit": "px"
+      },
+      {
+        "id": "text-size",
+        "label": "Base text size",
+        "type": "number",
+        "light": 15,
+        "dark": 15,
+        "min": 12,
+        "max": 22,
+        "unit": "px"
+      },
+      {
+        "id": "motion",
+        "label": "Transition duration",
+        "type": "number",
+        "light": 120,
+        "dark": 120,
+        "min": 0,
+        "max": 400,
+        "unit": "ms"
+      },
+      {
+        "id": "selection-text",
+        "label": "Selection text",
+        "type": "alias",
+        "target": "ink"
+      }
+    ],
+    "materials": [
+      {
+        "id": "glass",
+        "name": "Selected surface",
+        "description": "Restrained warm selection; independent visible focus; candidate appearance.",
+        "tokens": [
+          "glass-tint",
+          "glass-rim",
+          "glass-opacity",
+          "glass-edge",
+          "radius",
+          "elevation",
+          "selection-text",
+          "focus",
+          "motion"
+        ],
+        "requirements": [
+          "selection",
+          "accessible"
+        ]
+      },
+      {
+        "id": "neutral",
+        "name": "Workspace surface",
+        "description": "Quiet readable work surface without decorative nesting.",
+        "tokens": [
+          "surface",
+          "ink",
+          "muted",
+          "border",
+          "radius",
+          "spacing"
+        ],
+        "requirements": [
+          "density",
+          "accessible"
+        ]
+      },
+      {
+        "id": "score-paper",
+        "name": "Score reading surface",
+        "description": "Notation contrast takes priority over surrounding chrome; exact paper colors require review against renderer.",
+        "tokens": [
+          "surface",
+          "ink",
+          "focus",
+          "accent"
+        ],
+        "requirements": [
+          "score",
+          "accessible"
+        ]
+      }
+    ],
+    "components": [
+      {
+        "id": "navigation",
+        "name": "Workspace navigation",
+        "description": "Choose a musical workspace or repertoire record.",
+        "material": "glass",
+        "renderer": "navigation",
+        "source": "src/App.vue",
+        "story": "Navigation/Workspace",
+        "requirements": [
+          "selection",
+          "density"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "selected",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "tabs",
+        "name": "Context tabs",
+        "description": "Switch perspectives without losing work or draft.",
+        "material": "glass",
+        "renderer": "tabs",
+        "source": "src/App.vue",
+        "story": "Navigation/ContextTabs",
+        "requirements": [
+          "selection",
+          "library"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "selected",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "search",
+        "name": "Library search",
+        "description": "Find works and editions; filters are contextual.",
+        "material": "neutral",
+        "renderer": "search",
+        "source": "src/domain/librarySearch.ts",
+        "story": "Library/Search",
+        "requirements": [
+          "library",
+          "density"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "edition-row",
+        "name": "Edition row",
+        "description": "Represent an exact work, edition or variant; show roster coverage.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/App.vue",
+        "story": "Library/EditionRow",
+        "requirements": [
+          "library",
+          "selection"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "programme-entry",
+        "name": "Programme entry",
+        "description": "Score-backed piece, scoreless piece or break; exact occurrence identity.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/CloudBandPanel.vue",
+        "story": "Programme/Entry",
+        "requirements": [
+          "programme",
+          "selection"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "action",
+        "name": "Context action",
+        "description": "Explicit primary or secondary action; explain unavailable actions.",
+        "material": "neutral",
+        "renderer": "button",
+        "source": "src/App.vue",
+        "story": "Actions/Context",
+        "requirements": [
+          "selection",
+          "feedback",
+          "editor"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "score",
+        "name": "Score surface",
+        "description": "Representative placeholder only; actual notation requires real score renderer.",
+        "material": "score-paper",
+        "renderer": "work-card",
+        "source": "src/ArrangementScore.vue",
+        "story": "Score/ReadingSurface",
+        "requirements": [
+          "score"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "transport",
+        "name": "Transport",
+        "description": "Representative control only; actual count-in requires browser verification.",
+        "material": "neutral",
+        "renderer": "button",
+        "source": "src/App.vue",
+        "story": "Score/Transport",
+        "requirements": [
+          "transport",
+          "score"
+        ],
+        "states": [
+          "default",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "feedback",
+        "name": "Save and offline feedback",
+        "description": "Distinguish local, pending, confirmed and unavailable with readable labels.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/App.vue",
+        "story": "Feedback/Readiness",
+        "requirements": [
+          "feedback"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "practice-feedback",
+        "name": "Practice feedback",
+        "description": "Display focused observation, not an inferred ability rating.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/App.vue",
+        "story": "Practice/Feedback",
+        "requirements": [
+          "practice"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      }
+    ],
+    "patterns": [
+      {
+        "id": "library",
+        "name": "Library collection and detail",
+        "description": "Search works, select an edition and act in context; stack on narrow displays.",
+        "layout": "split",
+        "collectionWidth": 34,
+        "slots": [
+          {
+            "id": "search",
+            "component": "search",
+            "region": "collection"
+          },
+          {
+            "id": "editions",
+            "component": "edition-row",
+            "region": "collection"
+          },
+          {
+            "id": "tabs",
+            "component": "tabs",
+            "region": "detail"
+          },
+          {
+            "id": "actions",
+            "component": "action",
+            "region": "detail"
+          },
+          {
+            "id": "feedback",
+            "component": "feedback",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "library",
+          "density",
+          "selection"
+        ]
+      },
+      {
+        "id": "programme",
+        "name": "Programme editor and review",
+        "description": "Inspect ordered occurrences and edit cues in context.",
+        "layout": "split",
+        "collectionWidth": 38,
+        "slots": [
+          {
+            "id": "entries",
+            "component": "programme-entry",
+            "region": "collection"
+          },
+          {
+            "id": "detail",
+            "component": "programme-entry",
+            "region": "detail"
+          },
+          {
+            "id": "action",
+            "component": "action",
+            "region": "detail"
+          },
+          {
+            "id": "feedback",
+            "component": "feedback",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "programme",
+          "feedback",
+          "density"
+        ]
+      },
+      {
+        "id": "arrange",
+        "name": "Arrange score workspace",
+        "description": "Prioritize musical region and explicit edit actions.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "tabs",
+            "component": "tabs",
+            "region": "detail"
+          },
+          {
+            "id": "score",
+            "component": "score",
+            "region": "detail"
+          },
+          {
+            "id": "action",
+            "component": "action",
+            "region": "detail"
+          },
+          {
+            "id": "transport",
+            "component": "transport",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "score",
+          "editor",
+          "transport"
+        ]
+      },
+      {
+        "id": "practice",
+        "name": "Practice selected part",
+        "description": "Score, transport and focused feedback stay together.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "score",
+            "component": "score",
+            "region": "detail"
+          },
+          {
+            "id": "transport",
+            "component": "transport",
+            "region": "detail"
+          },
+          {
+            "id": "feedback",
+            "component": "practice-feedback",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "score",
+          "practice",
+          "transport"
+        ]
+      },
+      {
+        "id": "perform",
+        "name": "Stage score and cues",
+        "description": "Minimal stage chrome; current score and next occurrence.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "current",
+            "component": "programme-entry",
+            "region": "detail"
+          },
+          {
+            "id": "score",
+            "component": "score",
+            "region": "detail"
+          },
+          {
+            "id": "transport",
+            "component": "transport",
+            "region": "detail"
+          },
+          {
+            "id": "next",
+            "component": "programme-entry",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "score",
+          "programme",
+          "transport"
+        ]
+      }
+    ]
+  },
+  "journeyIds": [
+    "tango.chooseVariant",
+    "tango.publishToBand",
+    "tango.reviewPublishedProgramme",
+    "tango.recoverProgrammeSave",
+    "tango.prepareProgramme",
+    "tango.reviewArrangementReshape",
+    "tango.prepareConcertPiece",
+    "tango.startScoredPerformance"
+  ],
+  "note": "Initial Tango visual proposal. Preserve the existing dark identity; light palette and restrained shared selection are proposed. Preview examples are representative CaSt renderers, not notation or live transport. Review with real screenshots and separate functional verification."
+}
