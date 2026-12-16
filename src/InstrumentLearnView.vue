@@ -450,6 +450,7 @@ const takeClockAdjusted=computed(()=>Boolean(takeResult.value&&(
  Math.abs(takeResult.value.clock.offsetBeats)>.005||Math.abs(takeResult.value.clock.tempoScale-1)>.001)));
 // A take is transient until the musician explicitly exports it.
 const exportedTake=shallowRef<PracticeTakeExport|null>(null);
+const hasUnexportedTake=computed(()=>!!takeExport.value&&takeExport.value!==exportedTake.value);
 const navigationRecording=computed(()=>takePreparing.value||takeBeat.value!==null||midiTimed.value);
 function exportTake(){
  const currentTake=takeExport.value;
@@ -461,7 +462,7 @@ function exportTake(){
 // including when the next setlist entry references the same arrangement.
 function confirmNavigation():boolean{
  if(navigationRecording.value)return false;
- return !takeExport.value||takeExport.value===exportedTake.value||
+ return !hasUnexportedTake.value||
   window.confirm('Leave this practice recording without exporting it? The unexported take will be lost.');
 }
 defineExpose({navigationRecording,confirmNavigation});
@@ -513,7 +514,8 @@ let takeOutputTimer:ReturnType<typeof setInterval>|undefined;
 let takeRequest=0;
 
 watch([targets,()=>props.referenceHz,()=>props.concertTranspose,()=>props.bpm],()=>{
- stopDemo();cancelTake();takeResult.value=null;takeExport.value=null;feedbackOpen.value=false;restart();
+ // Exercise controls change the live guide, not the captured take.
+ stopDemo();cancelTake();restart();
 });
 watch([current,voiceVibratoActive],resetVoiceSustain,{flush:'sync'});
 watch([voiceTolerance,allowVoiceVibrato,allowAnyOctave,holdMs],()=>{
@@ -521,7 +523,7 @@ watch([voiceTolerance,allowVoiceVibrato,allowAnyOctave,holdMs],()=>{
  resetVoiceSustain();lastVoiceAttack=null;heldProgress.value=0;stableSince=0;accepted.value=false;armed=true;
 });
 watch(allowAnyOctave,()=>{
- cancelTake();takeResult.value=null;takeExport.value=null;feedbackOpen.value=false;stableSince=0;heldProgress.value=0;armed=true;accepted.value=false;
+ stopDemo();cancelTake();stableSince=0;heldProgress.value=0;armed=true;accepted.value=false;
 });
 watch([done,autoRepeat,demoPlaying,midiTimed],([complete,repeat,preview,midiTaking])=>{
  clearTimeout(repeatTimer);
@@ -697,6 +699,7 @@ async function startTake(){
   restart();return;
  }
  if(props.navigationPending||!targets.value.length||!microphoneSupported.value||busy.value||demoPlaying.value||midiTimed.value)return;
+ if(hasUnexportedTake.value&&!window.confirm('Start a new recording? A completed recording will replace your unexported practice take.'))return;
  const request=++takeRequest;
  autoTuner.value=false;
  feedbackOpen.value=false;
@@ -815,10 +818,13 @@ function finishTake(analysisHalfWindowMs:number){
  restart();armed=false;
 }
 function scoreLocation(beat:number){
- if(beat<0)return `Before m${from.value}`;
- if(beat>=(to.value-from.value+1)*props.beatsPerMeasure)return `After m${to.value}`;
- const measure=Math.floor(beat/props.beatsPerMeasure);
- return `${from.value+measure} · ${(1+beat-measure*props.beatsPerMeasure).toFixed(2)}`;
+ const range=takeExport.value?.measureRange;
+ if(!range)return '—';
+ const {from:first,to:last,beatsPerMeasure:beats}=range;
+ if(beat<0)return `Before m${first}`;
+ if(beat>=(last-first+1)*beats)return `After m${last}`;
+ const measure=Math.floor(beat/beats);
+ return `${first+measure} · ${(1+beat-measure*beats).toFixed(2)}`;
 }
 function signed(value:number,unit:string,precision=2){
  const number=Number(value.toFixed(precision));
@@ -1569,7 +1575,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    </div>
   </div>
   <button v-if="takeResult&&!feedbackOpen" type="button" class="secondary learn-feedback-reopen" @click="feedbackOpen=true">Show last recording</button>
-  <section v-if="takeResult&&feedbackOpen" class="learn-feedback" aria-label="Feedback from your last recording" @keydown.esc.stop.prevent="closeTakeReview">
+  <section v-if="takeResult&&takeExport&&feedbackOpen" class="learn-feedback" aria-label="Feedback from your last recording" @keydown.esc.stop.prevent="closeTakeReview">
    <div class="learn-feedback-actions">
     <h3>Review take</h3>
     <button type="button" class="secondary" aria-label="Close recording results" @click="closeTakeReview">← Practice</button>
@@ -1584,12 +1590,12 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     </div>
     <label class="learn-review-loop"><input type="checkbox" :checked="takeLoop" @change="setTakeLoop(($event.target as HTMLInputElement).checked)"/> Loop</label>
    </div>
-   <p class="hint learn-review-hint">{{takePlaybackMeasure===null?'Whole take':'Measure '+takePlaybackMeasure}} · {{takePlaybackMode==='compare'?'Headphones: score left, your take right. The microphone is off.':'Tap a measure to listen to that bar.'}} Your take is reconstructed from detected notes.</p>
+   <p class="hint learn-review-hint">{{takePlaybackMeasure===null?(takeExport.measureRange.from===takeExport.measureRange.to?'Recorded measure '+takeExport.measureRange.from:'Recorded measures '+takeExport.measureRange.from+'–'+takeExport.measureRange.to):'Measure '+takePlaybackMeasure}} · {{takePlaybackMode==='compare'?'Headphones: score left, your take right. The microphone is off.':'Tap a measure to listen to that bar.'}} Your take is reconstructed from detected notes.</p>
    <p v-if="!takeExport?.detected.length" class="hint">No pitches were detected. You can still play the score.</p>
-   <p v-if="takeClockAdjusted&&feedbackView==='table'" class="hint">Alignment estimated a start offset of {{signed(takeResult.clock.offsetBeats,' beats')}} and a take tempo of {{(bpm/takeResult.clock.tempoScale).toFixed(1)}} BPM. The table shows this estimate; playback and the timeline use the original timing.</p>
+   <p v-if="takeClockAdjusted&&feedbackView==='table'" class="hint">Alignment estimated a start offset of {{signed(takeResult.clock.offsetBeats,' beats')}} and a take tempo of {{(takeExport.settings.bpm/takeResult.clock.tempoScale).toFixed(1)}} BPM. The table shows this estimate; playback and the timeline use the original timing.</p>
    <PracticeTakeTimeline v-if="feedbackView==='timeline'" :rows="takeResult.rows" :clock="rawReviewClock" :playhead="takePlayhead" :selected-measure="takePlaybackMeasure" @select-measure="selectTakeBar"
-    :from="from" :to="to" :beats="beatsPerMeasure" :review-only="feedbackFilter==='review'"
-    :transpose="concertTranspose" :pitch-label="pitchLabel" :pitch-frames="takeExport?.pitchFrames" :duration-basis="takeExport?.settings.durationBasis"/>
+    :from="takeExport.measureRange.from" :to="takeExport.measureRange.to" :beats="takeExport.measureRange.beatsPerMeasure" :review-only="feedbackFilter==='review'"
+    :transpose="takeExport.settings.concertTranspose" :pitch-label="pitchLabel" :pitch-frames="takeExport?.pitchFrames" :duration-basis="takeExport?.settings.durationBasis"/>
    <template v-else>
    <p class="hint">Timing and duration are in beats. Negative values mean early or short. A sustained detection can cover a repeated pitch without confirming a separate attack.</p>
    <div class="learn-feedback-scroll">
@@ -1598,11 +1604,11 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
      <tbody>
       <tr v-for="(row,index) in feedbackRows" :key="index">
        <td>{{scoreLocation(row.kind==='extra'?row.played.startBeat:row.target.startBeat)}}</td>
-       <td>{{row.kind==='extra'?'—':pitchLabel(row.target.pitch+concertTranspose)}}</td>
+       <td>{{row.kind==='extra'?'—':pitchLabel(row.target.pitch+takeExport.settings.concertTranspose)}}</td>
        <td :class="{'learn-feedback-wrong':row.kind!=='matched'||!row.pitchMatches}">
         <template v-if="row.kind==='missed'">No detection</template>
         <template v-else-if="row.kind==='unresolved-repeat'">Repeat unresolved</template>
-        <template v-else>{{pitchLabel(row.played.pitch+concertTranspose)}}{{row.kind==='extra'?' · extra':!row.pitchMatches?' · wrong':row.played.pitch!==row.target.pitch?' · octave match':''}}</template>
+        <template v-else>{{pitchLabel(row.played.pitch+takeExport.settings.concertTranspose)}}{{row.kind==='extra'?' · extra':!row.pitchMatches?' · wrong':row.played.pitch!==row.target.pitch?' · octave match':''}}</template>
        </td>
        <td>{{row.kind==='matched'?signed(row.played.startBeat-row.target.startBeat,''):'—'}}</td>
        <td v-if="takeClockAdjusted">{{row.kind==='matched'?signed((row.played.startBeat-takeResult.clock.offsetBeats)/takeResult.clock.tempoScale-row.target.startBeat,''):'—'}}</td>

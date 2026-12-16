@@ -8721,7 +8721,7 @@
     {
       "id": "tango.feature.practiceProgress",
       "name": "Review practice feedback and progress",
-      "description": "Review the take or compare a compatible earlier reference, and decide what to practise next.",
+      "description": "Review a completed take in its captured musical context even after changing exercises, or compare a compatible earlier reference. Replace an unexported take only after an explicit decision and completion of the new take.",
       "contextId": "tango.practiceCoaching",
       "capabilityIds": [
         "tango.scorePracticeDetections",
