@@ -2430,7 +2430,7 @@
       "children": [],
       "status": "draft",
       "openQuestions": [
-        "Define storage state ports, quota and atomic archive acceptance; mixed-programme preparation is not yet implemented."
+        "Verify durable storage quota and atomic acceptance on supported devices. Confirm complete mixed-programme preparation and manual occurrence navigation; external recordings are not included. Session-only tempo, count-in and upbeat overrides require a separately defined playback contract."
       ]
     },
     {
