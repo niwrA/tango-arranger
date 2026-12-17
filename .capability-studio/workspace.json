@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "Tango Arranger — music library and programme core",
+  "name": "Tango Arranger — music library, arranging, practice and performance",
   "terms": [
     {
       "id": "tango.MusicalWork",
@@ -1165,11 +1165,16 @@
       "schema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["state"],
+        "required": [
+          "state"
+        ],
         "properties": {
           "state": {
             "type": "string",
-            "enum": ["ready", "not-ready"]
+            "enum": [
+              "ready",
+              "not-ready"
+            ]
           }
         }
       },
@@ -2345,7 +2350,9 @@
             }
           },
           "expected": {
-            "decision": { "state": "ready" }
+            "decision": {
+              "state": "ready"
+            }
           }
         },
         {
@@ -2357,7 +2364,9 @@
             }
           },
           "expected": {
-            "decision": { "state": "not-ready" }
+            "decision": {
+              "state": "not-ready"
+            }
           }
         },
         {
@@ -2369,7 +2378,9 @@
             }
           },
           "expected": {
-            "decision": { "state": "not-ready" }
+            "decision": {
+              "state": "not-ready"
+            }
           }
         },
         {
@@ -2381,7 +2392,9 @@
             }
           },
           "expected": {
-            "decision": { "state": "not-ready" }
+            "decision": {
+              "state": "not-ready"
+            }
           }
         }
       ],
@@ -8110,7 +8123,40 @@
       ]
     }
   ],
-  "profiles": [],
+  "profiles": [
+    {
+      "id": "tango.profile.repertoireManager",
+      "name": "Repertoire preparation",
+      "description": "A musician or repertoire manager organizing works, editions and concert programmes; not a permission grant.",
+      "preferences": [
+        "Find works and editions quickly; distinguish musical work, arrangement and variant.",
+        "Inspect the exact band publication and programme occurrence before changing it.",
+        "Retain incomplete programmes and pieces without a written score."
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.profile.arrangementEditor",
+      "name": "Arrangement work",
+      "description": "A musician developing a written arrangement while preserving intentional edits.",
+      "preferences": [
+        "Keep musical context and the selected score region while editing.",
+        "Review changes before applying destructive or broad musical operations."
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.profile.rehearsingMusician",
+      "name": "Rehearsal and stage use",
+      "description": "A musician preparing a part and performing a concert programme.",
+      "preferences": [
+        "Reach the assigned part and exact programme occurrence with minimal navigation.",
+        "Keep attention on the score, transport and next musical cue.",
+        "Know before leaving connectivity whether the required material is available offline."
+      ],
+      "status": "draft"
+    }
+  ],
   "applications": [
     {
       "id": "tango.library",
@@ -8120,7 +8166,9 @@
         "tango.chooseVariant",
         "tango.publishToBand"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.repertoireManager"
+      ],
       "experience": "Find, evaluate and explicitly share musical material without tying the functional outcome to a channel.",
       "status": "draft"
     },
@@ -8135,7 +8183,9 @@
         "tango.browseOfflineRevisions",
         "tango.recoverProgrammeSave"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.repertoireManager"
+      ],
       "experience": "Retain performance instructions and exact resources regardless of whether a piece has a score.",
       "status": "draft"
     },
@@ -8146,7 +8196,9 @@
       "journeys": [
         "tango.reviewArrangementReshape"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.arrangementEditor"
+      ],
       "status": "draft",
       "experience": "Write or revise musical material."
     },
@@ -8158,7 +8210,9 @@
         "tango.readPracticeDetectionScore",
         "tango.prepareConcertPiece"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.rehearsingMusician"
+      ],
       "status": "draft",
       "experience": "Rehearse a written part with feedback."
     },
@@ -8169,7 +8223,9 @@
       "journeys": [
         "tango.startScoredPerformance"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.rehearsingMusician"
+      ],
       "status": "draft",
       "experience": "Follow and start a written score."
     }
@@ -8728,6 +8784,53 @@
         "tango.compareScopedPracticeProgress",
         "tango.finishConcertPractice"
       ]
+    }
+  ],
+  "proposals": [
+    {
+      "id": "tango.proposal.catalogue-journey",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Complete work-to-programme journey",
+      "detail": "Refine import, work identity, arrangement and roster variant selection, explicit revision commit, band publishing and setlist pinning into independently testable journeys; include exact versus missing revisions and pieces without a score.",
+      "createdAt": "2026-12-16",
+      "updatedAt": "2026-12-16"
+    },
+    {
+      "id": "tango.proposal.band-access",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Model band access and collaboration",
+      "detail": "Describe first band creator, invitations, membership and explicit permissions independently of arranger and musician roles. Review actual client and backend commands, expected rejections and concurrency.",
+      "createdAt": "2026-12-16",
+      "updatedAt": "2026-12-16"
+    },
+    {
+      "id": "tango.proposal.offline-mixed",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Complete mixed programme offline",
+      "detail": "Specify rehearsal and performance of score-backed entries, scoreless entries and breaks, exact revision availability and recovery; never silently replace a missing score.",
+      "createdAt": "2026-12-16",
+      "updatedAt": "2026-12-16"
+    },
+    {
+      "id": "tango.proposal.arranging-coverage",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Expand arranging and recording contracts",
+      "detail": "Extract functional journeys for score import/export, arrangement creation, harmony and note editing, recording and take review, transposition, and explicit undo and protection; distinguish implemented evidence from intent.",
+      "createdAt": "2026-12-16",
+      "updatedAt": "2026-12-16"
+    },
+    {
+      "id": "tango.proposal.practice-coverage",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Expand practice and performance contracts",
+      "detail": "Model part selection, tempo and section practice, tuning, performance cues, count-in and pickup, navigation and disconnected recovery; verify actual source and independent examples.",
+      "createdAt": "2026-12-16",
+      "updatedAt": "2026-12-16"
     }
   ]
 }

@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "kind": "delivery-work",
+  "id": "niwra.tango-arranger.work",
+  "lineage": {
+    "workspaceId": "niwra.tango-arranger",
+    "repository": "niwrA/tango-arranger",
+    "path": ".capability-studio/workspace.json"
+  },
+  "cards": [
+    {
+      "id": "tango.work.review-design",
+      "kind": "task",
+      "title": "Review the Tango visual language",
+      "description": "Import the draft in CaSt and review the palette, materials, component states and five layout patterns with representative phone and tablet screenshots. Confirm a baseline before implementation.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "application",
+          "id": "tango.library"
+        },
+        {
+          "kind": "application",
+          "id": "tango.perform"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T00:00:00.000Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.library-ux",
+      "kind": "task",
+      "title": "Unify Library browsing and edition actions",
+      "description": "Use one search, contextual filters and a stable selection; make work, arrangement, roster variant and publication distinctions understandable. Verify draft retention and import-to-setlist workflow.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.review-design"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreEditions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T00:00:00.000Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.programme-ux",
+      "kind": "task",
+      "title": "Make setlist editing and review coherent",
+      "description": "Improve occurrence list and details, rhythm, BPM, count-in, upbeat, references and break cues. Verify scoreless entries and exact published snapshots.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.review-design"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.editSetlist"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.browseSetlist"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T00:00:00.000Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.stage-ux",
+      "kind": "task",
+      "title": "Review score-first Practice and Perform",
+      "description": "Review touch targets, legible notation, current/next cue, tempo, count-in and offline readiness on actual devices; keep transport independent from editing.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.review-design"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.followScore"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceRange"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.prepareOffline"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T00:00:00.000Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.functional-coverage",
+      "kind": "task",
+      "title": "Expand functional coverage from actual code",
+      "description": "Refine proposed journeys for catalogue import, band access, mixed offline programmes, arranging, recording and practice. Preserve stable IDs and independently assert expected outcomes.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "application",
+          "id": "tango.library"
+        },
+        {
+          "kind": "application",
+          "id": "tango.arrange"
+        },
+        {
+          "kind": "application",
+          "id": "tango.practice"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T00:00:00.000Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.validate-cast",
+      "kind": "task",
+      "title": "Verify the CaSt model and design exchange",
+      "description": "Run CaSt semantic validation on the workspace, parse the visual draft, resolve all realization candidates against the pinned model and import the work board. Record exact checks and any compatibility issues.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "application",
+          "id": "tango.library"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T00:00:00.000Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.component-handoff",
+      "kind": "task",
+      "title": "Map visual contracts to real components",
+      "description": "Export tokens and story inputs; map to real Vue components and establish independent browser checks. Treat previews as representative, not conformance evidence.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.review-design",
+        "tango.work.validate-cast"
+      ],
+      "links": [
+        {
+          "kind": "application",
+          "id": "tango.arrange"
+        },
+        {
+          "kind": "application",
+          "id": "tango.programme"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T00:00:00.000Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    }
+  ]
+}

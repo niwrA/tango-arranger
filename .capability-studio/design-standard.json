@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "kind": "standard",
+  "identity": {
+    "id": "tango.design-system",
+    "version": "0.1.0"
+  },
+  "name": "Tango Arranger visual and interaction standard — candidate",
+  "description": "Proposed product-specific browser requirements. Independent verification and adoption remain outstanding.",
+  "requirements": [
+    {
+      "id": "selection",
+      "title": "Stable selection and focus",
+      "dimension": "interaction",
+      "expectation": "Expose selection, focus, pressed and disabled independently; preserve selected work, occurrence or measure across view changes.",
+      "verification": "Keyboard, pointer and touch checks across Library, Arrange, Practice and Perform.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "density",
+      "title": "Adaptive typography and density",
+      "dimension": "presentation",
+      "expectation": "Use restrained slate and warm accent colors, clear typography, modest surfaces and responsive collection/detail layouts; no decorative nesting or page-wide overflow. Light palette is a proposal.",
+      "verification": "Review screenshots at 390, 768, 1440 and 2560 CSS px, tablet landscape and zoom; check contrast and targets.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "library",
+      "title": "Work and edition discovery",
+      "dimension": "interaction",
+      "expectation": "Use one search and contextual filters; distinguish works, arrangements, roster variants, revisions and band publications. Preserve selection and drafts on navigation.",
+      "verification": "Test import-to-publish, query/filter, choose edition, dirty navigation and missing revision with stable identity.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "programme",
+      "title": "Programme occurrence presentation",
+      "dimension": "presentation",
+      "expectation": "Show title, rhythm, BPM, count-in leader and complete measures, independent upbeat, references and breaks where relevant. Distinguish score-backed, scoreless and break entries; never rely on color alone.",
+      "verification": "Review synthetic mixed programme, repeated work, missing snapshot and long titles on phone and tablet.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "score",
+      "title": "Score-first reading surface",
+      "dimension": "presentation",
+      "expectation": "Protect legible notation and part identity; use minimal surrounding chrome and keep transport, current position and next cue readable. Confine score scrolling to its surface.",
+      "verification": "Check actual score rendering and transport on tablet landscape and phone, including full screen, pickup and long scores.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "transport",
+      "title": "Predictable transport and stage controls",
+      "dimension": "interaction",
+      "expectation": "Separate play, pause, stop, count-in and position; do not jump measure during count-in or trigger playback from navigation. Expose essential controls without opening editing panels.",
+      "verification": "Test count-in with pickup and later measure, pause/resume, next occurrence and touch/fullscreen navigation.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "feedback",
+      "title": "Explicit operation and readiness feedback",
+      "dimension": "interaction",
+      "expectation": "Distinguish local saved, cloud pending, confirmed, offline readiness, unavailable and conflict states; retain drafts on failure and explain actionable recovery.",
+      "verification": "Test connectivity loss, lost acknowledgement, stale edits, missing resource and confirmed save separately.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "accessible",
+      "title": "Accessible material and motion",
+      "dimension": "presentation",
+      "expectation": "Maintain contrast, visible focus, text alternatives for musical and status colors, reduced-motion and non-translucent fallbacks. Avoid expensive effects in transport-critical views.",
+      "verification": "Check contrast, keyboard focus, reduced motion, forced colors and playback responsiveness.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "editor",
+      "title": "Safe musical editing pattern",
+      "dimension": "interaction",
+      "expectation": "Keep selected part and measure context; make preview, apply and undo distinct where appropriate; clearly show protected or manual material.",
+      "verification": "Test protected measures, deliberate edits, rejected changes, preview cancellation and undo.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "practice",
+      "title": "Practice feedback hierarchy",
+      "dimension": "presentation",
+      "expectation": "Keep selected part, focus range, tempo, reference and attempt feedback together; distinguish measured note detection from inferred musical ability.",
+      "verification": "Review note detection and rehearsal flow with missing or insufficient observations.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    }
+  ]
+}
