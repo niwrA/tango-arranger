@@ -49,6 +49,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  const snapshotRequests=[];
  let corruptSnapshot=false;
  let band=null,songs=[],setlists=[];
+ const duplicatePublicationId=randomUUID();
  const otherBand={id:randomUUID(),name:'Other orchestra',role:'admin',musicalRole:null};
  const inviteBandId=randomUUID();
  let legacyBackend=false,loseCopyAcknowledgement=false;
@@ -142,6 +143,8 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
    case 'PublishBandSong':
     assert.equal(body.payload.sourceId,source.id);assert.equal(body.payload.sourceRevision,1);assert.equal(body.payload.bandId,band.id);
     songs=[{id:body.payload.songId,bandId:band.id,title,publishedAt:expiresAt,attachment:{attachmentId:randomUUID(),size:bytes.length,sha256}}];
+    // Same title and bytes, but independent publication identity.
+    songs.push({...songs[0],id:duplicatePublicationId});
     return reply(songs[0]);
    case 'SaveBandSetlist':
     assert.equal(body.expectedRevision,0);assert.deepEqual(body.payload.songIds,[songs[0].id,songs[0].id]);
@@ -227,10 +230,24 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await workspace.getByRole('button',{name:'Publish independent copy'}).click();
  await workspace.getByText('Publish song completed.',{exact:true}).waitFor();
  const repertoireSearch=workspace.getByRole('searchbox',{name:'Search repertoire'});
+ const arrangementDetail=workspace.getByRole('region',{name:'Selected arrangement'});
+ const publicationChoice=id=>workspace.locator('.band-collection[aria-label="Published arrangements"]').getByRole('button').filter({hasText:id.slice(0,8)});
+ await publicationChoice(songs[0].id).waitFor();
+ const beforeBrowse=bandCalls.length, snapshotsBeforeBrowse=snapshotRequests.length;
+ await publicationChoice(duplicatePublicationId).click();
+ assert.equal(await publicationChoice(duplicatePublicationId).getAttribute('aria-pressed'),'true');
+ await arrangementDetail.getByText(new RegExp(duplicatePublicationId.slice(0,8))).waitFor();
  await repertoireSearch.fill('not a matching title');
  await workspace.getByText('No matching arrangements.',{exact:true}).waitFor();
+ assert.equal(await arrangementDetail.count(),0,'Hidden selection has no actionable detail');
  await repertoireSearch.fill(title.toUpperCase());
- await workspace.getByRole('button',{name:'Add '+title+' to setlist draft',exact:true}).click();
+ assert.equal(await publicationChoice(duplicatePublicationId).getAttribute('aria-pressed'),'true');
+ await publicationChoice(songs[0].id).click();
+ await arrangementDetail.getByText(new RegExp(songs[0].id.slice(0,8))).waitFor();
+ assert.equal(await arrangementDetail.getByRole('button',{name:'Open local copy',exact:true}).count(),1);
+ assert.equal(bandCalls.length,beforeBrowse);
+ assert.equal(snapshotRequests.length,snapshotsBeforeBrowse,'Selecting a publication never downloads it');
+ await arrangementDetail.getByRole('button',{name:'Add '+title+' to setlist draft',exact:true}).click();
  assert.equal(await views.getByRole('button',{name:'Setlists',exact:true}).getAttribute('aria-pressed'),'true');
  assert.equal(await workspace.getByLabel('New band name').count(),0);
  await workspace.getByText('Unsaved changes',{exact:true}).first().waitFor();
@@ -260,11 +277,18 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await workspace.getByRole('button',{name:'Close editor',exact:true}).click();
  assert.equal(await workspace.getByLabel('Setlist name').count(),0,'Saved programmes can be browsed without an editor');
  const setlistSearch=workspace.getByRole('searchbox',{name:'Search setlists'});
+ const programmeCollection=workspace.getByRole('group',{name:'Saved programmes',exact:true});
+ const programmeChoice=name=>programmeCollection.getByRole('button',{name:new RegExp('^'+name+'\\b')});
+ const selectedProgramme=workspace.getByRole('region',{name:'Selected programme',exact:true});
+ await programmeChoice('Rehearsal').click();
+ const beforeProgrammeBrowse=bandCalls.length;
  await setlistSearch.fill('not a matching programme');
  await workspace.getByText('No matching setlists.',{exact:true}).waitFor();
+ assert.equal(await selectedProgramme.count(),0,'Filtering out a programme hides its commands');
  await setlistSearch.fill('REHEARSAL');
- const legacyPreview=workspace.locator('.legacy-programme-preview');
- await legacyPreview.getByText('View programme',{exact:true}).click();
+ assert.equal(await programmeChoice('Rehearsal').getAttribute('aria-pressed'),'true');
+ assert.equal(bandCalls.length,beforeProgrammeBrowse);
+ const legacyPreview=selectedProgramme.locator('.legacy-programme-preview');
  assert.equal(await legacyPreview.getByRole('listitem').count(),2);
  await setlistSearch.fill('');
  const downloadPromise=page.waitForEvent('download');
@@ -342,7 +366,10 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await workspace.locator('.programme-entry').nth(3).getByLabel('Title',{exact:true}).waitFor();
 
  // Dirty programme content must survive cancelling a replacement.
- const legacySet=workspace.locator('.band-row').filter({has:page.getByText('Rehearsal',{exact:true})});
+ await programmeChoice('Rehearsal').click();
+ const legacySet=selectedProgramme;
+ await legacySet.getByRole('heading',{name:'Rehearsal',exact:true}).waitFor();
+ assert.equal(await workspace.getByLabel('Setlist name').inputValue(),'Mixed programme','Inspecting a saved programme must not replace the draft');
  const bandSelect=workspace.getByLabel('Select band');
  const newSetlist=workspace.getByRole('button',{name:'New setlist',exact:true});
  const setName=workspace.getByLabel('Setlist name');
@@ -367,8 +394,6 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await chooseDiscard(()=>workspace.getByRole('button',{name:'Accept invitation',exact:true}).click());
  await enterSetlists();
  const legacyOpen=legacySet.getByRole('button',{name:'Open arrangement for '+title,exact:true}).first();
- const legacySummary=legacySet.getByText('View programme',{exact:true});
- if(!await legacyOpen.isVisible())await legacySummary.click();
  const snapshotsBeforeCancel=snapshotRequests.length;
  await chooseDiscard(()=>legacyOpen.click());
  assert.equal(snapshotRequests.length,snapshotsBeforeCancel,'Cancelled legacy open does not fetch the arrangement');
@@ -379,8 +404,15 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  assert.equal(await piece.getByLabel('Upbeat (beats)').inputValue(),'0.5');
  await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
  await workspace.getByText('Save setlist completed.',{exact:true}).waitFor();
- const programme=workspace.locator('.band-row').filter({has:page.getByText('Mixed programme',{exact:true})});
- await programme.getByText('View programme',{exact:true}).click();
+ const programme=selectedProgramme;
+ await programmeChoice('Mixed programme').click();
+ await programme.getByRole('heading',{name:'Mixed programme',exact:true}).waitFor();
+ await setlistSearch.fill('Rehearsal');
+ await programmeChoice('Rehearsal').waitFor();
+ assert.equal(await programme.count(),0,'A visible different programme must not inherit the hidden selection');
+ await setlistSearch.fill('');
+ await programme.getByRole('heading',{name:'Mixed programme',exact:true}).waitFor();
+ assert.equal(await programmeChoice('Mixed programme').getAttribute('aria-pressed'),'true');
  await assertProgrammeRows(programme,mixedReview,[title,'Reference vals','Break','Thank the musicians']);
  assert.equal(await programme.getByRole('link',{name:/Original recording/}).getAttribute('href'),'https://www.youtube.com/watch?v=example');
  await programme.getByText('15 minute break',{exact:true}).waitFor();
@@ -388,7 +420,6 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await programme.getByRole('button',{name:'Edit setlist',exact:true}).click();
  await setName.fill('Keep this draft when cancelling');
  const richOpen=programme.getByRole('button',{name:'Open arrangement for '+title,exact:true});
- if(!await richOpen.isVisible())await programme.getByText('View programme',{exact:true}).click();
  await chooseDiscard(()=>richOpen.click());
  assert.equal(snapshotRequests.length,snapshotsBeforeCancel,'Cancelled rich open does not fetch the arrangement');
  assert.equal(await setName.inputValue(),'Keep this draft when cancelling');
@@ -420,8 +451,17 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await memberPage.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
  await memberPage.getByRole('navigation',{name:'Library views'}).getByRole('button',{name:'Setlists',exact:true}).click();
  const memberBands=memberPage.getByRole('region',{name:'Your setlists'});
- const memberProgramme=memberBands.locator('.band-row').filter({has:memberPage.getByText('Mixed programme',{exact:true})});
- await memberProgramme.getByText('View programme',{exact:true}).click();
+ await memberBands.getByRole('group',{name:'Saved programmes',exact:true}).getByRole('button',{name:/^Mixed programme/}).click();
+ const memberProgramme=memberBands.getByRole('region',{name:'Selected programme',exact:true});
+ await memberProgramme.getByRole('heading',{name:'Mixed programme',exact:true}).waitFor();
+ await memberPage.setViewportSize({width:390,height:844});
+ const geometry=await memberProgramme.evaluate(detail=>{
+  const list=detail.parentElement.querySelector('.band-collection');
+  const a=list.getBoundingClientRect(),b=detail.getBoundingClientRect();
+  return {listBottom:a.bottom,detailTop:b.top,detailLeft:b.left,detailRight:b.right,viewport:window.innerWidth};
+ });
+ assert.ok(geometry.detailTop>=geometry.listBottom&&geometry.detailLeft>=0&&geometry.detailRight<=geometry.viewport+1,'Phone uses a stacked, bounded programme detail');
+ await memberPage.setViewportSize({width:1280,height:720});
  const memberRows=memberProgramme.getByRole('listitem');
  await memberRows.nth(0).getByText(title,{exact:true}).waitFor();
  assert.equal(missingReview.expected.review.output.review.rows[0].action,'unavailable');
@@ -440,6 +480,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await memberPage.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
  await memberPage.getByRole('region',{name:'Songs on this device'}).getByRole('button',{name:'arrange '+title,exact:true}).waitFor();
  // A successful explicit save establishes a clean baseline. Clean changes need no confirmation.
+ await programmeChoice('Rehearsal').click();
  await legacySet.getByRole('button',{name:'Edit setlist',exact:true}).click();
  assert.equal(await setName.inputValue(),'Rehearsal');
  await setName.fill('Throwaway title');
@@ -452,6 +493,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await bandSelect.selectOption(band.id);
  await workspace.locator('.setlist-context').getByText(band.name,{exact:true}).waitFor();
  // The editor opened revision 1. Another publisher saves revision 2 before this draft's explicit save.
+ await programmeChoice('Mixed programme').click();
  await programme.getByRole('button',{name:'Edit setlist',exact:true}).click();
  const savedProgramme=setlists.find(set=>set.name==='Mixed programme');
  const publishedSecond={...savedProgramme,revision:2};
@@ -490,6 +532,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  // An older deployed backend falls back to simple lists without offering rich editing.
  legacyBackend=true;
  await workspace.getByRole('button',{name:'Refresh bands and invitations'}).click();
+ await programmeChoice('Rehearsal').click();
  await workspace.getByRole('button',{name:'Download setlist',exact:true}).waitFor();
  await workspace.getByRole('button',{name:'Add piece without arrangement'}).waitFor({state:'hidden'});
  assert.ok(bandCalls.includes('GetBandLibrary'));
