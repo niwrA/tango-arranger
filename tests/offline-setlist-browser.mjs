@@ -204,6 +204,86 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  await practiceNav.getByText('Offline rehearsal · 2/3').waitFor();
 });
 
+test('Flexible offline programme preserves scoreless stops and practice instrument across a break', {timeout:120_000},async t=>{
+ const old=process.env.VITE_BACKEND_ORIGIN;process.env.VITE_BACKEND_ORIGIN='';
+ t.after(()=>{if(old===undefined)delete process.env.VITE_BACKEND_ORIGIN;else process.env.VITE_BACKEND_ORIGIN=old;});
+ const server=await createServer({server:{host:'localhost',port:0,strictPort:true}});
+ t.after(()=>server.close());await server.listen();
+ const origin='http://localhost:'+server.httpServer.address().port;
+ const browser=await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{});
+ t.after(()=>browser.close());
+ const context=await browser.newContext({serviceWorkers:'block'});t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const bytes=await readFile(new URL('../src/presets/mariposita.tango.zip',import.meta.url));
+ const song={id:randomUUID(),title:'Mariposita',file:'mariposita.tango.zip',sha256:createHash('sha256').update(bytes).digest('hex')};
+ const entry=(title,kind,publicationId=null,metadata={})=>({id:randomUUID(),title,kind,publicationId,references:[],notes:null,rhythm:null,bpm:null,countInBy:null,countInMeasures:null,upbeatBeats:null,breakMinutes:null,...metadata});
+ const entries=[
+  entry('Welcome','announcement',null,{notes:'Say hello to the dancers'}),
+  entry('Opening tango','piece',song.id,{rhythm:'tango',bpm:115,countInBy:'Piano',countInMeasures:2,upbeatBeats:0.5}),
+  entry('Interval','intermission',null,{breakMinutes:15}),
+  entry('Reference vals','piece',null,{rhythm:'vals',bpm:180,references:[{url:'https://example.test/recording',label:'Original recording'}]}),
+  entry('Encore','piece',song.id,{rhythm:'tango',bpm:130,countInMeasures:0}),
+  entry('Thank the musicians','announcement')
+ ];
+ const manifest={version:2,bandId:randomUUID(),setlistId:randomUUID(),name:'Mixed offline show',revision:3,songs:[song,song],entries};
+ const zip=new JSZip();zip.file(song.file,bytes);zip.file('setlist.json',JSON.stringify(manifest));
+ const buffer=await zip.generateAsync({type:'nodebuffer',compression:'STORE'});
+ const page=await context.newPage();page.setDefaultTimeout(20_000);
+ await page.goto(origin);
+ const openOffline=async()=>{
+  await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
+  await page.getByRole('navigation',{name:'Library views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
+ };
+ await openOffline();
+ const panel=page.getByRole('region',{name:'Offline setlists'});
+ await panel.locator('input[type=file]').setInputFiles({name:'mixed.tango-setlist.zip',mimeType:'application/zip',buffer});
+ await panel.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
+ await page.reload();await openOffline();
+ const row=panel.locator('.home-song-row').filter({hasText:'Mixed offline show'});
+ await row.getByText(/Revision 3 · 6 entries · 2 scored pieces/).waitFor();
+ await context.setOffline(true);
+ await row.getByRole('button',{name:'Perform setlist',exact:true}).click();
+ const stop=page.locator('.offline-programme-stop');
+ const nav=page.getByRole('group',{name:'Offline setlist navigation',exact:true});
+ const next=()=>nav.getByRole('button',{name:'Next setlist song',exact:true}).click();
+ const previous=()=>nav.getByRole('button',{name:'Previous setlist song',exact:true}).click();
+ await stop.getByText('Welcome',{exact:true}).waitFor();
+ await stop.getByText('Say hello to the dancers',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('group',{name:'Arrangement playback'}).count(),0,'An announcement is not a fabricated score');
+ await next();
+ await nav.getByText('Mixed offline show · 2/6',{exact:true}).waitFor();
+ await nav.getByText('Opening tango',{exact:true}).waitFor();
+ await nav.getByText('tango · 115 BPM · 2 measure(s) count-in · Lead: Piano · 0.5 upbeat beats',{exact:true}).waitFor();
+ await page.locator('.performance-topbar-song-title').getByText('Mariposita',{exact:true}).waitFor();
+ await next();
+ await stop.getByText('Interval',{exact:true}).waitFor();
+ await stop.getByText('15 min break',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('group',{name:'Arrangement playback'}).count(),0);
+ await next();await stop.getByText('Reference vals',{exact:true}).waitFor();
+ assert.equal(await stop.getByRole('link',{name:/Original recording/}).getAttribute('href'),'https://example.test/recording');
+ await previous();await stop.getByText('Interval',{exact:true}).waitFor();
+ await next();await stop.getByText('Reference vals',{exact:true}).waitFor();
+ await next();await nav.getByText('Mixed offline show · 5/6',{exact:true}).waitFor();
+ await nav.getByText('Encore',{exact:true}).waitFor();
+ await nav.getByText('tango · 130 BPM · No count-in',{exact:true}).waitFor();
+ await next();await stop.getByText('Thank the musicians',{exact:true}).waitFor();
+ await stop.getByRole('button',{name:'Finish programme',exact:true}).click();
+ // Vite's development build may lazy-load a practice component, unlike the verified cached shell.
+ await context.setOffline(false);
+ await row.getByRole('button',{name:'Practice setlist',exact:true}).click();
+ await stop.getByText('Welcome',{exact:true}).waitFor();
+ await next();
+ const picker=page.getByRole('group',{name:'Choose instrument'});
+ await picker.getByRole('button').filter({hasText:/piano/i}).first().click();
+ const practice=page.locator('.instrument-focus-panel.is-learning');
+ await practice.getByRole('group',{name:'Offline setlist navigation'}).getByText('Mixed offline show · 2/6',{exact:true}).waitFor();
+ const partName=await practice.getAttribute('aria-label');
+ await next();await stop.getByText('Interval',{exact:true}).waitFor();
+ await next();await stop.getByText('Reference vals',{exact:true}).waitFor();
+ await next();await practice.getByRole('group',{name:'Offline setlist navigation'}).getByText('Mixed offline show · 5/6',{exact:true}).waitFor();
+ assert.equal(await practice.getAttribute('aria-label'),partName,'The selected practice instrument survives non-scored occurrences');
+});
+
 test('Perform count-in advances the beat strip without moving the selected score measure', {timeout:90_000},async t=>{
  const model=JSON.parse(await readFile(new URL('../.capability-studio/workspace.json',import.meta.url),'utf8'));
  const journey=model.journeys.find(entry=>entry.id==='tango.startScoredPerformance');

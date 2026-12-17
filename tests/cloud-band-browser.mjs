@@ -450,7 +450,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await assertProgrammeRows(programme,mixedReview,[title,'Reference vals','Break','Thank the musicians']);
  assert.equal(await programme.getByRole('link',{name:/Original recording/}).getAttribute('href'),'https://www.youtube.com/watch?v=example');
  await programme.getByText('15 minute break',{exact:true}).waitFor();
- assert.equal(await programme.getByRole('button',{name:'Make available offline'}).count(),0,'Do not silently export incomplete mixed programmes');
+ assert.equal(await programme.getByRole('button',{name:'Make available offline'}).isEnabled(),true,'Complete mixed programmes can be prepared');
  await programme.getByRole('button',{name:'Edit setlist',exact:true}).click();
  await setName.fill('Keep this draft when cancelling');
  const richOpen=programme.getByRole('button',{name:'Open arrangement for '+title,exact:true});
@@ -500,6 +500,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await memberRows.nth(0).getByText(title,{exact:true}).waitFor();
  assert.equal(missingReview.expected.review.output.review.rows[0].action,'unavailable');
  await memberRows.nth(0).getByText('Arrangement unavailable',{exact:true}).waitFor();
+ assert.equal(await memberProgramme.getByRole('button',{name:'Make available offline'}).isDisabled(),true,'Missing exact pin prevents incomplete preparation');
  assert.equal(await memberRows.nth(0).getByRole('button',{name:/Open arrangement for/}).count(),0);
  assert.equal(await memberProgramme.getByRole('button',{name:'Edit setlist',exact:true}).count(),0);
  assert.equal(await memberBands.getByRole('button',{name:'Save setlist',exact:true}).count(),0);
@@ -563,6 +564,20 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  assert.deepEqual(programmeWrites.at(-1),sentAsCopy,'Retry an uncertain save using the same operation and identity');
  assert.equal(setlists.filter(set=>set.name==='My revised programme').length,1);
  assert.equal(setlists.find(set=>set.id===savedProgramme.id),publishedSecond);
+ // A complete rich archive preserves every occurrence and instruction, including unscored entries.
+ await programmeChoice('Mixed programme').click();
+ const mixedDownloadPromise=page.waitForEvent('download');
+ await programme.getByRole('button',{name:'Download setlist',exact:true}).click();
+ const mixedDownload=await mixedDownloadPromise;
+ const mixedZip=await JSZip.loadAsync(await readFile(await mixedDownload.path()));
+ const mixedManifest=JSON.parse(await mixedZip.file('setlist.json').async('string'));
+ assert.equal(mixedManifest.version,2);
+ assert.deepEqual(mixedManifest.entries,publishedSecond.entries);
+ assert.equal(mixedManifest.songs.length,1);
+ assert.deepEqual(await mixedZip.file(mixedManifest.songs[0].file).async('nodebuffer'),bytes);
+ await programme.getByRole('button',{name:'Make available offline'}).click();
+ await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
+ await programmeChoice('Mixed programme').getByText('Saved offline · revision 2',{exact:true}).waitFor();
  // An older deployed backend falls back to simple lists without offering rich editing.
  legacyBackend=true;
  await workspace.getByRole('button',{name:'Refresh bands and invitations'}).click();
@@ -594,7 +609,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await offline.getByText('Rehearsal',{exact:true}).waitFor();
  // Once the shell is loaded, disconnect the network for actual setlist use.
  await context.setOffline(true);
- await offline.getByRole('button',{name:'Perform setlist'}).click();
+ await offline.locator('.home-song-row').filter({hasText:'Rehearsal'}).getByRole('button',{name:'Perform setlist'}).click();
  const nav=page.getByRole('group',{name:'Offline setlist navigation'});
  await nav.getByText('Rehearsal · 1/2').waitFor();
  await nav.getByRole('button',{name:'Next setlist song'}).click();

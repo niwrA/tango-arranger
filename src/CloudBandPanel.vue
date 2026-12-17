@@ -4,7 +4,7 @@ import JSZip from 'jszip';
 import AppIcon from './AppIcon.vue';
 import LibraryStatus from './LibraryStatus.vue';
 import {download} from './io';
-import {importOfflineSetlist,saveOfflineSetlist,listOfflineSetlists,type OfflineSetlistSummary} from './offlineSetlists';
+import {importOfflineSetlist,saveOfflineSetlist,listOfflineSetlists,normalizeProgrammeEntries,type OfflineSetlistSummary} from './offlineSetlists';
 import {cloudAccount as account} from './cloudAccount';
 import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parseSong,parseSetlist,musicalReferenceUrl,type ProgrammeEntry,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
@@ -79,6 +79,10 @@ function entryStatus(entry:ProgrammeEntry){
  if(!publicationsById.value.has(entry.publicationId))return {state:'missing',label:'Arrangement unavailable'} as const;
  return {state:'cloud',label:'Arrangement linked'} as const;
 }
+function programmeSetNumber(entries:readonly ProgrammeEntry[],index:number):number|null{
+ if(entries[index]?.kind==='intermission'||(index>0&&entries[index-1].kind!=='intermission'))return null;
+ return entries.slice(0,index+1).filter((entry,i)=>entry.kind!=='intermission'&&(i===0||entries[i-1].kind==='intermission')).length;
+}
 function timingSummary(entry:ProgrammeEntry){
  return [entry.rhythm,entry.bpm!==null?entry.bpm+' BPM':null,
  entry.countInMeasures!==null?(entry.countInMeasures===0?'No count-in':entry.countInMeasures+' measure(s) count-in'):null,
@@ -113,12 +117,20 @@ watch(()=>props.publishSourceId,id=>{if(id){sourceId.value=id;bandTab.value='rep
 function offlineStatus(set:BandSetlist){
  const versions=offlineSets.value?.filter(item=>item.manifest.bandId===set.bandId&&item.manifest.setlistId===set.id);
  if(!versions?.length)return '';
- const exact=set.entries===undefined&&versions.some(item=>item.manifest.revision===set.revision&&item.manifest.name===set.name&&
-  item.manifest.songs.length===set.songIds.length&&item.manifest.songs.every((offline,index)=>{
+ const exact=versions.some(item=>{
+  const manifest=item.manifest;
+  if(manifest.revision!==set.revision||manifest.name!==set.name)return false;
+  if(set.entries===undefined){if(manifest.version!==1)return false;}
+  else {
+   if(manifest.version!==2)return false;
+   try{if(JSON.stringify(manifest.entries)!==JSON.stringify(normalizeProgrammeEntries(set.entries)))return false;}catch{return false;}
+  }
+  return manifest.songs.length===set.songIds.length&&manifest.songs.every((offline,index)=>{
    const publication=set.songIds[index];
    const online=publicationsById.value.get(publication);
-   return offline.id===publication&&offline.title===online?.title&&offline.sha256===online.attachment.sha256.toLowerCase();
-  }));
+   return offline.id===publication.toLowerCase()&&offline.title===online?.title&&offline.sha256===online.attachment.sha256.toLowerCase();
+  });
+ });
  if(exact)return 'Saved offline · revision '+set.revision;
  if(versions.some(item=>item.manifest.revision===set.revision))return 'Offline copy differs from cloud revision '+set.revision;
  return 'Offline revision '+Math.max(...versions.map(item=>item.manifest.revision))+' · cloud revision '+set.revision;
@@ -127,7 +139,6 @@ function offlineIndicator(set:BandSetlist){
  const label=offlineStatus(set);
  if(label)return {state:label.startsWith('Saved offline')?'offline':'different',label} as const;
  if(offlineSets.value===null)return {state:'unknown',label:'Offline status unknown'} as const;
- if(set.entries!==undefined)return {state:'unknown',label:'Offline format unavailable'} as const;
  return {state:'unknown',label:'Not saved offline'} as const;
 }
 function explain(error:unknown){
@@ -374,10 +385,10 @@ function downloadSong(song:BandSong){void run(async()=>{
  if(!disposed)download(bytes,safeName(song.title)+'.tango.zip');
 });}
 function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
- if(set.entries!==undefined){notice.value='Rich programmes need the new offline format. No partial setlist was downloaded.';return;}
+ if(!(set.entries?.length??set.songIds.length)){notice.value='Add at least one entry before preparing a setlist.';return;}
  const available=library.value?.songs||[];
  const songs=set.songIds.map(id=>available.find(s=>s.id===id));
- if(songs.some(s=>!s))throw new CloudError('invalid_response');
+ if(songs.some(s=>!s)){notice.value='A pinned arrangement is unavailable. The complete programme cannot be prepared; existing offline copies are unchanged.';return;}
  const ordered=songs as BandSong[];
  const distinct=[...new Map(ordered.map(s=>[s.id,s])).values()];
  if(distinct.length>40||distinct.reduce((sum,s)=>sum+s.attachment.size,0)>32*1024*1024){notice.value='This setlist is too large for one download. Download its songs individually.';return;}
@@ -389,16 +400,18 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
   if(disposed)return;
   zip.file(filename,blob);files.set(song.id,filename);
  }
- zip.file('setlist.json',JSON.stringify({version:1,bandId:set.bandId,setlistId:set.id,name:set.name,revision:set.revision,songs:ordered.map(s=>({id:s.id,title:s.title,file:files.get(s.id),sha256:s.attachment.sha256}))},null,2));
+ const common={bandId:set.bandId,setlistId:set.id,name:set.name,revision:set.revision,songs:ordered.map(s=>({id:s.id,title:s.title,file:files.get(s.id),sha256:s.attachment.sha256}))};
+ const manifest=set.entries===undefined?{version:1,...common}:{version:2,...common,entries:set.entries};
+ zip.file('setlist.json',JSON.stringify(manifest));
  const result=await zip.generateAsync({type:'blob',compression:'STORE'});
  if(disposed)return;
+ // Verify the whole generated archive before storing or offering it.
+ const verified=await importOfflineSetlist(result);
+ if(disposed)return;
  if(offline){
-  // Use exactly the same validation and immutable storage as manual archive import.
-  const verified=await importOfflineSetlist(result);
-  if(disposed)return;
   const added=await saveOfflineSetlist(verified);
   if(!disposed){emit('offlineSaved');await refreshOffline();if(!disposed)notice.value=added?'Verified setlist saved on this device. Open it from Offline setlists.':'Setlist already saved on this device.';}
- }else{download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Library → Offline setlists to navigate the songs without a backend.';}
+ }else{download(result,safeName(set.name)+'.tango-setlist.zip');notice.value='Setlist archive downloaded. Import it from Library → Offline setlists to navigate the programme without a backend.';}
 });}
 </script>
 
@@ -484,16 +497,16 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
       <div class="band-detail-heading"><h4>{{selectedProgramme.name}}</h4><LibraryStatus state="cloud" :label="'Cloud · '+(selectedProgramme.entries?.length??selectedProgramme.songIds.length)+' entries · revision '+selectedProgramme.revision"/></div>
       <div class="band-actions">
        <button v-if="canPublish" type="button" class="secondary" @click="editSet(selectedProgramme)"><AppIcon name="pencil"/> Edit setlist</button>
-       <template v-if="selectedProgramme.entries===undefined">
-        <button type="button" class="primary" :disabled="!selectedProgramme.songIds.length" @click="downloadSet(selectedProgramme,true)"><AppIcon name="archive"/> Make available offline</button>
-        <button type="button" class="secondary" @click="downloadSet(selectedProgramme)"><AppIcon name="file-down"/> Download setlist</button>
-       </template>
+       <button type="button" class="primary" :disabled="!(selectedProgramme.entries?.length??selectedProgramme.songIds.length)||selectedProgramme.songIds.some(id=>!publicationsById.has(id))" @click="downloadSet(selectedProgramme,true)"><AppIcon name="archive"/> Make available offline</button>
+       <button type="button" class="secondary" :disabled="!(selectedProgramme.entries?.length??selectedProgramme.songIds.length)||selectedProgramme.songIds.some(id=>!publicationsById.has(id))" @click="downloadSet(selectedProgramme)"><AppIcon name="file-down"/> Download setlist</button>
+       <small v-if="selectedProgramme.songIds.some(id=>!publicationsById.has(id))">A pinned arrangement is unavailable. A complete offline copy cannot be prepared.</small>
       </div>
       <div v-if="selectedProgramme.entries===undefined" class="programme-preview legacy-programme-preview"><h5>Running order</h5><ol><li v-for="(id,index) in selectedProgramme.songIds" :key="index"><strong>{{songTitle(id)}}</strong><small><LibraryStatus :state="publicationsById.has(id)?'cloud':'missing'" :label="publicationsById.has(id)?'Arrangement linked':'Arrangement unavailable'"/></small><button v-if="publicationsById.has(id)" type="button" class="secondary" :aria-label="'Open arrangement for '+songTitle(id)" @click="openSavedPublication(id)">Open local copy</button></li></ol></div>
       <div v-else class="programme-preview">
        <h5>Running order</h5>
        <ol>
-        <li v-for="{entry,plan} in programmeReview.get(selectedProgramme.id)" :key="entry.id">
+        <li v-for="({entry,plan},index) in programmeReview.get(selectedProgramme.id)" :key="entry.id" :class="{'programme-preview-break':entry.kind==='intermission'}">
+         <small v-if="programmeSetNumber(selectedProgramme.entries??[],index)" class="programme-set-label">Set {{programmeSetNumber(selectedProgramme.entries??[],index)}}</small>
          <strong>{{entry.title}}</strong>
          <small><LibraryStatus :state="entryStatus(entry).state" :label="programmeEntryLabel(plan)"/></small>
          <button v-if="plan.action==='open-snapshot'" type="button" class="secondary" :aria-label="'Open arrangement for '+entry.title" @click="openProgrammeSnapshot(plan)">Open local copy</button>
@@ -504,7 +517,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
          <a v-for="(reference,index) in entry.references" :key="index" :href="reference.url" target="_blank" rel="noopener noreferrer">{{referenceLabel(reference)}} <span aria-hidden="true">↗</span></a>
         </li>
        </ol>
-       <small>Offline rehearsal and performance of flexible programmes require a newer archive format.</small>
+       <small>External recording links remain references; their media is not downloaded.</small>
       </div>
      </section>
      <p v-else-if="visibleSetlists.length" class="band-selection-empty">Select a programme to see its running order and actions.</p>
@@ -521,6 +534,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
      <div class="programme-section-heading"><h4>Running order</h4><small>{{setEntries.length}} entries · {{setEntries.filter(e=>e.kind==='piece').length}} pieces · {{setEntries.filter(e=>e.kind==='intermission').length}} breaks</small></div>
      <p v-if="!setEntries.length" class="programme-empty">Add music from your repertoire above, or create a reference-only piece or break.</p>
      <div v-for="(entry,index) in setEntries" :key="entry.id" class="band-fields programme-entry" :class="{'entry-break':entry.kind==='intermission','entry-announcement':entry.kind==='announcement','entry-dragging':draggedEntry===entry.id}" @dragover.prevent @drop.prevent="dropEntry(entry.id)">
+      <small v-if="programmeSetNumber(setEntries,index)" class="programme-set-label">Set {{programmeSetNumber(setEntries,index)}}</small>
       <div class="band-row programme-entry-heading">
        <div class="entry-number" aria-hidden="true">{{index+1}}</div><div class="entry-identity"><strong>{{entry.title||'Untitled piece'}}</strong><LibraryStatus v-bind="entryStatus(entry)"/><small v-if="timingSummary(entry)">{{timingSummary(entry)}}</small><small v-if="entry.references.length||entry.notes"><template v-if="entry.references.length">{{entry.references.length}} musical reference{{entry.references.length===1?'':'s'}}</template><template v-if="entry.references.length&&entry.notes"> · </template><template v-if="entry.notes">Notes: {{entry.notes}}</template></small></div>
        <div class="entry-tools"><span class="drag-handle" draggable="true" aria-hidden="true" title="Drag to reorder" @dragstart="startEntryDrag($event,entry.id)" @dragend="draggedEntry=null"><AppIcon name="move"/></span>
@@ -690,4 +704,6 @@ button.picker-song{justify-content:space-between;text-align:left;white-space:nor
 .programme-editor .picker-song>svg{flex:none}
 @media(max-width:1200px){.entry-tools{grid-column:2/-1}}
 @media(max-width:500px){.entry-tools{grid-column:1/-1}.programme-picker-results{max-height:12rem}}
+.programme-set-label{font-size:.77rem;font-weight:650;letter-spacing:.03em;opacity:.85;border-bottom:1px solid var(--band-edge);padding-bottom:5px}
+.programme-preview .programme-preview-break{border-block:1px dashed var(--band-edge);background:color-mix(in srgb,#b99768 8%,transparent)}
 </style>

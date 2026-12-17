@@ -2,13 +2,33 @@ import {orderSavedOfflineRevisions} from './domain/offlineArchiveCapabilities';
 import JSZip from 'jszip';
 import {loadProject} from './io';
 import type {Project} from './music';
+import {parseProgrammeEntry,type ProgrammeEntry} from './cloudBands';
 
 const MiB=1024*1024;
-const MAX_ARCHIVE=34*MiB, MAX_PROJECT=4*MiB, MAX_JSON=16*MiB, MAX_MANIFEST=128*1024;
+const MAX_ARCHIVE=34*MiB, MAX_PROJECT=4*MiB, MAX_JSON=16*MiB, MAX_LEGACY_MANIFEST=128*1024, MAX_MANIFEST=1*MiB;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const digest=/^[0-9a-f]{64}$/i;
 export interface OfflineSong {id:string;title:string;file:string;sha256:string}
-export interface OfflineManifest {version:1;bandId:string;setlistId:string;name:string;revision:number;songs:OfflineSong[]}
+interface ManifestIdentity {bandId:string;setlistId:string;name:string;revision:number;songs:OfflineSong[]}
+export interface OfflineScoreManifest extends ManifestIdentity {version:1}
+export interface OfflineProgrammeManifest extends ManifestIdentity {version:2;entries:ProgrammeEntry[]}
+export type OfflineManifest=OfflineScoreManifest|OfflineProgrammeManifest;
+export type OfflineRunEntry={key:string;title:string;publicationId:string|null;entry:ProgrammeEntry|null};
+/** Repeated publications reuse a working copy within the run; their occurrence instructions remain independent. */
+export function offlineRunningOrder(manifest:OfflineManifest):OfflineRunEntry[]{
+ return manifest.version===2?manifest.entries.map(entry=>({key:entry.id,title:entry.title,publicationId:entry.publicationId,entry})):
+ manifest.songs.map((song,index)=>({key:String(index),title:song.title,publicationId:song.id,entry:null}));
+}
+export function normalizeProgrammeEntries(entries:readonly unknown[]):ProgrammeEntry[]{
+ if(entries.length<1||entries.length>100)fail('Unsupported or empty programme.');
+ const parsed=entries.map(value=>{
+  let entry:ProgrammeEntry;
+  try{entry=parseProgrammeEntry(value);}catch{ return fail('Invalid programme entry.');}
+  return {...entry,id:identifier(entry.id),publicationId:entry.publicationId===null?null:identifier(entry.publicationId)};
+ });
+ if(new Set(parsed.map(entry=>entry.id)).size!==parsed.length)fail('Duplicate programme occurrence identifier.');
+ return parsed;
+}
 export interface OfflineSetlist {id:string;manifest:OfflineManifest;importedAt:number;snapshots:Record<string,Blob>}
 export type OfflineSetlistSummary=Pick<OfflineSetlist,'id'|'manifest'|'importedAt'>;
 
@@ -18,7 +38,7 @@ function identifier(v:unknown):string{return typeof v==='string'&&uuid.test(v)?v
 function label(v:unknown,max:number):string{return typeof v==='string'&&v.trim()&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v)?v:fail('Invalid setlist label.');}
 export function parseOfflineManifest(input:unknown):OfflineManifest{
  const m=object(input);
- if(m.version!==1||!Number.isSafeInteger(m.revision)||Number(m.revision)<1||!Array.isArray(m.songs)||m.songs.length<1||m.songs.length>100)fail('Unsupported or empty setlist.');
+ if((m.version!==1&&m.version!==2)||!Number.isSafeInteger(m.revision)||Number(m.revision)<1||!Array.isArray(m.songs)||m.songs.length>100|| (m.version===1&&(m.songs.length<1||m.entries!==undefined)))fail('Unsupported or empty setlist.');
  const songs=m.songs.map(value=>{
   const s=object(value),id=identifier(s.id),title=label(s.title,250);
   if(typeof s.file!=='string'||s.file.length>160||!s.file.endsWith('.tango.zip')||s.file.includes('/')||s.file.includes('\\')||s.file.startsWith('.')||/[\x00-\x1f\x7f]/.test(s.file))fail('Invalid project filename.');
@@ -33,7 +53,13 @@ export function parseOfflineManifest(input:unknown):OfflineManifest{
   byId.set(song.id,song);byFile.set(song.file,song.id);
  }
  if(byId.size>40)fail('Too many distinct projects.');
- return {version:1,bandId:identifier(m.bandId),setlistId:identifier(m.setlistId),name:label(m.name,120),revision:Number(m.revision),songs};
+ const identity={bandId:identifier(m.bandId),setlistId:identifier(m.setlistId),name:label(m.name,120),revision:Number(m.revision),songs};
+ if(m.version===1)return {version:1,...identity};
+ if(!Array.isArray(m.entries))return fail('Missing programme running order.');
+ const entries=normalizeProgrammeEntries(m.entries);
+ const projected=entries.flatMap(entry=>entry.publicationId?[entry.publicationId]:[]);
+ if(projected.length!==songs.length||projected.some((id,index)=>id!==songs[index].id))fail('Programme score projection does not match the running order.');
+ return {version:2,...identity,entries};
 }
 // Bound decompression as data is emitted, not just by compressed archive size.
 async function boundedEntry(entry:JSZip.JSZipObject,limit:number):Promise<Uint8Array>{
@@ -81,7 +107,9 @@ export async function importOfflineSetlist(file:Blob):Promise<OfflineSetlist>{
  const zip=await JSZip.loadAsync(raw);
  const entry=zip.file('setlist.json');
  if(!entry)fail('Missing setlist.json.');
- const manifest=parseOfflineManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await boundedEntry(entry,MAX_MANIFEST))));
+ const manifestBytes=await boundedEntry(entry,MAX_MANIFEST);
+ const manifest=parseOfflineManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(manifestBytes)));
+ if(manifest.version===1&&manifestBytes.length>MAX_LEGACY_MANIFEST)fail('Legacy manifest exceeds the permitted size.');
  const unique=[...new Map(manifest.songs.map(s=>[s.id,s])).values()];
  const allowed=new Set(['setlist.json',...unique.map(s=>s.file)]);
  if(Object.keys(zip.files).some(name=>!allowed.has(name)))fail('Unexpected archive entry.');
