@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppIcon from './AppIcon.vue';
+import LibraryStatus from './LibraryStatus.vue';
 import {computed,onMounted,ref,watch} from 'vue';
 import {importOfflineSetlist,saveOfflineSetlist,listOfflineSetlists,readOfflineSetlist,removeOfflineSetlist,type OfflineSetlist,type OfflineSetlistSummary} from './offlineSetlists';
 const props=defineProps<{disabled?:boolean;revision?:number}>();
@@ -34,9 +36,9 @@ function remove(set:OfflineSetlistSummary){if(window.confirm('Remove this offlin
   <p>Each new Practice or Perform run starts from the saved archive and creates editable copies in My songs as needed. Edits do not change the archive.</p>
   <p>Open Tango Arranger while connected before going offline. When Home says “Ready for offline launch”, you can reopen the app and use setlists saved on this device. If you need sound, try playback while connected first; sample libraries are not downloaded by offline setup.</p>
   <input ref="picker" hidden type="file" accept=".zip,application/zip" @change="importFile"/>
-  <button type="button" class="secondary" :disabled="busy||disabled" @click="picker?.click()">Import setlist archive</button>
+  <button type="button" class="secondary" :disabled="busy||disabled" @click="picker?.click()"><AppIcon name="archive"/> Import setlist archive</button>
   <div v-for="set in sets" :key="set.id" class="home-song-row">
-   <div><strong>{{set.manifest.name}}</strong><small>Revision {{set.manifest.revision}} · {{set.manifest.songs.length}} songs · {{new Date(set.importedAt).toLocaleDateString()}}</small><small v-if="(savedCopiesByRevision.get(versionKey(set))??0)>1">Different saved copy · {{set.id.slice(0,12)}}</small></div>
+   <div><strong>{{set.manifest.name}}</strong><small><LibraryStatus state="offline" label="Saved on this device"/></small><small>Revision {{set.manifest.revision}} · {{set.manifest.songs.length}} songs · {{new Date(set.importedAt).toLocaleDateString()}}</small><small v-if="(savedCopiesByRevision.get(versionKey(set))??0)>1"><LibraryStatus state="different" :label="'Different saved copy · '+set.id.slice(0,12)"/></small></div>
    <div class="home-actions">
     <button type="button" class="secondary" :disabled="busy||disabled" @click="open(set.id,'practice')">Practice setlist</button>
     <button type="button" class="secondary" :disabled="busy||disabled" @click="open(set.id,'perform')">Perform setlist</button>

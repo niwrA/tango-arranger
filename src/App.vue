@@ -10,6 +10,7 @@ import {assignCapturedPedal,capturedPedalSpans,type MidiPedalTransition} from '.
 import {shallowReactive,computed,ref,shallowRef,watch,onMounted,onBeforeUnmount,nextTick,defineAsyncComponent} from 'vue';
 import {applyOrchestrationRangeSettings,orchestrationMeasureRange,readOrchestrationRangeSettings,setOrchestrationRangeProtection,type RangeSettingField} from './orchestrationRangeSettings';
 import AppIcon from './AppIcon.vue';
+import LibraryStatus from './LibraryStatus.vue';
 import {useDisplayFeatures} from './displayFeatures';
 import NoteActionFields from './components/NoteActionFields.vue';
 import {isNoteFieldAction,noteFieldActionRequiresSingle,defaultNoteActionParameters} from './noteActionFields';
@@ -8782,17 +8783,17 @@ async function homePractise(inst:Instrument){
     <div class="library-song-collection" :class="'layout-'+libraryLayout" role="group" aria-label="Saved songs">
      <button v-for="song in visibleLocalSongs" :key="song.id" type="button" class="library-song-choice" :aria-pressed="selectedLibrarySong?.id===song.id" :disabled="homeBusy" @click="librarySelectedSongId=song.id">
       <span class="library-song-icon" aria-hidden="true"><AppIcon name="music"/></span>
-      <span class="library-song-copy"><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures<span v-if="song.id===localSongId"> · Current song</span></small><small v-if="song.updatedAt">Edited {{new Date(song.updatedAt).toLocaleDateString()}} {{new Date(song.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}}</small></span>
+      <span class="library-song-copy"><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures<span v-if="song.id===localSongId"> · Current song</span></small><small v-if="song.updatedAt">Edited {{new Date(song.updatedAt).toLocaleDateString()}} {{new Date(song.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}}</small><LibraryStatus state="local" label="On this device"/></span>
      </button>
     </div>
     <aside v-if="visibleSelectedLibrarySong" class="library-song-detail" aria-label="Selected song actions">
-     <div class="library-detail-heading"><small>ON THIS DEVICE</small><h3>Selected: {{visibleSelectedLibrarySong.title||'Untitled tango'}}</h3><p>{{visibleSelectedLibrarySong.measures}} measures · Local project<span v-if="visibleSelectedLibrarySong.id===localSongId"> · Current song</span></p></div>
+     <div class="library-detail-heading"><LibraryStatus state="local" label="On this device"/><h3>Selected: {{visibleSelectedLibrarySong.title||'Untitled tango'}}</h3><p>{{visibleSelectedLibrarySong.measures}} measures · Local project<span v-if="visibleSelectedLibrarySong.id===localSongId"> · Current song</span></p></div>
      <div class="library-detail-group"><h4>Open song</h4><div class="home-actions">
       <button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" :class="activity==='arrange'?'primary':'secondary'" :disabled="homeBusy" :aria-label="activity+' '+visibleSelectedLibrarySong.title" @click="homeChooseSong(visibleSelectedLibrarySong.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button>
      </div></div>
      <div v-if="cloudSignedIn" class="library-detail-group"><h4>Cloud and band</h4><div class="home-actions">
-      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Save '+visibleSelectedLibrarySong.title+' to cloud'" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id)">Save to cloud</button>
-      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Share '+visibleSelectedLibrarySong.title+' with band'" title="Save a private copy, then choose the band and confirm publication" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id,true)">Share with band</button>
+      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Save '+visibleSelectedLibrarySong.title+' to cloud'" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id)"><AppIcon name="cloud"/> Save to cloud</button>
+      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Share '+visibleSelectedLibrarySong.title+' with band'" title="Save a private copy, then choose the band and confirm publication" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id,true)"><AppIcon name="upload"/> Share with band</button>
      </div><p class="hint">Sharing prepares an independent copy. Choose the band and confirm publication separately.</p></div>
     </aside>
     <aside v-else class="library-song-detail"><h3>Choose a song</h3><p>The selected song is outside your search results. Select a visible song or clear the search.</p></aside>

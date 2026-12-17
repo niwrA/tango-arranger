@@ -313,6 +313,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await offline.getByText(/Revision 1 · 1 songs/).waitFor();
  await enterSetlists();
  await workspace.getByText('Offline copy differs from cloud revision 1',{exact:true}).waitFor();
+ assert.equal(await workspace.locator('.library-status[data-state=different] svg').count(),1,'A differing offline copy is not marked confirmed');
  await enterOffline();
  page.once('dialog',dialog=>dialog.accept());
  await offline.getByRole('button',{name:'Remove archive',exact:true}).click();
@@ -322,6 +323,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await workspace.getByRole('button',{name:'Make available offline'}).click();
  await workspace.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
  await workspace.getByText('Saved offline · revision 1',{exact:true}).waitFor();
+ assert.equal(await workspace.locator('.library-status[data-state=offline] svg').count(),1,'Exact verified offline revision has a distinct icon');
  await enterOffline();
  await offline.getByText('Rehearsal',{exact:true}).waitFor();
  assert.equal(await offline.getByText(/Revision 1 · 2 songs/).count(),1);
@@ -365,6 +367,38 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await workspace.locator('.programme-entry').nth(2).getByRole('button',{name:'Move song 3 down',exact:true}).click();
  await workspace.locator('.programme-entry').nth(3).getByLabel('Title',{exact:true}).waitFor();
 
+ // Occurrence editing: expose the linked score controls and keep musical metadata in the running order.
+ const linkedEntry=workspace.locator('.programme-entry').first();
+ await linkedEntry.getByText('Arrangement linked',{exact:true}).waitFor();
+ assert.equal(await linkedEntry.locator('.library-status[data-state=cloud] svg').count(),1);
+ await linkedEntry.locator('summary').click();
+ await linkedEntry.getByLabel('Rhythm',{exact:true}).selectOption('tango');
+ await linkedEntry.getByLabel('BPM',{exact:true}).fill('120');
+ await linkedEntry.getByText('tango · 120 BPM',{exact:true}).waitFor();
+ await linkedEntry.getByLabel('Rhythm',{exact:true}).selectOption({label:'Not specified'});
+ await linkedEntry.getByLabel('BPM',{exact:true}).fill('');
+ await linkedEntry.locator('summary').click();
+ await piece.getByText('vals · 180 BPM · 2 measure(s) count-in · Lead: Piano · 0.5 upbeat beats',{exact:true}).waitFor();
+ await piece.getByText('2 musical references',{exact:true}).waitFor();
+ assert.equal(await piece.locator('.library-status[data-state=reference] svg').count(),1);
+ const beforeOccurrenceEdits=bandCalls.length;
+ await piece.getByRole('button',{name:'Duplicate entry 2',exact:true}).click();
+ const duplicate=workspace.locator('.programme-entry').nth(2);
+ assert.equal(await duplicate.getByLabel('Title',{exact:true}).inputValue(),'Reference vals');
+ assert.equal(await duplicate.getByLabel('Upbeat (beats)').inputValue(),'0.5');
+ assert.equal(await duplicate.getByLabel('Reference URL').nth(1).inputValue(),'https://open.spotify.com/track/example');
+ await duplicate.getByLabel('Reference label').first().fill('Duplicate-specific recording');
+ assert.equal(await piece.getByLabel('Reference label').first().inputValue(),'Original recording','Duplicate references must be independent');
+ await duplicate.getByRole('button',{name:'Remove entry 3',exact:true}).click();
+ const insertion=workspace.getByLabel('Add entries at');
+ await insertion.selectOption({label:'After 1. '+title});
+ await workspace.getByRole('button',{name:'Add announcement',exact:true}).click();
+ await workspace.locator('.programme-entry').nth(1).getByLabel('Title',{exact:true}).fill('Inserted announcement');
+ await workspace.locator('.programme-entry').nth(1).getByRole('button',{name:'Remove entry 2',exact:true}).click();
+ assert.equal(await insertion.inputValue(),'','Removing the insertion anchor restores append mode');
+ assert.equal(await workspace.locator('.programme-entry').count(),4);
+ assert.equal(await piece.getByLabel('Title',{exact:true}).inputValue(),'Reference vals');
+ assert.equal(bandCalls.length,beforeOccurrenceEdits,'Occurrence changes remain local until explicit save');
  // Dirty programme content must survive cancelling a replacement.
  await programmeChoice('Rehearsal').click();
  const legacySet=selectedProgramme;
