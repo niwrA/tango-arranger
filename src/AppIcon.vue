@@ -1,6 +1,15 @@
 <script setup lang="ts">
-const props=defineProps<{name:'plus'|'save'|'upload'|'file-down'|'archive'|'settings'|'ellipsis'|'play'|'play-from-start'|'square'|'x'|'music'|'pencil'|'layers'|'list-check'|'refresh-cw'|'copy'|'trash'|'info'|'chevron-down'|'folder-open'|'volume-2'|'sliders-horizontal'|'circle-help'|'presentation'|'arrow-left'|'maximize'|'minimize'|'headphones'|'volume-x'|'metronome'|'count-in'|'repeat'|'record'|'file-plus-2'|'arrow-left-right'|'clipboard-copy'|'clipboard-paste'|'mouse-pointer-2'|'move'|'alert-circle'|'check-circle'|'check'|'graduation-cap'|'staff'|'fingerboard'|'lyrics'|'split-view'|'tuning-fork'|'home'|'undo'|'redo'|'bellows-open'|'bellows-close'|'bellows-natural'|'bellows-short'|'bellows-knee'|'bellows-arrastre'|'bellows-shake'}>();
+const props=defineProps<{name:'plus'|'save'|'upload'|'file-down'|'archive'|'settings'|'ellipsis'|'play'|'play-from-start'|'square'|'x'|'music'|'pencil'|'layers'|'list-check'|'refresh-cw'|'copy'|'trash'|'info'|'chevron-down'|'folder-open'|'volume-2'|'sliders-horizontal'|'circle-help'|'presentation'|'arrow-left'|'maximize'|'minimize'|'headphones'|'volume-x'|'metronome'|'count-in'|'repeat'|'record'|'file-plus-2'|'arrow-left-right'|'clipboard-copy'|'clipboard-paste'|'mouse-pointer-2'|'move'|'alert-circle'|'check-circle'|'check'|'graduation-cap'|'staff'|'fingerboard'|'lyrics'|'split-view'|'tuning-fork'|'home'|'undo'|'redo'|'bellows-open'|'bellows-close'|'bellows-natural'|'bellows-short'|'bellows-knee'|'bellows-arrastre'|'bellows-shake'|'cloud'|'cloud-check'|'cloud-off'|'device'|'link'|'clock'|'arrow-up'|'arrow-down'|'pause'}>();
 const paths:Record<typeof props.name,string>={
+  cloud:'M6 17a5 5 0 1 1 1.1-9.9A7 7 0 0 1 20 10a3.5 3.5 0 0 1 0 7H6Z',
+  'cloud-check':'M5 17a5 5 0 1 1 2-9.5A7 7 0 0 1 20 10a3.5 3.5 0 0 1 0 7 M9 15l3 3 6-6',
+  'cloud-off':'M3 3l18 18 M6 17a5 5 0 0 1-2-9.6 M9 5.2A7 7 0 0 1 20 10a3.5 3.5 0 0 1 1.3 6.7 M6 17h8',
+  device:'M4 3h16v13H4z M2 20h20 M10 16v4 M14 16v4',
+  link:'M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7 7l2-2',
+  clock:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 6v6l4 2',
+  'arrow-up':'M12 19V5 M5 12l7-7 7 7',
+  'arrow-down':'M12 5v14 M5 12l7 7 7-7',
+  pause:'M9 5v14 M15 5v14',
   'bellows-open':'M9 12H3 M7 8l-4 4 4 4 M15 12h6 M17 8l4 4-4 4 M10 5v14 M14 5v14',
   'bellows-close':'M3 12h6 M5 8l4 4-4 4 M21 12h-6 M19 8l-4 4 4 4 M11 5v14 M13 5v14',
   'bellows-natural':'M4 14c3 0 3-4 6-4h10',
