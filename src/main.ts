@@ -1,3 +1,4 @@
+import {startOfflineLaunch} from './offlineLaunch';
 import {captureCloudLogin,restoreCloudLogin} from './cloudAccount';
 import { createApp } from 'vue';
 import App from './App.vue';
@@ -6,3 +7,4 @@ captureCloudLogin();
 void restoreCloudLogin();
 window.addEventListener('online',restoreCloudLogin);
 createApp(App).mount('#app');
+startOfflineLaunch();

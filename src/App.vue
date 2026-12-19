@@ -10,6 +10,7 @@ import {assignCapturedPedal,capturedPedalSpans,type MidiPedalTransition} from '.
 import {shallowReactive,computed,ref,shallowRef,watch,onMounted,onBeforeUnmount,nextTick,defineAsyncComponent} from 'vue';
 import {applyOrchestrationRangeSettings,orchestrationMeasureRange,readOrchestrationRangeSettings,setOrchestrationRangeProtection,type RangeSettingField} from './orchestrationRangeSettings';
 import AppIcon from './AppIcon.vue';
+import LibraryStatus from './LibraryStatus.vue';
 import {useDisplayFeatures} from './displayFeatures';
 import NoteActionFields from './components/NoteActionFields.vue';
 import {isNoteFieldAction,noteFieldActionRequiresSingle,defaultNoteActionParameters} from './noteActionFields';
@@ -86,8 +87,10 @@ import SectionRangePicker from './SectionRangePicker.vue';
 import BackendStatusDot from './BackendStatusDot.vue';
 import CloudAccountPanel from './CloudAccountPanel.vue';
 import {cloudAccount} from './cloudAccount';
+import {offlineLaunch} from './offlineLaunch';
 import OfflineSetlistPanel from './OfflineSetlistPanel.vue';
-import {decodeOfflineProject,type OfflineSetlist} from './offlineSetlists';
+import {decodeOfflineProject,offlineRunningOrder,type OfflineSetlist} from './offlineSetlists';
+import OfflineProgrammeCue from './OfflineProgrammeCue.vue';
 import MusicXmlMergeReview from './MusicXmlMergeReview.vue';
 import EnsembleImportReview from './EnsembleImportReview.vue';
 import CompleteScoreImportReview from './CompleteScoreImportReview.vue';
@@ -165,14 +168,15 @@ import {previewLeadSheetImport,projectFromLeadSheet,arrangeImportedSections,type
 const localSongId=ref('');
 const homeOpen=ref(true);
 const homeSection=ref<'home'|'library'|'account'>('home');
-const libraryTab=ref<'songs'|'bands'|'offline'>('songs');
+const libraryTab=ref<'songs'|'bands'|'setlists'|'offline'>('songs');
 const librarySearch=ref('');
 const librarySort=ref<LibrarySort>('recent');
 const libraryLayout=ref<'list'|'cards'>('list');
+const librarySelectedSongId=ref('');
 const publishSourceId=ref('');
 const cloudSignedIn=cloudAccount.expiresAt;
 const cloudBusy=cloudAccount.busy;
-const libraryCloudView=computed(()=>homeSection.value!=='library'?'account':libraryTab.value==='bands'?'bands':'songs');
+const libraryCloudView=computed(()=>homeSection.value!=='library'?'account':libraryTab.value==='bands'||libraryTab.value==='setlists'?libraryTab.value:'songs');
 watch(cloudAccount.sessionGeneration,()=>{publishSourceId.value='';});
 const libraryLoading=ref(true);
 const homeBusy=ref(false);
@@ -182,6 +186,10 @@ let practicePickerTrigger:HTMLElement|null=null;
 const homeError=ref('');
 const localSongs=ref<LocalSongSummary[]>([]);
 const visibleLocalSongs=computed(()=>homeSection.value==='library'?selectLocalLibrarySongs(localSongs.value,librarySearch.value,librarySort.value):localSongs.value);
+// Selection is independent of sorting, filtering, and the active Library tab.
+const selectedLibrarySong=computed(()=>localSongs.value.find(song=>song.id===librarySelectedSongId.value)
+ ?? localSongs.value.find(song=>song.id===localSongId.value) ?? localSongs.value[0]);
+const visibleSelectedLibrarySong=computed(()=>visibleLocalSongs.value.find(song=>song.id===selectedLibrarySong.value?.id));
 const libraryReady=ref(false);
 const saveStatus=ref('Opening local song library…');
 let editVersion=0;
@@ -8348,35 +8356,53 @@ const activeSetlist=shallowRef<OfflineSetlist|null>(null);
 const offlineLibraryRevision=ref(0);
 const setlistIndex=ref(0),setlistCopies=new Map<string,string>();
 const setlistOpening=ref(false);
+const setlistInterlude=ref(false);
+const setlistActivity=ref<'practice'|'perform'>('perform');
+const setlistPreferred=ref<Instrument>();
+const setlistRows=computed(()=>activeSetlist.value?offlineRunningOrder(activeSetlist.value.manifest):[]);
+const setlistCurrent=computed(()=>setlistRows.value[setlistIndex.value]);
+const setlistNext=computed(()=>setlistRows.value[setlistIndex.value+1]);
 // InstrumentLearnView is inside a v-for; only the focused part is mounted.
 const setlistPracticeViews=ref<InstanceType<typeof InstrumentLearnView>[]>([]);
 const setlistRecordingActive=computed(()=>setlistPracticeViews.value.some(view=>view.navigationRecording));
 const setlistVisible=computed(()=>!!activeSetlist.value&&!homeOpen.value&&performanceMode.value&&
- setlistCopies.get(activeSetlist.value.manifest.songs[setlistIndex.value]?.id)===localSongId.value);
+ !!setlistCurrent.value?.publicationId&&setlistCopies.get(setlistCurrent.value?.publicationId??'')===localSongId.value);
 async function openOfflineSetlistSong(index:number,activity:'practice'|'perform',preferred?:Instrument){
  const set=activeSetlist.value;
- if(!set||index<0||index>=set.manifest.songs.length||homeBusy.value||!libraryReady.value)return;
+ if(!set||index<0||index>=setlistRows.value.length||homeBusy.value||!libraryReady.value)return;
  // Check before stopping playback, changing a local copy or unmounting Practice.
  if(setlistRecordingActive.value||setlistPracticeViews.value.some(view=>!view.confirmNavigation()))return;
- const song=set.manifest.songs[index];
+ const row=setlistRows.value[index];
+ if(!row)return;
+ const publicationId=row.publicationId;
  homeBusy.value=true;setlistOpening.value=true;homeError.value='';
  try{
   rememberActivity();stopPlayback();await flushAutosave();
-  let copyId=setlistCopies.get(song.id);
+  setlistActivity.value=activity;
+  if(preferred)setlistPreferred.value=preferred;
+  if(publicationId===null){
+   // Non-scored entries are real stops, with no fabricated local score or transport.
+   closeDirectPracticePicker(false);closePerformanceInstrument();performanceMode.value=false;performanceStageCompact.value=false;
+   setlistIndex.value=index;setlistInterlude.value=true;
+   homeOpen.value=true;homePracticePick.value=false;newSongOpen.value=false;
+   await nextTick();document.querySelector<HTMLElement>('#offline-programme-stop')?.focus();
+   return;
+  }
+  let copyId=setlistCopies.get(publicationId);
   if(copyId){
    const existing=await readLocalSong(copyId);
-   if(!existing){setlistCopies.delete(song.id);copyId=undefined;}
+   if(!existing){setlistCopies.delete(publicationId);copyId=undefined;}
    else if(localSongId.value!==copyId){localSongId.value=copyId;rememberOpenedSongId(copyId);selectProjectInEditor(existing);}
   }
   if(!copyId){
-   const bytes=set.snapshots[song.id];
+   const bytes=set.snapshots[publicationId];
    if(!bytes)throw Error('Missing local published snapshot.');
    const imported=await decodeOfflineProject(bytes);
    await adoptLocalSong(imported);
-   setlistCopies.set(song.id,localSongId.value);
+   setlistCopies.set(publicationId,localSongId.value);
   }
   closePerformanceInstrument();performanceMode.value=false;await nextTick();
-  setlistIndex.value=index;
+  setlistIndex.value=index;setlistInterlude.value=false;
   selectedBar.value=0;performanceBeat.value=0;
   homeOpen.value=false;homePracticePick.value=false;
   if(activity==='perform'){
@@ -8390,20 +8416,25 @@ async function openOfflineSetlistSong(index:number,activity:'practice'|'perform'
 }
 function startOfflineSetlist(set:OfflineSetlist,activity:'practice'|'perform'){
  if(homeBusy.value||!libraryReady.value)return;
- activeSetlist.value=set;setlistCopies.clear();setlistIndex.value=0;
+ activeSetlist.value=set;setlistCopies.clear();setlistIndex.value=0;setlistInterlude.value=false;setlistActivity.value=activity;setlistPreferred.value=undefined;
  void openOfflineSetlistSong(0,activity);
 }
 function stepOfflineSetlist(delta:number){
- if(!setlistVisible.value)return;
- const activity=currentActivity.value==='practice'?'practice':'perform';
- void openOfflineSetlistSong(setlistIndex.value+delta,activity,activity==='practice'?(performanceExpandedInstrument.value||undefined):undefined);
+ if(!setlistVisible.value&&!setlistInterlude.value)return;
+ const activity=setlistInterlude.value?setlistActivity.value:currentActivity.value==='practice'?'practice':'perform';
+ const preferred=activity==='practice'?(performanceExpandedInstrument.value||setlistPreferred.value):undefined;
+ void openOfflineSetlistSong(setlistIndex.value+delta,activity,preferred);
 }
-function endOfflineSetlist(){activeSetlist.value=null;setlistCopies.clear();}
+function endOfflineSetlist(){
+ if(setlistInterlude.value){homeSection.value='library';libraryTab.value='offline';homeOpen.value=true;homePracticePick.value=false;}
+ setlistInterlude.value=false;activeSetlist.value=null;setlistCopies.clear();setlistPreferred.value=undefined;
+}
 watch(localSongId,id=>{
- if(!setlistOpening.value&&activeSetlist.value&&setlistCopies.get(activeSetlist.value.manifest.songs[setlistIndex.value]?.id)!==id)endOfflineSetlist();
+ if(!setlistOpening.value&&activeSetlist.value&&setlistCopies.get(setlistCurrent.value?.publicationId??'')!==id)endOfflineSetlist();
 });
 function showHome(section:'home'|'library'|'account'='home'){
  if(homeBusy.value||setlistRecordingActive.value||setlistPracticeViews.value.some(view=>!view.confirmNavigation()))return;
+ if(setlistInterlude.value)endOfflineSetlist();
  homeSection.value=section;
  rememberActivity();
  closeDirectPracticePicker(false);
@@ -8420,7 +8451,7 @@ function showHome(section:'home'|'library'|'account'='home'){
  // Finish any pending edit without waiting for the normal autosave debounce.
  if(localSongId.value)void flushAutosave().catch(error=>{homeError.value='Could not save the current song: '+String(error);});
 }
-function openLibrary(tab:'songs'|'bands'|'offline'='songs'){
+function openLibrary(tab:'songs'|'bands'|'setlists'|'offline'='songs'){
  if(!homeOpen.value){showHome('library');if(!homeOpen.value)return;}
  else {homeSection.value='library';homePracticePick.value=false;}
  libraryTab.value=tab;
@@ -8495,10 +8526,12 @@ async function homePractise(inst:Instrument){
   <button class="brand brand-link" type="button" :disabled="homeBusy||libraryLoading" @click="showHome()" aria-label="Tango Arranger home" title="Home"><span class="logo" aria-hidden="true">𝄞</span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span><span class="brand-label"><strong>Tango Arranger</strong><small :title="runningAppBuild||'Commit unavailable'">{{appDisplayBuild}}<BackendStatusDot/></small></span></button>
   <template v-if="!homeOpen && !libraryLoading && localSongId">
   <div v-if="setlistVisible&&activeSetlist&&!performanceExpandedInstrument" class="offline-setlist-navigation" role="group" aria-label="Offline setlist navigation">
-   <span :title="activeSetlist.manifest.name">{{activeSetlist.manifest.name}} · {{setlistIndex+1}}/{{activeSetlist.manifest.songs.length}}</span>
+   <span :title="activeSetlist.manifest.name">{{activeSetlist.manifest.name}} · {{setlistIndex+1}}/{{setlistRows.length}}</span>
    <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex===0" @click="stepOfflineSetlist(-1)" aria-label="Previous setlist song">←</button>
-   <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex>=activeSetlist.manifest.songs.length-1" @click="stepOfflineSetlist(1)" aria-label="Next setlist song">→</button>
+   <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex>=setlistRows.length-1" @click="stepOfflineSetlist(1)" aria-label="Next setlist song">→</button>
    <button type="button" class="secondary" :disabled="homeBusy" @click="endOfflineSetlist" aria-label="Exit setlist">×</button>
+   <OfflineProgrammeCue v-if="setlistCurrent?.entry" :entry="setlistCurrent.entry" compact/>
+   <small v-if="setlistCurrent?.entry&&setlistNext" class="offline-next-entry">Next: {{setlistNext.title}}</small>
   </div>
   
   <div v-if="performanceMode" class="performance-topbar-song-title" :title="project.title||'Untitled tango'"><span>{{performanceShortTitle}}</span><small class="title-build" :title="runningAppBuild||'Commit unavailable'" :aria-label="'Build commit '+appDisplayBuild">{{appDisplayBuild}}</small></div>
@@ -8744,8 +8777,21 @@ async function homePractise(inst:Instrument){
   </div>
  </Teleport>
  <section v-if="libraryLoading" class="editor" role="status">Opening song library…</section>
+ <section v-else-if="setlistInterlude&&activeSetlist&&setlistCurrent?.entry" class="editor offline-programme-stop" aria-labelledby="offline-programme-stop">
+  <div class="programme-stop-heading"><div><LibraryStatus state="offline" label="Offline programme"/><h1 id="offline-programme-stop" tabindex="-1">{{activeSetlist.manifest.name}}</h1><p>{{setlistActivity==='practice'?'Practice':'Perform'}} · {{setlistIndex+1}} / {{setlistRows.length}}</p></div><button type="button" class="secondary" :disabled="homeBusy" @click="endOfflineSetlist"><AppIcon name="x"/> Exit setlist</button></div>
+  <OfflineProgrammeCue :entry="setlistCurrent.entry"/>
+  <p v-if="homeError" role="alert">{{homeError}}</p>
+  <div class="programme-stop-next" v-if="setlistNext"><small>Next</small><strong>{{setlistNext.title}}</strong></div>
+  <div class="home-actions programme-stop-actions" role="group" aria-label="Offline setlist navigation">
+   <button type="button" class="secondary" :disabled="homeBusy||setlistIndex===0" @click="stepOfflineSetlist(-1)" aria-label="Previous setlist song"><AppIcon name="arrow-left"/> Previous</button>
+   <button v-if="setlistNext" type="button" class="primary" :disabled="homeBusy" @click="stepOfflineSetlist(1)" aria-label="Next setlist song">Next entry <AppIcon name="arrow-left-right"/></button>
+   <button v-else type="button" class="primary" :disabled="homeBusy" @click="endOfflineSetlist">Finish programme <AppIcon name="check"/></button>
+  </div>
+ </section>
  <section v-else-if="homeOpen&&!newSongOpen" class="home-workspace" :class="{'music-library-workspace':homeSection==='library'}" aria-labelledby="home-title">
-  <div class="home-intro"><div><h1 id="home-title" tabindex="-1">Your tango workspace</h1><p>Arrange, practise and perform.</p></div><div class="home-intro-actions"><button v-if="canInstall" type="button" class="secondary" @click="installApp">Install Tango Arranger</button><details class="home-display-settings" @keydown.esc.stop="closeHomeDisplaySettings"><summary aria-label="Display preferences" title="Display preferences"><AppIcon name="settings"/><span>Settings</span></summary><div class="home-settings-popover"><strong>Display preferences</strong><p v-if="!wakeSupported">Screen wake lock is unavailable in this browser or connection. Your device's display timeout still applies.</p><div v-else><p><label><input type="checkbox" v-model="keepPracticeAwake"/> Keep screen awake during practice</label></p><p><label><input type="checkbox" v-model="keepPerformanceAwake"/> Keep screen awake during performance</label></p><p><label><input type="checkbox" v-model="keepEditingAwake"/> Keep screen awake while arranging</label></p></div><small class="hint">Preferences are saved on this device. Battery saving may override screen wake lock. Fullscreen is available from the practice and performance toolbars.</small></div></details></div></div>
+  <div class="home-intro"><div><h1 id="home-title" tabindex="-1">Your tango workspace</h1><p>Arrange, practise and perform.</p><p v-if="offlineLaunch!=='unsupported'" role="status" class="offline-launch-status">
+   {{offlineLaunch==='ready'?'Ready for offline launch':offlineLaunch==='preparing'?'Preparing offline launch…':'Offline launch not ready. Reopen while connected.'}}
+  </p></div><div class="home-intro-actions"><button v-if="canInstall" type="button" class="secondary" @click="installApp">Install Tango Arranger</button><details class="home-display-settings" @keydown.esc.stop="closeHomeDisplaySettings"><summary aria-label="Display preferences" title="Display preferences"><AppIcon name="settings"/><span>Settings</span></summary><div class="home-settings-popover"><strong>Display preferences</strong><p v-if="!wakeSupported">Screen wake lock is unavailable in this browser or connection. Your device's display timeout still applies.</p><div v-else><p><label><input type="checkbox" v-model="keepPracticeAwake"/> Keep screen awake during practice</label></p><p><label><input type="checkbox" v-model="keepPerformanceAwake"/> Keep screen awake during performance</label></p><p><label><input type="checkbox" v-model="keepEditingAwake"/> Keep screen awake while arranging</label></p></div><small class="hint">Preferences are saved on this device. Battery saving may override screen wake lock. Fullscreen is available from the practice and performance toolbars.</small></div></details></div></div>
   
 
   <p v-if="!libraryReady" role="alert">{{saveStatus}}. Portable project backups are recommended.</p>
@@ -8767,11 +8813,31 @@ async function homePractise(inst:Instrument){
    <section v-if="homeSection==='library'" class="library-heading">
     <div class="library-hero"><div><small class="library-eyebrow">YOUR COLLECTION</small><h2>Music library</h2><p>From the first score to the next concert.</p></div><div class="library-hero-stat"><strong>{{localSongs.length}}</strong><span>Saved on this device</span></div></div>
     <nav class="home-main-tabs library-tabs" aria-label="Library views">
-     <button v-for="tab in (['songs','bands','offline'] as const)" :key="tab" type="button" class="secondary" :aria-pressed="libraryTab===tab" @click="openLibrary(tab)">{{tab==='songs'?'My songs':tab==='bands'?'Bands & setlists':'Offline setlists'}}</button>
+     <button v-for="tab in (['songs','bands','setlists','offline'] as const)" :key="tab" type="button" class="secondary" :aria-pressed="libraryTab===tab" @click="openLibrary(tab)">{{tab==='songs'?'My songs':tab==='bands'?'Bands':tab==='setlists'?'Setlists':'Offline setlists'}}</button>
     </nav>
    </section>
-   <section v-show="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">{{homeSection==='library'?'Songs on this device':'Your songs'}}</h2><div v-if="homeSection==='library'" class="home-actions library-add-actions"><button type="button" class="primary" :disabled="homeBusy" @click="startHomeSong('blank')">New song</button><button type="button" class="secondary" :disabled="homeBusy" @click="startHomeSong('score')">Import score</button><button type="button" class="secondary" :disabled="homeBusy" @click="openContextImport('project')">Open project file</button></div><div v-if="homeSection==='library'" class="library-toolbar"><label class="library-search"><span>Search music</span><input type="search" v-model="librarySearch" placeholder="Search saved song titles"/></label><label>Sort by<select v-model="librarySort"><option value="recent">Recently edited</option><option value="title">Title A–Z</option></select></label><div class="library-layout-switch" role="group" aria-label="Music layout"><button type="button" class="secondary" :aria-pressed="libraryLayout==='list'" @click="libraryLayout='list'">List</button><button type="button" class="secondary" :aria-pressed="libraryLayout==='cards'" @click="libraryLayout='cards'">Cards</button></div></div><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><p v-else-if="!visibleLocalSongs.length" role="status">No songs match your search. <button type="button" class="secondary" @click="librarySearch=''">Clear search</button></p><div :class="homeSection==='library'?['library-song-collection','layout-'+libraryLayout]:undefined"><div v-for="song in visibleLocalSongs" :key="song.id" class="home-song-row"><div class="library-song-identity"><span v-if="homeSection==='library'" class="library-song-icon" aria-hidden="true"><AppIcon name="music"/></span><div><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures</small><small v-if="homeSection==='library'">On this device<span v-if="song.id===localSongId"> · Current song</span></small></div></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button><button v-if="homeSection==='library'&&cloudSignedIn" type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Save '+song.title+' to cloud'" @click="saveLocalCloudCopy(song.id)">Save to cloud</button><button v-if="homeSection==='library'&&cloudSignedIn" type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Share '+song.title+' with band'" title="Save a private copy, then choose the band and confirm publication" @click="saveLocalCloudCopy(song.id,true)">Share with band</button></div></div></div></section>
-   <CloudAccountPanel v-show="homeSection==='account'||(homeSection==='library'&&libraryTab!=='offline')" :view="libraryCloudView" :current-project="localSongId ? project : undefined" :open-copy="openVerifiedCloudCopy" :publish-source-id="publishSourceId" @publish-song="publishCloudSong" @publish-source-consumed="publishSourceId=''" @offline-saved="offlineLibraryRevision++"/>
+   <section v-show="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">{{homeSection==='library'?'Songs on this device':'Your songs'}}</h2><div v-if="homeSection==='library'" class="home-actions library-add-actions"><button type="button" class="primary" :disabled="homeBusy" @click="startHomeSong('blank')">New song</button><button type="button" class="secondary" :disabled="homeBusy" @click="startHomeSong('score')">Import score</button><button type="button" class="secondary" :disabled="homeBusy" @click="openContextImport('project')">Open project file</button></div><div v-if="homeSection==='library'" class="library-toolbar"><label class="library-search"><span>Search music</span><input type="search" v-model="librarySearch" placeholder="Search saved song titles"/></label><label>Sort by<select v-model="librarySort"><option value="recent">Recently edited</option><option value="title">Title A–Z</option></select></label><div class="library-layout-switch" role="group" aria-label="Music layout"><button type="button" class="secondary" :aria-pressed="libraryLayout==='list'" @click="libraryLayout='list'">List</button><button type="button" class="secondary" :aria-pressed="libraryLayout==='cards'" @click="libraryLayout='cards'">Cards</button></div></div><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><p v-else-if="!visibleLocalSongs.length" role="status">No songs match your search. <button type="button" class="secondary" @click="librarySearch=''">Clear search</button></p><div v-if="homeSection==='library'&&visibleLocalSongs.length" class="library-collection-detail">
+    <div class="library-song-collection" :class="'layout-'+libraryLayout" role="group" aria-label="Saved songs">
+     <button v-for="song in visibleLocalSongs" :key="song.id" type="button" class="library-song-choice" :aria-pressed="selectedLibrarySong?.id===song.id" :disabled="homeBusy" @click="librarySelectedSongId=song.id">
+      <span class="library-song-icon" aria-hidden="true"><AppIcon name="music"/></span>
+      <span class="library-song-copy"><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures<span v-if="song.id===localSongId"> · Current song</span></small><small v-if="song.updatedAt">Edited {{new Date(song.updatedAt).toLocaleDateString()}} {{new Date(song.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}}</small><LibraryStatus state="local" label="On this device"/></span>
+     </button>
+    </div>
+    <aside v-if="visibleSelectedLibrarySong" class="library-song-detail" aria-label="Selected song actions">
+     <div class="library-detail-heading"><LibraryStatus state="local" label="On this device"/><h3>Selected: {{visibleSelectedLibrarySong.title||'Untitled tango'}}</h3><p>{{visibleSelectedLibrarySong.measures}} measures · Local project<span v-if="visibleSelectedLibrarySong.id===localSongId"> · Current song</span></p></div>
+     <div class="library-detail-group"><h4>Open song</h4><div class="home-actions">
+      <button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" :class="activity==='arrange'?'primary':'secondary'" :disabled="homeBusy" :aria-label="activity+' '+visibleSelectedLibrarySong.title" @click="homeChooseSong(visibleSelectedLibrarySong.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button>
+     </div></div>
+     <div v-if="cloudSignedIn" class="library-detail-group"><h4>Cloud and band</h4><div class="home-actions">
+      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Save '+visibleSelectedLibrarySong.title+' to cloud'" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id)"><AppIcon name="cloud"/> Save to cloud</button>
+      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Share '+visibleSelectedLibrarySong.title+' with band'" title="Save a private copy, then choose the band and confirm publication" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id,true)"><AppIcon name="upload"/> Share with band</button>
+     </div><p class="hint">Sharing prepares an independent copy. Choose the band and confirm publication separately.</p></div>
+    </aside>
+    <aside v-else class="library-song-detail"><h3>Choose a song</h3><p>The selected song is outside your search results. Select a visible song or clear the search.</p></aside>
+   </div>
+   <div v-else-if="homeSection==='home'"><div v-for="song in visibleLocalSongs" :key="song.id" class="home-song-row"><div><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></div></section>
+   <p v-if="homeSection==='library'&&(libraryTab==='bands'||libraryTab==='setlists')&&!cloudAccount.configured" class="editor">Band music and shared setlists are not available in this build. You can still use music and saved setlists on this device.</p>
+   <CloudAccountPanel v-show="homeSection==='account'||(homeSection==='library'&&libraryTab!=='offline')" :view="libraryCloudView" :current-project="localSongId ? project : undefined" :open-copy="openVerifiedCloudCopy" :publish-source-id="publishSourceId" @publish-song="publishCloudSong" @publish-source-consumed="publishSourceId=''" @offline-saved="offlineLibraryRevision++" @open-band-view="openLibrary($event)"/>
    <OfflineSetlistPanel v-show="homeSection==='library'&&libraryTab==='offline'" :disabled="homeBusy||!libraryReady" :revision="offlineLibraryRevision" @open="startOfflineSetlist"/>
    <section v-if="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" class="editor library-examples"><h2>Explore example songs</h2><p>Open an independent editable copy. The built-in original stays unchanged.</p><div v-for="song in homeExamples" :key="song.id" class="home-song-row"><div><strong>{{song.title}}</strong><small>{{song.description}}</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></section>
    <details v-if="homeSection==='home'" class="editor"><summary>Getting started</summary><p>Start with an example to listen to a complete arrangement. Arrange lets you edit melody, harmony, orchestration and individual notes. Practice opens instrument learning, and Perform opens the stage display. Your songs are saved in this browser; export a portable backup to move them to another device.</p></details>
@@ -8850,10 +8916,12 @@ async function homePractise(inst:Instrument){
          <div class="instrument-focus-title"><button class="focus-home-brand" type="button" @click="showHome()" aria-label="Tango Arranger home" title="Tango Arranger home"><span class="focus-brand-label">Tango Arranger <small>{{appDisplayBuild}}</small></span><span class="home-brand-icon" aria-hidden="true"><AppIcon name="home"/></span></button><small class="focus-title-line"><span>{{instrumentLearnMode?'Practice':'Instrument focus'}} · {{project.title||'Untitled tango'}}</span></small><h2>{{part.display}} <span>{{part.role}}</span></h2></div>
          <div class="instrument-focus-toolbar">
            <div v-if="setlistVisible&&activeSetlist" class="offline-setlist-navigation" role="group" aria-label="Offline setlist navigation">
-   <span :title="activeSetlist.manifest.name">{{activeSetlist.manifest.name}} · {{setlistIndex+1}}/{{activeSetlist.manifest.songs.length}}</span>
+   <span :title="activeSetlist.manifest.name">{{activeSetlist.manifest.name}} · {{setlistIndex+1}}/{{setlistRows.length}}</span>
    <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex===0" @click="stepOfflineSetlist(-1)" aria-label="Previous setlist song">←</button>
-   <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex>=activeSetlist.manifest.songs.length-1" @click="stepOfflineSetlist(1)" aria-label="Next setlist song">→</button>
+   <button type="button" class="secondary" :disabled="homeBusy||setlistRecordingActive||setlistIndex>=setlistRows.length-1" @click="stepOfflineSetlist(1)" aria-label="Next setlist song">→</button>
    <button type="button" class="secondary" :disabled="homeBusy" @click="endOfflineSetlist" aria-label="Exit setlist">×</button>
+   <OfflineProgrammeCue v-if="setlistCurrent?.entry" :entry="setlistCurrent.entry" compact/>
+   <small v-if="setlistCurrent?.entry&&setlistNext" class="offline-next-entry">Next: {{setlistNext.title}}</small>
    <small v-if="setlistRecordingActive" role="status">Finish or cancel recording to change songs.</small>
   </div>
            <div v-if="!instrumentLearnMode&&!performanceFreePlay" class="instrument-focus-mode-switch" role="group" :aria-label="part.display+' view'">
@@ -12278,4 +12346,10 @@ async function homePractise(inst:Instrument){
 
 <style scoped>
 .shell.is-home>.app-topbar{display:flex!important;align-items:center;justify-content:space-between;min-height:58px!important;padding:8px 14px!important}.shell.is-home>.app-topbar>.brand.brand-link{display:flex!important;width:auto!important;min-height:42px!important;justify-content:flex-start!important;gap:8px!important;margin:0!important}.shell.is-home>.app-topbar>.brand.brand-link .logo{display:inline-flex!important}.shell.is-home>.app-topbar>.brand.brand-link .brand-label{display:flex!important;flex-direction:column;align-items:flex-start}.shell.is-home>.app-topbar>.brand.brand-link .brand-label strong{font-size:clamp(16px,4vw,20px)!important;letter-spacing:0}.shell.is-home>.app-topbar>.brand.brand-link .brand-label small{font-size:11px!important;text-align:left!important}.shell.is-home>.app-topbar>.brand.brand-link .home-brand-icon{display:none!important}.home-workspace{max-width:1160px;margin-inline:auto;display:grid;gap:14px;padding:clamp(12px,2.4vw,24px);width:100%;box-sizing:border-box}.home-intro{align-items:center;gap:8px}.home-intro h1{font-size:clamp(22px,4vw,32px);margin:0 0 3px}.home-intro p{margin:0;color:#aabfce;font-size:14px}.home-current-song{display:flex;align-items:center;gap:12px;padding:12px 14px;background:linear-gradient(110deg,#243d4b,#1d2e39);border:1px solid #536e80;border-radius:12px;min-width:0}.home-current-song>div{display:grid;gap:3px;min-width:0}.home-current-song small{font-size:11px;color:#a9c5d6;text-transform:uppercase;letter-spacing:.07em}.home-current-song strong{font-size:clamp(15px,2.4vw,20px);line-height:1.35;overflow-wrap:anywhere}.home-current-icon,.home-activity-icon{display:flex;align-items:center;justify-content:center;flex:0 0 42px;height:42px;background:#344b59;border-radius:10px;color:#ecd0a5}.home-current-icon :deep(.app-icon),.home-activity-icon :deep(.app-icon){width:23px;height:23px}.home-main-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.home-main-tabs button{min-height:44px;display:inline-flex;align-items:center;gap:6px}.home-main-tabs button[aria-pressed=true]{border-color:#b4a07d;box-shadow:inset 0 -3px #d2b988;font-weight:700}.library-heading h2{margin:0 0 4px}.library-heading p{margin:0 0 10px}.library-tabs{margin-top:8px}.home-activities{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.home-activities .home-activity-card{display:flex;flex-direction:column;justify-content:flex-start;gap:12px;min-height:0!important;padding:14px;margin:0;background:#1a2934;border:1px solid #435866;border-radius:12px}.home-activity-heading{display:flex;align-items:center;gap:10px}.home-activity-heading h2{font-size:20px;margin:0 0 2px}.home-activity-heading p{font-size:13px;color:#b9c9d4;line-height:1.35;margin:0}.home-activity-card .home-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0}.home-activity-card .home-actions>button.primary{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;font-size:14px;padding:8px 12px}.home-activity-card .home-actions>button.secondary{min-height:40px;font-size:12px;padding:6px 9px}.home-other-song{font-size:13px;color:#a9c9df;text-decoration:none;padding:6px 2px}.home-other-song:hover{text-decoration:underline}.home-workspace :focus-visible{outline-offset:3px}.home-workspace .home-song-row{gap:8px;flex-wrap:wrap}.home-workspace .home-song-row>div:first-child{min-width:0;overflow-wrap:anywhere}.home-workspace .home-song-row .home-actions{gap:5px}.home-workspace .home-song-row .home-actions button{font-size:12px;min-height:38px;padding:6px 9px}@media(max-width:720px){.home-activities{grid-template-columns:1fr}.home-workspace{gap:10px;padding:12px}.home-activity-card .home-actions>button.primary{min-height:42px}.home-activity-heading h2{font-size:18px}.home-activity-heading p{font-size:13px}.home-activities .home-activity-card{gap:9px;padding:11px}.home-current-song{padding:10px}.home-intro-actions{margin-left:auto}.home-settings-popover{right:0;width:min(310px,calc(100vw - 32px));box-sizing:border-box}.home-intro h1{font-size:20px}.home-workspace .home-song-row{align-items:flex-start}.home-workspace .home-song-row .home-actions{width:100%}} 
+
+.offline-programme-stop{display:grid;gap:clamp(16px,4vw,28px);width:min(720px,calc(100% - 24px));margin:22px auto;padding:clamp(16px,4vw,28px);box-sizing:border-box}
+.programme-stop-heading{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}.programme-stop-heading h1{font-size:clamp(20px,4vw,28px);margin:6px 0}.programme-stop-heading p{margin:0;opacity:.8}
+.programme-stop-next{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-top:12px;display:grid;gap:4px}.programme-stop-next small{opacity:.75}
+.programme-stop-actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}.programme-stop-actions button{min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.offline-setlist-navigation:has(.offline-programme-cue){flex-wrap:wrap}
 </style>

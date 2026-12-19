@@ -1,3 +1,12 @@
+## Unreleased — Practice take continuity
+
+- Changing the exercise no longer clears your last take. Its review, playback and export retain the recorded measures and settings. Confirm before replacing an unexported take with a new recording.
+
+## [Feature] Open Tango Arranger offline (2026-12-13)
+
+- Open the app online once and wait for “Ready for offline launch” on Home. Then reopen it offline and use songs already saved on this device.
+- The readiness indicator covers the app, not instrument sample downloads or cloud actions. A partial update does not replace the last complete offline version.
+
 ## Offline setlists (2026-12-09)
 
 - Import verified setlist ZIPs directly from Home, persist pinned publications separately from local edits, and navigate ordered songs in Practice/Perform without cloud requests. A rehearsal run creates independent editable local copies; original snapshots and repeated order remain intact. Browser acceptance pending.

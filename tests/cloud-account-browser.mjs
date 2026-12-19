@@ -149,7 +149,16 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await search.fill('no matching title');
  await local.getByText('No songs match your search.',{exact:false}).waitFor();
  await search.fill('FAROL DE PAPEL');
- await local.getByRole('button',{name:'arrange '+title,exact:true}).waitFor();
+ const choice=local.getByRole('group',{name:'Saved songs'}).getByRole('button',{name:new RegExp(title,'i')});
+ await choice.click();
+ assert.equal(await choice.getAttribute('aria-pressed'),'true');
+ const detail=local.getByRole('complementary',{name:'Selected song actions'});
+ await detail.getByRole('button',{name:'arrange '+title,exact:true}).waitFor();
+ await search.fill('no matching title');
+ assert.equal(await detail.count(),0,'Filtering out the selected song must hide its commands');
+ await search.fill('FAROL DE PAPEL');
+ await detail.getByRole('button',{name:'arrange '+title,exact:true}).waitFor();
+ assert.equal(await choice.getAttribute('aria-pressed'),'true','Filtering preserves the exact selected identity');
  await local.getByRole('button',{name:'Cards',exact:true}).click();
  assert.equal(await local.locator('.library-song-collection').evaluate(el=>el.classList.contains('layout-cards')),true);
  await local.getByRole('button',{name:'List',exact:true}).click();
@@ -287,7 +296,7 @@ test('Seven-day sign-in survives reopening, retries when offline and clears afte
    if(failNextConfirmation){failNextConfirmation=false;return route.abort('internetdisconnected');}
    return json({binding:currentBinding,expiresAt});
   }
-  assert.equal(headers['x-tango-session'],binding);
+  if(headers['x-tango-session']!==currentBinding)return json({},401);
   if(url.pathname.endsWith('/logout')){
    active=false;logoutCount++;
    return route.fulfill({status:204,headers:{...cors,'set-cookie':cookie('')+'; Max-Age=0'}});
@@ -322,6 +331,11 @@ test('Seven-day sign-in survives reopening, retries when offline and clears afte
  await panel(page).getByRole('button',{name:'Sign out'}).waitFor();
  assert.equal(redeems,1,'Reopening never requests another emailed credential');
  assert.equal((await context.cookies(api)).find(c=>c.name===name)?.expires,saved.expires,'Restoring never extends the original expiry');
+ reachable=false;
+ await panel(page).getByRole('button',{name:'Sign out'}).click();
+ await panel(page).getByText(/Sign-out couldn’t be confirmed/).waitFor();
+ assert.equal(await panel(page).getByRole('button',{name:'Sign out'}).count(),1);
+ reachable=true;
  await panel(page).getByRole('button',{name:'Sign out'}).click();
  await panel(page).getByText('Signed out.',{exact:true}).waitFor();
  assert.equal((await context.cookies(api)).some(c=>c.name===name),false);
@@ -351,6 +365,22 @@ test('Seven-day sign-in survives reopening, retries when offline and clears afte
  assert.equal((await context.cookies(api)).find(c=>c.name===name)?.expires,saved.expires);
  assert.equal(await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]))
   .then(value=>[binding,secret,'01234567'].some(item=>value.includes(item))),false);
+ // A different tab has installed a session for another account. The old
+ // page must not revoke it or silently acquire its permissions on reconnect.
+ currentBinding='D'.repeat(64);
+ const staleReads=accountReads;
+ await panel(page).getByRole('button',{name:'Sign out'}).click();
+ await panel(page).getByText('This session is no longer active in this app.').waitFor();
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ // Observe the asynchronous restore attempt if one was erroneously started.
+ await page.waitForTimeout(300);
+ assert.equal(await panel(page).getByRole('button',{name:'Sign out'}).count(),0);
+ assert.equal(accountReads,staleReads);
+ assert.equal(logoutCount,1);
+ currentBinding=binding;
+ await page.reload();
+ await openAccount(page);
+ await panel(page).getByRole('button',{name:'Sign out'}).waitFor();
  await panel(page).getByRole('button',{name:'Sign out'}).click();
  await panel(page).getByText('Signed out.',{exact:true}).waitFor();
  await submitCode();

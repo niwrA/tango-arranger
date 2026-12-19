@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppIcon from './AppIcon.vue';
+import LibraryStatus from './LibraryStatus.vue';
 import {ref} from 'vue';
 import CloudBandPanel from './CloudBandPanel.vue';
 import MusicCataloguePanel from './MusicCataloguePanel.vue';
@@ -6,8 +8,8 @@ import type {Project} from './music';
 import {exportProjectZip,download} from './io';
 import type {CloudComposition} from './cloudClient';
 import {cloudAccount as account} from './cloudAccount';
-const props=defineProps<{currentProject?:Project;view:'account'|'songs'|'bands';openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
-const emit=defineEmits<{offlineSaved:[];publishSong:[id:string];publishSourceConsumed:[]}>();
+const props=defineProps<{currentProject?:Project;view:'account'|'songs'|'bands'|'setlists';openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
+const emit=defineEmits<{offlineSaved:[];publishSong:[id:string];publishSourceConsumed:[];openBandView:[view:'bands'|'setlists']}>();
 const {configured,busy,pending,expiresAt,message,browserSession,restoreUnavailable,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending,confirmationPending}=account;
 function saveCurrentCopy(){
  if(!props.currentProject)return;
@@ -46,7 +48,7 @@ async function requestLink(){
 
 <template>
  <section v-if="configured" class="editor cloud-account-panel" aria-labelledby="cloud-account-title">
-  <h2 id="cloud-account-title">{{view==='account'?'Account':view==='bands'?'Band workspace':'Personal cloud library'}}</h2>
+  <h2 id="cloud-account-title">{{view==='account'?'Account':view==='bands'?'Band workspace':view==='setlists'?'Setlists':'Personal cloud library'}}</h2>
   <div v-if="pending" class="cloud-account-actions">
    <p>Confirm this sign-in link to open your private cloud library.</p>
    <button type="button" class="primary" :disabled="busy" @click="account.confirmLink()">Confirm sign-in</button>
@@ -71,22 +73,22 @@ async function requestLink(){
    <div v-show="view==='songs'">
    <MusicCataloguePanel v-if="view==='songs'" :key="sessionGeneration" :open-copy="openCopy"/>
    <p>Cloud copies are private. Local songs are never uploaded automatically.</p>
-   <button type="button" class="secondary" :disabled="busy" @click="account.refreshLibrary()">Refresh cloud library</button>
+   <button type="button" class="secondary" :disabled="busy" @click="account.refreshLibrary()"><AppIcon name="refresh-cw"/> Refresh cloud library</button>
    <div v-if="pendingCopyTitle" class="cloud-account-actions">
-    <p>Unacknowledged cloud copy: {{pendingCopyTitle}}. Retry uses the same operation and bytes.</p>
+    <p><LibraryStatus state="pending" :label="'Unacknowledged cloud copy: '+pendingCopyTitle"/>. Retry uses the same operation and bytes.</p>
     <button type="button" class="secondary" :disabled="busy" @click="retryPendingCopy()">Retry cloud copy</button>
     <button type="button" class="secondary" :disabled="busy" @click="account.discardCopy()">Discard retry</button>
    </div>
    <div v-else-if="currentProject" class="cloud-account-actions">
-    <button type="button" class="secondary" :disabled="busy" @click="saveCurrentCopy()">Save current song as cloud copy</button>
+    <button type="button" class="secondary" :disabled="busy" @click="saveCurrentCopy()"><AppIcon name="cloud"/> Save current song as cloud copy</button>
     <small>Creates a new independent copy of {{currentProject.title||'Untitled tango'}}.</small>
    </div>
    <template v-if="library!==null">
     <p v-if="!library.length">Your cloud library is empty.</p>
-    <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span class="cloud-song-identity"><strong>{{song.title}} · revision {{song.revision}}</strong><small>Private cloud copy</small></span><button type="button" class="primary" :disabled="busy" :aria-label="'Open cloud copy of '+song.title" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Publish '+song.title+' to band'" @click="emit('publishSong',song.id)">Publish to band</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
+    <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span class="cloud-song-identity"><strong>{{song.title}} · revision {{song.revision}}</strong><small><LibraryStatus state="cloud" label="Private cloud copy"/></small></span><button type="button" class="primary" :disabled="busy" :aria-label="'Open cloud copy of '+song.title" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Publish '+song.title+' to band'" @click="emit('publishSong',song.id)">Publish to band</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
    </template>
    </div>
-   <CloudBandPanel v-show="view==='bands'" :key="sessionGeneration" :visible="view==='bands'" :open-copy="openCopy" :publish-source-id="publishSourceId" @publish-source-consumed="emit('publishSourceConsumed')" @offline-saved="emit('offlineSaved')"/>
+   <CloudBandPanel v-show="view==='bands'||view==='setlists'" :key="sessionGeneration" :visible="view==='bands'||view==='setlists'" :view="view==='setlists'?'setlists':'bands'" :open-copy="openCopy" :publish-source-id="publishSourceId" @publish-source-consumed="emit('publishSourceConsumed')" @offline-saved="emit('offlineSaved')" @open-band-view="emit('openBandView',$event)"/>
   </template>
   <form v-else-if="codePending" class="cloud-account-actions" @submit.prevent="confirmCode">
    <p>In the installed app? Enter the 8-digit code from your email instead of opening the link.</p>

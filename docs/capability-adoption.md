@@ -45,3 +45,5 @@ If an emailed code was accepted but the browser's immediate check cannot reach
 the service, retry the check on reconnect or from Account, without sending or
 redeeming another code. Only the same issued session and original expiry may
 be confirmed; a different account must not be opened as a result of the retry.
+
+After a previously confirmed session is revoked, expires, or is replaced in another tab, do not automatically rebind the same view to a different account. If sign-out cannot be confirmed, retain the previous account indicator and offer a retry rather than claiming success. Verify these outcomes with independent mocked browser scenarios; live deployment and installed-device evidence are separate.

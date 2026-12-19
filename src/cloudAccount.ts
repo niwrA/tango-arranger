@@ -59,13 +59,20 @@ function clearSession(){
  if(expiryTimer!==undefined)clearTimeout(expiryTimer);
  expiryTimer=undefined;
 }
+function invalidateSession(value:CloudSession){
+ if(session!==value)return;
+ // Never silently rebind a view to a newer cookie after expiry, revocation,
+ // binding mismatch or logout. A fresh app launch can restore the new session.
+ if(browserSession){suppressUnboundRestore=true;restoreUnavailable.value=false;}
+ clearSession();
+}
 function installSession(value:CloudSession){
  clearSession();session=value;expiresAt.value=value.expiresAt;
  const expire=()=>{
   if(session!==value)return;
   const remaining=Date.parse(value.expiresAt)-Date.now();
   if(remaining>0){expiryTimer=setTimeout(expire,Math.min(remaining,2_147_483_647));return;}
-  clearSession();message.value='Session expired. Sign in again if you want to use the cloud library.';
+  invalidateSession(value);message.value='Session expired. Sign in again if you want to use the cloud library.';
  };
  expire();
 }
@@ -111,7 +118,7 @@ async function submitCopy(active:CloudSession,operation:CloudCopyOperation):Prom
   message.value='Independent cloud copy saved. Your local song is unchanged.';
   return {saved,purpose};
  }catch(error){
-  if(error instanceof CloudError&&error.status===401&&session===active)clearSession();
+  if(error instanceof CloudError&&error.status===401)invalidateSession(active);
   throw error;
  }
 }
@@ -124,7 +131,7 @@ async function withSession<T>(action:(client:CloudClient,session:CloudSession)=>
   if(session!==active)throw new CloudError('session_changed');
   return result;
  }catch(error){
-  if(error instanceof CloudError&&error.status===401&&session===active)clearSession();
+  if(error instanceof CloudError&&error.status===401)invalidateSession(active);
   throw error;
  }
 }
@@ -237,6 +244,7 @@ export const cloudAccount={
    setCodeRequest(null);message.value='Request a new sign-in email first.';return;
   }
   if(!/^[0-9]{8}$/.test(code)){message.value='Enter the 8-digit code from your email.';return;}
+  if(browserSession){suppressUnboundRestore=true;restoreUnavailable.value=false;}
   try{await acceptIssuedSignIn(await client!.redeemCode(active.device,code));}
   catch(error){
    if(error instanceof CloudError&&error.status===401){
@@ -252,6 +260,7 @@ export const cloudAccount={
   link=null;pending.value=false;
   if(!token)return;
   // A new sign-in never silently mixes data from an earlier account.
+  if(browserSession){suppressUnboundRestore=true;restoreUnavailable.value=false;}
   clearSession();
   await acceptIssuedSignIn(await client!.redeem(token));
  });},
@@ -262,7 +271,7 @@ export const cloudAccount={
    const items=await client!.library(active);
    if(session===active)library.value=items;
   }catch(error){
-   if(error instanceof CloudError&&error.status===401&&session===active)clearSession();
+   if(error instanceof CloudError&&error.status===401)invalidateSession(active);
    throw error;
   }
  });},
@@ -270,11 +279,11 @@ export const cloudAccount={
   const active=session;
   if(!active)return;
   if(!client!.browserSession)clearSession();
-  try{await client!.logout(active);if(session===active)clearSession();message.value='Signed out.';}
+  try{await client!.logout(active);invalidateSession(active);message.value='Signed out.';}
   catch(error){
    if(client!.browserSession){
     if(error instanceof CloudError&&error.status===401){
-     if(session===active)clearSession();
+     invalidateSession(active);
      message.value='This session is no longer active in this app.';
     }else message.value='Sign-out couldn’t be confirmed. Reconnect and try again.';
    }else message.value='Signed out locally. Server revocation could not be confirmed; the session will expire.';
