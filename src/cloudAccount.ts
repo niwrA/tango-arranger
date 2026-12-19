@@ -1,7 +1,7 @@
-import type {RevisionRef} from './domain/musicCatalogue';
+import type {CatalogueDefinitionCommand,RevisionRef} from './domain/musicCatalogue';
 import {readonly,ref,shallowRef} from 'vue';
 import {backendStatusUrl} from './backendAvailability';
-import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type BandCommand,type BandDownload,type CloudCopyOperation,type CloudSession,type CloudComposition} from './cloudClient';
+import {CloudClient,CloudError,consumeLoginFragment,prepareCloudCopy,type BandCommand,type BandDownload,type CloudCopyOperation,type VariantCommitOperation,type CloudSession,type CloudComposition} from './cloudClient';
 
 const origin=import.meta.env.VITE_BACKEND_ORIGIN;
 // Explicit build-time opt-in. A status-only origin does not enable account actions.
@@ -187,6 +187,8 @@ export function restoreCloudLogin(){
 }
 export const cloudAccount={
  configured:!!client,browserSession,confirmationPending:readonly(confirmationPending),restoreUnavailable:readonly(restoreUnavailable),restore:restoreCloudLogin,codePending:readonly(codePending),sessionGeneration:readonly(sessionGeneration),busy:readonly(busy),canInviteUser:readonly(canInviteUser),
+ createCatalogueDefinition(command:CatalogueDefinitionCommand,signal?:AbortSignal){return withSession((c,s)=>c.createCatalogueDefinition(s,command,signal));},
+ commitVariantRevision(operation:VariantCommitOperation,signal?:AbortSignal){return withSession((c,s)=>c.commitVariantRevision(s,operation,signal));},
  musicCatalogue(signal?:AbortSignal){return withSession((c,s)=>c.musicCatalogue(s,signal));},
  downloadVariantRevision(reference:RevisionRef,signal?:AbortSignal){return withSession((c,s)=>c.downloadVariantRevision(s,reference,signal));},
  bandCommand(command:BandCommand,signal?:AbortSignal){return withSession((c,s)=>c.bandCommand(s,command,signal));},

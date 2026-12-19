@@ -1,4 +1,4 @@
-import {parseMusicCatalogue,parseVariantSnapshot,type MusicCatalogue,type RevisionRef} from './domain/musicCatalogue';
+import {parseMusicCatalogue,parseVariantSnapshot,parseDefinitionReceipt,type CatalogueDefinitionCommand,type MusicCatalogue,type RevisionRef,type VariantSnapshot} from './domain/musicCatalogue';
 import {backendStatusUrl} from './backendAvailability';
 
 export type CloudSession={expiresAt:string}&({token:string;binding?:never}|{binding:string;token?:never});
@@ -15,6 +15,14 @@ export async function prepareCloudCopy(title:string,bytes:Blob):Promise<CloudCop
  const hash=await crypto.subtle.digest('SHA-256',await bytes.arrayBuffer());
  const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
  return Object.freeze({commandId:crypto.randomUUID(),compositionId:crypto.randomUUID(),attachmentId:crypto.randomUUID(),title:normalized,bytes,sha256});
+}
+export interface VariantCommitOperation {readonly commandId:string;readonly variantId:string;readonly expectedRevision:number;readonly attachmentId:string;readonly bytes:Blob;readonly sha256:string}
+export async function prepareVariantCommit(variantId:string,expectedRevision:number,bytes:Blob):Promise<VariantCommitOperation>{
+ if(!uuidPattern.test(variantId)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw new CloudError('invalid_operation');
+ if(!bytes.size||bytes.size>maxSnapshotBytes)throw new CloudError('invalid_snapshot_size');
+ const hash=await crypto.subtle.digest('SHA-256',await bytes.arrayBuffer());
+ const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+ return Object.freeze({commandId:crypto.randomUUID(),variantId,expectedRevision,attachmentId:crypto.randomUUID(),bytes,sha256});
 }
 export class CloudError extends Error {
   constructor(public readonly code:string,public readonly status=0){super(code);}
@@ -135,6 +143,27 @@ export class CloudClient {
  async downloadBandSong(session:CloudSession,song:BandDownload,signal?:AbortSignal):Promise<Blob>{
   if(!uuidPattern.test(song.bandId)||!uuidPattern.test(song.songId))throw new CloudError('invalid_operation');
   return this.downloadSnapshot(session,'bands/'+song.bandId+'/songs/'+song.songId+'/snapshot',song.size,song.sha256,signal);
+ }
+ async createCatalogueDefinition(session:CloudSession,command:CatalogueDefinitionCommand,signal?:AbortSignal){
+  this.requireSession(session);
+  if(!uuidPattern.test(command.id))throw new CloudError('invalid_operation');
+  parseDefinitionReceipt(command,command.payload);
+  const reply=record(await (await this.post('messages',{...command,version:1},session,signal)).json());
+  if(reply.correlationId!==command.id||reply.status!=='ok')throw new CloudError('invalid_response');
+  return parseDefinitionReceipt(command,reply.payload);
+ }
+ async commitVariantRevision(session:CloudSession,op:VariantCommitOperation,signal?:AbortSignal):Promise<VariantSnapshot>{
+  this.requireSession(session);
+  const {commandId,variantId,expectedRevision,attachmentId,bytes,sha256}=op;
+  if(![commandId,variantId,attachmentId].every(id=>uuidPattern.test(id))||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!tokenPattern.test(sha256)||!bytes.size||bytes.size>maxSnapshotBytes)throw new CloudError('invalid_operation');
+  const staged=await this.request('attachments/'+commandId+'/'+attachmentId,'PUT',bytes,session,signal);
+  if(staged.status!==204)throw new CloudError('invalid_response');
+  this.requireSession(session);
+  const reply=record(await (await this.post('messages',{id:commandId,type:'CommitVariantRevision',version:1,expectedRevision,payload:{variantId,attachment:{attachmentId,size:bytes.size,sha256}}},session,signal)).json());
+  if(reply.correlationId!==commandId||reply.status!=='ok')throw new CloudError('invalid_response');
+  const snapshot=parseVariantSnapshot(reply.payload,{variantId,revision:expectedRevision+1});
+  if(snapshot.commandId!==commandId||snapshot.attachment.attachmentId!==attachmentId||snapshot.attachment.size!==bytes.size||snapshot.attachment.sha256!==sha256)throw new CloudError('invalid_response');
+  return snapshot;
  }
  async musicCatalogue(session:CloudSession,signal?:AbortSignal):Promise<MusicCatalogue>{
   this.requireSession(session);
