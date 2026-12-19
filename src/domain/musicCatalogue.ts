@@ -18,11 +18,40 @@ function revision(x:unknown,min:number):number{if(typeof x!=='number'||!Number.i
 function array<T>(x:unknown,map:(item:unknown)=>T):T[]{if(!Array.isArray(x)||x.length>512)return fail();return x.map(map)}
 function unique<T>(xs:T[],key:(item:T)=>string):Map<string,T>{const map=new Map(xs.map(x=>[key(x),x]));if(map.size!==xs.length)return fail();return map}
 function ref(x:unknown):RevisionRef{const v=obj(x);return {variantId:id(v.variantId),revision:revision(v.revision,1)}}
+export function parseMusicalWork(item:unknown):MusicalWork{
+ const w=obj(item);if(!genres.includes(w.genre as WorkGenre))return fail();
+ return {id:id(w.id),title:label(w.title,250),composerCredits:labels(w.composerCredits,16,120),lyricistCredits:labels(w.lyricistCredits,16,120),genre:w.genre as WorkGenre};
+}
+export function parseMusicalArrangement(item:unknown):MusicalArrangement{
+ const a=obj(item);return {id:id(a.id),workId:id(a.workId),name:label(a.name,250),arrangerCredits:labels(a.arrangerCredits,16,120)};
+}
+export function parseMusicalVariant(item:unknown):MusicalVariant{
+ const a=obj(item),partIds=labels(a.partIds,32,80);
+ if(!partIds.length||new Set(partIds).size!==partIds.length)return fail();
+ const variant={id:id(a.id),arrangementId:id(a.arrangementId),name:label(a.name,250),partIds,derivedFrom:a.derivedFrom==null?null:ref(a.derivedFrom)};
+ if(variant.derivedFrom?.variantId===variant.id)return fail();
+ return variant;
+}
+export type CatalogueDefinitionCommand=
+ | {id:string;type:'CreateMusicalWork';payload:MusicalWork}
+ | {id:string;type:'CreateMusicalArrangement';payload:MusicalArrangement}
+ | {id:string;type:'CreateMusicalVariant';payload:MusicalVariant};
+export function parseDefinitionReceipt(command:CatalogueDefinitionCommand,value:unknown):MusicalWork|MusicalArrangement|MusicalVariant{
+ const parser=command.type==='CreateMusicalWork'?parseMusicalWork:command.type==='CreateMusicalArrangement'?parseMusicalArrangement:parseMusicalVariant;
+ const receipt=parser(value),expected=parser(command.payload);
+ if(JSON.stringify(receipt)!==JSON.stringify(expected))return fail();
+ return receipt;
+}
+// An exact declared part set, not family equivalence or proof of playability.
+export function matchesVariantParts(declared:readonly string[],actual:readonly string[]):boolean{
+ const expected=new Set(declared),observed=new Set(actual);
+ return expected.size>0&&expected.size===declared.length&&observed.size===actual.length&&expected.size===observed.size&&[...expected].every(part=>observed.has(part));
+}
 export function parseMusicCatalogue(x:unknown):MusicCatalogue{
  const v=obj(x);
- const works=array(v.works,item=>{const w=obj(item);if(!genres.includes(w.genre as WorkGenre))return fail();return {id:id(w.id),title:label(w.title,250),composerCredits:labels(w.composerCredits,16,120),lyricistCredits:labels(w.lyricistCredits,16,120),genre:w.genre as WorkGenre}});
- const arrangements=array(v.arrangements,item=>{const a=obj(item);return {id:id(a.id),workId:id(a.workId),name:label(a.name,250),arrangerCredits:labels(a.arrangerCredits,16,120)}});
- const variants=array(v.variants,item=>{const h=obj(item),a=obj(h.variant),partIds=labels(a.partIds,32,80);if(!partIds.length||new Set(partIds).size!==partIds.length)return fail();return {variant:{id:id(a.id),arrangementId:id(a.arrangementId),name:label(a.name,250),partIds,derivedFrom:a.derivedFrom==null?null:ref(a.derivedFrom)},revision:revision(h.revision,0)}});
+ const works=array(v.works,parseMusicalWork);
+ const arrangements=array(v.arrangements,parseMusicalArrangement);
+ const variants=array(v.variants,item=>{const h=obj(item);return {variant:parseMusicalVariant(h.variant),revision:revision(h.revision,0)}});
  if(works.length+arrangements.length+variants.length>512)return fail();
  const wm=unique(works,w=>w.id),am=unique(arrangements,a=>a.id),vm=unique(variants,h=>h.variant.id);
  for(const a of arrangements)if(!wm.has(a.workId))return fail();

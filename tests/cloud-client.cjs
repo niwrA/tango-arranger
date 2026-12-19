@@ -1,7 +1,9 @@
 const assert=require('node:assert/strict');
 const {webcrypto}=require('node:crypto');
 const {createDomainLoader}=require('./load-domain.cjs');
-const {CloudClient,CloudError,consumeLoginFragment}=createDomainLoader({globals:{crypto:webcrypto}})('src/cloudClient.ts');
+const loadDomain=createDomainLoader({globals:{crypto:webcrypto}});
+const {CloudClient,CloudError,consumeLoginFragment,prepareVariantCommit}=loadDomain('src/cloudClient.ts');
+const {matchesVariantParts,parseMusicalVariant}=loadDomain('src/domain/musicCatalogue.ts');
 const token='A'.repeat(64),sessionToken='B'.repeat(64),expiresAt=new Date(Date.now()+3600_000).toISOString();
 (async()=>{
  let replaced=[];
@@ -126,5 +128,45 @@ const token='A'.repeat(64),sessionToken='B'.repeat(64),expiresAt=new Date(Date.n
  await assert.rejects(extended.confirmBrowserSession(issued),/browser_session_not_retained/);
  const leakedToken=new CloudClient('https://api.tango-arranger.nl',async()=>reply({...expected,token:sessionToken}),true);
  await assert.rejects(leakedToken.restoreSession(),/invalid_response/);
- console.log('Cloud client: origin confinement, link scrubbing, explicit requests, strict responses and session expiry passed.');
+ // Catalogue authoring: explicit new identity, exact receipt and immutable retries.
+ const uid=()=>webcrypto.randomUUID();
+ const workId=uid(),arrangementId=uid(),variantId=uid();
+ const createWork={id:uid(),type:'CreateMusicalWork',payload:{id:workId,title:'Synthetic tango',composerCredits:['Composer'],lyricistCredits:[],genre:'tango'}};
+ const createArrangement={id:uid(),type:'CreateMusicalArrangement',payload:{id:arrangementId,workId,name:'Quartet',arrangerCredits:['Arranger']}};
+ const createVariant={id:uid(),type:'CreateMusicalVariant',payload:{id:variantId,arrangementId,name:'Duo',partIds:['Piano','Violin I'],derivedFrom:null}};
+ assert.equal(matchesVariantParts(['Piano','Violin I'],['Violin I','Piano']),true);
+ assert.equal(matchesVariantParts(['Piano','Violin I'],['Piano','Violin II']),false);
+ assert.equal(matchesVariantParts(['Piano','Piano'],['Piano','Piano']),false);
+ assert.throws(()=>parseMusicalVariant({...createVariant.payload,partIds:['Piano','Piano']}),/invalid_catalogue_response/);
+ const op=await prepareVariantCommit(variantId,0,new Blob([bytes]));
+ const staged=[],commands=[];let incorrectDefinition=false,loseCommit=true,wrongReceipt=false,conflict=false;
+ const author=new CloudClient('https://backend.example.test',async(url,options)=>{
+  assert.equal(options.headers.Authorization,'Bearer '+sessionToken);assert.equal(options.credentials,'omit');
+  if(options.method==='PUT'){
+   staged.push({path:url.pathname,bytes:Buffer.from(await options.body.arrayBuffer())});
+   return new Response(null,{status:204});
+  }
+  const body=JSON.parse(options.body);commands.push(body);
+  if(body.type.startsWith('Create'))return reply({correlationId:body.id,status:'ok',payload:incorrectDefinition?{...body.payload,id:uid()}:body.payload});
+  assert.equal(body.type,'CommitVariantRevision');
+  assert.equal(body.expectedRevision,0);
+  assert.deepEqual(body.payload,{variantId,attachment:{attachmentId:op.attachmentId,size:bytes.length,sha256}});
+  if(conflict)return reply({error:'revision_conflict'},409);
+  if(loseCommit){loseCommit=false;throw new TypeError('lost acknowledgement');}
+  return reply({correlationId:body.id,status:'ok',payload:{variantId,revision:1,commandId:wrongReceipt?uid():body.id,attachment:body.payload.attachment,committedAt:expiresAt}});
+ });
+ for(const cmd of [createWork,createArrangement,createVariant])assert.deepEqual(await author.createCatalogueDefinition(session,cmd),cmd.payload);
+ incorrectDefinition=true;
+ await assert.rejects(author.createCatalogueDefinition(session,createWork),/invalid_catalogue_response/);
+ await assert.rejects(author.commitVariantRevision(session,op),/network_error/);
+ const receipt=await author.commitVariantRevision(session,op);
+ assert.equal(receipt.variantId,variantId);assert.equal(receipt.revision,1);
+ assert.deepEqual(commands.at(-1),commands.at(-2),'Lost acknowledgement retries the same immutable command');
+ assert.deepEqual(staged[0],staged[1],'Retry stages identical bytes at the same path');
+ wrongReceipt=true;
+ await assert.rejects(author.commitVariantRevision(session,op),/invalid_response/);
+ conflict=true;
+ await assert.rejects(author.commitVariantRevision(session,op),error=>error.status===409&&error.code==='revision_conflict');
+ assert.equal(staged[0].path,'/api/v1/attachments/'+op.commandId+'/'+op.attachmentId);
+ console.log('Cloud client: origin confinement, session expiry, catalogue identity, revision retries and exact receipts passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

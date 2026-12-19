@@ -39,7 +39,8 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  const workId='00000000-0000-4000-8000-000000000011',otherWorkId='00000000-0000-4000-8000-000000000012',arrangementId='00000000-0000-4000-8000-000000000013',variantId='00000000-0000-4000-8000-000000000014';
  const work={id:workId,title:'Pequeña',genre:'vals',composerCredits:['Osmar Maderna'],lyricistCredits:[]};
  const catalogue={works:[work,{...work,id:otherWorkId,composerCredits:['Independent example']}],arrangements:[{id:arrangementId,workId,name:'Quartet',arrangerCredits:['Example arranger']}],variants:[{variant:{id:variantId,arrangementId,name:'Reduced ensemble',partIds:['Piano','Violin I'],derivedFrom:null},revision:3}]};
- const revisionRequests=[];
+ const revisionRequests=[],definitionRequests=[],commitRequests=[];
+ const receipts=new Map();let loseDefinition=true,loseRevision=true,staleNextCommit=false;
  const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
@@ -105,6 +106,32 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
    const saved=saves.at(-1);
    assert.equal(body.compositionId,saved.compositionId);
    return json({correlationId:body.id,status:'ok',payload:{id:saved.compositionId,title,revision:1,updatedAt:expiresAt,attachment:saved.payload.attachment}});
+  }
+  if(body.type==='CreateMusicalWork'||body.type==='CreateMusicalArrangement'||body.type==='CreateMusicalVariant'){
+   definitionRequests.push(body);
+   const collection=body.type==='CreateMusicalWork'?catalogue.works:body.type==='CreateMusicalArrangement'?catalogue.arrangements:catalogue.variants;
+   if(!receipts.has(body.id)){
+    collection.push(body.type==='CreateMusicalVariant'?{variant:body.payload,revision:0}:body.payload);
+    receipts.set(body.id,body.payload);
+    if(loseDefinition){loseDefinition=false;return route.abort();}
+   }
+   return json({correlationId:body.id,status:'ok',payload:receipts.get(body.id)});
+  }
+  if(body.type==='CommitVariantRevision'){
+   commitRequests.push(body);
+   const head=catalogue.variants.find(h=>h.variant.id===body.payload.variantId);
+   assert.ok(head);
+   const attachment=body.payload.attachment,upload=uploads.at(-1);
+   assert.equal(upload.path,'/api/v1/attachments/'+body.id+'/'+attachment.attachmentId);
+   assert.equal(attachment.sha256,createHash('sha256').update(upload.bytes).digest('hex'));
+   if(!receipts.has(body.id)){
+    if(staleNextCommit){staleNextCommit=false;head.revision++;return json({error:'revision_conflict'},409);}
+    assert.equal(body.expectedRevision,head.revision);
+    head.revision++;
+    receipts.set(body.id,{variantId:head.variant.id,revision:head.revision,commandId:body.id,attachment,committedAt:expiresAt});
+    if(loseRevision){loseRevision=false;head.revision++;return route.abort();}
+   }
+   return json({correlationId:body.id,status:'ok',payload:receipts.get(body.id)});
   }
   if(body.type==='GetMusicCatalogue')return json({correlationId:body.id,status:'ok',payload:catalogue});
   if(body.type==='GetVariantRevision'){
@@ -240,6 +267,55 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
  assert.deepEqual(revisionRequests,[{variantId,revision:1}]);
  assert.equal(uploads.length,2,'Opening an immutable revision never uploads');
+
+ // Author the canonical catalogue without title-based merging or implicit uploads.
+ await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
+ await enterLibrary();
+ // Catalogue is retained across mounted Library sections; if the home
+ // screen rebuilt it, explicitly load it again.
+ if(await canonical.getByRole('button',{name:'Load music catalogue'}).isVisible())await canonical.getByRole('button',{name:'Load music catalogue'}).click();
+ await canonical.getByRole('button',{name:'New work',exact:true}).click();
+ const editor=canonical.getByRole('region',{name:'Catalogue editor'});
+ await editor.getByLabel('Work title').fill('Pequeña');
+ await editor.getByLabel('Composer credits (one per line)').fill('Third independent composer');
+ await editor.getByRole('button',{name:'Create work',exact:true}).click();
+ await canonical.getByRole('button',{name:'Retry catalogue operation'}).waitFor();
+ assert.equal(uploads.length,2,'Work metadata never uploads a score');
+ await canonical.getByRole('button',{name:'Retry catalogue operation'}).click();
+ await canonical.getByText('Third independent composer',{exact:true}).waitFor();
+ assert.deepEqual(definitionRequests[0],definitionRequests[1]);
+ assert.equal(catalogue.works.length,3,'Same title remains a different work');
+ await canonical.getByRole('button',{name:'New arrangement',exact:true}).click();
+ await editor.getByLabel('Arrangement name').fill('My ensemble');
+ await editor.getByLabel('Arranger credits (one per line)').fill('Synthetic arranger');
+ await editor.getByRole('button',{name:'Create arrangement',exact:true}).click();
+ await canonical.getByText('My ensemble',{exact:true}).waitFor();
+ await canonical.getByRole('button',{name:'New variant',exact:true}).click();
+ await editor.getByLabel('Variant name').fill('Original roster');
+ await editor.getByRole('button',{name:'Use local score',exact:true}).click();
+ await editor.getByRole('button',{name:"Use selected score's part IDs"}).click();
+ await editor.getByRole('button',{name:'Create variant',exact:true}).click();
+ const created=canonical.locator('.variant-card').filter({hasText:'Original roster'});
+ await created.getByText('No saved score',{exact:true}).waitFor();
+ assert.equal(uploads.length,2,'Creating a roster definition never uploads');
+ await created.getByRole('button',{name:'Commit first score'}).click();
+ await editor.getByRole('button',{name:'Use local score',exact:true}).click();
+ await editor.getByRole('button',{name:'Commit revision 1',exact:true}).click();
+ await canonical.getByRole('button',{name:'Retry catalogue operation'}).waitFor();
+ await canonical.getByRole('button',{name:'Retry catalogue operation'}).click();
+ await created.getByText('Latest revision 2',{exact:true}).waitFor();
+ assert.deepEqual(commitRequests[0],commitRequests[1]);
+ assert.deepEqual(uploads[2],uploads[3],'Retry keeps exact attachment path and bytes');
+ // Simulate another writer advancing the head after the read.
+ staleNextCommit=true;
+ await created.getByRole('button',{name:'Commit new revision'}).click();
+ await editor.getByRole('button',{name:'Use local score',exact:true}).click();
+ await editor.getByRole('button',{name:'Commit revision 3',exact:true}).click();
+ await canonical.getByText(/The catalogue changed. No overwrite was made/).waitFor();
+ assert.equal(await canonical.getByRole('button',{name:'Retry catalogue operation'}).count(),0);
+ await canonical.getByRole('button',{name:'Refresh catalogue'}).click();
+ await created.getByText('Latest revision 3',{exact:true}).waitFor();
+ assert.equal(commitRequests.length,3,'A stale base is never automatically rebased');
 
 });
 
