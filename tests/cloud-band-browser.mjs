@@ -389,7 +389,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await workspace.getByLabel('Setlist name').fill('Mixed programme');
  await addArrangement.click();
  await scoreless.getByLabel('Song or cortina title').fill('Reference vals');
- await scoreless.getByLabel('Music type',{exact:true}).selectOption('vals');
+ await scoreless.getByRole('combobox').selectOption('vals');
  await scoreless.getByRole('button',{name:'Add piece without arrangement'}).click();
  const piece=workspace.locator('.programme-entry').nth(1);
  assert.equal(await piece.getByLabel('Title',{exact:true}).inputValue(),'Reference vals');
