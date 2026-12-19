@@ -27,6 +27,7 @@ const sourceId=ref(''),setName=ref(''),setId=ref(''),setRevision=ref(0),setEntri
 const supportsProgrammes=ref(false),editingRich=ref(false),setConflict=ref(false);
 const repertoireQuery=ref(''),pickerQuery=ref(''),draggedEntry=ref<string|null>(null);
 const insertAfterId=ref('');
+const quickPieceTitle=ref(''),quickPieceRhythm=ref<ProgrammeEntry['rhythm']>(null);
 const expandedEntries=ref(new Set<string>());
 const bandSetupOpen=ref(false),editorOpen=ref(false),setlistQuery=ref('');
 // Browsing identities belong to the selected band, not the editor or search results.
@@ -179,7 +180,7 @@ function confirmReplaceSet(){
 }
 function resetSet(){
  editorOpen.value=false;
- setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];pickerQuery.value='';draggedEntry.value=null;insertAfterId.value='';expandedEntries.value=new Set();editingRich.value=false;setConflict.value=false;
+ setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];pickerQuery.value='';quickPieceTitle.value='';quickPieceRhythm.value=null;draggedEntry.value=null;insertAfterId.value='';expandedEntries.value=new Set();editingRich.value=false;setConflict.value=false;
  savedSetSnapshot.value=setSnapshot();
 }
 function newSet(){if(!openingSong.value&&confirmReplaceSet()){resetSet();editorOpen.value=true;}}
@@ -298,6 +299,7 @@ function editSet(set:BandSetlist){
  if(openingSong.value||!confirmReplaceSet())return;
  editorOpen.value=true;selectedProgrammeId.value=set.id;
  setName.value=set.name;setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;setConflict.value=false;
+ quickPieceTitle.value='';quickPieceRhythm.value=null;
  setEntries.value=set.entries?JSON.parse(JSON.stringify(set.entries)) as ProgrammeEntry[]:set.songIds.map(id=>newEntry(id));
  insertAfterId.value='';expandedEntries.value=new Set(setEntries.value.filter(entry=>!entry.publicationId).map(entry=>entry.id));
  savedSetSnapshot.value=setSnapshot();
@@ -336,6 +338,11 @@ function saveSet(asNew=false){
 function numericField(entry:ProgrammeEntry,key:'bpm'|'countInMeasures'|'upbeatBeats'|'breakMinutes',event:Event){
  const input=event.target as HTMLInputElement;
  entry[key]=input.value===''?null:input.valueAsNumber;
+}
+function addUnscoredPiece(cortina=false){
+ if(!supportsProgrammes.value||!canPublish.value||busy.value||pending.value||setEntries.value.length>=100)return;
+ insertEntry({...newEntry(),title:quickPieceTitle.value.trim()||(cortina?'Cortina':''),rhythm:cortina?'cortina':quickPieceRhythm.value});
+ quickPieceTitle.value='';quickPieceRhythm.value=null;
 }
 function addBreak(){
  if(setEntries.value.length>=100)return;
@@ -525,12 +532,21 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
     <form v-if="canPublish&&editorOpen" class="band-fields programme-editor" :inert="openingSong" @invalid.capture="revealInvalidEntry" @submit.prevent="saveSet()">
      <div class="programme-section-heading"><div><small class="band-kicker">{{setId?'EDIT PROGRAMME':'NEW PROGRAMME'}}</small><h4>{{setName.trim()||'Untitled setlist'}}</h4></div><span class="draft-state"><LibraryStatus :state="setConflict?'different':pending?'pending':draftDirty||!setId?'draft':'cloud'" :label="setConflict?'Revision conflict':pending?'Awaiting cloud confirmation':draftDirty?'Unsaved changes':setId?'Saved · r'+setRevision:'Draft'"/></span><button type="button" class="secondary" @click="closeEditor">Close editor</button></div>
      <label>Setlist name<input v-model="setName" required maxlength="120" placeholder="Rehearsal or concert name"/></label>
-     <div class="programme-picker"><div class="programme-section-heading"><h4>Add to programme</h4></div><label>Add entries at<select v-model="insertAfterId"><option value="">End of programme</option><option v-for="(entry,index) in setEntries" :key="entry.id" :value="entry.id">After {{index+1}}. {{entry.title||'Untitled piece'}}</option></select></label><label>Search songs to add<input type="search" v-model="pickerQuery" placeholder="Search band repertoire" @keydown.enter.prevent/></label>
-      <div class="programme-picker-results"><button v-for="song in pickerSongs" :key="song.id" type="button" class="secondary picker-song" :disabled="setEntries.length>=100" :aria-label="'Add '+song.title+' to running order ('+song.id.slice(0,8)+')'" @click="appendPublication(song.id)"><span><strong>{{song.title}}</strong><small>{{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}<template v-if="draftCounts.get(song.id)"> · In list: {{draftCounts.get(song.id)}}</template></small></span><AppIcon name="plus"/></button><p v-if="!pickerSongs.length">No matching published songs.</p></div>
+     <div class="programme-picker"><div class="programme-section-heading"><h4>Add to programme</h4></div><label>Add entries at<select v-model="insertAfterId"><option value="">End of programme</option><option v-for="(entry,index) in setEntries" :key="entry.id" :value="entry.id">After {{index+1}}. {{entry.title||'Untitled piece'}}</option></select></label><div v-if="supportsProgrammes" class="programme-no-score" role="group" aria-label="Add without an arrangement">
+      <div class="programme-section-heading"><h5>Add without an arrangement</h5><LibraryStatus state="reference" label="Score optional"/></div>
+      <div class="programme-quick-fields"><label>Song or cortina title<input v-model="quickPieceTitle" maxlength="250" placeholder="Name of the piece" @keydown.enter.prevent="addUnscoredPiece()"/></label><label>Music type<select v-model="quickPieceRhythm"><option :value="null">Not specified</option><option value="tango">Tango</option><option value="vals">Vals</option><option value="milonga">Milonga</option><option value="cortina">Cortina</option><option value="other">Other</option></select></label></div>
       <div class="band-actions programme-add-options">
-      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="insertEntry(newEntry())"><AppIcon name="plus"/> Add piece without arrangement</button>
-      <button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="addBreak"><AppIcon name="pause"/> Add break</button><button v-if="supportsProgrammes" type="button" class="secondary" :disabled="setEntries.length>=100" @click="insertEntry({...newEntry(),title:'Announcement',kind:'announcement'})"><AppIcon name="info"/> Add announcement</button>
-     </div></div>
+       <button type="button" class="primary" :disabled="busy||!!pending||setEntries.length>=100" @click="addUnscoredPiece()"><AppIcon name="plus"/> Add piece without arrangement</button>
+       <button type="button" class="secondary" :disabled="busy||!!pending||setEntries.length>=100" @click="addUnscoredPiece(true)"><AppIcon name="music"/> Add cortina</button>
+       <button type="button" class="secondary" :disabled="busy||!!pending||setEntries.length>=100" @click="addBreak"><AppIcon name="pause"/> Add break</button>
+       <button type="button" class="secondary" :disabled="busy||!!pending||setEntries.length>=100" @click="insertEntry({...newEntry(),title:'Announcement',kind:'announcement'})"><AppIcon name="info"/> Add announcement</button>
+      </div>
+      <small>Add a title now or fill it in on the entry. References, tempo, count-in and notes can be added in its details.</small>
+     </div>
+     <p v-else class="programme-capability-note"><LibraryStatus state="unknown" label="Scoreless entries unavailable"/> The connected backend only supports score-linked setlists. Deploy the current backend and refresh this band to add pieces without arrangements, cortinas, breaks and announcements.</p>
+     <div class="programme-section-heading"><h5>Add a published arrangement</h5></div><label>Search songs to add<input type="search" v-model="pickerQuery" placeholder="Search band repertoire" @keydown.enter.prevent/></label>
+      <div class="programme-picker-results"><button v-for="song in pickerSongs" :key="song.id" type="button" class="secondary picker-song" :disabled="setEntries.length>=100" :aria-label="'Add '+song.title+' to running order ('+song.id.slice(0,8)+')'" @click="appendPublication(song.id)"><span><strong>{{song.title}}</strong><small>{{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}<template v-if="draftCounts.get(song.id)"> · In list: {{draftCounts.get(song.id)}}</template></small></span><AppIcon name="plus"/></button><p v-if="!pickerSongs.length">No matching published songs.</p></div>
+     </div>
      <div class="programme-section-heading"><h4>Running order</h4><small>{{setEntries.length}} entries · {{setEntries.filter(e=>e.kind==='piece').length}} pieces · {{setEntries.filter(e=>e.kind==='intermission').length}} breaks</small></div>
      <p v-if="!setEntries.length" class="programme-empty">Add music from your repertoire above, or create a reference-only piece or break.</p>
      <div v-for="(entry,index) in setEntries" :key="entry.id" class="band-fields programme-entry" :class="{'entry-break':entry.kind==='intermission','entry-announcement':entry.kind==='announcement','entry-dragging':draggedEntry===entry.id}" @dragover.prevent @drop.prevent="dropEntry(entry.id)">
@@ -642,6 +658,12 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
 .programme-picker-results{display:grid;gap:5px;max-height:17rem;overflow:auto;padding:3px}
 button.picker-song{justify-content:space-between;text-align:left;white-space:normal;min-width:0;padding:8px 10px}.picker-song>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.picker-song small{font-weight:400;opacity:.75;font-size:.75rem}
 .programme-add-options button{flex:1 1 auto}
+.programme-no-score{display:grid;gap:8px;padding:12px;border-radius:10px;background:color-mix(in srgb,currentColor 5%,transparent);border:1px solid color-mix(in srgb,currentColor 14%,transparent)}
+.programme-quick-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px}
+.programme-quick-fields input,.programme-quick-fields select{width:100%;min-width:0}
+.programme-section-heading h5{margin:0;font-size:1rem}
+.programme-capability-note{padding:10px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:8px}
+@media(max-width:500px){.programme-quick-fields{grid-template-columns:1fr}}
 .programme-save-bar{position:sticky;bottom:0;z-index:2;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--panel,#202a34) 96%,transparent);color:#edf1f4;border:1px solid color-mix(in srgb,currentColor 16%,transparent)}
 
 .programme-preview li{padding:8px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}
