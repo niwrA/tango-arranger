@@ -662,3 +662,127 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await nav.getByRole('button',{name:'Next setlist song'}).click();
  await nav.getByText('Rehearsal · 2/2').waitFor();
 });
+
+
+test('Publish a canonical historical revision directly, then keep the programme pin when a newer revision is shared', {timeout:120_000},async t=>{
+ const target='https://cloud-account.example.test',token='A'.repeat(64),bearer='B'.repeat(64),memberToken='C'.repeat(64),memberBearer='D'.repeat(64);
+ const expiresAt=new Date(Date.now()+3600_000).toISOString();
+ const old=process.env.VITE_BACKEND_ORIGIN;process.env.VITE_BACKEND_ORIGIN=target;
+ t.after(()=>{if(old===undefined)delete process.env.VITE_BACKEND_ORIGIN;else process.env.VITE_BACKEND_ORIGIN=old;});
+ const server=await createServer({server:{host:'localhost',port:0,strictPort:true}});
+ t.after(()=>server.close());await server.listen();
+ const origin='http://localhost:'+server.httpServer.address().port;
+ const options=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{};
+ const browser=await chromium.launch(options);t.after(()=>browser.close());
+ const context=await browser.newContext({serviceWorkers:'block'});t.after(()=>context.close());
+ const cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
+ const work={id:randomUUID(),title:'Synthetic tango',genre:'tango',composerCredits:['Composer A'],lyricistCredits:[]};
+ const arrangement={id:randomUUID(),workId:work.id,name:'Concert edition',arrangerCredits:['Arranger A']};
+ const variant={id:randomUUID(),arrangementId:arrangement.id,name:'Duo',partIds:['Piano','Violin I'],derivedFrom:null};
+ const destination={id:randomUUID(),name:'Festival orchestra',role:'publisher',musicalRole:'Violin I'};
+ const readonlyBand={id:randomUUID(),name:'Guest orchestra',role:'member',musicalRole:null};
+ const songs=[],setlists=[],writes=[],receipts=new Map(),publisherId=randomUUID();
+ let loseFirst=true,byteRequests=0;
+ await context.route('**/*',async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.origin===origin)return route.continue();
+  if(url.origin!==target)return route.abort();
+  if(request.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  const json=(body,status=200)=>route.fulfill({status,headers:cors,contentType:'application/json',body:JSON.stringify(body)});
+  if(url.pathname==='/api/v1/status')return json({service:'tango-arranger-backend',protocolVersion:1});
+  if(request.method()!=='POST'){byteRequests++;return json({error:'unexpected_bytes'},400);}
+  const body=request.postDataJSON();
+  if(url.pathname.endsWith('/redeem'))return json({token:body.token===memberToken?memberBearer:bearer,expiresAt});
+  const headers=await request.allHeaders(),member=headers.authorization==='Bearer '+memberBearer;
+  assert.ok(member||headers.authorization==='Bearer '+bearer);
+  const reply=payload=>json({status:'ok',correlationId:body.id,payload});
+  const memberBand={...destination,role:'member'};
+  switch(body.type){
+   case 'GetAccountCapabilities':return reply({capabilities:[]});
+   case 'GetLibrary':return reply([]);
+   case 'GetMusicCatalogue':return reply(member?{works:[],arrangements:[],variants:[]}:{works:[work],arrangements:[arrangement],variants:[{variant,revision:2}]});
+   case 'GetBands':return reply(member?[memberBand]:[readonlyBand,destination]);
+   case 'GetBandInvitations':return reply([]);
+   case 'GetBandMembers':return reply([]);
+   case 'GetBandLibraryV2':
+    if(body.payload.bandId===readonlyBand.id)return reply({band:readonlyBand,songs:[],setlists:[]});
+    assert.equal(body.payload.bandId,destination.id);
+    return reply({band:member?memberBand:destination,songs,setlists});
+   case 'PublishVariantRevision':{
+    assert.equal(member,false);assert.equal(body.payload.bandId,destination.id);assert.equal(body.payload.variantId,variant.id);
+    assert.deepEqual(Object.keys(body.payload).sort(),['bandId','revision','songId','variantId']);
+    writes.push(body);
+    if(receipts.has(body.id))return reply(receipts.get(body.id));
+    const song={id:body.payload.songId,bandId:destination.id,title:work.title,publishedAt:expiresAt,publishedBy:publisherId,commandId:body.id,attachment:{attachmentId:randomUUID(),size:3,sha256:'a'.repeat(64)},
+     canonicalSource:{workId:work.id,arrangementId:arrangement.id,variantId:variant.id,revision:body.payload.revision,arrangementName:arrangement.name,variantName:variant.name,partIds:variant.partIds,composerCredits:work.composerCredits,arrangerCredits:arrangement.arrangerCredits}};
+    songs.push(song);receipts.set(body.id,song);
+    if(loseFirst){loseFirst=false;return route.abort();}
+    return reply(song);
+   }
+   case 'SaveBandSetlist':{
+    assert.equal(member,false);assert.equal(body.expectedRevision,0);assert.deepEqual(body.payload.songIds,[songs[0].id]);
+    const set={id:body.payload.setlistId,bandId:destination.id,name:body.payload.name,revision:1,songIds:body.payload.songIds};
+    setlists.push(set);return reply(set);
+   }
+   default:assert.fail('Unexpected operation '+body.type);
+  }
+ });
+ const page=await context.newPage();page.setDefaultTimeout(12_000);
+ await page.goto(origin+'/#login='+token);
+ const panel=page.locator('.cloud-account-panel');
+ const sections=page.getByRole('navigation',{name:'Workspace sections'});
+ const views=page.getByRole('navigation',{name:'Library views'});
+ await panel.getByRole('button',{name:'Confirm sign-in'}).click();
+ await panel.getByRole('button',{name:'Sign out'}).waitFor();
+ await sections.getByRole('button',{name:'Library',exact:true}).click();
+ const catalogue=page.getByRole('region',{name:'Works & arrangements'});
+ await catalogue.getByRole('button',{name:'Load music catalogue'}).click();
+ await catalogue.getByRole('button',{name:/Synthetic tango/}).click();
+ const revision=catalogue.getByRole('spinbutton',{name:'Revision',exact:true});
+ await revision.fill('1');
+ await catalogue.getByRole('button',{name:'Share revision 1 with band',exact:true}).click();
+ const workspace=page.locator('.band-workspace');
+ const confirmation=workspace.getByRole('region',{name:'Publish selected revision'});
+ await confirmation.getByText('Concert edition · Duo · r1',{exact:true}).waitFor();
+ assert.equal(writes.length,0,'Selecting a revision is not a publication');
+ await workspace.getByLabel('Select band').selectOption(readonlyBand.id);
+ await confirmation.getByText(/You cannot publish to Guest orchestra/).waitFor();
+ assert.equal(await confirmation.getByRole('button',{name:'Publish revision 1 to band'}).isDisabled(),true);
+ await workspace.getByLabel('Select band').selectOption(destination.id);
+ await confirmation.getByText('Festival orchestra',{exact:true}).waitFor();
+ await confirmation.getByRole('button',{name:'Publish revision 1 to band'}).click();
+ const retry=workspace.getByRole('button',{name:'Retry band action'});
+ await retry.waitFor();await retry.click();
+ const detail=workspace.getByRole('region',{name:'Selected arrangement'});
+ await detail.getByText('Concert edition · Duo · r1',{exact:true}).waitFor();
+ assert.deepEqual(writes[0],writes[1]);assert.equal(songs.length,1);
+ await confirmation.waitFor({state:'hidden'});
+ await detail.getByRole('button',{name:'Add Synthetic tango to setlist draft',exact:true}).click();
+ await workspace.getByLabel('Setlist name').fill('Historical concert edition');
+ await workspace.getByRole('button',{name:'Save setlist',exact:true}).click();
+ const saved=workspace.getByRole('region',{name:'Selected programme'});
+ await saved.getByText('Concert edition · Duo · r1',{exact:true}).waitFor();
+ assert.deepEqual(setlists[0].songIds,[songs[0].id]);
+ await views.getByRole('button',{name:'My songs',exact:true}).click();
+ await revision.fill('2');
+ await catalogue.getByRole('button',{name:'Share revision 2 with band',exact:true}).click();
+ await confirmation.getByRole('button',{name:'Publish revision 2 to band'}).click();
+ await detail.getByText('Concert edition · Duo · r2',{exact:true}).waitFor();
+ assert.equal(songs.length,2);assert.notEqual(songs[0].id,songs[1].id);
+ await workspace.getByRole('searchbox',{name:'Search repertoire'}).fill('Duo r1');
+ await workspace.getByRole('group',{name:'Published arrangements'}).getByRole('button',{name:/r1/}).waitFor();
+ assert.equal(await workspace.getByRole('group',{name:'Published arrangements'}).getByRole('button').count(),1);
+ await views.getByRole('button',{name:'Setlists',exact:true}).click();
+ await saved.getByText('Concert edition · Duo · r1',{exact:true}).waitFor();
+ assert.equal(await saved.getByText('Concert edition · Duo · r2',{exact:true}).count(),0);
+ assert.equal(byteRequests,0,'No client upload or download is needed for direct publication');
+ const memberPage=await context.newPage();await memberPage.goto(origin+'/#login='+memberToken);
+ await memberPage.locator('.cloud-account-panel').getByRole('button',{name:'Confirm sign-in'}).click();
+ await memberPage.locator('.cloud-account-panel').getByRole('button',{name:'Sign out'}).waitFor();
+ await memberPage.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
+ await memberPage.getByRole('navigation',{name:'Library views'}).getByRole('button',{name:'Setlists',exact:true}).click();
+ const memberDetail=memberPage.getByRole('region',{name:'Selected programme'});
+ await memberDetail.getByText('Concert edition · Duo · r1',{exact:true}).waitFor();
+ assert.equal(await memberDetail.getByRole('button',{name:'Edit setlist',exact:true}).count(),0);
+ assert.equal(writes.length,3);
+});

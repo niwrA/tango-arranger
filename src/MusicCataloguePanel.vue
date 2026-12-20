@@ -8,8 +8,10 @@ import {searchWorks,selectWorkDetails,parseMusicalWork,parseMusicalArrangement,p
 import {projectInstruments,type Project} from './music';
 import {listLocalSongs,readLocalSong,type LocalSongSummary} from './localProjects';
 import {exportProjectZip} from './io';
+import type {CanonicalPublishSelection} from './cloudBands';
 
 const props=defineProps<{visible:boolean;currentProject?:Project;openCopy:(bytes:Blob)=>Promise<void>}>();
+const emit=defineEmits<{publishRevision:[source:CanonicalPublishSelection]}>();
 const catalogue=shallowRef<MusicCatalogue|null>(null);
 const query=ref(''),selected=ref(''),busy=ref(false),notice=ref(''),fresh=ref(false);
 const genre=ref('all');
@@ -83,6 +85,16 @@ function captureSource(){
   if(!project){notice.value='That local score is no longer available. Choose another source.';return;}
   source.value={project,title:project.title.trim()||'Untitled tango',parts:projectInstruments(project)};
  });
+}
+function publishRevision(head:VariantHead){
+ if(locked.value||editor.value||!fresh.value)return;
+ const revision=requested.value[head.variant.id]??head.revision;
+ const work=detail.value?.work,arrangement=detail.value?.arrangements.find(group=>group.arrangement.id===head.variant.arrangementId)?.arrangement;
+ if(!work||!arrangement||!Number.isSafeInteger(revision)||revision<1||revision>head.revision)return;
+ // Handoff only. The destination and confirmation live in the band workspace.
+ emit('publishRevision',{title:work.title,workId:work.id,arrangementId:arrangement.id,variantId:head.variant.id,revision,
+  arrangementName:arrangement.name,variantName:head.variant.name,partIds:[...head.variant.partIds],
+  composerCredits:[...work.composerCredits],arrangerCredits:[...arrangement.arrangerCredits]});
 }
 function openRevision(head:VariantHead){
  if(locked.value||editor.value)return;
@@ -226,7 +238,7 @@ function discardRetry(){
       <div class="variant-heading"><strong>{{head.variant.name}}</strong><LibraryStatus :state="head.revision?'cloud':'draft'" :label="head.revision?'Latest revision '+head.revision:'No saved score'"/></div>
       <div class="part-list"><span v-for="part in head.variant.partIds" :key="part">{{part}}</span></div>
       <small v-if="head.variant.derivedFrom">Derived from {{possibleOrigins.find(item=>item.head.variant.id===head.variant.derivedFrom?.variantId)?.head.variant.name||head.variant.derivedFrom.variantId}} · revision {{head.variant.derivedFrom.revision}}</small>
-      <div class="revision-actions"><template v-if="head.revision"><label>Open revision<input type="number" min="1" :max="head.revision" step="1" :value="requested[head.variant.id]??head.revision" @input="requested[head.variant.id]=Number(($event.target as HTMLInputElement).value)"/></label><button type="button" class="secondary" :disabled="locked||!!editor||!Number.isSafeInteger(requested[head.variant.id]??head.revision)||(requested[head.variant.id]??head.revision)<1||(requested[head.variant.id]??head.revision)>head.revision" @click="openRevision(head)"><AppIcon name="folder-open"/> Open local copy</button></template><button type="button" class="primary" :disabled="!canWrite" @click="start('commit',group.arrangement.id,head)"><AppIcon name="upload"/> {{head.revision?'Commit new revision':'Commit first score'}}</button></div>
+      <div class="revision-actions"><template v-if="head.revision"><label>Revision<input type="number" min="1" :max="head.revision" step="1" :value="requested[head.variant.id]??head.revision" @input="requested[head.variant.id]=Number(($event.target as HTMLInputElement).value)"/></label><button type="button" class="secondary" :disabled="locked||!!editor||!Number.isSafeInteger(requested[head.variant.id]??head.revision)||(requested[head.variant.id]??head.revision)<1||(requested[head.variant.id]??head.revision)>head.revision" @click="openRevision(head)"><AppIcon name="folder-open"/> Open local copy</button><button type="button" class="secondary" :disabled="locked||!!editor||!fresh||!Number.isSafeInteger(requested[head.variant.id]??head.revision)||(requested[head.variant.id]??head.revision)<1||(requested[head.variant.id]??head.revision)>head.revision" @click="publishRevision(head)"><AppIcon name="upload"/> Share revision {{requested[head.variant.id]??head.revision}} with band</button></template><button type="button" class="primary" :disabled="!canWrite" @click="start('commit',group.arrangement.id,head)"><AppIcon name="upload"/> {{head.revision?'Commit new revision':'Commit first score'}}</button></div>
      </section>
     </article>
    </div>
