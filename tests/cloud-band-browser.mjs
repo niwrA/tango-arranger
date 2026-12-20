@@ -769,9 +769,16 @@ test('Publish a canonical historical revision directly, then keep the programme 
  await confirmation.getByRole('button',{name:'Publish revision 2 to band'}).click();
  await detail.getByText('Concert edition · Duo · r2',{exact:true}).waitFor();
  assert.equal(songs.length,2);assert.notEqual(songs[0].id,songs[1].id);
+ // The fieldset also has the accessible name “Published arrangements”; scope to result cards.
+ const repertoireChoices=workspace.locator('.band-collection[aria-label="Published arrangements"]').getByRole('button');
+ const historicalChoice=repertoireChoices.filter({hasText:'Concert edition · Duo · r1'});
+ const newerChoice=repertoireChoices.filter({hasText:'Concert edition · Duo · r2'});
+ await historicalChoice.waitFor();await newerChoice.waitFor();
+ assert.equal(await repertoireChoices.count(),2);
  await workspace.getByRole('searchbox',{name:'Search repertoire'}).fill('Duo r1');
- await workspace.getByRole('group',{name:'Published arrangements'}).getByRole('button',{name:/r1/}).waitFor();
- assert.equal(await workspace.getByRole('group',{name:'Published arrangements'}).getByRole('button').count(),1);
+ await historicalChoice.waitFor();await newerChoice.waitFor({state:'hidden'});
+ assert.equal(await repertoireChoices.count(),1);
+ assert.equal(await newerChoice.count(),0);
  await views.getByRole('button',{name:'Setlists',exact:true}).click();
  await saved.getByText('Concert edition · Duo · r1',{exact:true}).waitFor();
  assert.equal(await saved.getByText('Concert edition · Duo · r2',{exact:true}).count(),0);
