@@ -17,16 +17,7 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
-        {
-          "kind": "application",
-          "id": "tango.library"
-        },
-        {
-          "kind": "application",
-          "id": "tango.perform"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-16T00:00:00.000Z",
@@ -60,16 +51,7 @@
       "dependencies": [
         "tango.work.review-design"
       ],
-      "links": [
-        {
-          "kind": "feature",
-          "id": "tango.feature.scoreEditions"
-        },
-        {
-          "kind": "feature",
-          "id": "tango.feature.shareScore"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-16T00:00:00.000Z",
@@ -90,7 +72,17 @@
           }
         }
       ],
-      "completion": "Review actual Library on desktop, phone and tablet, including search, keyboard accessibility, exact revision selection and cancellation; identify concrete residual improvements and preserve drafts."
+      "completion": "Review actual Library on desktop, phone and tablet, including search, keyboard accessibility, exact revision selection and cancellation; identify concrete residual improvements and preserve drafts.",
+      "designReferences": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreEditions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        }
+      ]
     },
     {
       "id": "tango.work.programme-ux",
@@ -103,16 +95,7 @@
       "dependencies": [
         "tango.work.review-design"
       ],
-      "links": [
-        {
-          "kind": "feature",
-          "id": "tango.feature.editSetlist"
-        },
-        {
-          "kind": "feature",
-          "id": "tango.feature.browseSetlist"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-16T00:00:00.000Z",
@@ -133,7 +116,17 @@
           }
         }
       ],
-      "completion": "Demonstrate the mixed programme UI and review actual screen sizes and drag/reorder/keyboard affordances. Record residual defects, not already merged functionality."
+      "completion": "Demonstrate the mixed programme UI and review actual screen sizes and drag/reorder/keyboard affordances. Record residual defects, not already merged functionality.",
+      "designReferences": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.editSetlist"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.browseSetlist"
+        }
+      ]
     },
     {
       "id": "tango.work.stage-ux",
@@ -146,20 +139,7 @@
       "dependencies": [
         "tango.work.review-design"
       ],
-      "links": [
-        {
-          "kind": "feature",
-          "id": "tango.feature.followScore"
-        },
-        {
-          "kind": "feature",
-          "id": "tango.feature.practiceRange"
-        },
-        {
-          "kind": "feature",
-          "id": "tango.feature.prepareOffline"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-16T00:00:00.000Z",
@@ -180,7 +160,21 @@
           }
         }
       ],
-      "completion": "Evaluate physical iPhone/iPad portrait/landscape, contrast and legibility during actual music. Record defects and acceptance scope; retain the written score versus session timing distinction."
+      "completion": "Evaluate physical iPhone/iPad portrait/landscape, contrast and legibility during actual music. Record defects and acceptance scope; retain the written score versus session timing distinction.",
+      "designReferences": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.followScore"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceRange"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.prepareOffline"
+        }
+      ]
     },
     {
       "id": "tango.work.functional-coverage",
@@ -191,20 +185,7 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
-        {
-          "kind": "application",
-          "id": "tango.library"
-        },
-        {
-          "kind": "application",
-          "id": "tango.arrange"
-        },
-        {
-          "kind": "application",
-          "id": "tango.practice"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-16T00:00:00.000Z",
@@ -236,12 +217,7 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
-        {
-          "kind": "application",
-          "id": "tango.library"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-16T00:00:00.000Z",
@@ -276,16 +252,7 @@
         "tango.work.review-design",
         "tango.work.validate-cast"
       ],
-      "links": [
-        {
-          "kind": "application",
-          "id": "tango.arrange"
-        },
-        {
-          "kind": "application",
-          "id": "tango.programme"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-16T00:00:00.000Z",
@@ -318,17 +285,18 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
-        {
-          "kind": "feature",
-          "id": "tango.feature.accountAccess"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-21T15:45:44.291Z",
           "action": "created",
           "changes": []
+        }
+      ],
+      "designReferences": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.accountAccess"
         }
       ]
     },
@@ -342,17 +310,18 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
-        {
-          "kind": "feature",
-          "id": "tango.feature.privateCopies"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-21T15:45:44.291Z",
           "action": "created",
           "changes": []
+        }
+      ],
+      "designReferences": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.privateCopies"
         }
       ]
     },
@@ -366,7 +335,15 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.bandMembership"
@@ -374,13 +351,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.shareScore"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -394,7 +364,15 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.scoreEditions"
@@ -402,13 +380,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.privateCopies"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -422,7 +393,15 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.editSetlist"
@@ -430,13 +409,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.browseSetlist"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -450,7 +422,15 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.prepareOffline"
@@ -458,13 +438,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.followScore"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -478,7 +451,15 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.shareScore"
@@ -490,13 +471,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.editSetlist"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -510,7 +484,15 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.practiceTake"
@@ -518,13 +500,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.practiceProgress"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -540,17 +515,18 @@
       "dependencies": [
         "tango.work.auth-implementation"
       ],
-      "links": [
-        {
-          "kind": "feature",
-          "id": "tango.feature.accountAccess"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-21T15:45:44.291Z",
           "action": "created",
           "changes": []
+        }
+      ],
+      "designReferences": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.accountAccess"
         }
       ]
     },
@@ -570,7 +546,15 @@
         "tango.work.publication-implementation",
         "tango.work.offline-implementation"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.scoreEditions"
@@ -591,13 +575,6 @@
           "kind": "feature",
           "id": "tango.feature.bandMembership"
         }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
-        }
       ]
     },
     {
@@ -610,12 +587,7 @@
       "priority": "high",
       "owner": "",
       "dependencies": [],
-      "links": [
-        {
-          "kind": "application",
-          "id": "tango.library"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-21T15:45:44.291Z",
@@ -636,7 +608,15 @@
       "dependencies": [
         "tango.work.verify-infrastructure"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.accountAccess"
@@ -653,13 +633,6 @@
           "kind": "feature",
           "id": "tango.feature.shareScore"
         }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
-        }
       ]
     },
     {
@@ -674,7 +647,15 @@
       "dependencies": [
         "tango.work.verify-live-auth"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.privateCopies"
@@ -691,13 +672,6 @@
           "kind": "feature",
           "id": "tango.feature.shareScore"
         }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
-        }
       ]
     },
     {
@@ -712,7 +686,15 @@
       "dependencies": [
         "tango.work.security-lifecycle"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.scoreEditions"
@@ -720,13 +702,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.shareScore"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -742,7 +717,15 @@
       "dependencies": [
         "tango.work.security-lifecycle"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.bandMembership"
@@ -750,13 +733,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.accountAccess"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -773,7 +749,15 @@
         "tango.work.durable-outbox",
         "tango.work.catalogue-lifecycle"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.musicalTransactions"
@@ -781,13 +765,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.shareScore"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -804,7 +781,15 @@
         "tango.work.durable-outbox",
         "tango.work.band-lifecycle"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.bandMembership"
@@ -816,13 +801,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.privateCopies"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -838,7 +816,15 @@
       "dependencies": [
         "tango.work.verify-live-band"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.prepareOffline"
@@ -850,13 +836,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.browseSetlist"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -872,7 +851,15 @@
       "dependencies": [
         "tango.work.verify-live-band"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.followScore"
@@ -884,13 +871,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.prepareOffline"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -906,7 +886,15 @@
       "dependencies": [
         "tango.work.stage-ux"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.practiceTake"
@@ -922,13 +910,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.practiceRange"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -944,7 +925,15 @@
       "dependencies": [
         "tango.work.practice-feedback"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.practiceTake"
@@ -952,13 +941,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.practiceProgress"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -974,7 +956,15 @@
       "dependencies": [
         "tango.work.stage-ux"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.instrumentGuidance"
@@ -982,13 +972,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.practiceRange"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1004,7 +987,15 @@
       "dependencies": [
         "tango.work.stage-ux"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.instrumentGuidance"
@@ -1016,13 +1007,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.followScore"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1036,7 +1020,15 @@
       "priority": "normal",
       "owner": "",
       "dependencies": [],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.practiceBacking"
@@ -1044,13 +1036,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.instrumentGuidance"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1066,7 +1051,15 @@
       "dependencies": [
         "tango.work.review-design"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.musicalTransactions"
@@ -1078,13 +1071,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.scoreExchange"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1100,7 +1086,15 @@
       "dependencies": [
         "tango.work.score-editor"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.musicalTransactions"
@@ -1112,13 +1106,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.scoreExchange"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1134,24 +1121,7 @@
       "dependencies": [
         "tango.work.review-design"
       ],
-      "links": [
-        {
-          "kind": "application",
-          "id": "tango.library"
-        },
-        {
-          "kind": "application",
-          "id": "tango.arrange"
-        },
-        {
-          "kind": "application",
-          "id": "tango.practice"
-        },
-        {
-          "kind": "application",
-          "id": "tango.perform"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-21T15:45:44.291Z",
@@ -1172,7 +1142,15 @@
       "dependencies": [
         "tango.work.score-editor"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.musicalTransactions"
@@ -1184,13 +1162,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.instrumentGuidance"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1206,7 +1177,15 @@
       "dependencies": [
         "tango.work.score-editor"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.instrumentGuidance"
@@ -1218,13 +1197,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.scoreExchange"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1238,7 +1210,15 @@
       "priority": "normal",
       "owner": "",
       "dependencies": [],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.practiceBacking"
@@ -1246,13 +1226,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.followScore"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1269,7 +1242,15 @@
         "tango.work.expressive-gestures",
         "tango.work.audio-realism"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.musicalTransactions"
@@ -1281,13 +1262,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.instrumentGuidance"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1303,7 +1277,15 @@
       "dependencies": [
         "tango.work.score-editor"
       ],
-      "links": [
+      "links": [],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ],
+      "designReferences": [
         {
           "kind": "feature",
           "id": "tango.feature.scoreExchange"
@@ -1311,13 +1293,6 @@
         {
           "kind": "feature",
           "id": "tango.feature.editArrangement"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-21T15:45:44.291Z",
-          "action": "created",
-          "changes": []
         }
       ]
     },
@@ -1334,20 +1309,7 @@
         "tango.work.stage-ux",
         "tango.work.activity-navigation"
       ],
-      "links": [
-        {
-          "kind": "application",
-          "id": "tango.practice"
-        },
-        {
-          "kind": "application",
-          "id": "tango.arrange"
-        },
-        {
-          "kind": "application",
-          "id": "tango.perform"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-21T15:45:44.291Z",
@@ -1368,12 +1330,7 @@
       "dependencies": [
         "tango.work.validate-cast"
       ],
-      "links": [
-        {
-          "kind": "application",
-          "id": "tango.library"
-        }
-      ],
+      "links": [],
       "history": [
         {
           "at": "2026-12-21T15:45:44.291Z",

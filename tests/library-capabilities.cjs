@@ -193,7 +193,23 @@ test('Portable Work board retains project identity, resolvable links and an acyc
  const cards=new Map(board.cards.map(card=>[card.id,card]));
  assert.equal(cards.size,board.cards.length);
  const collections={journey:model.journeys,feature:model.features,capability:model.capabilities,term:model.terms,role:model.roles,application:model.applications,profile:model.profiles};
+ const applicationReferences=JSON.parse(fs.readFileSync(path.join(root,'.capability-studio/work-application-references.json'),'utf8'));
+ assert.equal(applicationReferences.workspaceId,board.lineage.workspaceId);
+ assert.equal(applicationReferences.boardId,board.id);
+ for(const [cardId,applicationIds] of Object.entries(applicationReferences.referencesByCard)){
+  assert.ok(cards.has(cardId),cardId);
+  assert.ok(Array.isArray(applicationIds)&&applicationIds.length,cardId);
+  assert.equal(new Set(applicationIds).size,applicationIds.length,cardId);
+  for(const id of applicationIds)assert.ok(model.applications.some(app=>app.id===id),cardId+' / '+id);
+ }
  for(const card of cards.values()){
+  if(!card.scope)assert.equal(card.links.length,0,card.id+' cannot claim accepted scope');
+  const planning=card.designReferences??[];
+  assert.equal(new Set(planning.map(ref=>ref.kind+' / '+ref.id)).size,planning.length,card.id);
+  for(const reference of planning){
+   assert.ok(['feature','journey'].includes(reference.kind),card.id);
+   assert.ok(collections[reference.kind].some(item=>item.id===reference.id),card.id+' / '+reference.id);
+  }
   assert.ok(card.completion?.trim(),card.id+' needs separately stated completion criteria');
   for(const reference of card.links){
    if(reference.kind==='journey-step'){
