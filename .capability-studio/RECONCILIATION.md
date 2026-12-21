@@ -127,6 +127,10 @@ At read time, DEV workspace `niwra.tango-arranger` still pinned functional sourc
 
 The authorized Work service did commit all 33 outstanding task cards additively under their portable IDs, then their priorities and exact in-cloud prerequisites. Verified by re-read: board sequence 71, revision `27d28171fca249a0b2190a36c3eee1fa`, 35 cards including the two pre-existing CaSt/SignalR test cards, 33 product/reconciliation tasks in To do, no new readiness or claims. Creation is currently restricted to Dot; they are assigned to Dot, not declared ready or in progress. Existing test cards untouched. Eight portable Verification cards remain evidence records in Git; missing historical verification prerequisites are stated in affected cloud descriptions and must be checked before readiness. Their state, feature links, realization and delivery observations were not fabricated or imported.
 
+## Candidate realization pins
+
+All five browser realization candidates have a new version `0.2.0` and pin exact functional source commit `9747fb28120cc8b138f71c3f6ffdd8ccfa1eae21` (the unchanged `workspace.json` in this PR). The design standard retains its original `0.1.0` identity. A pin identifies source, not approved scope, adoption, conformance or release. Review preservation of this exact source after squash merging.
+
 ## Required review and handoff
 
 1. Review the current design candidate and exact model in current CaSt; run the full Studio semantic validator, visual parser, realization resolver and board import tests. Source checks and JSON Schema validation are not that full workflow.
@@ -136,4 +140,4 @@ The authorized Work service did commit all 33 outstanding task cards additively 
 
 ### Local validation of this increment
 
-Current Studio's JSON Schemas for the portable model, board and manifest were executed with a Draft 7 validator; all passed. New scenario inputs/outcomes were validated against the declared term schemas (28 cases); all previous IDs, port/story bindings, feature/ownership links, board links and acyclic dependencies resolved. All 40 capabilities have an explicit conformance level and the referenced frontend test paths exist. The full Studio CLI, browser validation, real-device and live acceptance were not run in this workspace; GitHub application CI is separate.
+Current Studio's JSON Schemas for the portable model, board and manifest were executed with a Draft 7 validator; all passed. New scenario inputs/outcomes were validated against the declared term schemas (28 cases); all previous IDs, port/story bindings, feature/ownership links, board links and acyclic dependencies resolved. All 40 capabilities have an explicit conformance level and the referenced frontend test paths exist. The candidate standard and all five repinned realization JSON artifacts also passed the actual Studio realization-artifact JSON Schema and local application/requirement/applicability reference checks. The expanded application test file passed node syntax validation. The full Studio CLI, semantic resolver, browser validation, real-device and live acceptance were not run in this workspace; GitHub application CI is separate.

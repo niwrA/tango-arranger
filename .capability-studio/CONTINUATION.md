@@ -7,7 +7,7 @@ Updated 2026-12-21. Branch: `cast-design-system-workspace` (PR #139). See [full 
 - `conformance.json`: explicit levels for all 40 capabilities. Partial observations are not full contract execution or hosted acceptance.
 - `design-standard.json`: ten candidate browser presentation/interaction requirements with independent verification methods.
 - `design-draft.json`: editable visual workbench draft, 18 tokens, three materials, ten component contracts, five patterns. Preview is representative, not product conformance.
-- `realizations/*.json`: five candidate browser realizations; exact pins updated separately after the reconciled functional commit exists. No adoption or release is implied.
+- `realizations/*.json`: five candidate browser realizations, version 0.2.0, pinned to exact functional source `9747fb28120cc8b138f71c3f6ffdd8ccfa1eae21`. Standard remains candidate 0.1.0; review exact scope and pin if publishing or squash merging. No adoption or release is implied.
 - `work.json`: 41 stable tasks, including 33 actionable follow-ups and eight implementation-verification records. Work board version 4 is required for Verification status. No status is inferred merely from a PR.
 
 ## Cloud
