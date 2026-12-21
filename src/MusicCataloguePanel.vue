@@ -61,7 +61,8 @@ async function readCatalogue(signal:AbortSignal){
  if(signal.aborted)return;
  catalogue.value=result;fresh.value=true;
  if(!result.works.some(w=>w.id===selected.value))selected.value='';
- requested.value={};
+ // Refresh moves the head, not an explicit choice of an immutable revision.
+ // Account changes and unmounts still clear choices in reset().
 }
 function refresh(){void run(readCatalogue);}
 function start(kind:Editor,arrangementId='',head:VariantHead|null=null){
@@ -86,20 +87,26 @@ function captureSource(){
   source.value={project,title:project.title.trim()||'Untitled tango',parts:projectInstruments(project)};
  });
 }
+function revisionChoice(head:VariantHead){return requested.value[head.variant.id]??head.revision;}
+function hasExplicitRevision(head:VariantHead){return Object.hasOwn(requested.value,head.variant.id);}
+function isRevisionAvailable(head:VariantHead){
+ const revision=revisionChoice(head);
+ return Number.isSafeInteger(revision)&&revision>=1&&revision<=head.revision;
+}
+function useLatestRevision(head:VariantHead){delete requested.value[head.variant.id];}
 function publishRevision(head:VariantHead){
- if(locked.value||editor.value||!fresh.value)return;
- const revision=requested.value[head.variant.id]??head.revision;
+ if(locked.value||editor.value||!fresh.value||!isRevisionAvailable(head))return;
+ const revision=revisionChoice(head);
  const work=detail.value?.work,arrangement=detail.value?.arrangements.find(group=>group.arrangement.id===head.variant.arrangementId)?.arrangement;
- if(!work||!arrangement||!Number.isSafeInteger(revision)||revision<1||revision>head.revision)return;
+ if(!work||!arrangement)return;
  // Handoff only. The destination and confirmation live in the band workspace.
  emit('publishRevision',{title:work.title,workId:work.id,arrangementId:arrangement.id,variantId:head.variant.id,revision,
   arrangementName:arrangement.name,variantName:head.variant.name,partIds:[...head.variant.partIds],
   composerCredits:[...work.composerCredits],arrangerCredits:[...arrangement.arrangerCredits]});
 }
 function openRevision(head:VariantHead){
- if(locked.value||editor.value)return;
- const revision=requested.value[head.variant.id]??head.revision;
- if(!Number.isSafeInteger(revision)||revision<1||revision>head.revision)return;
+ if(locked.value||editor.value||!isRevisionAvailable(head))return;
+ const revision=revisionChoice(head);
  void run(async signal=>{
   const bytes=await account.downloadVariantRevision({variantId:head.variant.id,revision},signal);
   if(signal.aborted)return;
@@ -238,7 +245,8 @@ function discardRetry(){
       <div class="variant-heading"><strong>{{head.variant.name}}</strong><LibraryStatus :state="head.revision?'cloud':'draft'" :label="head.revision?'Latest revision '+head.revision:'No saved score'"/></div>
       <div class="part-list"><span v-for="part in head.variant.partIds" :key="part">{{part}}</span></div>
       <small v-if="head.variant.derivedFrom">Derived from {{possibleOrigins.find(item=>item.head.variant.id===head.variant.derivedFrom?.variantId)?.head.variant.name||head.variant.derivedFrom.variantId}} · revision {{head.variant.derivedFrom.revision}}</small>
-      <div class="revision-actions"><template v-if="head.revision"><label>Revision<input type="number" min="1" :max="head.revision" step="1" :value="requested[head.variant.id]??head.revision" @input="requested[head.variant.id]=Number(($event.target as HTMLInputElement).value)"/></label><button type="button" class="secondary" :disabled="locked||!!editor||!Number.isSafeInteger(requested[head.variant.id]??head.revision)||(requested[head.variant.id]??head.revision)<1||(requested[head.variant.id]??head.revision)>head.revision" @click="openRevision(head)"><AppIcon name="folder-open"/> Open local copy</button><button type="button" class="secondary" :disabled="locked||!!editor||!fresh||!Number.isSafeInteger(requested[head.variant.id]??head.revision)||(requested[head.variant.id]??head.revision)<1||(requested[head.variant.id]??head.revision)>head.revision" @click="publishRevision(head)"><AppIcon name="upload"/> Share revision {{requested[head.variant.id]??head.revision}} with band</button></template><button type="button" class="primary" :disabled="!canWrite" @click="start('commit',group.arrangement.id,head)"><AppIcon name="upload"/> {{head.revision?'Commit new revision':'Commit first score'}}</button></div>
+      <div class="revision-actions"><template v-if="head.revision"><label>Revision<input type="number" min="1" :max="head.revision" step="1" :value="revisionChoice(head)" @input="requested[head.variant.id]=Number(($event.target as HTMLInputElement).value)"/></label><button v-if="hasExplicitRevision(head)" type="button" class="secondary" :disabled="locked||!!editor" @click="useLatestRevision(head)">Use latest revision</button><button type="button" class="secondary" :disabled="locked||!!editor||!isRevisionAvailable(head)" @click="openRevision(head)"><AppIcon name="folder-open"/> Open local copy</button><button type="button" class="secondary" :disabled="locked||!!editor||!fresh||!isRevisionAvailable(head)" @click="publishRevision(head)"><AppIcon name="upload"/> Share revision {{revisionChoice(head)}} with band</button></template><button type="button" class="primary" :disabled="!canWrite" @click="start('commit',group.arrangement.id,head)"><AppIcon name="upload"/> {{head.revision?'Commit new revision':'Commit first score'}}</button></div>
+      <p v-if="hasExplicitRevision(head)&&!isRevisionAvailable(head)" role="status">The selected revision is unavailable. Choose a saved revision or use the latest.</p>
      </section>
     </article>
    </div>

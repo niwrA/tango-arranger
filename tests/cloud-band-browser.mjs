@@ -682,7 +682,8 @@ test('Publish a canonical historical revision directly, then keep the programme 
  const destination={id:randomUUID(),name:'Festival orchestra',role:'publisher',musicalRole:'Violin I'};
  const readonlyBand={id:randomUUID(),name:'Guest orchestra',role:'member',musicalRole:null};
  const songs=[],setlists=[],writes=[],receipts=new Map(),publisherId=randomUUID();
- let loseFirst=true,byteRequests=0;
+ const revisionReads=[];
+ let loseFirst=true,byteRequests=0,catalogueHead=2;
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
   if(url.origin===origin)return route.continue();
@@ -700,7 +701,9 @@ test('Publish a canonical historical revision directly, then keep the programme 
   switch(body.type){
    case 'GetAccountCapabilities':return reply({capabilities:[]});
    case 'GetLibrary':return reply([]);
-   case 'GetMusicCatalogue':return reply(member?{works:[],arrangements:[],variants:[]}:{works:[work],arrangements:[arrangement],variants:[{variant,revision:2}]});
+   case 'GetMusicCatalogue':return reply(member?{works:[],arrangements:[],variants:[]}:{works:[work],arrangements:[arrangement],variants:[{variant,revision:catalogueHead}]});
+   case 'GetVariantRevision':
+    assert.equal(member,false);revisionReads.push(body.payload);return json({error:'not_found'},404);
    case 'GetBands':return reply(member?[memberBand]:[readonlyBand,destination]);
    case 'GetBandInvitations':return reply([]);
    case 'GetBandMembers':return reply([]);
@@ -739,7 +742,32 @@ test('Publish a canonical historical revision directly, then keep the programme 
  await catalogue.getByRole('button',{name:'Load music catalogue'}).click();
  await catalogue.getByRole('button',{name:/Synthetic tango/}).click();
  const revision=catalogue.getByRole('spinbutton',{name:'Revision',exact:true});
+ const refresh=catalogue.getByRole('button',{name:'Refresh catalogue',exact:true});
+ const open=catalogue.getByRole('button',{name:'Open local copy',exact:true});
+ const refreshTo=async head=>{
+  catalogueHead=head;
+  await refresh.click();
+  await catalogue.getByText('Latest revision '+head,{exact:true}).waitFor();
+  await catalogue.getByRole('button',{name:'New work',exact:true}).waitFor();
+ };
+ await refreshTo(3);
+ await catalogue.getByRole('button',{name:'Share revision 3 with band',exact:true}).waitFor();
+ assert.equal(await revision.inputValue(),'3','Implicit selection follows the new head');
+ await revision.fill('3');
+ await refreshTo(2);
+ await catalogue.getByText(/The selected revision is unavailable/).waitFor();
+ assert.equal(await revision.inputValue(),'3','Explicit unavailable revision does not fall back');
+ assert.equal(await open.isDisabled(),true);
+ assert.equal(await catalogue.getByRole('button',{name:'Share revision 3 with band',exact:true}).isDisabled(),true);
+ assert.deepEqual(revisionReads,[]);assert.deepEqual(writes,[]);
+ await catalogue.getByRole('button',{name:'Use latest revision',exact:true}).click();
+ assert.equal(await revision.inputValue(),'2','Only the explicit reset returns to following latest');
  await revision.fill('1');
+ await refreshTo(3);
+ assert.equal(await revision.inputValue(),'1','Refresh preserves the explicit historical revision');
+ await open.click();
+ await catalogue.getByText('The catalogue request could not be completed. Your local songs are unchanged.',{exact:true}).waitFor();
+ assert.deepEqual(revisionReads,[{variantId:variant.id,revision:1}],'Open requests only the selected revision, even if refused');
  await catalogue.getByRole('button',{name:'Share revision 1 with band',exact:true}).click();
  const workspace=page.locator('.band-workspace');
  const confirmation=workspace.getByRole('region',{name:'Publish selected revision'});
