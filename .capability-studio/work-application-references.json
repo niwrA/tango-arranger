@@ -1,0 +1,39 @@
+{
+  "workspaceId": "niwra.tango-arranger",
+  "boardId": "niwra.tango-arranger.work",
+  "referencesByCard": {
+    "tango.work.review-design": [
+      "tango.library",
+      "tango.perform"
+    ],
+    "tango.work.functional-coverage": [
+      "tango.library",
+      "tango.arrange",
+      "tango.practice"
+    ],
+    "tango.work.validate-cast": [
+      "tango.library"
+    ],
+    "tango.work.component-handoff": [
+      "tango.arrange",
+      "tango.programme"
+    ],
+    "tango.work.verify-infrastructure": [
+      "tango.library"
+    ],
+    "tango.work.activity-navigation": [
+      "tango.library",
+      "tango.arrange",
+      "tango.practice",
+      "tango.perform"
+    ],
+    "tango.work.device-acceptance": [
+      "tango.practice",
+      "tango.arrange",
+      "tango.perform"
+    ],
+    "tango.work.cloud-reconciliation": [
+      "tango.library"
+    ]
+  }
+}

@@ -182,3 +182,64 @@ test('Concert rehearsal model replays programme rows against the actual independ
   }
  }
 });
+
+test('Portable Work board retains project identity, resolvable links and an acyclic task plan',()=>{
+ const root=path.join(__dirname,'..'),manifest=JSON.parse(fs.readFileSync(path.join(root,'.capability-studio/manifest.json'),'utf8'));
+ assert.equal(manifest.workBoard,'work.json');
+ const board=JSON.parse(fs.readFileSync(path.join(root,'.capability-studio',manifest.workBoard),'utf8'));
+ assert.equal(board.kind,'delivery-work');
+ assert.equal(board.lineage.workspaceId,manifest.workspaceId);
+ assert.equal(board.lineage.path,'.capability-studio/'+manifest.workspace);
+ const cards=new Map(board.cards.map(card=>[card.id,card]));
+ assert.equal(cards.size,board.cards.length);
+ const collections={journey:model.journeys,feature:model.features,capability:model.capabilities,term:model.terms,role:model.roles,application:model.applications,profile:model.profiles};
+ const applicationReferences=JSON.parse(fs.readFileSync(path.join(root,'.capability-studio/work-application-references.json'),'utf8'));
+ assert.equal(applicationReferences.workspaceId,board.lineage.workspaceId);
+ assert.equal(applicationReferences.boardId,board.id);
+ for(const [cardId,applicationIds] of Object.entries(applicationReferences.referencesByCard)){
+  assert.ok(cards.has(cardId),cardId);
+  assert.ok(Array.isArray(applicationIds)&&applicationIds.length,cardId);
+  assert.equal(new Set(applicationIds).size,applicationIds.length,cardId);
+  for(const id of applicationIds)assert.ok(model.applications.some(app=>app.id===id),cardId+' / '+id);
+ }
+ for(const card of cards.values()){
+  if(!card.scope)assert.equal(card.links.length,0,card.id+' cannot claim accepted scope');
+  const planning=card.designReferences??[];
+  assert.equal(new Set(planning.map(ref=>ref.kind+' / '+ref.id)).size,planning.length,card.id);
+  for(const reference of planning){
+   assert.ok(['feature','journey'].includes(reference.kind),card.id);
+   assert.ok(collections[reference.kind].some(item=>item.id===reference.id),card.id+' / '+reference.id);
+  }
+  assert.ok(card.completion?.trim(),card.id+' needs separately stated completion criteria');
+  for(const reference of card.links){
+   if(reference.kind==='journey-step'){
+    assert.ok(model.journeys.find(j=>j.id===reference.journeyId)?.steps.some(step=>step.id===reference.id),card.id);
+   }else if(reference.kind==='realization'){
+    const dir=path.join(root,'.capability-studio/realizations');
+    const realizations=fs.readdirSync(dir).filter(name=>name.endsWith('.json')).map(name=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8')));
+    assert.ok(realizations.some(r=>r.identity.id===reference.id&&r.identity.version===reference.version),card.id);
+   }else assert.ok(collections[reference.kind]?.some(item=>item.id===reference.id),card.id+' / '+reference.id);
+  }
+ }
+ const visited=new Set(),active=new Set();
+ function visit(id){
+  assert.ok(cards.has(id),'Unknown prerequisite: '+id);
+  assert.ok(!active.has(id),'Cyclic Work prerequisites: '+id);
+  if(visited.has(id))return;
+  active.add(id);
+  for(const prerequisite of cards.get(id).dependencies)visit(prerequisite);
+  active.delete(id);visited.add(id);
+ }
+ for(const id of cards.keys())visit(id);
+});
+
+test('Portable proposals use Studio’s canonical UTC timestamp format',()=>{
+ for(const proposal of model.proposals??[]){
+  for(const field of ['createdAt','updatedAt']){
+   const value=proposal[field];
+   assert.ok(Number.isFinite(Date.parse(value)),proposal.id+' / '+field);
+   assert.equal(new Date(value).toISOString(),value,proposal.id+' / '+field);
+  }
+  assert.ok(proposal.createdAt<=proposal.updatedAt,proposal.id);
+ }
+});

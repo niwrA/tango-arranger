@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "Tango Arranger — music library and programme core",
+  "name": "Tango Arranger — music library, arranging, practice and performance",
   "terms": [
     {
       "id": "tango.MusicalWork",
@@ -1165,11 +1165,16 @@
       "schema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["state"],
+        "required": [
+          "state"
+        ],
         "properties": {
           "state": {
             "type": "string",
-            "enum": ["ready", "not-ready"]
+            "enum": [
+              "ready",
+              "not-ready"
+            ]
           }
         }
       },
@@ -1899,6 +1904,1171 @@
       },
       "synonyms": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.RequestSignInVerificationRequest",
+      "name": "Request email verification request",
+      "description": "Explicit semantic input to request email verification.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.RequestSignInVerificationOutcome",
+      "name": "Request email verification outcome",
+      "description": "Observable result of request email verification.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "acknowledged",
+              "rate-limited"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ConfirmSignInProofRequest",
+      "name": "Confirm an email sign-in proof request",
+      "description": "Explicit semantic input to confirm an email sign-in proof.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "proofRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "link",
+              "device-code"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "proofRef",
+          "method",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ConfirmSignInProofOutcome",
+      "name": "Confirm an email sign-in proof outcome",
+      "description": "Observable result of confirm an email sign-in proof.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "signed-in",
+              "not-confirmed",
+              "denied"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ResumeAccountSessionRequest",
+      "name": "Resume the same account session request",
+      "description": "Expected session/account identities plus a trusted verification outcome, not arbitrary client-supplied authority.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "sessionRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedAccountRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "verification": {
+            "type": "string",
+            "enum": [
+              "valid-same-session",
+              "expired",
+              "revoked",
+              "different-account",
+              "unreachable"
+            ]
+          }
+        },
+        "required": [
+          "sessionRef",
+          "expectedAccountRef",
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ResumeAccountSessionOutcome",
+      "name": "Resume the same account session outcome",
+      "description": "Observable result of resume the same account session.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "resumed",
+              "fresh-verification",
+              "retry",
+              "refused"
+            ]
+          },
+          "extendsExpiry": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "extendsExpiry"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.EndAccountSessionRequest",
+      "name": "End my cloud session request",
+      "description": "Session identity and trusted outcome of revocation.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "sessionRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revocation": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "unreachable"
+            ]
+          }
+        },
+        "required": [
+          "sessionRef",
+          "revocation"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.EndAccountSessionOutcome",
+      "name": "End my cloud session outcome",
+      "description": "Observable result of end my cloud session.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "signed-out",
+              "retry"
+            ]
+          },
+          "localMusicPreserved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "localMusicPreserved"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.CreateBandIdentityRequest",
+      "name": "Create a band request",
+      "description": "Explicit semantic input to create a band.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "bandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "musicalAssignment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "bandId",
+          "name",
+          "musicalAssignment",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.CreateBandIdentityOutcome",
+      "name": "Create a band outcome",
+      "description": "Observable result of create a band.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "denied",
+              "conflict"
+            ]
+          },
+          "accessRole": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "none"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "accessRole"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.InviteBandMusicianRequest",
+      "name": "Invite a musician to a band request",
+      "description": "Invitation selection and trusted current administrator authorization.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "bandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "email": {
+            "type": "string",
+            "minLength": 1
+          },
+          "accessRole": {
+            "type": "string",
+            "enum": [
+              "member",
+              "publisher",
+              "admin"
+            ]
+          },
+          "musicalAssignment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "administratorAuthorized": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bandId",
+          "email",
+          "accessRole",
+          "musicalAssignment",
+          "operationId",
+          "administratorAuthorized"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.InviteBandMusicianOutcome",
+      "name": "Invite a musician to a band outcome",
+      "description": "Observable result of invite a musician to a band.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "denied",
+              "conflict"
+            ]
+          },
+          "membershipGranted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "membershipGranted"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.AcceptBandInvitationRequest",
+      "name": "Accept a band invitation request",
+      "description": "Explicit band selection and authoritative state of the invitation for the verified actor.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "bandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "invitationRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "invitationState": {
+            "type": "string",
+            "enum": [
+              "active-matching",
+              "expired",
+              "different-identity",
+              "already-member"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bandId",
+          "invitationRef",
+          "invitationState",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.AcceptBandInvitationOutcome",
+      "name": "Accept a band invitation outcome",
+      "description": "Observable result of accept a band invitation.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "joined",
+              "not-confirmed",
+              "denied"
+            ]
+          },
+          "membershipChanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "membershipChanged"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ChangeBandMembershipRequest",
+      "name": "Manage band access and musical assignment request",
+      "description": "Requested role/assignment and trusted authority/target protection context.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "bandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "memberRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "accessRole": {
+            "type": "string",
+            "enum": [
+              "member",
+              "publisher",
+              "admin"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "musicalAssignment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "authority": {
+            "type": "string",
+            "enum": [
+              "admin-nonfounder-target",
+              "protected-founder",
+              "denied"
+            ]
+          }
+        },
+        "required": [
+          "bandId",
+          "memberRef",
+          "accessRole",
+          "enabled",
+          "musicalAssignment",
+          "authority"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ChangeBandMembershipOutcome",
+      "name": "Manage band access and musical assignment outcome",
+      "description": "Observable result of manage band access and musical assignment.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "denied"
+            ]
+          },
+          "membershipChanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "membershipChanged"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ReadAuthorizedBandRepertoireRequest",
+      "name": "Browse my authorized band repertoire request",
+      "description": "Selected band identity and trusted access context.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "bandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "active-member",
+              "denied"
+            ]
+          }
+        },
+        "required": [
+          "bandId",
+          "access"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ReadAuthorizedBandRepertoireOutcome",
+      "name": "Browse my authorized band repertoire outcome",
+      "description": "Observable result of browse my authorized band repertoire.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ]
+          },
+          "privateSourceAccessible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "privateSourceAccessible"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.SaveOrderedProgrammeRequest",
+      "name": "Save an ordered score-optional programme request",
+      "description": "Authored entries and operation with trusted authority, current revision and pin-validation verdict.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "bandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "programmeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "operationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:capability-studio:term:tango.ProgrammeEntry"
+            }
+          },
+          "authority": {
+            "type": "string",
+            "enum": [
+              "publisher-current",
+              "denied",
+              "stale",
+              "invalid-pin"
+            ]
+          }
+        },
+        "required": [
+          "bandId",
+          "programmeId",
+          "expectedRevision",
+          "operationId",
+          "entries",
+          "authority"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.SaveOrderedProgrammeOutcome",
+      "name": "Save an ordered score-optional programme outcome",
+      "description": "Observable result of save an ordered score-optional programme.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "denied",
+              "conflict",
+              "invalid"
+            ]
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.SaveIndependentPrivateCopyRequest",
+      "name": "Save an independent private score copy request",
+      "description": "Explicit semantic input to save an independent private score copy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "localSnapshotRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "copyId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operationId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "localSnapshotRef",
+          "copyId",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.SaveIndependentPrivateCopyOutcome",
+      "name": "Save an independent private score copy outcome",
+      "description": "Observable result of save an independent private score copy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "refused",
+              "unconfirmed"
+            ]
+          },
+          "localUnchanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "localUnchanged"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.OpenExactScoreCopyRequest",
+      "name": "Open an exact authorized score copy request",
+      "description": "Exact selected source identity and trusted acquisition/integrity verdict.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "revisionRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceAccessAndIntegrity": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "denied",
+              "invalid"
+            ]
+          }
+        },
+        "required": [
+          "revisionRef",
+          "sourceAccessAndIntegrity"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.OpenExactScoreCopyOutcome",
+      "name": "Open an exact authorized score copy outcome",
+      "description": "Observable result of open an exact authorized score copy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "opened",
+              "unavailable"
+            ]
+          },
+          "sourceUnchanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "sourceUnchanged"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ImportMusicalMaterialRequest",
+      "name": "Import musical material for review request",
+      "description": "Selected source and parser validation result.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "sourceRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "musicxml",
+              "mxl",
+              "midi",
+              "portable-project"
+            ]
+          },
+          "validation": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "invalid",
+              "unsupported"
+            ]
+          }
+        },
+        "required": [
+          "sourceRef",
+          "format",
+          "validation"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ImportMusicalMaterialOutcome",
+      "name": "Import musical material for review outcome",
+      "description": "Observable result of import musical material for review.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "review",
+              "rejected"
+            ]
+          },
+          "existingProjectUnchanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "existingProjectUnchanged"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ExportWrittenScoreRequest",
+      "name": "Export the explicitly selected score request",
+      "description": "Explicit semantic input to export the explicitly selected score.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "scoreRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "musicxml",
+              "mxl",
+              "mscz",
+              "abc",
+              "mobilesheets",
+              "portable-project"
+            ]
+          },
+          "partRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scoreRef",
+          "format",
+          "partRef"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ExportWrittenScoreOutcome",
+      "name": "Export the explicitly selected score outcome",
+      "description": "Observable result of export the explicitly selected score.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "exported",
+              "unsupported"
+            ]
+          },
+          "sourceUnchanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "sourceUnchanged"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ApplyScopedMusicalEditRequest",
+      "name": "Review and apply a scoped musical edit request",
+      "description": "Explicit selection and chosen action, with domain eligibility, not permission to bypass locks.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "scoreRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "partRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "selectionRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "pitch",
+              "duration",
+              "rhythm",
+              "expression",
+              "structure",
+              "create"
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "apply",
+              "cancel"
+            ]
+          },
+          "eligibility": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "stale",
+              "protected"
+            ]
+          }
+        },
+        "required": [
+          "scoreRef",
+          "partRef",
+          "selectionRef",
+          "action",
+          "decision",
+          "eligibility"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ApplyScopedMusicalEditOutcome",
+      "name": "Review and apply a scoped musical edit outcome",
+      "description": "Observable result of review and apply a scoped musical edit.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "previewed",
+              "applied",
+              "cancelled",
+              "refused"
+            ]
+          },
+          "committed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "committed"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ReviewCapturedPracticeTakeRequest",
+      "name": "Review a captured practice take request",
+      "description": "Explicit semantic input to review a captured practice take.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "takeRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "capturedScopeRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "currentScopeRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "replacement": {
+            "type": "string",
+            "enum": [
+              "none",
+              "refused",
+              "cancelled",
+              "failed",
+              "completed"
+            ]
+          }
+        },
+        "required": [
+          "takeRef",
+          "capturedScopeRef",
+          "currentScopeRef",
+          "replacement"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ReviewCapturedPracticeTakeOutcome",
+      "name": "Review a captured practice take outcome",
+      "description": "Observable result of review a captured practice take.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "retained",
+              "replaced"
+            ]
+          },
+          "reviewScopeRef": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status",
+          "reviewScopeRef"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.InterpretInstrumentPracticeInputRequest",
+      "name": "Interpret instrument-specific practice input request",
+      "description": "Explicit semantic input to interpret instrument-specific practice input.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "instrument": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedPitch": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "detectedPitch": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inputMode": {
+            "type": "string",
+            "enum": [
+              "microphone",
+              "midi",
+              "screen"
+            ]
+          },
+          "positionKnown": {
+            "type": "boolean"
+          },
+          "positionRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "instrument",
+          "expectedPitch",
+          "detectedPitch",
+          "inputMode",
+          "positionKnown",
+          "positionRequired"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.InterpretInstrumentPracticeInputOutcome",
+      "name": "Interpret instrument-specific practice input outcome",
+      "description": "Observable result of interpret instrument-specific practice input.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pitch-match",
+              "position-confirmed",
+              "wrong",
+              "unresolved"
+            ]
+          },
+          "positionConfirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "positionConfirmed"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
     }
   ],
   "capabilities": [
@@ -2346,7 +3516,9 @@
             }
           },
           "expected": {
-            "decision": { "state": "ready" }
+            "decision": {
+              "state": "ready"
+            }
           }
         },
         {
@@ -2358,7 +3530,9 @@
             }
           },
           "expected": {
-            "decision": { "state": "not-ready" }
+            "decision": {
+              "state": "not-ready"
+            }
           }
         },
         {
@@ -2370,7 +3544,9 @@
             }
           },
           "expected": {
-            "decision": { "state": "not-ready" }
+            "decision": {
+              "state": "not-ready"
+            }
           }
         },
         {
@@ -2382,7 +3558,9 @@
             }
           },
           "expected": {
-            "decision": { "state": "not-ready" }
+            "decision": {
+              "state": "not-ready"
+            }
           }
         }
       ],
@@ -4235,6 +5413,1300 @@
           "symbol": "rememberPracticeContext",
           "note": "Local range memory exists; exact concert-practice goal state is not guaranteed."
         }
+      ]
+    },
+    {
+      "id": "tango.requestSignInVerification",
+      "name": "Request email verification",
+      "description": "Request an optional identity proof without disclosing whether an address is eligible.",
+      "category": "Account / Access",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.RequestSignInVerificationRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.RequestSignInVerificationOutcome"
+        }
+      ],
+      "criteria": [
+        "The ordinary acknowledgement does not disclose eligibility or delivery.",
+        "Only currently eligible addresses may receive a proof under the account policy; requests obey bounded send budgets.",
+        "The request itself creates no verified identity or band grant."
+      ],
+      "scenarios": [
+        {
+          "name": "Synthetic eligible address",
+          "input": {
+            "request": {
+              "email": "musician@example.test"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "acknowledged"
+            }
+          }
+        }
+      ],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/authentication.md",
+          "note": "Observed invitation-only and verification lifecycle; review contract separately."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/cloudAccount.ts",
+          "symbol": "cloudAccount",
+          "note": "Client session state and independent local use."
+        }
+      ],
+      "openQuestions": [
+        "Separate authoritative eligibility and throttling acquisition from issuance; public abuse/timing acceptance is outstanding."
+      ]
+    },
+    {
+      "id": "tango.confirmSignInProof",
+      "name": "Confirm an email sign-in proof",
+      "description": "Explicitly confirm a valid, unconsumed account proof; invalid or expired proofs never establish access.",
+      "category": "Account / Access",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.ConfirmSignInProofRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.ConfirmSignInProofOutcome"
+        }
+      ],
+      "criteria": [
+        "Only explicit confirmation of a valid eligible unconsumed proof establishes the verified account.",
+        "Opening a reference without confirmation does not consume it.",
+        "Device-bound codes require the originating device challenge; no band membership is implicitly granted."
+      ],
+      "scenarios": [
+        {
+          "name": "Navigation without confirmation",
+          "input": {
+            "request": {
+              "proofRef": "proof-example",
+              "method": "link",
+              "confirmed": false
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "not-confirmed"
+            }
+          }
+        }
+      ],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/authentication.md",
+          "note": "Observed invitation-only and verification lifecycle; review contract separately."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/cloudAccount.ts",
+          "symbol": "cloudAccount",
+          "note": "Client session state and independent local use."
+        }
+      ],
+      "openQuestions": [
+        "Proof validity, eligibility and device binding are authoritative facts; no credential bytes belong in functional examples."
+      ]
+    },
+    {
+      "id": "tango.resumeAccountSession",
+      "name": "Resume the same account session",
+      "description": "Reopen the same valid cloud session for its original fixed seven-day lifetime; local work remains available.",
+      "category": "Account / Access",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.ResumeAccountSessionRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.ResumeAccountSessionOutcome"
+        }
+      ],
+      "criteria": [
+        "Resume only a confirmed same-account session until its original expiry; never extend its lifetime implicitly.",
+        "A temporarily unreachable service retains local work and permits retry rather than consuming another emailed proof.",
+        "An expired/revoked session or superseded account cannot authorize the prior view."
+      ],
+      "scenarios": [
+        {
+          "name": "Same valid session",
+          "input": {
+            "request": {
+              "sessionRef": "session-a",
+              "expectedAccountRef": "actor-a",
+              "verification": "valid-same-session"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "resumed",
+              "extendsExpiry": false
+            }
+          }
+        },
+        {
+          "name": "Offline restore",
+          "input": {
+            "request": {
+              "sessionRef": "session-a",
+              "expectedAccountRef": "actor-a",
+              "verification": "unreachable"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "retry",
+              "extendsExpiry": false
+            }
+          }
+        },
+        {
+          "name": "Different account",
+          "input": {
+            "request": {
+              "sessionRef": "session-a",
+              "expectedAccountRef": "actor-a",
+              "verification": "different-account"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "refused",
+              "extendsExpiry": false
+            }
+          }
+        }
+      ],
+      "effects": "read",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/authentication.md",
+          "note": "Observed invitation-only and verification lifecycle; review contract separately."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/cloudAccount.ts",
+          "symbol": "cloudAccount",
+          "note": "Client session state and independent local use."
+        }
+      ],
+      "openQuestions": [
+        "Represent trusted acquisition explicitly in a later decomposition. Verify installed app continuity, original expiry and hosted credentials."
+      ]
+    },
+    {
+      "id": "tango.endAccountSession",
+      "name": "End my cloud session",
+      "description": "Explicitly sign out from the current cloud session without deleting local music or falsely reporting remote revocation.",
+      "category": "Account / Access",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.EndAccountSessionRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.EndAccountSessionOutcome"
+        }
+      ],
+      "criteria": [
+        "Clear cloud authority only with a confirmed sign-out or other confirmed invalidity.",
+        "If revocation cannot be confirmed, retain truthful account state and offer retry.",
+        "Never remove local songs on sign-out."
+      ],
+      "scenarios": [
+        {
+          "name": "Network unavailable",
+          "input": {
+            "request": {
+              "sessionRef": "session-a",
+              "revocation": "unreachable"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "retry",
+              "localMusicPreserved": true
+            }
+          }
+        },
+        {
+          "name": "Revocation confirmed",
+          "input": {
+            "request": {
+              "sessionRef": "session-a",
+              "revocation": "confirmed"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "signed-out",
+              "localMusicPreserved": true
+            }
+          }
+        }
+      ],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/authentication.md",
+          "note": "Observed invitation-only and verification lifecycle; review contract separately."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/cloudAccount.ts",
+          "symbol": "cloudAccount",
+          "note": "Client session state and independent local use."
+        }
+      ],
+      "openQuestions": [
+        "Hosted sign-out, revoked stale tab and account-switch behavior require live acceptance."
+      ]
+    },
+    {
+      "id": "tango.createBandIdentity",
+      "name": "Create a band",
+      "description": "Create a new independent band identity and its first authorized administrator.",
+      "category": "Band / Membership",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.CreateBandIdentityRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.CreateBandIdentityOutcome"
+        }
+      ],
+      "criteria": [
+        "A verified creator of a new band becomes its first administrator; a matching name never claims an existing band.",
+        "Identity creation and first membership are atomic; repeated identical operations never duplicate bands."
+      ],
+      "scenarios": [
+        {
+          "name": "New band requested",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-new",
+              "name": "Example ensemble",
+              "musicalAssignment": "Violin I",
+              "operationId": "create-1"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "created",
+              "accessRole": "admin"
+            }
+          }
+        }
+      ],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/bands.md",
+          "note": "Observed role and invitation contract; current backend authority."
+        }
+      ]
+    },
+    {
+      "id": "tango.inviteBandMusician",
+      "name": "Invite a musician to a band",
+      "description": "An authorized administrator invites a verified-email recipient with an independent access role and optional musical assignment.",
+      "category": "Band / Membership",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.InviteBandMusicianRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.InviteBandMusicianOutcome"
+        }
+      ],
+      "criteria": [
+        "An authorized invitation is pending, not membership; musical assignment does not imply access permission.",
+        "Email proof and explicit acceptance are required; a best-effort notification is not a guarantee of delivery.",
+        "An invitation does not overwrite or restore existing membership."
+      ],
+      "scenarios": [
+        {
+          "name": "Authorized invitation",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-a",
+              "email": "player@example.test",
+              "accessRole": "member",
+              "musicalAssignment": "Piano",
+              "operationId": "invite-1",
+              "administratorAuthorized": true
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "pending",
+              "membershipGranted": false
+            }
+          }
+        },
+        {
+          "name": "Non-admin",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-a",
+              "email": "player@example.test",
+              "accessRole": "admin",
+              "musicalAssignment": null,
+              "operationId": "invite-2",
+              "administratorAuthorized": false
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "denied",
+              "membershipGranted": false
+            }
+          }
+        }
+      ],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/bands.md",
+          "note": "Observed role and invitation contract; current backend authority."
+        }
+      ],
+      "openQuestions": [
+        "Pending invitation cancellation and delegated application invitations remain separate."
+      ]
+    },
+    {
+      "id": "tango.acceptBandInvitation",
+      "name": "Accept a band invitation",
+      "description": "An invited musician explicitly joins the intended band under the verified invited identity.",
+      "category": "Band / Membership",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.AcceptBandInvitationRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.AcceptBandInvitationOutcome"
+        }
+      ],
+      "criteria": [
+        "Only an active matching invitation and explicit acceptance grant the specified band membership.",
+        "Email verification alone or an expired/wrong-address invitation must not grant access."
+      ],
+      "scenarios": [
+        {
+          "name": "Active invitation",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-a",
+              "invitationRef": "inv-1",
+              "invitationState": "active-matching",
+              "confirmed": true
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "joined",
+              "membershipChanged": true
+            }
+          }
+        },
+        {
+          "name": "Wrong verified identity",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-a",
+              "invitationRef": "inv-1",
+              "invitationState": "different-identity",
+              "confirmed": true
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "denied",
+              "membershipChanged": false
+            }
+          }
+        }
+      ],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/bands.md",
+          "note": "Observed role and invitation contract; current backend authority."
+        }
+      ]
+    },
+    {
+      "id": "tango.changeBandMembership",
+      "name": "Manage band access and musical assignment",
+      "description": "An authorized administrator changes membership permission or musical role without treating those as the same concept.",
+      "category": "Band / Membership",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.ChangeBandMembershipRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.ChangeBandMembershipOutcome"
+        }
+      ],
+      "criteria": [
+        "Only authorized administrators can change another membership; protected founder rules prohibit disabling/demoting the creator.",
+        "Musical assignment does not confer publish/admin rights; disabled members cannot initiate subsequent shared operations.",
+        "Previously downloaded independent copies cannot be recalled remotely."
+      ],
+      "scenarios": [
+        {
+          "name": "Protected founder",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-a",
+              "memberRef": "creator",
+              "accessRole": "member",
+              "enabled": false,
+              "musicalAssignment": null,
+              "authority": "protected-founder"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "denied",
+              "membershipChanged": false
+            }
+          }
+        }
+      ],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/bands.md",
+          "note": "Observed role and invitation contract; current backend authority."
+        }
+      ],
+      "openQuestions": [
+        "Founder transfer, deletion and invitation cancellation are not realized."
+      ]
+    },
+    {
+      "id": "tango.readAuthorizedBandRepertoire",
+      "name": "Browse my authorized band repertoire",
+      "description": "Read only an active membership's band publications and saved programmes.",
+      "category": "Band / Membership",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.ReadAuthorizedBandRepertoireRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.ReadAuthorizedBandRepertoireOutcome"
+        }
+      ],
+      "criteria": [
+        "An active member may read shared published content; membership does not expose another musician's private catalogue.",
+        "A missing/disabled membership must not reveal band content."
+      ],
+      "scenarios": [
+        {
+          "name": "Active band member",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-a",
+              "access": "active-member"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "available",
+              "privateSourceAccessible": false
+            }
+          }
+        },
+        {
+          "name": "Nonmember",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-a",
+              "access": "denied"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "unavailable",
+              "privateSourceAccessible": false
+            }
+          }
+        }
+      ],
+      "effects": "read",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/bands.md",
+          "note": "Observed role and invitation contract; current backend authority."
+        }
+      ]
+    },
+    {
+      "id": "tango.saveOrderedProgramme",
+      "name": "Save an ordered score-optional programme",
+      "description": "Commit an explicitly edited programme with stable occurrences, valid same-band references and expected revision.",
+      "category": "Band / Setlists",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.SaveOrderedProgrammeRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.SaveOrderedProgrammeOutcome"
+        }
+      ],
+      "criteria": [
+        "Save ordered occurrences with or without an arrangement, with every supplied publication authorized in the same band.",
+        "Reject stale revisions and invalid pins without changing the saved programme; preserve the draft.",
+        "Repeated identical operations acknowledge the same save; do not silently flatten rich entries into legacy score-only entries."
+      ],
+      "scenarios": [
+        {
+          "name": "Scoreless piece creation",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-a",
+              "programmeId": "programme-a",
+              "expectedRevision": 0,
+              "operationId": "save-1",
+              "entries": [
+                {
+                  "entryId": "occurrence-a",
+                  "title": "Example vals",
+                  "kind": "piece",
+                  "workId": null,
+                  "publication": null,
+                  "rhythm": "vals",
+                  "bpm": null,
+                  "countInBy": null,
+                  "countInMeasures": null,
+                  "upbeatBeats": null,
+                  "breakMinutes": null,
+                  "references": [],
+                  "notes": null
+                }
+              ],
+              "authority": "publisher-current"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "saved",
+              "revision": 1
+            }
+          }
+        },
+        {
+          "name": "Stale save",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "bandId": "band-a",
+              "programmeId": "programme-a",
+              "expectedRevision": 1,
+              "operationId": "save-2",
+              "entries": [
+                {
+                  "entryId": "occurrence-a",
+                  "title": "Example vals",
+                  "kind": "piece",
+                  "workId": null,
+                  "publication": null,
+                  "rhythm": "vals",
+                  "bpm": null,
+                  "countInBy": null,
+                  "countInMeasures": null,
+                  "upbeatBeats": null,
+                  "breakMinutes": null,
+                  "references": [],
+                  "notes": null
+                }
+              ],
+              "authority": "stale"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "conflict",
+              "revision": null
+            }
+          }
+        }
+      ],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger-backend",
+          "revision": "a64d62aefb1af144b3fc31dafaa5ccd769356c25",
+          "path": "docs/bands.md",
+          "note": "Observed role and invitation contract; current backend authority."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "docs/library-authoring.md",
+          "note": "Explicit library and setlist draft behavior."
+        }
+      ],
+      "openQuestions": [
+        "Provide explicit acquired head and pin validation ports rather than a verdict in a later refinement. Test installed-device mixed programmes and timing overrides."
+      ]
+    },
+    {
+      "id": "tango.saveIndependentPrivateCopy",
+      "name": "Save an independent private score copy",
+      "description": "Create an explicit owner-scoped cloud copy of selected local musical material without altering that local score.",
+      "category": "Library / Private copies",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.SaveIndependentPrivateCopyRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.SaveIndependentPrivateCopyOutcome"
+        }
+      ],
+      "criteria": [
+        "Only explicit save creates an independent private copy with stable identity; never overwrite a local score.",
+        "A lost acknowledgement retries the same operation and bytes, not a new identity."
+      ],
+      "scenarios": [
+        {
+          "name": "Explicit private copy",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "localSnapshotRef": "local-a",
+              "copyId": "copy-a",
+              "operationId": "save-a"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "saved",
+              "localUnchanged": true
+            }
+          }
+        }
+      ],
+      "effects": "write",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "docs/library-authoring.md",
+          "note": "Explicit library and setlist draft behavior."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/cloudAccount.ts",
+          "symbol": "cloudAccount",
+          "note": "Client session state and independent local use."
+        }
+      ],
+      "openQuestions": [
+        "Persistent outbox, cross-device edits and conflict reconciliation are not realized by this explicit copy contract."
+      ]
+    },
+    {
+      "id": "tango.openExactScoreCopy",
+      "name": "Open an exact authorized score copy",
+      "description": "Read and validate the chosen exact snapshot before opening a separately editable local copy.",
+      "category": "Library / Private copies",
+      "input": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.OpenExactScoreCopyRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.OpenExactScoreCopyOutcome"
+        }
+      ],
+      "criteria": [
+        "Open only verified bytes of the exact authorized identity; do not substitute a newer revision or another owner.",
+        "Opening a copy never edits or writes back to the source."
+      ],
+      "scenarios": [
+        {
+          "name": "Verified source",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "revisionRef": "revision-a",
+              "sourceAccessAndIntegrity": "verified"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "opened",
+              "sourceUnchanged": true
+            }
+          }
+        },
+        {
+          "name": "Invalid bytes",
+          "input": {
+            "actor": {
+              "actorId": "actor-a"
+            },
+            "request": {
+              "revisionRef": "revision-a",
+              "sourceAccessAndIntegrity": "invalid"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "unavailable",
+              "sourceUnchanged": true
+            }
+          }
+        }
+      ],
+      "effects": "read",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "docs/library-authoring.md",
+          "note": "Explicit library and setlist draft behavior."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/cloudAccount.ts",
+          "symbol": "cloudAccount",
+          "note": "Client session state and independent local use."
+        }
+      ],
+      "openQuestions": [
+        "Private catalogue and band publications require independently authorized acquisition; do not infer permissions from the shared reference."
+      ]
+    },
+    {
+      "id": "tango.importMusicalMaterial",
+      "name": "Import musical material for review",
+      "description": "Read a supported musical or portable project source into an explicit, independently editable project or review flow.",
+      "category": "Library / Musical exchange",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.ImportMusicalMaterialRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.ImportMusicalMaterialOutcome"
+        }
+      ],
+      "criteria": [
+        "Valid material is reviewable without silently overwriting protected or unrelated authored music.",
+        "Invalid or unsupported material does not replace the current project; represent unsupported semantics explicitly."
+      ],
+      "scenarios": [
+        {
+          "name": "Unsupported source",
+          "input": {
+            "request": {
+              "sourceRef": "file-a",
+              "format": "musicxml",
+              "validation": "invalid"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "rejected",
+              "existingProjectUnchanged": true
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/io.ts",
+          "note": "Supported musical import/export paths; external notation acceptance separate."
+        }
+      ],
+      "openQuestions": [
+        "Exact format coverage, reconciliation/alignment and MusicXML round-trip need source-specific contracts; actual MuseScore validation remains outstanding."
+      ]
+    },
+    {
+      "id": "tango.exportWrittenScore",
+      "name": "Export the explicitly selected score",
+      "description": "Export selected score content or a portable project with its musical identities and supported notation preserved.",
+      "category": "Library / Musical exchange",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.ExportWrittenScoreRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.ExportWrittenScoreOutcome"
+        }
+      ],
+      "criteria": [
+        "Export does not mutate the source score; preserve explicitly selected part and supported written pitches, timing and notation.",
+        "Unsupported or unresolved information must not be silently invented; third-party engraving is a separate acceptance check."
+      ],
+      "scenarios": [
+        {
+          "name": "MusicXML part",
+          "input": {
+            "request": {
+              "scoreRef": "score-a",
+              "format": "musicxml",
+              "partRef": "Violin I"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "exported",
+              "sourceUnchanged": true
+            }
+          }
+        }
+      ],
+      "effects": "read",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/io.ts",
+          "note": "Supported musical import/export paths; external notation acceptance separate."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "docs/guitar-support.md",
+          "note": "Instrument guidance supports explicit pitch and physical cues; device and musical acceptance separate."
+        }
+      ],
+      "openQuestions": [
+        "Per-format supported semantics and external application acceptance need detailed independent examples."
+      ]
+    },
+    {
+      "id": "tango.applyScopedMusicalEdit",
+      "name": "Review and apply a scoped musical edit",
+      "description": "Prepare or apply an explicit musical change in a selected scope through a shared reversible command.",
+      "category": "Arrangement / Transactions",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.ApplyScopedMusicalEditRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.ApplyScopedMusicalEditOutcome"
+        }
+      ],
+      "criteria": [
+        "Preview cannot mutate authored score; apply commits an eligible transaction with one undo boundary.",
+        "Cancel, stale selection and protected scope preserve original score; unaffected parts and editions stay unchanged."
+      ],
+      "scenarios": [
+        {
+          "name": "Preview valid change",
+          "input": {
+            "request": {
+              "scoreRef": "score-a",
+              "partRef": "Piano",
+              "selectionRef": "bar-4",
+              "action": "pitch",
+              "decision": "preview",
+              "eligibility": "valid"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "previewed",
+              "committed": false
+            }
+          }
+        },
+        {
+          "name": "Refuse stale change",
+          "input": {
+            "request": {
+              "scoreRef": "score-a",
+              "partRef": "Piano",
+              "selectionRef": "bar-4",
+              "action": "pitch",
+              "decision": "apply",
+              "eligibility": "stale"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "refused",
+              "committed": false
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/musicalEdit.ts",
+          "symbol": "executeMusicalEdit",
+          "note": "Shared musical edit engine."
+        }
+      ],
+      "openQuestions": [
+        "Detailed geometry, harmonization, generation, instrument ergonomics, undo/redo and protected edition policies require finer action contracts."
+      ]
+    },
+    {
+      "id": "tango.reviewCapturedPracticeTake",
+      "name": "Review a captured practice take",
+      "description": "Retain a completed recording in its captured musical context even when a new exercise is selected.",
+      "category": "Practice / Recording",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.ReviewCapturedPracticeTakeRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.ReviewCapturedPracticeTakeOutcome"
+        }
+      ],
+      "criteria": [
+        "Review and export a completed take in the originally captured scope, independent of the current exercise.",
+        "Refuse/cancel/fail to replace leaves the prior recording; only a new completed recording supersedes it."
+      ],
+      "scenarios": [
+        {
+          "name": "Switch exercise",
+          "input": {
+            "request": {
+              "takeRef": "take-a",
+              "capturedScopeRef": "section-a",
+              "currentScopeRef": "section-b",
+              "replacement": "none"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "retained",
+              "reviewScopeRef": "section-a"
+            }
+          }
+        },
+        {
+          "name": "Cancel replacement",
+          "input": {
+            "request": {
+              "takeRef": "take-a",
+              "capturedScopeRef": "section-a",
+              "currentScopeRef": "section-b",
+              "replacement": "cancelled"
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "retained",
+              "reviewScopeRef": "section-a"
+            }
+          }
+        }
+      ],
+      "effects": "interaction",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "docs/practice-take-continuity.md",
+          "note": "Independent take continuity outcomes."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/InstrumentLearnView.vue",
+          "symbol": "finishTake",
+          "note": "Record/finish take and captured review."
+        }
+      ],
+      "openQuestions": [
+        "Persistent take history, microphone timing/pitch accuracy and cross-device context remain separate."
+      ]
+    },
+    {
+      "id": "tango.interpretInstrumentPracticeInput",
+      "name": "Interpret instrument-specific practice input",
+      "description": "Use available pitch or physical position evidence to guide the selected instrument without claiming unsupported detection.",
+      "category": "Practice / Instrument guidance",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.InterpretInstrumentPracticeInputRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.InterpretInstrumentPracticeInputOutcome"
+        }
+      ],
+      "criteria": [
+        "Recognize confirmed pitch separately from separately known physical position; do not claim a string/fret or fingering from pitch alone.",
+        "When a required physical position is unavailable, report unresolved rather than declaring it correct.",
+        "Use input-specific limits; polyphonic acoustic detection and exact expressive pitch/duration accuracy need separate validation."
+      ],
+      "scenarios": [
+        {
+          "name": "Pitch correct but position unavailable",
+          "input": {
+            "request": {
+              "instrument": "Guitar",
+              "expectedPitch": 64,
+              "detectedPitch": 64,
+              "inputMode": "microphone",
+              "positionKnown": false,
+              "positionRequired": true
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "unresolved",
+              "positionConfirmed": false
+            }
+          }
+        },
+        {
+          "name": "Pitch mismatch",
+          "input": {
+            "request": {
+              "instrument": "Violin I",
+              "expectedPitch": 69,
+              "detectedPitch": 68,
+              "inputMode": "microphone",
+              "positionKnown": false,
+              "positionRequired": false
+            }
+          },
+          "expected": {
+            "outcome": {
+              "status": "wrong",
+              "positionConfirmed": false
+            }
+          }
+        }
+      ],
+      "effects": "none",
+      "children": [],
+      "status": "draft",
+      "evidence": [
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "docs/guitar-support.md",
+          "note": "Instrument guidance supports explicit pitch and physical cues; device and musical acceptance separate."
+        },
+        {
+          "repository": "niwrA/tango-arranger",
+          "revision": "868861f0db41b7d12732e616c44680a9872e125e",
+          "path": "src/InstrumentLearnView.vue",
+          "note": "Practice display and input surfaces; not conformance proof."
+        }
+      ],
+      "openQuestions": [
+        "Position requires actual expected/detected string and finger identities in a next refinement; no automatic claim of measured articulation, pitch accuracy or polyphonic detection."
       ]
     }
   ],
@@ -8109,9 +10581,743 @@
           }
         }
       ]
+    },
+    {
+      "id": "tango.story.requestSignInVerification",
+      "name": "Request email verification",
+      "goal": "Request an optional identity proof without disclosing whether an address is eligible.",
+      "roleIds": [
+        "account-holder"
+      ],
+      "category": "Account / Access",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.RequestSignInVerificationRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.requestSignInVerification",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.accountAccess"
+          ]
+        }
+      ],
+      "outcomes": [
+        "The ordinary acknowledgement does not disclose eligibility or delivery.",
+        "Only currently eligible addresses may receive a proof under the account policy; requests obey bounded send budgets."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.confirmSignInProof",
+      "name": "Confirm an email sign-in proof",
+      "goal": "Explicitly confirm a valid, unconsumed account proof; invalid or expired proofs never establish access.",
+      "roleIds": [
+        "account-holder"
+      ],
+      "category": "Account / Access",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.ConfirmSignInProofRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.confirmSignInProof",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.accountAccess"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Only explicit confirmation of a valid eligible unconsumed proof establishes the verified account.",
+        "Opening a reference without confirmation does not consume it."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.resumeAccountSession",
+      "name": "Resume the same account session",
+      "goal": "Reopen the same valid cloud session for its original fixed seven-day lifetime; local work remains available.",
+      "roleIds": [
+        "account-holder"
+      ],
+      "category": "Account / Access",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.ResumeAccountSessionRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.resumeAccountSession",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.accountAccess"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Resume only a confirmed same-account session until its original expiry; never extend its lifetime implicitly.",
+        "A temporarily unreachable service retains local work and permits retry rather than consuming another emailed proof."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.endAccountSession",
+      "name": "End my cloud session",
+      "goal": "Explicitly sign out from the current cloud session without deleting local music or falsely reporting remote revocation.",
+      "roleIds": [
+        "account-holder"
+      ],
+      "category": "Account / Access",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.EndAccountSessionRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.endAccountSession",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.accountAccess"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Clear cloud authority only with a confirmed sign-out or other confirmed invalidity.",
+        "If revocation cannot be confirmed, retain truthful account state and offer retry."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.createBandIdentity",
+      "name": "Create a band",
+      "goal": "Create a new independent band identity and its first authorized administrator.",
+      "roleIds": [
+        "band-admin"
+      ],
+      "category": "Band / Membership",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.CreateBandIdentityRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.createBandIdentity",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.bandMembership"
+          ]
+        }
+      ],
+      "outcomes": [
+        "A verified creator of a new band becomes its first administrator; a matching name never claims an existing band.",
+        "Identity creation and first membership are atomic; repeated identical operations never duplicate bands."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.inviteBandMusician",
+      "name": "Invite a musician to a band",
+      "goal": "An authorized administrator invites a verified-email recipient with an independent access role and optional musical assignment.",
+      "roleIds": [
+        "band-admin"
+      ],
+      "category": "Band / Membership",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.InviteBandMusicianRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.inviteBandMusician",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.bandMembership"
+          ]
+        }
+      ],
+      "outcomes": [
+        "An authorized invitation is pending, not membership; musical assignment does not imply access permission.",
+        "Email proof and explicit acceptance are required; a best-effort notification is not a guarantee of delivery."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.acceptBandInvitation",
+      "name": "Accept a band invitation",
+      "goal": "An invited musician explicitly joins the intended band under the verified invited identity.",
+      "roleIds": [
+        "invitee"
+      ],
+      "category": "Band / Membership",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.AcceptBandInvitationRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.acceptBandInvitation",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.bandMembership"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Only an active matching invitation and explicit acceptance grant the specified band membership.",
+        "Email verification alone or an expired/wrong-address invitation must not grant access."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.changeBandMembership",
+      "name": "Manage band access and musical assignment",
+      "goal": "An authorized administrator changes membership permission or musical role without treating those as the same concept.",
+      "roleIds": [
+        "band-admin"
+      ],
+      "category": "Band / Membership",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.ChangeBandMembershipRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.changeBandMembership",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.bandMembership"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Only authorized administrators can change another membership; protected founder rules prohibit disabling/demoting the creator.",
+        "Musical assignment does not confer publish/admin rights; disabled members cannot initiate subsequent shared operations."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.readAuthorizedBandRepertoire",
+      "name": "Browse my authorized band repertoire",
+      "goal": "Read only an active membership's band publications and saved programmes.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Band / Membership",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.ReadAuthorizedBandRepertoireRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.readAuthorizedBandRepertoire",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.bandMembership"
+          ]
+        }
+      ],
+      "outcomes": [
+        "An active member may read shared published content; membership does not expose another musician's private catalogue.",
+        "A missing/disabled membership must not reveal band content."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.saveOrderedProgramme",
+      "name": "Save an ordered score-optional programme",
+      "goal": "Commit an explicitly edited programme with stable occurrences, valid same-band references and expected revision.",
+      "roleIds": [
+        "publisher"
+      ],
+      "category": "Band / Setlists",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.SaveOrderedProgrammeRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.saveOrderedProgramme",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.editSetlist"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Save ordered occurrences with or without an arrangement, with every supplied publication authorized in the same band.",
+        "Reject stale revisions and invalid pins without changing the saved programme; preserve the draft."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.saveIndependentPrivateCopy",
+      "name": "Save an independent private score copy",
+      "goal": "Create an explicit owner-scoped cloud copy of selected local musical material without altering that local score.",
+      "roleIds": [
+        "account-holder"
+      ],
+      "category": "Library / Private copies",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.SaveIndependentPrivateCopyRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.saveIndependentPrivateCopy",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.privateCopies"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Only explicit save creates an independent private copy with stable identity; never overwrite a local score.",
+        "A lost acknowledgement retries the same operation and bytes, not a new identity."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.openExactScoreCopy",
+      "name": "Open an exact authorized score copy",
+      "goal": "Read and validate the chosen exact snapshot before opening a separately editable local copy.",
+      "roleIds": [
+        "account-holder"
+      ],
+      "category": "Library / Private copies",
+      "external": [
+        {
+          "name": "actor",
+          "type": "tango.ActorRef",
+          "description": "Verified actor obtained through authorized context, not a caller assertion."
+        },
+        {
+          "name": "request",
+          "type": "tango.OpenExactScoreCopyRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.openExactScoreCopy",
+          "bindings": {
+            "actor": {
+              "from": "external",
+              "key": "actor"
+            },
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.privateCopies"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Open only verified bytes of the exact authorized identity; do not substitute a newer revision or another owner.",
+        "Opening a copy never edits or writes back to the source."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.importMusicalMaterial",
+      "name": "Import musical material for review",
+      "goal": "Read a supported musical or portable project source into an explicit, independently editable project or review flow.",
+      "roleIds": [
+        "arranger"
+      ],
+      "category": "Library / Musical exchange",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.ImportMusicalMaterialRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.importMusicalMaterial",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.scoreExchange"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Valid material is reviewable without silently overwriting protected or unrelated authored music.",
+        "Invalid or unsupported material does not replace the current project; represent unsupported semantics explicitly."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.exportWrittenScore",
+      "name": "Export the explicitly selected score",
+      "goal": "Export selected score content or a portable project with its musical identities and supported notation preserved.",
+      "roleIds": [
+        "arranger"
+      ],
+      "category": "Library / Musical exchange",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.ExportWrittenScoreRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.exportWrittenScore",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.scoreExchange"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Export does not mutate the source score; preserve explicitly selected part and supported written pitches, timing and notation.",
+        "Unsupported or unresolved information must not be silently invented; third-party engraving is a separate acceptance check."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.applyScopedMusicalEdit",
+      "name": "Review and apply a scoped musical edit",
+      "goal": "Prepare or apply an explicit musical change in a selected scope through a shared reversible command.",
+      "roleIds": [
+        "arranger"
+      ],
+      "category": "Arrangement / Transactions",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.ApplyScopedMusicalEditRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.applyScopedMusicalEdit",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.musicalTransactions"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Preview cannot mutate authored score; apply commits an eligible transaction with one undo boundary.",
+        "Cancel, stale selection and protected scope preserve original score; unaffected parts and editions stay unchanged."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.reviewCapturedPracticeTake",
+      "name": "Review a captured practice take",
+      "goal": "Retain a completed recording in its captured musical context even when a new exercise is selected.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Practice / Recording",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.ReviewCapturedPracticeTakeRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.reviewCapturedPracticeTake",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.practiceTake"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Review and export a completed take in the originally captured scope, independent of the current exercise.",
+        "Refuse/cancel/fail to replace leaves the prior recording; only a new completed recording supersedes it."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
+    },
+    {
+      "id": "tango.story.interpretInstrumentPracticeInput",
+      "name": "Interpret instrument-specific practice input",
+      "goal": "Use available pitch or physical position evidence to guide the selected instrument without claiming unsupported detection.",
+      "roleIds": [
+        "musician"
+      ],
+      "category": "Practice / Instrument guidance",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.InterpretInstrumentPracticeInputRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "perform",
+          "capability": "tango.interpretInstrumentPracticeInput",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.instrumentGuidance"
+          ]
+        }
+      ],
+      "outcomes": [
+        "Recognize confirmed pitch separately from separately known physical position; do not claim a string/fret or fingering from pitch alone.",
+        "When a required physical position is unavailable, report unresolved rather than declaring it correct."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "kind": "task"
     }
   ],
-  "profiles": [],
+  "profiles": [
+    {
+      "id": "tango.profile.repertoireManager",
+      "name": "Repertoire preparation",
+      "description": "A musician or repertoire manager organizing works, editions and concert programmes; not a permission grant.",
+      "preferences": [
+        "Find works and editions quickly; distinguish musical work, arrangement and variant.",
+        "Inspect the exact band publication and programme occurrence before changing it.",
+        "Retain incomplete programmes and pieces without a written score."
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.profile.arrangementEditor",
+      "name": "Arrangement work",
+      "description": "A musician developing a written arrangement while preserving intentional edits.",
+      "preferences": [
+        "Keep musical context and the selected score region while editing.",
+        "Review changes before applying destructive or broad musical operations."
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "tango.profile.rehearsingMusician",
+      "name": "Rehearsal and stage use",
+      "description": "A musician preparing a part and performing a concert programme.",
+      "preferences": [
+        "Reach the assigned part and exact programme occurrence with minimal navigation.",
+        "Keep attention on the score, transport and next musical cue.",
+        "Know before leaving connectivity whether the required material is available offline."
+      ],
+      "status": "draft"
+    }
+  ],
   "applications": [
     {
       "id": "tango.library",
@@ -8119,9 +11325,22 @@
       "description": "Manage musical works, arrangement variants and publication into bands.",
       "journeys": [
         "tango.chooseVariant",
-        "tango.publishToBand"
+        "tango.publishToBand",
+        "tango.story.requestSignInVerification",
+        "tango.story.confirmSignInProof",
+        "tango.story.resumeAccountSession",
+        "tango.story.endAccountSession",
+        "tango.story.createBandIdentity",
+        "tango.story.inviteBandMusician",
+        "tango.story.acceptBandInvitation",
+        "tango.story.changeBandMembership",
+        "tango.story.readAuthorizedBandRepertoire",
+        "tango.story.saveIndependentPrivateCopy",
+        "tango.story.openExactScoreCopy"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.repertoireManager"
+      ],
       "experience": "Find, evaluate and explicitly share musical material without tying the functional outcome to a channel.",
       "status": "draft"
     },
@@ -8134,9 +11353,12 @@
         "tango.prepareProgramme",
         "tango.reviewPublishedProgramme",
         "tango.browseOfflineRevisions",
-        "tango.recoverProgrammeSave"
+        "tango.recoverProgrammeSave",
+        "tango.story.saveOrderedProgramme"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.repertoireManager"
+      ],
       "experience": "Retain performance instructions and exact resources regardless of whether a piece has a score.",
       "status": "draft"
     },
@@ -8145,9 +11367,14 @@
       "name": "Arrange",
       "description": "Write or revise musical material.",
       "journeys": [
-        "tango.reviewArrangementReshape"
+        "tango.reviewArrangementReshape",
+        "tango.story.importMusicalMaterial",
+        "tango.story.exportWrittenScore",
+        "tango.story.applyScopedMusicalEdit"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.arrangementEditor"
+      ],
       "status": "draft",
       "experience": "Write or revise musical material."
     },
@@ -8157,9 +11384,13 @@
       "description": "Rehearse a written part with feedback.",
       "journeys": [
         "tango.readPracticeDetectionScore",
-        "tango.prepareConcertPiece"
+        "tango.prepareConcertPiece",
+        "tango.story.reviewCapturedPracticeTake",
+        "tango.story.interpretInstrumentPracticeInput"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.rehearsingMusician"
+      ],
       "status": "draft",
       "experience": "Rehearse a written part with feedback."
     },
@@ -8170,7 +11401,9 @@
       "journeys": [
         "tango.startScoredPerformance"
       ],
-      "profiles": [],
+      "profiles": [
+        "tango.profile.rehearsingMusician"
+      ],
       "status": "draft",
       "experience": "Follow and start a written score."
     }
@@ -8190,6 +11423,21 @@
       "id": "musician",
       "name": "Musician",
       "description": "Prepare and perform an ordered programme."
+    },
+    {
+      "id": "account-holder",
+      "name": "Account holder",
+      "description": "A musician who chooses to use optional private or shared cloud services."
+    },
+    {
+      "id": "band-admin",
+      "name": "Band administrator",
+      "description": "A person maintaining membership and permissions in an authorized band; does not imply application-wide administration."
+    },
+    {
+      "id": "invitee",
+      "name": "Invited musician",
+      "description": "A musician who verifies the invited address and chooses whether to join a band."
     }
   ],
   "categories": [
@@ -8203,7 +11451,14 @@
     "Performance / Offline",
     "Band / Setlists",
     "Practice / Rehearsal",
-    "Concert preparation"
+    "Concert preparation",
+    "Account / Access",
+    "Band / Membership",
+    "Library / Private copies",
+    "Library / Musical exchange",
+    "Arrangement / Transactions",
+    "Practice / Recording",
+    "Practice / Instrument guidance"
   ],
   "domainModel": {
     "domains": [
@@ -8221,6 +11476,11 @@
         "id": "tango.arranging",
         "name": "Arrangement",
         "purpose": "Make deliberate musical changes to written scores."
+      },
+      {
+        "id": "tango.identity",
+        "name": "Identity and collaboration",
+        "purpose": "Verify identity and authorize independent account and band activity."
       }
     ],
     "contexts": [
@@ -8262,6 +11522,22 @@
         "responsibility": "Own eligibility and safety of score-editing operations.",
         "domainIds": [
           "tango.arranging"
+        ]
+      },
+      {
+        "id": "tango.accountAccess",
+        "name": "Account access",
+        "responsibility": "Own verification eligibility, identity continuity and session revocation.",
+        "domainIds": [
+          "tango.identity"
+        ]
+      },
+      {
+        "id": "tango.bandMembership",
+        "name": "Band membership",
+        "responsibility": "Own band identities, email-bound invitations, explicit acceptance and access roles independently of musical assignments.",
+        "domainIds": [
+          "tango.identity"
         ]
       }
     ],
@@ -8615,6 +11891,261 @@
         "collection": "terms",
         "definitionId": "tango.PublishedSnapshotVerification",
         "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.RequestSignInVerificationRequest",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.RequestSignInVerificationOutcome",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.requestSignInVerification",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ConfirmSignInProofRequest",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ConfirmSignInProofOutcome",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.confirmSignInProof",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ResumeAccountSessionRequest",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ResumeAccountSessionOutcome",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.resumeAccountSession",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.EndAccountSessionRequest",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.EndAccountSessionOutcome",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.endAccountSession",
+        "contextId": "tango.accountAccess"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.CreateBandIdentityRequest",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.CreateBandIdentityOutcome",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.createBandIdentity",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.InviteBandMusicianRequest",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.InviteBandMusicianOutcome",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.inviteBandMusician",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.AcceptBandInvitationRequest",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.AcceptBandInvitationOutcome",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.acceptBandInvitation",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ChangeBandMembershipRequest",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ChangeBandMembershipOutcome",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.changeBandMembership",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ReadAuthorizedBandRepertoireRequest",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ReadAuthorizedBandRepertoireOutcome",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.readAuthorizedBandRepertoire",
+        "contextId": "tango.bandMembership"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.SaveOrderedProgrammeRequest",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.SaveOrderedProgrammeOutcome",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.saveOrderedProgramme",
+        "contextId": "tango.bandProgrammes"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.SaveIndependentPrivateCopyRequest",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.SaveIndependentPrivateCopyOutcome",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.saveIndependentPrivateCopy",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.OpenExactScoreCopyRequest",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.OpenExactScoreCopyOutcome",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.openExactScoreCopy",
+        "contextId": "tango.libraryEditions"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ImportMusicalMaterialRequest",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ImportMusicalMaterialOutcome",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.importMusicalMaterial",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ExportWrittenScoreRequest",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ExportWrittenScoreOutcome",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.exportWrittenScore",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ApplyScopedMusicalEditRequest",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ApplyScopedMusicalEditOutcome",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.applyScopedMusicalEdit",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ReviewCapturedPracticeTakeRequest",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ReviewCapturedPracticeTakeOutcome",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.reviewCapturedPracticeTake",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.InterpretInstrumentPracticeInputRequest",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.InterpretInstrumentPracticeInputOutcome",
+        "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.interpretInstrumentPracticeInput",
+        "contextId": "tango.practiceCoaching"
       }
     ]
   },
@@ -8657,7 +12188,8 @@
       "description": "Manage the running order and recover an unsaved draft without overwriting conflicting changes.",
       "contextId": "tango.bandProgrammes",
       "capabilityIds": [
-        "tango.recoverProgrammeSave"
+        "tango.recoverProgrammeSave",
+        "tango.saveOrderedProgramme"
       ]
     },
     {
@@ -8729,6 +12261,125 @@
         "tango.compareScopedPracticeProgress",
         "tango.finishConcertPractice"
       ]
+    },
+    {
+      "id": "tango.feature.accountAccess",
+      "name": "Verify my identity and retain access",
+      "description": "Start optional cloud access, resume the same valid session, and explicitly sign out without interrupting local music.",
+      "contextId": "tango.accountAccess",
+      "capabilityIds": [
+        "tango.requestSignInVerification",
+        "tango.confirmSignInProof",
+        "tango.resumeAccountSession",
+        "tango.endAccountSession"
+      ]
+    },
+    {
+      "id": "tango.feature.bandMembership",
+      "name": "Create and join a band",
+      "description": "Create a separate band identity, invite musicians, accept an invitation and manage access independently of musical parts.",
+      "contextId": "tango.bandMembership",
+      "capabilityIds": [
+        "tango.createBandIdentity",
+        "tango.inviteBandMusician",
+        "tango.acceptBandInvitation",
+        "tango.changeBandMembership",
+        "tango.readAuthorizedBandRepertoire"
+      ]
+    },
+    {
+      "id": "tango.feature.privateCopies",
+      "name": "Manage independent private score copies",
+      "description": "Save and open explicitly selected personal snapshots while keeping independent local editing and exact revision identity.",
+      "contextId": "tango.libraryEditions",
+      "capabilityIds": [
+        "tango.saveIndependentPrivateCopy",
+        "tango.openExactScoreCopy"
+      ]
+    },
+    {
+      "id": "tango.feature.scoreExchange",
+      "name": "Bring music in and export written scores",
+      "description": "Import supported source formats for review and export an explicit score/edition or portable project without silent musical substitution.",
+      "contextId": "tango.arrangementEditing",
+      "capabilityIds": [
+        "tango.importMusicalMaterial",
+        "tango.exportWrittenScore"
+      ]
+    },
+    {
+      "id": "tango.feature.musicalTransactions",
+      "name": "Make reviewable musical edits",
+      "description": "Apply a scoped musical command through a consistent preview and undoable transaction, preserving protected and unrelated material.",
+      "contextId": "tango.arrangementEditing",
+      "capabilityIds": [
+        "tango.applyScopedMusicalEdit"
+      ]
+    },
+    {
+      "id": "tango.feature.practiceTake",
+      "name": "Capture and review a practice take",
+      "description": "Capture against a selected musical scope and preserve the completed take until intentional replacement.",
+      "contextId": "tango.practiceCoaching",
+      "capabilityIds": [
+        "tango.reviewCapturedPracticeTake"
+      ]
+    },
+    {
+      "id": "tango.feature.instrumentGuidance",
+      "name": "Practise with instrument-specific guidance",
+      "description": "Use pitch, position or fingering feedback relevant to the selected instrument and score, while separating unsupported detection from confirmed matches.",
+      "contextId": "tango.practiceCoaching",
+      "capabilityIds": [
+        "tango.interpretInstrumentPracticeInput"
+      ]
+    }
+  ],
+  "proposals": [
+    {
+      "id": "tango.proposal.catalogue-journey",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Complete work-to-programme journey",
+      "detail": "Refine import, work identity, arrangement and roster variant selection, explicit revision commit, band publishing and setlist pinning into independently testable journeys; include exact versus missing revisions and pieces without a score.",
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
+    },
+    {
+      "id": "tango.proposal.band-access",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Model band access and collaboration",
+      "detail": "Describe first band creator, invitations, membership and explicit permissions independently of arranger and musician roles. Review actual client and backend commands, expected rejections and concurrency.",
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
+    },
+    {
+      "id": "tango.proposal.offline-mixed",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Complete mixed programme offline",
+      "detail": "Specify rehearsal and performance of score-backed entries, scoreless entries and breaks, exact revision availability and recovery; never silently replace a missing score.",
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
+    },
+    {
+      "id": "tango.proposal.arranging-coverage",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Expand arranging and recording contracts",
+      "detail": "Extract functional journeys for score import/export, arrangement creation, harmony and note editing, recording and take review, transposition, and explicit undo and protection; distinguish implemented evidence from intent.",
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
+    },
+    {
+      "id": "tango.proposal.practice-coverage",
+      "category": "enhancement",
+      "status": "proposed",
+      "title": "Expand practice and performance contracts",
+      "detail": "Model part selection, tempo and section practice, tuning, performance cues, count-in and pickup, navigation and disconnected recovery; verify actual source and independent examples.",
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
     }
   ]
 }

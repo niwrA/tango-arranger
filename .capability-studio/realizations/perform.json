@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "kind": "realization",
+  "identity": {
+    "id": "tango.browser.perform",
+    "version": "0.2.1"
+  },
+  "name": "Perform browser realization — candidate",
+  "specification": {
+    "workspaceId": "niwra.tango-arranger",
+    "repository": "niwrA/tango-arranger",
+    "path": ".capability-studio/workspace.json",
+    "commit": "fd0a0e2cd0970902b8511c54b0e07ca5f9559adb"
+  },
+  "applicationId": "tango.perform",
+  "channel": "web",
+  "platform": "browser",
+  "technology": {
+    "ui": "Vue 3",
+    "language": "TypeScript",
+    "build": "Vite",
+    "runtime": "Browser/PWA",
+    "hosting": "Azure Static Web Apps"
+  },
+  "standards": [
+    {
+      "standard": {
+        "id": "tango.design-system",
+        "version": "0.1.0"
+      },
+      "requirementIds": [
+        "selection",
+        "density",
+        "programme",
+        "score",
+        "transport",
+        "feedback",
+        "accessible"
+      ]
+    }
+  ],
+  "exceptions": []
+}
