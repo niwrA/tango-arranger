@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import {ref} from 'vue';
+import AppIcon from './AppIcon.vue';
+import LibraryStatus from './LibraryStatus.vue';
+import {ref,shallowRef,watch} from 'vue';
+import type {CanonicalPublishSelection} from './cloudBands';
 import CloudBandPanel from './CloudBandPanel.vue';
 import MusicCataloguePanel from './MusicCataloguePanel.vue';
 import type {Project} from './music';
@@ -8,7 +11,15 @@ import type {CloudComposition} from './cloudClient';
 import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project;view:'account'|'songs'|'bands'|'setlists';openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
 const emit=defineEmits<{offlineSaved:[];publishSong:[id:string];publishSourceConsumed:[];openBandView:[view:'bands'|'setlists']}>();
-const {configured,busy,pending,expiresAt,message,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending}=account;
+const {configured,busy,pending,expiresAt,message,browserSession,restoreUnavailable,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending,confirmationPending}=account;
+const canonicalSource=shallowRef<CanonicalPublishSelection|null>(null);
+watch(sessionGeneration,()=>{canonicalSource.value=null;},{flush:'sync'});
+watch(()=>props.publishSourceId,id=>{if(id)canonicalSource.value=null;});
+function shareRevision(source:CanonicalPublishSelection){
+ emit('publishSourceConsumed');
+ canonicalSource.value=source;
+ emit('openBandView','bands');
+}
 function saveCurrentCopy(){
  if(!props.currentProject)return;
  const project=JSON.parse(JSON.stringify(props.currentProject)) as Project;
@@ -54,7 +65,8 @@ async function requestLink(){
   </div>
   <template v-else-if="expiresAt">
    <div v-show="view==='account'">
-   <p>Signed in on this app or tab. Reloading or closing it clears the session.</p>
+   <p v-if="browserSession">Signed in until {{new Date(expiresAt).toLocaleString()}} on this app or browser.</p>
+   <p v-else>Signed in on this app or tab. Reloading or closing it clears the session.</p>
    <div class="cloud-account-actions">
     <button type="button" class="secondary" :disabled="busy" @click="account.signOut()">Sign out</button>
    </div>
@@ -68,24 +80,24 @@ async function requestLink(){
    </details>
    </div>
    <div v-show="view==='songs'">
-   <MusicCataloguePanel v-if="view==='songs'" :key="sessionGeneration" :open-copy="openCopy"/>
+   <MusicCataloguePanel :key="sessionGeneration" :visible="view==='songs'" :current-project="currentProject" :open-copy="openCopy" @publish-revision="shareRevision"/>
    <p>Cloud copies are private. Local songs are never uploaded automatically.</p>
-   <button type="button" class="secondary" :disabled="busy" @click="account.refreshLibrary()">Refresh cloud library</button>
+   <button type="button" class="secondary" :disabled="busy" @click="account.refreshLibrary()"><AppIcon name="refresh-cw"/> Refresh cloud library</button>
    <div v-if="pendingCopyTitle" class="cloud-account-actions">
-    <p>Unacknowledged cloud copy: {{pendingCopyTitle}}. Retry uses the same operation and bytes.</p>
+    <p><LibraryStatus state="pending" :label="'Unacknowledged cloud copy: '+pendingCopyTitle"/>. Retry uses the same operation and bytes.</p>
     <button type="button" class="secondary" :disabled="busy" @click="retryPendingCopy()">Retry cloud copy</button>
     <button type="button" class="secondary" :disabled="busy" @click="account.discardCopy()">Discard retry</button>
    </div>
    <div v-else-if="currentProject" class="cloud-account-actions">
-    <button type="button" class="secondary" :disabled="busy" @click="saveCurrentCopy()">Save current song as cloud copy</button>
+    <button type="button" class="secondary" :disabled="busy" @click="saveCurrentCopy()"><AppIcon name="cloud"/> Save current song as cloud copy</button>
     <small>Creates a new independent copy of {{currentProject.title||'Untitled tango'}}.</small>
    </div>
    <template v-if="library!==null">
     <p v-if="!library.length">Your cloud library is empty.</p>
-    <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span class="cloud-song-identity"><strong>{{song.title}} · revision {{song.revision}}</strong><small>Private cloud copy</small></span><button type="button" class="primary" :disabled="busy" :aria-label="'Open cloud copy of '+song.title" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Publish '+song.title+' to band'" @click="emit('publishSong',song.id)">Publish to band</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
+    <ul v-else class="cloud-song-list"><li v-for="song in library" :key="song.id"><span class="cloud-song-identity"><strong>{{song.title}} · revision {{song.revision}}</strong><small><LibraryStatus state="cloud" label="Private cloud copy"/></small></span><button type="button" class="primary" :disabled="busy" :aria-label="'Open cloud copy of '+song.title" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Publish '+song.title+' to band'" @click="emit('publishSong',song.id)">Publish to band</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
    </template>
    </div>
-   <CloudBandPanel v-show="view==='bands'||view==='setlists'" :key="sessionGeneration" :visible="view==='bands'||view==='setlists'" :view="view==='setlists'?'setlists':'bands'" :open-copy="openCopy" :publish-source-id="publishSourceId" @publish-source-consumed="emit('publishSourceConsumed')" @offline-saved="emit('offlineSaved')" @open-band-view="emit('openBandView',$event)"/>
+   <CloudBandPanel v-show="view==='bands'||view==='setlists'" :key="sessionGeneration" :visible="view==='bands'||view==='setlists'" :view="view==='setlists'?'setlists':'bands'" :open-copy="openCopy" :publish-source-id="publishSourceId" :canonical-source="canonicalSource" @canonical-source-consumed="canonicalSource=null" @publish-source-consumed="emit('publishSourceConsumed')" @offline-saved="emit('offlineSaved')" @open-band-view="emit('openBandView',$event)"/>
   </template>
   <form v-else-if="codePending" class="cloud-account-actions" @submit.prevent="confirmCode">
    <p>In the installed app? Enter the 8-digit code from your email instead of opening the link.</p>
@@ -93,11 +105,12 @@ async function requestLink(){
    <button type="submit" class="primary" :disabled="busy">Confirm code</button>
    <button type="button" class="secondary" :disabled="busy" @click="code='';account.restartCode()">Start over</button>
   </form>
-  <form v-else class="cloud-account-actions" @submit.prevent="requestLink">
+  <form v-else-if="!confirmationPending" class="cloud-account-actions" @submit.prevent="requestLink">
    <label>Email <input v-model="email" type="email" autocomplete="email" required maxlength="254" :disabled="busy"/></label>
    <button type="submit" class="secondary" :disabled="busy">Request sign-in link</button>
   </form>
-  <p v-if="!expiresAt&&!pending&&!codePending">Sign in to access your cloud songs and bands. Local songs remain available without an account.</p>
+  <p v-if="!expiresAt&&!pending&&!codePending&&!confirmationPending">Sign in to access your cloud songs and bands. Local songs remain available without an account.</p>
+  <button v-if="restoreUnavailable&&!expiresAt&&!pending&&!codePending" type="button" class="secondary" :disabled="busy" @click="account.restore()">Check existing sign-in</button>
   <p v-if="busy" role="status">Contacting the cloud service…</p>
   <p v-if="message" role="status">{{message}}</p>
  </section>

@@ -4,7 +4,7 @@
     "tango.assessRosterCoverage": {
       "level": "implementation",
       "test": "tests/library-capabilities.cjs",
-      "limit": "Pure exact-part comparison only. Roster selection is not wired into the Library."
+      "limit": "Pure exact-part comparison; frontend #144 uses declared vs captured roster. Server semantic roster extraction and device acceptance remain separate."
     },
     "tango.classifyProgrammeEntry": {
       "level": "implementation",
@@ -15,21 +15,22 @@
       "level": "browser-with-mock",
       "test": "tests/cloud-band-browser.mjs",
       "journey": "tango.reviewPublishedProgramme",
-      "limit": "The real Vue flow uses synthetic backend responses. No claim about Azure or stored variant lineage."
+      "limit": "Real Vue flow uses synthetic backend responses (including exact canonical lineage in #145). No claim about live Azure or private source access."
     },
     "tango.commitVariantRevision": {
-      "level": "not-implemented",
-      "limit": "Immutable arrangement variant revisions and conflict outcomes are not implemented."
+      "level": "partial",
+      "test": "tests/cloud-account-browser.mjs",
+      "limit": "Frontend #144 explicit commit and retry against a mocked backend; backend #13 storage tests separately verify immutable revisions and replay. No live owner/roster acceptance."
     },
     "tango.publishArrangementRevision": {
       "level": "partial",
       "test": "tests/cloud-band-browser.mjs",
-      "limit": "Verified snapshot-copy and exact revision selection through a mocked backend, not the future canonical variant contract."
+      "limit": "Frontend #145 mock-browser historical selection, no byte transfer, retry, lineage search and stable programme pins; backend #15 isolated storage evidence. Not hosted two-account or offline provenance acceptance."
     },
     "tango.prepareProgrammeOffline": {
       "level": "partial",
-      "test": "tests/cloud-band-browser.mjs",
-      "limit": "Legacy score-only archive is exercised across sign-out and offline use; mixed programmes are deliberately not truncated or exported."
+      "test": "tests/offline-setlist-browser.mjs",
+      "limit": "Frontend #143 mixed programme archive and occurrence navigation exercised in Chromium; actual installed devices, audio cache, durable quota and programme timing overrides not proven."
     },
     "tango.checkArrangementReshape": {
       "level": "browser-with-local-fixture",
@@ -67,16 +68,19 @@
       "limit": "Synthetic two-revision refusal and lost acknowledgment in the real client; does not establish remote atomicity."
     },
     "tango.createMusicalWork": {
-      "level": "not-implemented",
-      "limit": "Frontend implementation not present; backend creation work is tracked in its separate conformance notes."
+      "level": "partial",
+      "test": "tests/cloud-account-browser.mjs",
+      "limit": "Frontend #144 explicit catalogue authoring and backend #13 isolated storage tests. Synthetic identities and mock transport; not full authoritative-state decomposition or live acceptance."
     },
     "tango.createMusicalArrangement": {
-      "level": "not-implemented",
-      "limit": "Frontend implementation not present; backend creation work is tracked in its separate conformance notes."
+      "level": "partial",
+      "test": "tests/cloud-account-browser.mjs",
+      "limit": "Frontend #144 explicit catalogue authoring and backend #13 isolated storage tests. Synthetic identities and mock transport; not full authoritative-state decomposition or live acceptance."
     },
     "tango.createMusicalVariant": {
-      "level": "not-implemented",
-      "limit": "Frontend implementation not present; backend creation work is tracked in its separate conformance notes."
+      "level": "partial",
+      "test": "tests/cloud-account-browser.mjs",
+      "limit": "Frontend #144 explicit catalogue authoring and backend #13 isolated storage tests. Synthetic identities and mock transport; not full authoritative-state decomposition or live acceptance."
     },
     "tango.openPinnedPracticePiece": {
       "level": "partial",
@@ -117,6 +121,91 @@
       "level": "partial",
       "limit": "Local remembered practice context is separate from durable or cross-device progress.",
       "test": "tests/tutor-microphone-recording-browser.mjs"
+    },
+    "tango.requestSignInVerification": {
+      "level": "partial",
+      "test": "tests/cloud-account-browser.mjs",
+      "limit": "Generic request and link/code UI exercised with mock transport; no genuine email delivery or abuse policy proof."
+    },
+    "tango.confirmSignInProof": {
+      "level": "partial",
+      "test": "tests/cloud-account-browser.mjs",
+      "limit": "Explicit confirmation and session receipt using mock service; backend proof/eligibility validation is separate."
+    },
+    "tango.resumeAccountSession": {
+      "level": "partial",
+      "test": "tests/cloud-account-browser.mjs",
+      "limit": "Frontend #134 mock-browser reopen/offline retry/logout plus backend #14/#16 CI; live same-site cookie and elapsed seven days not demonstrated."
+    },
+    "tango.endAccountSession": {
+      "level": "partial",
+      "test": "tests/cloud-account-browser.mjs",
+      "limit": "Mock browser sign-out and retry/revocation indicators; real backend session revocation and stale tab acceptance separate."
+    },
+    "tango.createBandIdentity": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Existing real UI with mock band creation and authorized current selection; backend #4/#5 storage tests separate."
+    },
+    "tango.inviteBandMusician": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Band invitation UI and mock service; no actual email delivery or all policy outcomes proved."
+    },
+    "tango.acceptBandInvitation": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Mock member access and invitation flow; actual verified email binding and denial require live two-account testing."
+    },
+    "tango.changeBandMembership": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Mock access role and member flow; protected-founder and real authorization remain backend/service evidence and live acceptance."
+    },
+    "tango.readAuthorizedBandRepertoire": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Publisher/member mock-browser repertoire and programme reads; storage isolation verified separately, not live service."
+    },
+    "tango.saveOrderedProgramme": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Mixed rich and scoreless programme saves, retry and stable pins using mock service (#142–145); backend #11 storage integration separate."
+    },
+    "tango.saveIndependentPrivateCopy": {
+      "level": "partial",
+      "test": "tests/cloud-account-browser.mjs",
+      "limit": "Explicit copy and stable retry in mounted client, mock transport; no persistent outbox."
+    },
+    "tango.openExactScoreCopy": {
+      "level": "partial",
+      "test": "tests/cloud-band-browser.mjs",
+      "limit": "Exact band snapshot verification and independent local copy with synthetic service; does not establish all private catalogue authorization."
+    },
+    "tango.importMusicalMaterial": {
+      "level": "partial",
+      "test": "tests/score-import.cjs",
+      "limit": "Existing score import tests for a subset of formats and review behavior; no all-format or physical application acceptance."
+    },
+    "tango.exportWrittenScore": {
+      "level": "partial",
+      "test": "tests/tempo-expression-export.cjs",
+      "limit": "Supported export and notation checks; external MuseScore rendering and all format semantics separate."
+    },
+    "tango.applyScopedMusicalEdit": {
+      "level": "partial",
+      "test": "tests/musical-edit.cjs",
+      "limit": "Shared domain engine exercises actual edit commands and protection/selection; new contract is a coarse source-informed slice, not independent full transaction coverage."
+    },
+    "tango.reviewCapturedPracticeTake": {
+      "level": "partial",
+      "test": "tests/tutor-microphone-recording-browser.mjs",
+      "limit": "#138 captures original context and replacement safeguards in browser fixture; no long-term audio retention or physical microphone evidence."
+    },
+    "tango.interpretInstrumentPracticeInput": {
+      "level": "partial",
+      "test": "tests/tutor-playable-surface.cjs",
+      "limit": "Existing instrument surface behavior; no validated comprehensive pitch/position inference or physical instrument acceptance."
     }
   }
 }

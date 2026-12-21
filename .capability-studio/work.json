@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 4,
   "kind": "delivery-work",
   "id": "niwra.tango-arranger.work",
   "lineage": {
@@ -12,7 +12,7 @@
       "id": "tango.work.review-design",
       "kind": "task",
       "title": "Review the Tango visual language",
-      "description": "Import the draft in CaSt and review the palette, materials, component states and five layout patterns with representative phone and tablet screenshots. Confirm a baseline before implementation.",
+      "description": "Review PR #139’s draft visual language against currently merged Library, programme, Arrange, Practice and Perform screens, including phone/tablet screenshots. Candidate design standard is not an adoption decision.",
       "status": "todo",
       "priority": "high",
       "owner": "",
@@ -32,14 +32,28 @@
           "at": "2026-12-16T00:00:00.000Z",
           "action": "created",
           "changes": []
+        },
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "edited",
+          "changes": [
+            "description",
+            "completion"
+          ],
+          "previous": {
+            "status": "todo",
+            "owner": "",
+            "priority": "high"
+          }
         }
-      ]
+      ],
+      "completion": "Record selected palette/tokens, component states, responsive patterns and any deviations in CaSt. Review accessibility and actual score/diagram constraints; record explicit adoption separately."
     },
     {
       "id": "tango.work.library-ux",
       "kind": "task",
       "title": "Unify Library browsing and edition actions",
-      "description": "Use one search, contextual filters and a stable selection; make work, arrangement, roster variant and publication distinctions understandable. Verify draft retention and import-to-setlist workflow.",
+      "description": "Retain the already delivered compact search, cloud indicators, contextual actions and canonical revision labels (frontend #140–145). Review remaining combined query/filter ergonomics, metadata visibility, personal-to-band handoff and account/project dropdown overlap against the design candidate. Do not duplicate merged implementation.",
       "status": "todo",
       "priority": "high",
       "owner": "",
@@ -61,14 +75,28 @@
           "at": "2026-12-16T00:00:00.000Z",
           "action": "created",
           "changes": []
+        },
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "edited",
+          "changes": [
+            "description",
+            "completion"
+          ],
+          "previous": {
+            "status": "todo",
+            "owner": "",
+            "priority": "high"
+          }
         }
-      ]
+      ],
+      "completion": "Review actual Library on desktop, phone and tablet, including search, keyboard accessibility, exact revision selection and cancellation; identify concrete residual improvements and preserve drafts."
     },
     {
       "id": "tango.work.programme-ux",
       "kind": "task",
       "title": "Make setlist editing and review coherent",
-      "description": "Improve occurrence list and details, rhythm, BPM, count-in, upbeat, references and break cues. Verify scoreless entries and exact published snapshots.",
+      "description": "Retain the delivered occurrence editor, scoreless pieces/cortinas, separate break/announcement controls, timing metadata, links and status indicators (frontend #141–145). Review remaining occurrence selection, editing and running order ergonomics; hosted verification is separate.",
       "status": "todo",
       "priority": "high",
       "owner": "",
@@ -90,14 +118,28 @@
           "at": "2026-12-16T00:00:00.000Z",
           "action": "created",
           "changes": []
+        },
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "edited",
+          "changes": [
+            "description",
+            "completion"
+          ],
+          "previous": {
+            "status": "todo",
+            "owner": "",
+            "priority": "high"
+          }
         }
-      ]
+      ],
+      "completion": "Demonstrate the mixed programme UI and review actual screen sizes and drag/reorder/keyboard affordances. Record residual defects, not already merged functionality."
     },
     {
       "id": "tango.work.stage-ux",
       "kind": "task",
       "title": "Review score-first Practice and Perform",
-      "description": "Review touch targets, legible notation, current/next cue, tempo, count-in and offline readiness on actual devices; keep transport independent from editing.",
+      "description": "Review score-first Practice and Perform on actual devices: touch targets, visual beat feedback, current/next cue, tempo, count-in and offline readiness. Include the latest score/diagram overlay and pitch/duration feedback requirements.\n\nSource crosswalk (not a claim that every historical item is still open): TA-LOOP-20, TA-PERFORMANCE-QA-26, TA-STAGE-LYRICS-26, TA-STAGE-ROLE-26, TA-BASS-ORIENTATION-26, TA-FOCUS-SPEED-26, TA-STAGE-DYNAMICS-26.",
       "status": "todo",
       "priority": "normal",
       "owner": "",
@@ -123,14 +165,28 @@
           "at": "2026-12-16T00:00:00.000Z",
           "action": "created",
           "changes": []
+        },
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "edited",
+          "changes": [
+            "description",
+            "completion"
+          ],
+          "previous": {
+            "status": "todo",
+            "owner": "",
+            "priority": "normal"
+          }
         }
-      ]
+      ],
+      "completion": "Evaluate physical iPhone/iPad portrait/landscape, contrast and legibility during actual music. Record defects and acceptance scope; retain the written score versus session timing distinction."
     },
     {
       "id": "tango.work.functional-coverage",
       "kind": "task",
       "title": "Expand functional coverage from actual code",
-      "description": "Refine proposed journeys for catalogue import, band access, mixed offline programmes, arranging, recording and practice. Preserve stable IDs and independently assert expected outcomes.",
+      "description": "This increment adds typed account, band membership, score exchange, programme save, editing and practice contracts. Continue deeper source-grounded stories for generation/orchestration, individual instrument realization, recording studio, import alignment, authorization composition and collaboration, not duplicated UI components.",
       "status": "todo",
       "priority": "high",
       "owner": "",
@@ -154,14 +210,28 @@
           "at": "2026-12-16T00:00:00.000Z",
           "action": "created",
           "changes": []
+        },
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "edited",
+          "changes": [
+            "description",
+            "completion"
+          ],
+          "previous": {
+            "status": "todo",
+            "owner": "",
+            "priority": "high"
+          }
         }
-      ]
+      ],
+      "completion": "Use exact source revisions and independent expected outcomes; validate new definitions, links and domain ownership. Review each pending proposal and explicitly separate normative intent from implementation."
     },
     {
       "id": "tango.work.validate-cast",
       "kind": "task",
       "title": "Verify the CaSt model and design exchange",
-      "description": "Run CaSt semantic validation on the workspace, parse the visual draft, resolve all realization candidates against the pinned model and import the work board. Record exact checks and any compatibility issues.",
+      "description": "Validate the reconciled model, portable work board, design draft, candidate standard and five repinned realization definitions in the actual CaSt application. Structural JSON Schema/reference checks are separately documented; no automatic adoption or cloud replacement.",
       "status": "todo",
       "priority": "high",
       "owner": "",
@@ -177,14 +247,28 @@
           "at": "2026-12-16T00:00:00.000Z",
           "action": "created",
           "changes": []
+        },
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "edited",
+          "changes": [
+            "description",
+            "completion"
+          ],
+          "previous": {
+            "status": "todo",
+            "owner": "",
+            "priority": "high"
+          }
         }
-      ]
+      ],
+      "completion": "Run current Studio semantic validation, visual parser, realization resolver and board import review. Record exact model/realization revisions and all diagnostics before publishing to the cloud."
     },
     {
       "id": "tango.work.component-handoff",
       "kind": "task",
       "title": "Map visual contracts to real components",
-      "description": "Export tokens and story inputs; map to real Vue components and establish independent browser checks. Treat previews as representative, not conformance evidence.",
+      "description": "Map the accepted visual contracts to real Vue components and reuse across Library, Arrange, Practice and Perform. Candidate examples are not notation renderer or transport conformance.",
       "status": "todo",
       "priority": "normal",
       "owner": "",
@@ -205,6 +289,1094 @@
       "history": [
         {
           "at": "2026-12-16T00:00:00.000Z",
+          "action": "created",
+          "changes": []
+        },
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "edited",
+          "changes": [
+            "description",
+            "completion"
+          ],
+          "previous": {
+            "status": "todo",
+            "owner": "",
+            "priority": "normal"
+          }
+        }
+      ],
+      "completion": "Export accepted tokens/stories, define platform-specific checks and map to implementation targets. Record actual verification rather than visual draft previews."
+    },
+    {
+      "id": "tango.work.auth-implementation",
+      "kind": "task",
+      "title": "Verify seven-day sign-in implementation",
+      "description": "Merged frontend #124/#134 and backend #7–10/#14/#16 implement optional verified account access, device-bound email code, fixed-duration restore and pre-body session cookie; #134 and #14/#16 passed their PR checks. This card records implementation/automated evidence, not an accepted production release.\n\nSource crosswalk (not a claim that every historical item is still open): https://github.com/niwrA/tango-arranger/pull/134, https://github.com/niwrA/tango-arranger-backend/pull/14, https://github.com/niwrA/tango-arranger-backend/pull/16, https://github.com/niwrA/tango-arranger/pull/124.",
+      "completion": "Confirm exact frontend/backend versions and inspect their successful CI. Link hosted/device verification separately; never infer seven-day real use from mock transport.",
+      "status": "verification",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.accountAccess"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.private-copies-implementation",
+      "kind": "task",
+      "title": "Verify explicit private score copies",
+      "description": "Merged frontend cloud copy flows and backend owner-scoped snapshots provide explicit independent upload/open and stable retry in a mounted session. Persistent outbox and cross-device reconciliation are separate.\n\nSource crosswalk (not a claim that every historical item is still open): https://github.com/niwrA/tango-arranger-backend/pull/1, https://github.com/niwrA/tango-arranger/pull/119, https://github.com/niwrA/tango-arranger/pull/123.",
+      "completion": "Verify current regression and Azure storage integration evidence; preserve local score and deny foreign reads. Hosted acceptance remains separate.",
+      "status": "verification",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.privateCopies"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.band-implementation",
+      "kind": "task",
+      "title": "Verify band identity, invitations and permissions",
+      "description": "Merged backend #4/#8/#9 and frontend #120 implement independent band/admin membership, invitations and repertoire. Permission/role scope remains separate from musical assignment.\n\nSource crosswalk (not a claim that every historical item is still open): https://github.com/niwrA/tango-arranger-backend/pull/4, https://github.com/niwrA/tango-arranger-backend/pull/8, https://github.com/niwrA/tango-arranger-backend/pull/9, https://github.com/niwrA/tango-arranger/pull/120, https://github.com/niwrA/tango-arranger-backend/pull/5.",
+      "completion": "Record storage/CI and mock-browser scope for founder/admin/member and revoked access. Verify real two-account invitation and role changes separately.",
+      "status": "verification",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.bandMembership"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.catalogue-implementation",
+      "kind": "task",
+      "title": "Verify canonical catalogue authoring",
+      "description": "Backend #13 and frontend #144 are merged: work/arrangement/variant creation, immutable revision selection/commit, exact roster declaration and explicit local capture. Semantic server roster checking and retention remain open.\n\nSource crosswalk (not a claim that every historical item is still open): https://github.com/niwrA/tango-arranger-backend/pull/13, https://github.com/niwrA/tango-arranger/pull/144.",
+      "completion": "Review passing CI including exact revision/retry/owner isolation and browser authoring. Verify real authoring, no arrangement work and explicit revision selection separately.",
+      "status": "verification",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreEditions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.privateCopies"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.programme-implementation",
+      "kind": "task",
+      "title": "Verify score-optional programme implementation",
+      "description": "Backend #11 and frontend #141/#142/#144 implement mixed entry types, contextual metadata, scoreless songs/cortinas, breaks, announcements and exact publication pins.\n\nSource crosswalk (not a claim that every historical item is still open): https://github.com/niwrA/tango-arranger-backend/pull/11, https://github.com/niwrA/tango-arranger/pull/141, https://github.com/niwrA/tango-arranger/pull/142, https://github.com/niwrA/tango-arranger/pull/144.",
+      "completion": "Inspect automated save/retry/legacy compatibility and browser tests. Retain distinction between programme timing metadata and actual playback overrides.",
+      "status": "verification",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.editSetlist"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.browseSetlist"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.offline-implementation",
+      "kind": "task",
+      "title": "Verify pinned mixed-programme implementation",
+      "description": "Frontend #136/#143 implement offline cold launch, mixed programme archives, occurrence navigation and preserved scoreless stops. No automatic external-media streaming or durable run position.\n\nSource crosswalk (not a claim that every historical item is still open): https://github.com/niwrA/tango-arranger/pull/136, https://github.com/niwrA/tango-arranger/pull/143.",
+      "completion": "Inspect relevant Chromium and archive regression tests. Record physical installed-device acceptance separately.",
+      "status": "verification",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.prepareOffline"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.followScore"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.publication-implementation",
+      "kind": "task",
+      "title": "Verify canonical revision publication implementation",
+      "description": "Backend #15 and frontend #145 are merged and CI passed, including historical source selection, receipt replay, immutable programme pins, lineage search, reader restrictions and no client byte transfer.\n\nSource crosswalk (not a claim that every historical item is still open): https://github.com/niwrA/tango-arranger-backend/pull/15, https://github.com/niwrA/tango-arranger/pull/145.",
+      "completion": "Record the exact successful workflow evidence. Complete real two-account authorization/download and later-revision pin acceptance separately.",
+      "status": "verification",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreEditions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.editSetlist"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.practice-continuity-implementation",
+      "kind": "task",
+      "title": "Verify retained Practice recording implementation",
+      "description": "Frontend #138 retains completed take context after exercise changes, explicit replacement safeguards and export. No permanent take library is implied.\n\nSource crosswalk (not a claim that every historical item is still open): https://github.com/niwrA/tango-arranger/pull/138.",
+      "completion": "Inspect browser/regression evidence for captured range, refusal/cancel and leave guard; record real device/microphone acceptance separately.",
+      "status": "verification",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceTake"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceProgress"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.verify-live-auth",
+      "kind": "task",
+      "title": "Verify fixed seven-day hosted sign-in",
+      "description": "Verify hosted custom-domain browser/PWA session restore following backend #16. Test independently in Safari and an installed app; no login proof or credential belongs in evidence.\n\nSource crosswalk (not a claim that every historical item is still open): TA-CLOUD-02, TAB-004, https://github.com/niwrA/tango-arranger/pull/134, https://github.com/niwrA/tango-arranger-backend/pull/14, https://github.com/niwrA/tango-arranger-backend/pull/16.",
+      "completion": "Record actual deployed build, same-browser/app reopen, service outage then retry, confirmed sign-out, revoked/stale-tab behavior and original expiry (long-running or controlled clock evidence). No successful expiry claim without evidence.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.auth-implementation"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.accountAccess"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.verify-live-band",
+      "kind": "task",
+      "title": "Verify canonical library and band sharing on the hosted app",
+      "description": "Verify the merged catalogue authoring, exact canonical publication and programme flows with two authorized test accounts. Use backend #11/#13/#15 and frontend #143/#144/#145 as the implementation baseline; distinguish hosted verification from emulator and mock-browser CI. Do not copy real musical or personal data into evidence.\n\nSource crosswalk (not a claim that every historical item is still open): TA-CLOUD-04, https://github.com/niwrA/tango-arranger-backend/pull/11, https://github.com/niwrA/tango-arranger-backend/pull/13, https://github.com/niwrA/tango-arranger-backend/pull/15, https://github.com/niwrA/tango-arranger/pull/143, https://github.com/niwrA/tango-arranger/pull/144, https://github.com/niwrA/tango-arranger/pull/145.",
+      "completion": "Record the exact deployed frontend and backend commits, author and share a historical revision, show that a band reader cannot publish or browse private source, preserve an earlier programme pin after a newer publication, save an unscored piece/cortina/break, and prepare/reopen the exact programme on installed iPhone/iPad. Record pass/fail and remaining blockers; do not mark released without acceptance.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.verify-live-auth",
+        "tango.work.catalogue-implementation",
+        "tango.work.programme-implementation",
+        "tango.work.publication-implementation",
+        "tango.work.offline-implementation"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreEditions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.editSetlist"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.prepareOffline"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.bandMembership"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.verify-infrastructure",
+      "kind": "task",
+      "title": "Close dev infrastructure and data-plane acceptance",
+      "description": "TAB-001/002/005/006/008: historical CI and management-plane verification exist; confirm current deployed artefacts, isolated worker runtime, split workflow, storage permissions, actual auth/email/SignalR/HTTP data plane and cost guardrails. No new resource provisioning in this task.\n\nSource crosswalk (not a claim that every historical item is still open): TA-CLOUD-01, TAB-001, TAB-002, TAB-005, TAB-006, TAB-008.",
+      "completion": "Record current build and dev runtime observations, distinguish emulator and live data-plane checks, record failures and budget controls without exposing secrets.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "application",
+          "id": "tango.library"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.security-lifecycle",
+      "kind": "task",
+      "title": "Complete quotas, deletion and security lifecycle",
+      "description": "TAB-007/008: owner quota/storage and rate control partially implemented. Finalize account and band deletion, invitation/receipt retention, cleanup, access revocation, capacity/edge abuse policy and documentation; no destructive migration without explicit policy.\n\nSource crosswalk (not a claim that every historical item is still open): TAB-008, TAB-007, TAB-004.",
+      "completion": "Approved retention/deletion policy; bounded rate/quotas; tests for cross-owner and cross-band denial, cleanup races, revocation and live enforcement; no false public-release claim.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.verify-infrastructure"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.accountAccess"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.bandMembership"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.privateCopies"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.durable-outbox",
+      "kind": "task",
+      "title": "Persist the account-scoped outbox and reconcile conflicts",
+      "description": "Existing mounted retry is not durable across app close. Persist exact immutable operation/attachment identity, recover explicit unconfirmed writes and protect unsaved local edits; reconcile owner scope and expected revisions on reconnect.\n\nSource crosswalk (not a claim that every historical item is still open): TA-CLOUD-03, TAB-009, TAB-011.",
+      "completion": "Simulate lost acknowledgement/reload, account switch, duplicate retry and concurrent change. No automatic overwrite, cross-account replay or duplicate publication.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.verify-live-auth"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.privateCopies"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreEditions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.editSetlist"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.catalogue-lifecycle",
+      "kind": "task",
+      "title": "Refine catalogue associations, corrections and retention",
+      "description": "Define explicit local-to-canonical association, verified server roster extraction, correction/deletion policy, immutable retained references and migration rules. No title-only association or automatic overwrite.\n\nSource crosswalk (not a claim that every historical item is still open): TA-LIBRARY, TAB-003, TAB-012.",
+      "completion": "Demonstrate explicit identity mapping, deny incompatible roster and stale writes, preserve pinned score revisions and test retention decisions.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.security-lifecycle"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreEditions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.band-lifecycle",
+      "kind": "task",
+      "title": "Complete collaboration membership lifecycle",
+      "description": "Invitation cancellation, founder transfer, delegated application invitations, disabled/re-enabled access and band deletion remain separate design/implementation decisions. Do not change grants while developing specs.\n\nSource crosswalk (not a claim that every historical item is still open): TAB-015.",
+      "completion": "Reviewed independent membership operations with current authority checks, audit, replay, protected-founder policy and real two-account tests.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.security-lifecycle"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.bandMembership"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.accountAccess"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.shared-editing",
+      "kind": "task",
+      "title": "Model proposed/accepted shared edits and undo",
+      "description": "TAB-010/012/013/017: model reversible commands, proposal/accept/reject, explicit reviewer/expected revision and optional retained private history. Existing independent band copies must remain independent.\n\nSource crosswalk (not a claim that every historical item is still open): TAB-012, TAB-010, TAB-013, TAB-017.",
+      "completion": "Typed operations and before/after checks; conflict, authorization, idempotency, selective undo and retained attribution scenarios; review implementation scope before committing writes.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.durable-outbox",
+        "tango.work.catalogue-lifecycle"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.musicalTransactions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.realtime",
+      "kind": "task",
+      "title": "Implement authorized push and catch-up",
+      "description": "TAB-014: transport infrastructure is not durable push semantics. Add authorized band/personal change summaries, revision catch-up and reconnection behavior; no background mutation of pinned/running programme.\n\nSource crosswalk (not a claim that every historical item is still open): TAB-002, TAB-014.",
+      "completion": "Cross-user authorization, reconnect/missed-event catch-up, account revocation and no mutation of live local drafts or exact offline pins; fallback tested independently.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.durable-outbox",
+        "tango.work.band-lifecycle"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.bandMembership"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.editSetlist"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.privateCopies"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.offline-provenance",
+      "kind": "task",
+      "title": "Preserve provenance and repeatable offline programme review",
+      "description": "Exact immutable archive IDs/hashes already survive; carry appropriate publication provenance without expanding private catalogue access, improve storage quota/atomic acceptance and retain previous copies if preparation fails.\n\nSource crosswalk (not a claim that every historical item is still open): TA-CLOUD-05, TAB-016.",
+      "completion": "Test historical/new revision labels, repeat import, mixed scoreless occurrences, malformed/hash mismatch, storage denial and no invalid ready status. Confirm supported devices.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.verify-live-band"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.prepareOffline"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.shareScore"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.browseSetlist"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.programme-timing",
+      "kind": "task",
+      "title": "Apply explicit programme timing during rehearsal and performance",
+      "description": "Model deliberate session-only BPM/count-in/upbeat choices, rhythm, set boundaries, break/cortina navigation, and when score/manual timing takes precedence. Existing entry metadata does not automatically override playback.\n\nSource crosswalk (not a claim that every historical item is still open): TAB-016.",
+      "completion": "Independent cases for scoreless entry, pickup, zero count-in, multiple measures, break and exact score timing; no implicit change to written score.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.verify-live-band"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.followScore"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.editSetlist"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.prepareOffline"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.practice-feedback",
+      "kind": "task",
+      "title": "Improve beat, onset, duration, pitch and detected-note feedback",
+      "description": "Review user's practice requirements: clear visual beat/measure continuum, detected note display, independent onset/end/duration/pitch precision, repeated sustained notes, sensitivity and overlay guidance. Microphone and MIDI limitations must be explicit.\n\nSource crosswalk (not a claim that every historical item is still open): TA-EDIT-TUTOR.",
+      "completion": "Independent synthetic timing/pitch cases including three consecutive sustained notes and real device review; show calibrated mismatch without overclaiming detection. Preserve take context.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.stage-ux"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceTake"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceProgress"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.instrumentGuidance"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceRange"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.practice-history",
+      "kind": "task",
+      "title": "Persist scoped practice history and comparisons",
+      "description": "Current local best and completed take continuity are not a persistent take library. Model exact score/part/range/settings, retained compatible history and explicit replace/export/privacy choices.",
+      "completion": "Reopen compatible capture across restarts without losing correct scope; reject invalid comparisons; record storage and consent behavior.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.practice-feedback"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceTake"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceProgress"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.piano-guidance",
+      "kind": "task",
+      "title": "Improve piano Practice keyboard sizing, contrast and fingering",
+      "description": "GitHub issue #43: improve responsive piano practice keyboard, meaningful octave/hand/state contrast and playable fingering cues. Preserve full piano range and correct sounding pitch.\n\nSource crosswalk (not a claim that every historical item is still open): TA-COMPACT-PIANO-26, TA-PIANO-21, TA-PIANO-88-26, TA-STAGE-PIANO-26, https://github.com/niwrA/tango-arranger/issues/43.",
+      "completion": "Actual iPad/phone keyboard tests for dense chords, edge registers, active/target contrast and accessible states; no guessed fingering for unsupported cases.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.stage-ux"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.instrumentGuidance"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceRange"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.bandoneon-layout",
+      "kind": "task",
+      "title": "Complete Bandoneon left/right practice and performance guidance",
+      "description": "Issue #18: distinguish left/right registers and explicit instrument system; mapping requires verified button/bellows identities and must not invent hand assignments.\n\nSource crosswalk (not a claim that every historical item is still open): TA-BAND-LAYOUT-26, https://github.com/niwrA/tango-arranger/issues/18.",
+      "completion": "Test both registers with real musicians and verified mapping; display notes/finger positions where known, state unresolved positions; review overlay scale and contrast.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.stage-ux"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.instrumentGuidance"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceRange"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.followScore"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.bandoneon-sound",
+      "kind": "task",
+      "title": "Review modeled Bandoneon sound and reed response",
+      "description": "Review open frontend PR #135 independently from AMI research. Compare sustained and attacks, timbre, articulation, loudness matching and playback/offline behavior; do not claim acoustic equivalence.\n\nSource crosswalk (not a claim that every historical item is still open): https://github.com/niwrA/tango-arranger/pull/135.",
+      "completion": "Record listening comparison and regression on real browser/mobile device before deciding adoption; identify future AMI integration boundaries.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceBacking"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.instrumentGuidance"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.score-editor",
+      "kind": "task",
+      "title": "Finish score/grid/split editing and notation acceptance",
+      "description": "Reconcile shared editing and score-entry backlog with existing implementation; validate stable gestures, notation, selection, preview, scope, lock safety and actual export fidelity. Issue #17 may be superseded by current score renderer; close only after comparing its original scope.\n\nSource crosswalk (not a claim that every historical item is still open): TA-EDIT-CORE, TA-EDIT-OPTIMIZE, TA-EDIT-PREVIEW, TA-EDIT-SCORE, TA-EDIT-VALIDATE, TA-NOTATION-26, https://github.com/niwrA/tango-arranger/issues/17.",
+      "completion": "Test desktop and physical iPad/Apple Pencil, blank staves, ties/chords, undo/redo/cancel, split parity, MusicXML/MuseScore round-trip; record residual code work.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.review-design"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.musicalTransactions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.editArrangement"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreExchange"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.orchestration",
+      "kind": "task",
+      "title": "Review map-first orchestration, harmonic generation and editions",
+      "description": "Issue #35 and older arrangement roadmap: explicit musical scope, map/section/part separation, role, key, harmonic/rhythmic patterns and edition protection. Existing generators are heuristics, not transcribed historical performances.\n\nSource crosswalk (not a claim that every historical item is still open): TA-ARP-24, TA-ART-19, TA-CHORD-21, TA-EDIT-BRUSH, TA-EDIT-HARMONY, TA-FIG-25, TA-VIOLIN-22, TA-PIANO-BASS-26, https://github.com/niwrA/tango-arranger/issues/35.",
+      "completion": "Review original issue and current source, then verify intentional scope and protected notes across generation, phrase/rhythm and edition changes and musical listening.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.score-editor"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.musicalTransactions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.editArrangement"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreExchange"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.activity-navigation",
+      "kind": "task",
+      "title": "Resolve activity navigation and workspace continuity",
+      "description": "Issue #32 and historical navigation/toolbar scope: explicit Arrange/Practice/Perform/library activities, restored state, account/project menu overlap, keyboard access and no accidental transport/draft changes.\n\nSource crosswalk (not a claim that every historical item is still open): TA-HEADER-REFLOW-26, TA-QUIET-STATUS-26, TA-RESTORE-VIEW-26, TA-TOOLBAR-SPEED-26, TA-UI-23, TA-WIDE-25, https://github.com/niwrA/tango-arranger/issues/32.",
+      "completion": "Verify activity continuity during navigation/reload, responsive menus and existing draft/recording guards on desktop and real mobile.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.review-design"
+      ],
+      "links": [
+        {
+          "kind": "application",
+          "id": "tango.library"
+        },
+        {
+          "kind": "application",
+          "id": "tango.arrange"
+        },
+        {
+          "kind": "application",
+          "id": "tango.practice"
+        },
+        {
+          "kind": "application",
+          "id": "tango.perform"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.expressive-gestures",
+      "kind": "task",
+      "title": "Review recording and intentional expressive gestures",
+      "description": "Issue #14 and expressive inputs: review sirena/slide/vibrato/portamento capture, held-note duration and cancellation, shared score/grid actions, independent input and audible/notation feedback. Do not invent measured gesture dynamics.\n\nSource crosswalk (not a claim that every historical item is still open): TA-DYNAMICS-LOOP-26, TA-DYNAMICS-UX-26, TA-EDIT-DYNAMICS, TA-EDIT-TECHNIQUE, TA-EXPR-25, TA-GESTURE-ENTRY-26, TA-MULTITOUCH-26, TA-STRING-ENTRY-26, TA-SUSTAIN-RECORD-26, TA-VIBRATO-RESEARCH-26, https://github.com/niwrA/tango-arranger/issues/14.",
+      "completion": "Test actual touch/mouse/MIDI, simultaneous pointers, cross-bar holds, same-pitch voices, intentional gesture versus scroll, and exported notation on real devices; flag unsupported inference.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.score-editor"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.musicalTransactions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceTake"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.instrumentGuidance"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.guitar-realism",
+      "kind": "task",
+      "title": "Reconcile guitar technique, geometry and physical acceptance",
+      "description": "Review initial guitar parity plus two-hand model, fretboard geometry, technique locking, voicing, sample pilot and setup persistence. Separate independent research from accepted physical constraints and acoustic results.\n\nSource crosswalk (not a claim that every historical item is still open): TA-GUITAR-01, TA-GUITAR-02, TA-GUITAR-03, TA-GUITAR-04, TA-GUITAR-05, TA-GUITAR-06, TA-GUITAR-07, TA-GUITAR-08, TA-GUITAR-09, TA-GUITAR-10, TA-GUITAR-11, TA-GUITAR-12, TA-GUITAR-13, TA-GUITAR-14, TA-GUITAR-15, TA-GUITAR-16, TA-GUITAR-17, TA-GUITAR-18, TA-GUITAR-19, TA-GUITAR-20, TA-GUITAR-21.",
+      "completion": "Compare full guitar work packages, verify existing tests and gaps; run musician/physical device review, explicit revoicing, TAB/export and sample benchmark. Plan remaining work packages independently.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.score-editor"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.instrumentGuidance"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.musicalTransactions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreExchange"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.audio-realism",
+      "kind": "task",
+      "title": "Review instrument sound, sustain and licensed audio coverage",
+      "description": "Reconcile older violin, piano, guitar, bandoneon and orchestral audio work: finite sample sustain, release tails, timbre, register coverage, volume/latency and offline availability. Keep licensed sources and musical assessments explicit.\n\nSource crosswalk (not a claim that every historical item is still open): TA-AUDIO-26, TA-AUDIO-LIB-26, TA-PIANO-SAMPLE-26, TA-VIOLIN-ATTACK-26, TA-VIOLIN-SAMPLES-26.",
+      "completion": "Run repeatable attack/sustain and range tests; compare listening on real devices and inspect licenses/transfer budgets. Do not claim matching real instruments without validation.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceBacking"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.followScore"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.recording-studio",
+      "kind": "task",
+      "title": "Consolidate expressive playing and the recording studio",
+      "description": "Review the TA-PLAY roadmap and merged #79–84 work against shared input/component ownership, smart play, recording takes, explicit edit/preview and instrument-specific UI. Distinguish recording from Practice feedback personal metrics.\n\nSource crosswalk (not a claim that every historical item is still open): TA-PLAY-01, TA-PLAY-02, TA-PLAY-03, TA-PLAY-04, TA-PLAY-05, TA-PLAY-06, TA-PLAY-07, TA-PLAY-08, TA-PLAY-09, TA-PLAY-10, TA-PLAY-11, TA-PLAY-12, TA-PLAY-13, TA-PLAY-14, TA-PLAY-15, TA-PLAY-16, TA-PLAY-17, TA-PLAY-18, TA-PLAY-19, TA-PLAY-20, TA-PLAY-21, TA-PLAY-22, https://github.com/niwrA/tango-arranger/pull/79, https://github.com/niwrA/tango-arranger/pull/80, https://github.com/niwrA/tango-arranger/pull/81, https://github.com/niwrA/tango-arranger/pull/82, https://github.com/niwrA/tango-arranger/pull/83, https://github.com/niwrA/tango-arranger/pull/84.",
+      "completion": "Build a work-package breakdown with exact evidence and remaining integration/device checks; ensure note-on/off, cancellation, polyphony and independent musical context in each supported mode.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.expressive-gestures",
+        "tango.work.audio-realism"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.musicalTransactions"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.practiceTake"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.instrumentGuidance"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.score-exchange-qa",
+      "kind": "task",
+      "title": "Reconcile score import/export and external notation acceptance",
+      "description": "Review source alignment, repeated phrases, imported variations, lyrics, written/concert pitch, notation and MusicXML/MXL/MSCZ/ABC/MobileSheets/portable project support. Historical export checklists may contain superseded local dependency failures.",
+      "completion": "Check exact current test coverage, manually validate representative original/synthetic exports in real MuseScore 4 and installed browsers, and report format-specific unsupported behavior.",
+      "status": "todo",
+      "priority": "normal",
+      "owner": "",
+      "dependencies": [
+        "tango.work.score-editor"
+      ],
+      "links": [
+        {
+          "kind": "feature",
+          "id": "tango.feature.scoreExchange"
+        },
+        {
+          "kind": "feature",
+          "id": "tango.feature.editArrangement"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.device-acceptance",
+      "kind": "task",
+      "title": "Consolidate physical-device and musician acceptance",
+      "description": "Deduplicate repeated old checklist flags and current mobile gaps into scoped device scenarios (iPad Safari, Pencil, iPhone, desktop keyboard/mouse, MIDI/mic, visual/audio and accessibility). Existing browser tests are not physical acceptance.",
+      "completion": "For every scenario record source requirement, target build/device/input mode, actual result and remaining discrepancy. Use synthetic music or owned material.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.stage-ux",
+        "tango.work.activity-navigation"
+      ],
+      "links": [
+        {
+          "kind": "application",
+          "id": "tango.practice"
+        },
+        {
+          "kind": "application",
+          "id": "tango.arrange"
+        },
+        {
+          "kind": "application",
+          "id": "tango.perform"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
+          "action": "created",
+          "changes": []
+        }
+      ]
+    },
+    {
+      "id": "tango.work.cloud-reconciliation",
+      "kind": "task",
+      "title": "Publish the reviewed CaSt specification and complete Work migration",
+      "description": "The shared cloud workspace currently has only the prior test cards plus any additive outstanding task seeds. The repository board is a proposed reviewed migration with stable IDs, separate historical verification evidence and dependencies; the plugin cannot replace whole model or import historical states/links in bulk.",
+      "completion": "After semantic validation and user review, publish the exact functional snapshot through Project tools Cloud backing, reconcile existing cloud cards by ID without replacement/deletion, import supported links/dependencies and record remaining unavailable operations. Preserve cloud-local edits and board history.",
+      "status": "todo",
+      "priority": "high",
+      "owner": "",
+      "dependencies": [
+        "tango.work.validate-cast"
+      ],
+      "links": [
+        {
+          "kind": "application",
+          "id": "tango.library"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T15:45:44.291Z",
           "action": "created",
           "changes": []
         }

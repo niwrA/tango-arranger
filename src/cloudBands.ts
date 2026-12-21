@@ -2,7 +2,9 @@ import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 
 export type BandRole='member'|'publisher'|'admin';
 export interface BandSummary {id:string;name:string;role:BandRole;musicalRole:string|null}
-export interface BandSong {id:string;bandId:string;title:string;publishedAt:string;attachment:{attachmentId:string;size:number;sha256:string}}
+export interface CanonicalPublicationSource {workId:string;arrangementId:string;variantId:string;revision:number;arrangementName:string;variantName:string;partIds:string[];composerCredits:string[];arrangerCredits:string[]}
+export interface CanonicalPublishSelection extends CanonicalPublicationSource {title:string}
+export interface BandSong {id:string;bandId:string;title:string;publishedAt:string;attachment:{attachmentId:string;size:number;sha256:string};publishedBy?:string;canonicalSource?:CanonicalPublicationSource}
 export type ProgrammeKind='piece'|'intermission'|'announcement';
 export interface MusicalReference {url:string;label:string|null}
 export type ProgrammeRhythm='tango'|'vals'|'milonga'|'cortina'|'other';
@@ -29,7 +31,37 @@ export function parseMembers(v:unknown):BandMember[]{return array(v,item=>{const
 export function parseSong(v:unknown):BandSong{
  const r=record(v),a=record(r.attachment),hash=string(a.sha256);
  if(!/^[a-f0-9]{64}$/i.test(hash))invalid();
- return {id:id(r.id),bandId:id(r.bandId),title:string(r.title),publishedAt:date(r.publishedAt),attachment:{attachmentId:id(a.attachmentId),size:integer(a.size,1,4*1024*1024),sha256:hash}};
+ const song:BandSong={id:id(r.id),bandId:id(r.bandId),title:string(r.title),publishedAt:date(r.publishedAt),attachment:{attachmentId:id(a.attachmentId),size:integer(a.size,1,4*1024*1024),sha256:hash}};
+ if(r.canonicalSource!=null){song.publishedBy=id(r.publishedBy).toLowerCase();if(song.publishedBy==='00000000-0000-0000-0000-000000000000')invalid();song.canonicalSource=parseCanonicalSource(r.canonicalSource);}
+ return song;
+}
+function parseCanonicalSource(value:unknown):CanonicalPublicationSource{
+ const r=record(value);
+ const nonzero=(v:unknown)=>{const parsed=id(v).toLowerCase();return parsed==='00000000-0000-0000-0000-000000000000'?invalid():parsed;};
+ const list=(v:unknown,max:number,length:number)=>{
+  const items=array(v,item=>boundedLabel(item,length,true)!);
+  if(items.length>max)invalid();return items;
+ };
+ const partIds=list(r.partIds,32,80);
+ if(!partIds.length||new Set(partIds).size!==partIds.length)invalid();
+ return {workId:nonzero(r.workId),arrangementId:nonzero(r.arrangementId),variantId:nonzero(r.variantId),revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),
+  arrangementName:boundedLabel(r.arrangementName,250,true)!,variantName:boundedLabel(r.variantName,250,true)!,partIds,
+  composerCredits:list(r.composerCredits,16,120),arrangerCredits:list(r.arrangerCredits,16,120)};
+}
+export function parsePublicationReceipt(value:unknown,command:BandCommand):BandSong{
+ const song=parseSong(value),payload=record(command.payload);
+ if(song.id!==payload.songId||song.bandId!==payload.bandId)invalid();
+ if(command.type==='PublishVariantRevision'){
+  if(record(value).commandId!==command.id||song.canonicalSource?.variantId!==payload.variantId||song.canonicalSource?.revision!==payload.revision)invalid();
+ }else if(command.type!=='PublishBandSong'||song.canonicalSource)invalid();
+ return song;
+}
+export function canonicalRevisionLabel(source:CanonicalPublicationSource):string{
+ return source.arrangementName+' · '+source.variantName+' · r'+source.revision;
+}
+export function songSearchText(song:BandSong):string{
+ const source=song.canonicalSource;
+ return source?[song.title,canonicalRevisionLabel(source),...source.composerCredits,...source.arrangerCredits,...source.partIds].join(' '):song.title;
 }
 export function musicalReferenceUrl(value:unknown):string|null{
  if(typeof value!=='string'||value.length<1||value.length>1024||/[\s\\\x00-\x1f\x7f]/.test(value))return null;
