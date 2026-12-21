@@ -3,14 +3,14 @@
   "kind": "realization",
   "identity": {
     "id": "tango.browser.library",
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "name": "Music library browser realization — candidate",
   "specification": {
     "workspaceId": "niwra.tango-arranger",
     "repository": "niwrA/tango-arranger",
     "path": ".capability-studio/workspace.json",
-    "commit": "9747fb28120cc8b138f71c3f6ffdd8ccfa1eae21"
+    "commit": "fd0a0e2cd0970902b8511c54b0e07ca5f9559adb"
   },
   "applicationId": "tango.library",
   "channel": "web",

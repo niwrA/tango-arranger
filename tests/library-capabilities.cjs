@@ -232,3 +232,14 @@ test('Portable Work board retains project identity, resolvable links and an acyc
  }
  for(const id of cards.keys())visit(id);
 });
+
+test('Portable proposals use Studio’s canonical UTC timestamp format',()=>{
+ for(const proposal of model.proposals??[]){
+  for(const field of ['createdAt','updatedAt']){
+   const value=proposal[field];
+   assert.ok(Number.isFinite(Date.parse(value)),proposal.id+' / '+field);
+   assert.equal(new Date(value).toISOString(),value,proposal.id+' / '+field);
+  }
+  assert.ok(proposal.createdAt<=proposal.updatedAt,proposal.id);
+ }
+});

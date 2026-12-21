@@ -129,7 +129,7 @@ The authorized Work service did commit all 33 outstanding task cards additively 
 
 ## Candidate realization pins
 
-All five browser realization candidates have a new version `0.2.0` and pin exact functional source commit `9747fb28120cc8b138f71c3f6ffdd8ccfa1eae21` (the unchanged `workspace.json` in this PR). The design standard retains its original `0.1.0` identity. A pin identifies source, not approved scope, adoption, conformance or release. Review preservation of this exact source after squash merging.
+All five browser realization candidates are version `0.2.1` and pin exact functional source commit `fd0a0e2cd0970902b8511c54b0e07ca5f9559adb`. This replaces the earlier `0.2.0` candidate pin: the workspace now expresses the five proposal dates in Studio’s required canonical UTC timestamp format, without changing proposal intent or functional definitions. The design standard retains its original `0.1.0` identity. A pin identifies source, not approved scope, adoption, conformance or release. Review preservation of this exact source after squash merging.
 
 ## Required review and handoff
 
