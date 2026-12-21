@@ -12342,8 +12342,8 @@
       "status": "proposed",
       "title": "Complete work-to-programme journey",
       "detail": "Refine import, work identity, arrangement and roster variant selection, explicit revision commit, band publishing and setlist pinning into independently testable journeys; include exact versus missing revisions and pieces without a score.",
-      "createdAt": "2026-12-16",
-      "updatedAt": "2026-12-16"
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
     },
     {
       "id": "tango.proposal.band-access",
@@ -12351,8 +12351,8 @@
       "status": "proposed",
       "title": "Model band access and collaboration",
       "detail": "Describe first band creator, invitations, membership and explicit permissions independently of arranger and musician roles. Review actual client and backend commands, expected rejections and concurrency.",
-      "createdAt": "2026-12-16",
-      "updatedAt": "2026-12-16"
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
     },
     {
       "id": "tango.proposal.offline-mixed",
@@ -12360,8 +12360,8 @@
       "status": "proposed",
       "title": "Complete mixed programme offline",
       "detail": "Specify rehearsal and performance of score-backed entries, scoreless entries and breaks, exact revision availability and recovery; never silently replace a missing score.",
-      "createdAt": "2026-12-16",
-      "updatedAt": "2026-12-16"
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
     },
     {
       "id": "tango.proposal.arranging-coverage",
@@ -12369,8 +12369,8 @@
       "status": "proposed",
       "title": "Expand arranging and recording contracts",
       "detail": "Extract functional journeys for score import/export, arrangement creation, harmony and note editing, recording and take review, transposition, and explicit undo and protection; distinguish implemented evidence from intent.",
-      "createdAt": "2026-12-16",
-      "updatedAt": "2026-12-16"
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
     },
     {
       "id": "tango.proposal.practice-coverage",
@@ -12378,8 +12378,8 @@
       "status": "proposed",
       "title": "Expand practice and performance contracts",
       "detail": "Model part selection, tempo and section practice, tuning, performance cues, count-in and pickup, navigation and disconnected recovery; verify actual source and independent examples.",
-      "createdAt": "2026-12-16",
-      "updatedAt": "2026-12-16"
+      "createdAt": "2026-12-16T00:00:00.000Z",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
     }
   ]
 }
