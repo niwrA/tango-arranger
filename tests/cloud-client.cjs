@@ -4,6 +4,7 @@ const {createDomainLoader}=require('./load-domain.cjs');
 const loadDomain=createDomainLoader({globals:{crypto:webcrypto}});
 const {CloudClient,CloudError,consumeLoginFragment,prepareVariantCommit}=loadDomain('src/cloudClient.ts');
 const {matchesVariantParts,parseMusicalVariant}=loadDomain('src/domain/musicCatalogue.ts');
+const {bandCommand,parsePublicationReceipt,parseSong,songSearchText}=loadDomain('src/cloudBands.ts');
 const token='A'.repeat(64),sessionToken='B'.repeat(64),expiresAt=new Date(Date.now()+3600_000).toISOString();
 (async()=>{
  let replaced=[];
@@ -168,5 +169,31 @@ const token='A'.repeat(64),sessionToken='B'.repeat(64),expiresAt=new Date(Date.n
  conflict=true;
  await assert.rejects(author.commitVariantRevision(session,op),error=>error.status===409&&error.code==='revision_conflict');
  assert.equal(staged[0].path,'/api/v1/attachments/'+op.commandId+'/'+op.attachmentId);
- console.log('Cloud client: origin confinement, session expiry, catalogue identity, revision retries and exact receipts passed.');
+ // A canonical publication is a distinct command and never uploads private bytes.
+ const bandId=uid(),songId=uid();
+ const publication=bandCommand('PublishVariantRevision',{bandId,songId,variantId,revision:1});
+ const lineage={workId,arrangementId,variantId,revision:1,arrangementName:'Quartet',variantName:'Duo',partIds:['Piano','Violin I'],composerCredits:['Composer'],arrangerCredits:['Arranger']};
+ const published={id:songId,bandId,title:'Synthetic tango',publishedAt:expiresAt,publishedBy:uid(),commandId:publication.id,attachment:{attachmentId:uid(),size:bytes.length,sha256},canonicalSource:lineage};
+ let sent=0;
+ const share=new CloudClient('https://backend.example.test',async(url,options)=>{
+  assert.equal(url.pathname,'/api/v1/messages');assert.equal(options.method,'POST');
+  assert.equal(options.headers.Authorization,'Bearer '+sessionToken);
+  assert.deepEqual(JSON.parse(options.body),{...publication,version:1});sent++;
+  return reply({status:'ok',correlationId:publication.id,payload:published});
+ });
+ const accepted=parsePublicationReceipt(await share.bandCommand(session,publication),publication);
+ assert.equal(sent,1);
+ assert.deepEqual(accepted.canonicalSource,lineage);
+ assert.match(songSearchText(accepted),/Quartet.*Duo.*r1.*Arranger/);
+ assert.equal(parseSong({...published,canonicalSource:null}).canonicalSource,undefined);
+ for(const wrong of [
+  {...published,id:uid()},
+  {...published,bandId:uid()},
+  {...published,commandId:uid()},
+  {...published,canonicalSource:{...lineage,revision:2}},
+  {...published,canonicalSource:{...lineage,variantId:uid()}},
+  {...published,canonicalSource:{...lineage,partIds:['Piano','Piano']}},
+  {...published,canonicalSource:null}
+ ])assert.throws(()=>parsePublicationReceipt(wrong,publication),/invalid_response/);
+ console.log('Cloud client: session expiry, catalogue identity, immutable retries and exact publication receipts passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

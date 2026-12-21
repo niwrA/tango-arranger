@@ -261,7 +261,7 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await first.click();
  await canonical.getByText('Reduced ensemble',{exact:true}).waitFor();
  await canonical.getByText('Latest revision 3',{exact:true}).waitFor();
- await canonical.getByRole('spinbutton',{name:'Open revision'}).fill('1');
+ await canonical.getByRole('spinbutton',{name:'Revision',exact:true}).fill('1');
  assert.equal(revisionRequests.length,0);
  await canonical.getByRole('button',{name:'Open local copy'}).click();
  await page.getByRole('navigation',{name:'Main work areas'}).waitFor();

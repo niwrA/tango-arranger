@@ -2302,6 +2302,7 @@
       "criteria": [
         "Check current publisher authority in the destination band and source access independently.",
         "Successful publication preserves its exact source revision and never changes earlier pins.",
+        "Refreshing the catalogue must not replace an explicitly selected source revision with another revision. If it is unavailable, do not substitute the latest revision.",
         "Repeated identical operation IDs do not create duplicate publications.",
         "A denied or unavailable publication has no sharing effect."
       ],

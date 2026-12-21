@@ -31,8 +31,26 @@ In Library → Setlists, choose a band and open New setlist or Edit. Under Add t
 
 Tests extend `tests/cloud-client.cjs`, `tests/cloud-account-browser.mjs`, and `tests/cloud-band-browser.mjs`. They use synthetic accounts and mock transport; see CI for execution. Existing backend storage tests remain the authority for atomic revisions, receipts and owner isolation. Local source checks are not hosted UI acceptance.
 
+## Publish an exact canonical revision to a band
+
+The existing portable capability `tango.publishArrangementRevision` (workspace at frontend commit `0cf8af90a316d09df484855b5b315c4dce1611d2`) requires independent source access, destination publisher permission, immutable source revision and idempotent sharing. The client now presents the exact requested revision, including older revisions, as an explicit handoff from Works & arrangements to Bands. Selecting a source does not write or transfer bytes. Choose the destination band, review the title, arrangement, roster variant and revision, then confirm publication. The server independently resolves the source under the authenticated owner, validates the band role, and copies verified bytes and authoritative lineage into the existing separate band library. The source identifiers are scoped to the publishing owner; the existing publishedBy identity is retained without treating it as a musical credit. The source identifiers are provenance, not permission to browse private music. Deploy the companion backend PR first.
+
+The band repertoire shows the arrangement and variant names, original revision number, musical credits and part IDs. Search and programme picking include this identity; duplicate titles remain separate publications. On a lost acknowledgement reuse the same command and exact source revision and destination. The acknowledged publication is selected; adding it to a programme remains a separate explicit draft operation. A newer published revision is a different publication and never changes earlier pins. Existing independent personal-snapshot publications remain available without a canonical lineage claim. Offline archives retain their existing exact publication identities and verified bytes; they do not carry the new private-catalogue provenance labels as a separate field.
+
+Independent acceptance cases:
+
+| Action | Expected outcome |
+|---|---|
+| Select old revision 1 when the private head is 2 | Handoff to band selection, no byte requests or write; only explicit confirmation creates the historical publication. |
+| Select a band where the actor is a reader | Sharing is disabled; backend independently denies it. |
+| Reply is lost after save; retry | Identical command, exact variant and revision, same publication ID; a single band publication. |
+| The receipt references another variant/revision or destination | Reject acknowledgement; do not identify another publication as the result. |
+| Save a programme using publication of revision 1; publish revision 2 | First publication, exact programme pin and downloaded bytes remain unchanged; both labels are distinguishable. |
+| Band member reads programme and score | Can read the shared publication only, not the owner's private catalogue or other revisions. |
+
+The browser scenario uses a synthetic service; the companion backend integration suite checks real storage isolation, byte hashes and pins. CI and live two-account/device acceptance are separate.
+
 ## Remaining library contract
 
-- Direct band publication of a canonical variant revision (with source lineage), and setlist selection of that immutable publication, need the dedicated backend sharing contract. The existing independent personal snapshot → band flow remains available. Do not mislabel it as canonical lineage.
 - Immutable definition corrections, retention/deletion, persisted local-to-canonical association and resumable outbox across app restarts remain open. No old score is migrated or removed by this increment.
 - Verify on actual iPhone/iPad installations and with real backend: author from local scores, create a scoreless setlist, save, reopen and prepare offline. Programme timing still does not override the written score's playback engine automatically.
