@@ -2,6 +2,8 @@
 
 - Changing the exercise no longer clears your last take. Its review, playback and export retain the recorded measures and settings. Confirm before replacing an unexported take with a new recording.
 
+- Arrangement Review keeps a doubled melody at the same measure advisory unless it has independent corroboration. Both matching parts remain visible as context.
+
 ## [Feature] Open Tango Arranger offline (2026-12-13)
 
 - Open the app online once and wait for “Ready for offline launch” on Home. Then reopen it offline and use songs already saved on this device.
