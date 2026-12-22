@@ -26,7 +26,7 @@ See [progressive conformance](capability-conformance.md) for executable journey 
 4. Compose programme preparation, disconnected execution and resume journeys. Add explicit state/resource integrity outcomes, optional scored entries and independent checks.
 5. Extend the same approach incrementally to authentication/access, musical editing, generation, practice feedback and live performance. Expose semantic capabilities to alternative channels and agents only when appropriate; do not make a UI framework or workflow engine normative.
 
-The design branch contains five exact-source-pinned realization candidates and one candidate visual standard. No standard is claimed adopted or accepted; realization and delivery evidence stay separate. Use the actual Studio validator on the workspace when available; the initial adapter tests check references and selected scenarios only, not full schema conformance or complete business verification.
+The repository contains five exact-source-pinned browser realization candidates, a shared design standard and a scoped visual workbench draft for each. See [visual realization and design system](design-system.md) for the candidate foundations, component contracts, responsive patterns, exact References import and staged rollout. No standard is claimed adopted or accepted; realization and delivery evidence stay separate. Use the actual Studio validator on the workspace when available; the initial adapter tests check references and selected scenarios only, not full schema conformance or complete business verification.
 
 ### Cloud session continuity acceptance
 
