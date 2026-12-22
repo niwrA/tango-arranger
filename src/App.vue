@@ -2,7 +2,7 @@
 import {selectLocalLibrarySongs,type LibrarySort} from './domain/librarySearch';
 import {fillBlankMeasureChords,fillChordsBeforeGenerate,chordSuggestionSummary} from './measureChordInference';
 import {convertFourFourToTwo,isEmptyForMeterChange,type FourToTwoMode} from './meterConversion';
-import {arrangementFindingContext,arrangementReviewReport,previewArrangementFinding,REVIEW_CERTAINTY_LABELS,reviewTargetNoteIndices,type DiagnosticCertainty,canRefineArrangementFinding,diagnoseArrangement,dismissedReviewIds,refineArrangement,type Diagnostic} from "./arrangementDiagnostics";
+import {arrangementFindingContext,arrangementReviewReport,previewArrangementFinding,isImportantArrangementFinding,REVIEW_CERTAINTY_LABELS,reviewTargetNoteIndices,type DiagnosticCertainty,canRefineArrangementFinding,diagnoseArrangement,dismissedReviewIds,refineArrangement,type Diagnostic} from "./arrangementDiagnostics";
 import {isOrchestraStyle,phraseStyleKey,styleStrength} from './orchestraStyle';
 import {enableMidi,midiSupported,midiInputId,midiStatus,subscribeMidi,midiOutput,midiOutputEnabled,sendMidiNote,sendMidiPedal,panicMidi} from "./midiSession";
 import MidiDiagnostics from './MidiDiagnostics.vue';
@@ -5352,8 +5352,9 @@ function startReviewMeter(context:AudioContext,parts:Instrument[],output:GainNod
 const reviewScope=ref<'all'|'part'|'range'>('all');
 const reviewCategory=ref('all');
 const reviewCertainty=ref<DiagnosticCertainty|'all'>('all');
+const reviewMode=ref<'important'|'all'>('important');
 const reviewStyle=ref(true);
-const reviewStructural=ref(false);
+const reviewStructural=ref(true);
 const reviewShowDismissed=ref(false);
 const reviewProtected=ref(false);
 const reviewFindings=shallowRef<Diagnostic[]>([]);
@@ -5380,7 +5381,7 @@ function openArrangementReviewFromToolbar(){
  openArrangementReview();
 }
 function openArrangementReview(){
- closeSongSettings();reviewProtected.value=false;reviewAudioResults.value={};reviewOpen.value=true;scanArrangementReview();
+ closeSongSettings();reviewMode.value='important';reviewCategory.value='all';reviewCertainty.value='all';reviewProtected.value=false;reviewAudioResults.value={};reviewOpen.value=true;scanArrangementReview();
  void nextTick(()=>reviewCloseButton.value?.focus());
 }
 function closeArrangementReview(restoreFocus=true){
@@ -5389,7 +5390,10 @@ function closeArrangementReview(restoreFocus=true){
  if(restoreFocus)void nextTick(()=>{if(fromToolbar&&arrangementReviewButton.value)arrangementReviewButton.value.focus();else document.querySelector<HTMLElement>('.header-settings')?.focus();});
 }
 const reviewFeedback=ref('');
-const reviewVisible=computed(()=>reviewFindings.value.filter(issue=>(reviewCategory.value==='all'||issue.category===reviewCategory.value)&&(reviewCertainty.value==='all'||issue.certainty===reviewCertainty.value)));
+const reviewFiltered=computed(()=>reviewFindings.value.filter(issue=>(reviewCategory.value==='all'||issue.category===reviewCategory.value)&&(reviewCertainty.value==='all'||issue.certainty===reviewCertainty.value)));
+const reviewImportantCount=computed(()=>reviewFiltered.value.filter(isImportantArrangementFinding).length);
+const reviewVisible=computed(()=>reviewFiltered.value.filter(issue=>reviewMode.value==='all'||isImportantArrangementFinding(issue)).sort((a,b)=>
+ Number(isImportantArrangementFinding(b))-Number(isImportantArrangementFinding(a))||Number(!!(b.voicing||b.patch))-Number(!!(a.voicing||a.patch))||Number(b.certainty==='likely')-Number(a.certainty==='likely')||a.measure-b.measure||a.instrument.localeCompare(b.instrument)));
 function reviewCanApply(issue:Diagnostic){return canRefineArrangementFinding(project.value,sourceScore.value,issue,reviewProtected.value);}
 function dismissReviewIssue(issue:Diagnostic){
  project.value={...project.value,dismissedArrangementFindings:[...new Set([...(dismissedReviewIds(project.value)),issue.id])]};scanArrangementReview();
@@ -5418,7 +5422,7 @@ function makeReviewReport(){
  const target=reviewTarget();
  const scope=target.instrument?target.instrument:target.from!==undefined&&target.to!==undefined?'Measures '+(target.from+1)+'–'+(target.to+1):'Entire arrangement';
  return arrangementReviewReport(project.value,sourceScore.value,reviewVisible.value,
-  scope+' · '+(reviewCategory.value==='all'?'All categories':reviewCategory.value)+' · Style '+(reviewStyle.value?'included':'excluded')+(reviewCertainty.value==='all'?'':' · '+REVIEW_CERTAINTY_LABELS[reviewCertainty.value])+(reviewShowDismissed.value?' · Includes dismissed':''));
+  scope+' · '+(reviewMode.value==='important'?'Important findings':'All priorities')+' · '+(reviewCategory.value==='all'?'All categories':reviewCategory.value)+' · Style '+(reviewStyle.value?'included':'excluded')+(reviewCertainty.value==='all'?'':' · '+REVIEW_CERTAINTY_LABELS[reviewCertainty.value])+(reviewShowDismissed.value?' · Includes dismissed':''));
 }
 function exportReviewReport(){
  const filename=project.value.title.replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase()||'arrangement';
@@ -8714,17 +8718,23 @@ async function homePractise(inst:Instrument){
 </div>
 <div v-if="reviewOpen" class="app-modal-backdrop" @click.self="closeArrangementReview()" @keydown.esc.stop.prevent="closeArrangementReview()" @keydown.tab="trapModalTab">
  <section class="app-modal arrangement-review-modal" role="dialog" aria-modal="true" aria-labelledby="arrangement-review-title">
-  <div class="app-modal-heading"><div><h2 id="arrangement-review-title">Arrangement review</h2><small>Diagnostics and optional style refinement</small></div><button ref="reviewCloseButton" type="button" class="secondary" @click="closeArrangementReview()">Close</button></div>
+  <div class="app-modal-heading"><div><h2 id="arrangement-review-title">Arrangement review</h2><small>Check the score before accepting changes</small></div><button ref="reviewCloseButton" type="button" class="secondary" @click="closeArrangementReview()">Close</button></div>
   <div class="app-modal-content">
+   <div class="arrangement-review-tools" role="group" aria-label="Review priority">
+    <button type="button" :class="reviewMode==='important'?'primary':'secondary'" :aria-pressed="reviewMode==='important'" @click="reviewMode='important';clearReviewSelection()">Important ({{reviewImportantCount}})</button>
+    <button type="button" :class="reviewMode==='all'?'primary':'secondary'" :aria-pressed="reviewMode==='all'" @click="reviewMode='all';clearReviewSelection()">All findings ({{reviewFiltered.length}})</button>
+   </div>
    <label>Scope<select v-model="reviewScope" @change="scanArrangementReview"><option value="all">Entire arrangement</option><option value="part">Selected instrument</option><option value="range">Working range</option></select></label>
-   <label><input type="checkbox" v-model="reviewStyle" @change="scanArrangementReview"/> Include orchestra style</label>
-   <label><input type="checkbox" v-model="reviewStructural" @change="scanArrangementReview"/> Also propose pitch and onset changes</label>
+   <label v-if="reviewMode==='all'"><input type="checkbox" v-model="reviewStyle" @change="scanArrangementReview"/> Include orchestra style</label>
+   <label><input type="checkbox" v-model="reviewStructural" @change="scanArrangementReview"/> Include proposed pitch and rhythm corrections</label>
    <label><input type="checkbox" v-model="reviewShowDismissed" @change="scanArrangementReview"/> Show dismissed findings</label>
    <label><input type="checkbox" v-model="reviewProtected" @change="clearReviewSelection"/> Allow edits to protected measures</label>
    <label>Category<select v-model="reviewCategory" @change="clearReviewSelection"><option value="all">All findings</option><option v-for="category in ['pitch','harmony','dynamics','balance','playability','style']" :key="category" :value="category">{{category}}</option></select></label>
    <label>Certainty<select v-model="reviewCertainty" @change="clearReviewSelection"><option value="all">All certainty levels</option><option v-for="(label,level) in REVIEW_CERTAINTY_LABELS" :key="level" :value="level">{{label}}</option></select></label>
    <p v-if="reviewFeedback" role="status">{{reviewFeedback}}</p>
-   <p>{{reviewVisible.length}} findings · {{reviewSelection.length}} selected · {{reviewApplicableSelection.length}} ready to apply. Balance is a score-based estimate, not measured audio loudness.</p>
+   <p><strong>{{reviewVisible.length}} findings</strong> · {{reviewEligible.length}} applicable corrections<span v-if="reviewSelection.length"> · {{reviewSelection.length}} selected ({{reviewApplicableSelection.length}} applicable)</span></p>
+   <small v-if="reviewMode==='important'&&reviewFiltered.length>reviewVisible.length">{{reviewFiltered.length-reviewVisible.length}} lower-priority findings hidden. Choose All findings to review musical judgment and style.</small>
+   <small v-if="reviewMode==='all'">Balance is a score-based estimate, not measured audio loudness.</small>
    <div class="arrangement-review-tools">
     <button type="button" class="secondary" :disabled="!reviewSelectable.length" @click="selectReviewSuggestions">Select visible ({{reviewSelectable.length}})</button>
     <button type="button" class="secondary" :disabled="!reviewVisible.length" @click="exportReviewReport">Export visible findings (.txt)</button>
@@ -8735,16 +8745,16 @@ async function homePractise(inst:Instrument){
    <textarea v-if="reviewManualReport" class="arrangement-review-report" readonly rows="8" :value="reviewManualReport" aria-label="Arrangement review report text"></textarea>
    <div class="two"><button type="button" class="secondary" :disabled="!reviewSelection.length" @click="auditionArrangementReview(false)">Listen original</button><button type="button" class="secondary" :disabled="!reviewApplicableSelection.length" @click="auditionArrangementReview(true)">Listen proposed</button></div><small>Audition covers up to eight measures from the first selected finding.</small><button v-if="quickAuditionPlaying" type="button" class="secondary" @click="stopQuickAudition">Stop audition</button>
    <div v-if="Object.keys(reviewAudioResults).length" class="review-audio-results"><strong>Latest audition: measured digital signal</strong><p>Sampled RMS and sample peak in dBFS, not LUFS or room sound. External MIDI is excluded.</p><div v-for="(level,inst) in reviewAudioResults" :key="inst">{{inst}}: RMS {{level.rms.toFixed(1)}} dBFS · peak {{level.peak.toFixed(1)}} dBFS</div></div>
-   <div v-for="issue in reviewVisible" :key="issue.id" class="arrangement-review-issue">
-    <label v-if="!dismissedReviewIds(project).includes(issue.id)"><input type="checkbox" :value="issue.id" v-model="reviewSelected"/> {{issue.severity}} · {{issue.category}} · {{issue.instrument}} · M{{issue.measure+1}}</label>
-    <div v-else>{{issue.severity}} · {{issue.category}} · {{issue.instrument}} · M{{issue.measure+1}}</div>
-    <p>{{issue.message}} <small v-if="issue.noteIndex!==undefined">· {{reviewContext(issue)}}</small></p>
+   <div v-for="issue in reviewVisible" :key="issue.id" class="arrangement-review-issue" :data-priority="isImportantArrangementFinding(issue)?'important':'advisory'">
+    <label v-if="!dismissedReviewIds(project).includes(issue.id)"><input type="checkbox" :value="issue.id" v-model="reviewSelected"/> {{issue.instrument}} · {{issue.wholePart?'Entire part':'M'+(issue.measure+1)}} · {{issue.category}}</label>
+    <div v-else>{{issue.instrument}} · {{issue.wholePart?'Entire part':'M'+(issue.measure+1)}} · {{issue.category}}</div>
+    <p><strong>{{issue.message}}</strong></p><small v-if="issue.noteIndex!==undefined">{{reviewContext(issue)}}</small>
     <p v-if="issue.certainty"><strong>{{REVIEW_CERTAINTY_LABELS[issue.certainty]}}</strong> <small>· {{issue.reason}}</small></p>
-    <small v-if="issue.voicing">Proposed chord pitches (MIDI): {{issue.voicing.pitches.join(", ")}}</small><small v-if="issue.patch">Proposed: {{Object.entries(issue.patch).map(([key,value])=>key+': '+(typeof value==='number'?Number(value.toFixed(2)):value)).join(' · ')}}</small>
-    <button type="button" class="secondary" @click="visitReviewIssue(issue)">Open measure</button>
+    <small v-if="issue.voicing"><template v-if="issue.wholePart">Proposed: shift entire part down one octave ({{issue.voicing.indices.length}} notes)</template><template v-else>Proposed pitches: {{[...new Set(issue.voicing.pitches)].map(midiName).join(", ")}}</template></small><small v-if="issue.patch">Proposed: {{Object.entries(issue.patch).map(([key,value])=>key+': '+(typeof value==='number'?Number(value.toFixed(2)):value)).join(' · ')}}</small>
+    <button type="button" class="secondary" @click="visitReviewIssue(issue)">{{issue.wholePart?'Inspect part':'Open measure'}}</button>
     <button v-if="dismissedReviewIds(project).includes(issue.id)" type="button" class="secondary" @click="restoreReviewIssue(issue)">Restore finding</button><button v-else type="button" class="secondary" @click="dismissReviewIssue(issue)">Dismiss finding</button>
    </div>
-   <p v-if="!reviewVisible.length">No findings in this scope.</p>
+   <p v-if="!reviewVisible.length">{{reviewMode==='important'?'No important findings in this scope.':'No findings in this scope.'}}</p>
   </div>
   <div class="app-modal-actions"><button type="button" class="secondary" @click="scanArrangementReview">Rescan</button><button type="button" class="secondary" :disabled="!reviewSelection.length" @click="dismissSelectedReviewFindings">Dismiss selected</button><button type="button" class="primary" :disabled="!reviewApplicableSelection.length" @click="applyArrangementReview">Apply selected fixes</button></div>
  </section>
