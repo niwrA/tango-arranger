@@ -76,13 +76,15 @@ test('Arrangement review distinguishes protected fixes, scopes its findings and 
   await menu.locator('summary').click();
   await button('Review arrangement').click();
   await review.getByRole('combobox',{name:/^Scope/}).selectOption('range');
+  assert.equal(await category.inputValue(),'all','category resets on a new review');
+  await category.selectOption('pitch');
   const range=await exportText();
-  assert.match(range,/Measures 2–2 · pitch/);
+  assert.match(range,/Measures 2–2 · Important findings · pitch/);
   assert.match(range,/M2 · Contrabass · pitch/);
   assert.doesNotMatch(range,/M1 · Contrabass/);
   await review.getByRole('combobox',{name:/^Scope/}).selectOption('part');
   const part=await exportText();
-  assert.match(part,/Contrabass · pitch/);
+  assert.match(part,/Contrabass · Important findings · pitch/);
   assert.match(part,/M1 · Contrabass · pitch/);
   await review.getByRole('combobox',{name:/^Certainty/}).selectOption('constraint');
   assert.match(await exportText(),/Confirmed constraint/);
