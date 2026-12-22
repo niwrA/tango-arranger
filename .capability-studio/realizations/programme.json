@@ -3,14 +3,14 @@
   "kind": "realization",
   "identity": {
     "id": "tango.browser.programme",
-    "version": "0.2.1"
+    "version": "0.3.0"
   },
   "name": "Programme preparation browser realization — candidate",
   "specification": {
     "workspaceId": "niwra.tango-arranger",
     "repository": "niwrA/tango-arranger",
     "path": ".capability-studio/workspace.json",
-    "commit": "fd0a0e2cd0970902b8511c54b0e07ca5f9559adb"
+    "commit": "efd08c9593dbbd90604eee2990fba87244b160fd"
   },
   "applicationId": "tango.programme",
   "channel": "web",
@@ -20,21 +20,28 @@
     "language": "TypeScript",
     "build": "Vite",
     "runtime": "Browser/PWA",
-    "hosting": "Azure Static Web Apps"
+    "hosting": "Azure Static Web Apps",
+    "input": "Pointer, touch and keyboard; MIDI/microphone for applicable music surfaces"
   },
   "standards": [
     {
       "standard": {
         "id": "tango.design-system",
-        "version": "0.1.0"
+        "version": "0.2.0"
       },
       "requirementIds": [
         "selection",
         "density",
-        "programme",
         "feedback",
         "accessible",
-        "library"
+        "shell",
+        "actions",
+        "forms",
+        "overlays",
+        "offline",
+        "reuse",
+        "library",
+        "programme"
       ]
     }
   ],
