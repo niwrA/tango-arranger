@@ -2418,7 +2418,7 @@
   "target": {
     "realization": {
       "id": "tango.browser.perform",
-      "version": "0.3.0"
+      "version": "0.3.1"
     },
     "applicationId": "tango.perform"
   }
