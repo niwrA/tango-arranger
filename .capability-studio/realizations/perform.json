@@ -3,14 +3,14 @@
   "kind": "realization",
   "identity": {
     "id": "tango.browser.perform",
-    "version": "0.3.0"
+    "version": "0.3.1"
   },
   "name": "Perform browser realization — candidate",
   "specification": {
     "workspaceId": "niwra.tango-arranger",
     "repository": "niwrA/tango-arranger",
     "path": ".capability-studio/workspace.json",
-    "commit": "efd08c9593dbbd90604eee2990fba87244b160fd"
+    "commit": "9ca12b8c30ae3e7a9b3a4a30fcf35eae56918dc9"
   },
   "applicationId": "tango.perform",
   "channel": "web",
