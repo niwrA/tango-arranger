@@ -28,13 +28,25 @@ test('Arrangement review distinguishes protected fixes, scopes its findings and 
   const review=page.getByRole('dialog',{name:'Arrangement review'});
   const select=review.getByRole('button',{name:/^Select visible /});
   assert.equal(await select.isEnabled(),true);
-  assert.match(await review.innerText(),/1 proposed fixes are blocked/);
+  const important=review.getByRole('button',{name:/^Important \(/});
+  const all=review.getByRole('button',{name:/^All findings \(/});
+  assert.equal(await important.getAttribute('aria-pressed'),'true');
+  assert.match(await review.innerText(),/lower-priority findings hidden/);
+  assert.equal(await review.locator('.arrangement-review-issue[data-priority="advisory"]').count(),0);
   const exportText=async()=>{
    const [download]=await Promise.all([page.waitForEvent('download'),button('Export visible findings (.txt)').click()]);
    assert.equal(download.suggestedFilename(),'report-test-review.txt');
    return readFile(await download.path(),'utf8');
   };
+  const priorityReport=await exportText();
+  assert.match(priorityReport,/Important findings/);
+  assert.match(priorityReport,/M1 · Contrabass · pitch · error[^\n]*sounding C4/);
+  assert.doesNotMatch(priorityReport,/Piano · dynamics/);
+  await all.click();
+  assert.equal(await all.getAttribute('aria-pressed'),'true');
+  assert.match(await review.innerText(),/1 proposed fixes are blocked/);
   const full=await exportText();
+  assert.match(full,/All priorities/);
   assert.match(full,/M1 · Contrabass · pitch · error[^\n]*sounding C4/);
   assert.match(full,/M1 · Piano · dynamics/);
   const category=review.getByRole('combobox',{name:/^Category/});
@@ -51,7 +63,7 @@ test('Arrangement review distinguishes protected fixes, scopes its findings and 
   assert.equal(await button('Dismiss selected').isEnabled(),true);
   await review.getByRole('checkbox',{name:'Allow edits to protected measures'}).check();
   await button('Select visible (1)').click();
-  assert.equal(await review.getByRole('checkbox',{name:/warning · dynamics/}).isChecked(),true);
+  assert.equal(await review.getByRole('checkbox',{name:/Piano · M1 · dynamics/}).isChecked(),true);
   assert.equal(await button('Apply selected fixes').isEnabled(),true);
   await category.selectOption('pitch');
   assert.equal(await button('Apply selected fixes').isDisabled(),true);
@@ -84,6 +96,8 @@ test('Arrangement review distinguishes protected fixes, scopes its findings and 
   await button('Review arrangement').click();
   await review.getByRole('combobox',{name:/^Scope/}).selectOption('all');
   await review.getByRole('combobox',{name:/^Certainty/}).selectOption('all');
+  assert.equal(await important.getAttribute('aria-pressed'),'true','each review starts with important findings');
+  await all.click();
   await category.selectOption('dynamics');
   await review.getByRole('button',{name:'Open measure',exact:true}).click();
   const draft=page.locator('.musical-preview-row');
@@ -118,7 +132,7 @@ test('Review opens an exact retune preview, requires fresh protection opt-in and
   await page.locator('#import-workflow-modal input[type=file]').setInputFiles({name:'retune.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
   const review=page.getByRole('dialog',{name:'Arrangement review'});
   await button('Review arrangement').click();
-  await review.getByRole('checkbox',{name:'Also propose pitch and onset changes'}).check();
+  assert.equal(await review.getByRole('checkbox',{name:'Include proposed pitch and rhythm corrections'}).isChecked(),true);
   await review.getByRole('combobox',{name:/^Category/}).selectOption('harmony');
   await review.locator('.arrangement-review-issue').filter({hasText:'M1'}).getByRole('button',{name:'Open measure'}).click();
   const draft=page.locator('.musical-preview-row');
@@ -136,6 +150,8 @@ test('Review opens an exact retune preview, requires fresh protection opt-in and
   assert.deepEqual(saved.generatedScore.Contrabass.map(x=>[x.pitch,x.start]),[[51,0],[52,6],[52,8]]);
   await page.getByRole('navigation',{name:'Main work areas'}).getByRole('button',{name:'Arrangement',exact:true}).click();
   await button('Review arrangement').click();
+  await review.getByRole('button',{name:/^All findings \(/}).click();
+  await review.getByRole('combobox',{name:/^Category/}).selectOption('harmony');
   await review.locator('.arrangement-review-issue').filter({hasText:'M3'}).getByRole('button',{name:'Open measure'}).click();
   await page.getByText('No proposed change.',{exact:false}).waitFor();
   assert.equal(await draft.count(),0);

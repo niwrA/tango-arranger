@@ -206,6 +206,11 @@
       "level": "partial",
       "test": "tests/tutor-playable-surface.cjs",
       "limit": "Existing instrument surface behavior; no validated comprehensive pitch/position inference or physical instrument acceptance."
+    },
+    "tango.reviewScoreIntegrity": {
+      "level": "partial",
+      "test": "tests/arrangement-diagnostics.cjs",
+      "limit": "Synthetic real diagnostics cover melody repeats, chromatic exceptions, grouped octave correction, preview and protection. Portable score references are not direct adapters; actual imported-score musical judgment and device acceptance remain separate."
     }
   }
 }

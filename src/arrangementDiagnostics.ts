@@ -241,7 +241,7 @@ export function diagnoseArrangement(p:Project,score:Score,scope:ReviewScope={}):
    });
   }
   const octave=bassOctaveMismatch(p,score,roster,inst);
-  const wholePart=octave&&from===0&&to===p.bars.length-1;
+  const wholePart=octave&&scope.from===undefined&&scope.to===undefined;
   if(wholePart&&octave){
    const first=octave.bad[0],bar=Math.floor((notes[first].start+1e-7)/p.beats),count=issues.length;
    add(inst,bar,'pitch','warning','Likely written/sounding octave mismatch · '+octave.bad.length+' of '+notes.length+' notes outside range',first,undefined,{certainty:'likely',reason:'Every note fits one octave lower; '+octave.shifted+' attacks match the lowest written piano bass note at that octave, versus '+octave.unchanged+' at the present octave. Verify the source notation before shifting the entire part.',noteIndices:notes.map((_,i)=>i)});

@@ -157,6 +157,7 @@ assert.deepEqual(d.previewArrangementFinding({...octaveProject,protectedBars:{'C
 assert.ok(review(octaveProject,{...octaveScore,Piano:[]}).filter(x=>x.category==='pitch').length>1,'range alone cannot establish octave convention');
 assert.ok(!review(octaveProject,{...octaveScore,Contrabass:[...upper,imported(29,12,1)]}).some(x=>x.wholePart),'must not shift a part that would become unplayable');
 assert.ok(!review(octaveProject,octaveScore,{from:0,to:0}).some(x=>x.wholePart),'a local review must not propose a whole-part edit');
+assert.ok(!review(octaveProject,octaveScore,{from:0,to:3}).some(x=>x.wholePart),'an explicitly bounded review must not propose a whole-part edit, even when the bounds span the score');
 assert.match(app,/const reviewMode=ref<'important'\|'all'>\('important'\)/);
 assert.match(app,/isImportantArrangementFinding\(issue\)/);
 console.log('PASS corroborated whole-part octave mismatch, atomic preview, protected scope and important default');
