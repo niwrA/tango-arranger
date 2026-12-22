@@ -6,9 +6,9 @@
     "workspaceId": "niwra.tango-arranger",
     "repository": "niwrA/tango-arranger",
     "path": ".capability-studio/workspace.json",
-    "commit": "efd08c9593dbbd90604eee2990fba87244b160fd"
+    "commit": "9ca12b8c30ae3e7a9b3a4a30fcf35eae56918dc9"
   },
-  "modelFingerprint": "f6fa76d2c3375a436f81a2a672e3a538e2b3d213bf0123b98ab7f72a27d31b59",
+  "modelFingerprint": "11cb623ea126357bc0ccfce4f33194f9fd5c39bb344ca31378b37d37554940ba",
   "records": [
     {
       "kind": "standard",
@@ -320,25 +320,25 @@
     {
       "kind": "realization",
       "id": "tango.browser.library",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "source": {
         "repository": "niwrA/tango-arranger",
         "path": ".capability-studio/realizations/library.json",
-        "commit": "48ebb300f83b75181c1e8672db687946b6bcfc68"
+        "commit": "4b749314da70435064f678e8c39118db09cb0b38"
       },
       "artifact": {
         "schemaVersion": 1,
         "kind": "realization",
         "identity": {
           "id": "tango.browser.library",
-          "version": "0.3.0"
+          "version": "0.3.1"
         },
         "name": "Music library browser realization — candidate",
         "specification": {
           "workspaceId": "niwra.tango-arranger",
           "repository": "niwrA/tango-arranger",
           "path": ".capability-studio/workspace.json",
-          "commit": "efd08c9593dbbd90604eee2990fba87244b160fd"
+          "commit": "9ca12b8c30ae3e7a9b3a4a30fcf35eae56918dc9"
         },
         "applicationId": "tango.library",
         "channel": "web",
@@ -378,25 +378,25 @@
     {
       "kind": "realization",
       "id": "tango.browser.programme",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "source": {
         "repository": "niwrA/tango-arranger",
         "path": ".capability-studio/realizations/programme.json",
-        "commit": "48ebb300f83b75181c1e8672db687946b6bcfc68"
+        "commit": "4b749314da70435064f678e8c39118db09cb0b38"
       },
       "artifact": {
         "schemaVersion": 1,
         "kind": "realization",
         "identity": {
           "id": "tango.browser.programme",
-          "version": "0.3.0"
+          "version": "0.3.1"
         },
         "name": "Programme preparation browser realization — candidate",
         "specification": {
           "workspaceId": "niwra.tango-arranger",
           "repository": "niwrA/tango-arranger",
           "path": ".capability-studio/workspace.json",
-          "commit": "efd08c9593dbbd90604eee2990fba87244b160fd"
+          "commit": "9ca12b8c30ae3e7a9b3a4a30fcf35eae56918dc9"
         },
         "applicationId": "tango.programme",
         "channel": "web",
@@ -437,25 +437,25 @@
     {
       "kind": "realization",
       "id": "tango.browser.arrange",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "source": {
         "repository": "niwrA/tango-arranger",
         "path": ".capability-studio/realizations/arrange.json",
-        "commit": "48ebb300f83b75181c1e8672db687946b6bcfc68"
+        "commit": "4b749314da70435064f678e8c39118db09cb0b38"
       },
       "artifact": {
         "schemaVersion": 1,
         "kind": "realization",
         "identity": {
           "id": "tango.browser.arrange",
-          "version": "0.3.0"
+          "version": "0.3.1"
         },
         "name": "Arrange browser realization — candidate",
         "specification": {
           "workspaceId": "niwra.tango-arranger",
           "repository": "niwrA/tango-arranger",
           "path": ".capability-studio/workspace.json",
-          "commit": "efd08c9593dbbd90604eee2990fba87244b160fd"
+          "commit": "9ca12b8c30ae3e7a9b3a4a30fcf35eae56918dc9"
         },
         "applicationId": "tango.arrange",
         "channel": "web",
@@ -499,25 +499,25 @@
     {
       "kind": "realization",
       "id": "tango.browser.practice",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "source": {
         "repository": "niwrA/tango-arranger",
         "path": ".capability-studio/realizations/practice.json",
-        "commit": "48ebb300f83b75181c1e8672db687946b6bcfc68"
+        "commit": "4b749314da70435064f678e8c39118db09cb0b38"
       },
       "artifact": {
         "schemaVersion": 1,
         "kind": "realization",
         "identity": {
           "id": "tango.browser.practice",
-          "version": "0.3.0"
+          "version": "0.3.1"
         },
         "name": "Practice browser realization — candidate",
         "specification": {
           "workspaceId": "niwra.tango-arranger",
           "repository": "niwrA/tango-arranger",
           "path": ".capability-studio/workspace.json",
-          "commit": "efd08c9593dbbd90604eee2990fba87244b160fd"
+          "commit": "9ca12b8c30ae3e7a9b3a4a30fcf35eae56918dc9"
         },
         "applicationId": "tango.practice",
         "channel": "web",
@@ -561,25 +561,25 @@
     {
       "kind": "realization",
       "id": "tango.browser.perform",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "source": {
         "repository": "niwrA/tango-arranger",
         "path": ".capability-studio/realizations/perform.json",
-        "commit": "48ebb300f83b75181c1e8672db687946b6bcfc68"
+        "commit": "4b749314da70435064f678e8c39118db09cb0b38"
       },
       "artifact": {
         "schemaVersion": 1,
         "kind": "realization",
         "identity": {
           "id": "tango.browser.perform",
-          "version": "0.3.0"
+          "version": "0.3.1"
         },
         "name": "Perform browser realization — candidate",
         "specification": {
           "workspaceId": "niwra.tango-arranger",
           "repository": "niwrA/tango-arranger",
           "path": ".capability-studio/workspace.json",
-          "commit": "efd08c9593dbbd90604eee2990fba87244b160fd"
+          "commit": "9ca12b8c30ae3e7a9b3a4a30fcf35eae56918dc9"
         },
         "applicationId": "tango.perform",
         "channel": "web",
