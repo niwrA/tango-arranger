@@ -6822,7 +6822,7 @@
       ],
       "criteria": [
         "A melody note outside the section key and recognized local chord is suspect, but not proof of an error. Chord tones and deliberate chromatic passing or neighbor motion are valid.",
-        "Propose a semitone retune only for a unique in-key chord tone when identical surrounding rhythm and pitch-class patterns in another melody passage support it, plus matching written accompaniment or another independent repeat; conflicting written evidence or unsafe pitch-linked edits prevent a proposal.",
+        "Propose a semitone retune only for a unique in-key chord tone when identical surrounding rhythm and pitch-class patterns in another melody passage support it, plus matching written accompaniment or another independent repeat; conflicting written evidence or unsafe pitch-linked edits prevent a proposal. Matching instrument doublings in the same measure are one occurrence, not multiple independent repeats; retain their part names as context.",
         "When an imported contrabass part fits entirely one octave lower and multiple aligned written piano bass notes strongly corroborate that relationship, present a single whole-part octave mismatch instead of repetitive range flags. Without corroboration retain ordinary range diagnostics.",
         "Important is the default view; all findings remain accessible. Review is read-only and proposals require explicit acceptance through the scoped musical-edit transaction, respecting protected measures and undo."
       ],

@@ -124,7 +124,7 @@ function melodyReview(p:Project,score:Score,roster:Instrument[],byMeasure:Map<st
      pitchEditSafe(n)&&!n.xmlTieContinuation&&n.start+n.duration<=(bar+1)*p.beats+1e-7&&
      !part.some((o,j)=>j!==i&&(o.xmlTieContinuation&&sameTieVoice(o,n)&&near(o.start,n.start+n.duration)||
       o.start<n.start+n.duration-1e-7&&o.start+o.duration>n.start+1e-7&&!(family==='Violin'&&near(o.start,n.start)&&near(o.duration,n.duration)))));
-    const candidates=[-1,1].flatMap(delta=>{
+    const candidateEvidence=[-1,1].flatMap(delta=>{
      const target=pitch+delta;
      if(!safe||!scale.has(pc(target))||!writtenInstrumentPitchPlayable(inst,target,p)||!instrumentPitchPlayable(inst,target+(p.transposeSemitones??0),p))return [];
      if(group.some(({n,i})=>{
@@ -137,20 +137,27 @@ function melodyReview(p:Project,score:Score,roster:Instrument[],byMeasure:Map<st
      if(!witnesses.length)return [];
      let supporting=0,contradicting=false;
      for(const {n} of group){
-      const otherNotes=roster.filter(other=>other!==inst).flatMap(other=>(score[other]??[]).filter(o=>o.source!=='generated'&&o.start<=n.start+1e-7&&o.start+o.duration>n.start+1e-7));
-      if(otherNotes.some(o=>pc(o.pitch)===pc(pitch)))contradicting=true;
-      if(otherNotes.some(o=>pc(o.pitch)===pc(target)))supporting++;
+      const otherNotes=roster.filter(other=>other!==inst).flatMap(other=>(score[other]??[])
+       .filter(o=>o.source!=='generated'&&o.start<=n.start+1e-7&&o.start+o.duration>n.start+1e-7)
+       .map(note=>({note,accompaniment:effectiveRole(p,other,bar,phrases[bar])!=='melody'})));
+      if(otherNotes.some(({note})=>pc(note.pitch)===pc(pitch)))contradicting=true;
+      if(otherNotes.some(({note,accompaniment})=>accompaniment&&pc(note.pitch)===pc(target)))supporting++;
      }
-     if(contradicting||!(witnesses.length>=2||supporting===group.length))return [];
-     return [{target,witnesses,supporting}];
+     // Instrument doublings in one bar are one musical occurrence, not two.
+     const occurrences=new Set(witnesses.filter(hit=>hit.bar!==bar).map(hit=>hit.bar));
+     const independent=!contradicting&&occurrences.size>0&&(occurrences.size>=2||supporting===group.length);
+     return [{target,witnesses,supporting,independent}];
     });
+    const candidates=candidateEvidence.filter(x=>x.independent);
     const candidate=candidates.length===1?candidates[0]:undefined;
+    const context=[...new Set(candidateEvidence.flatMap(x=>x.witnesses.map(w=>w.inst+' M'+(w.bar+1))))].slice(0,5);
     result.push({inst,bar,indices,likely:!!candidate,correction:candidate?.target,
      message:candidate?'Probable wrong accidental: '+midiName(pitch)+' → '+midiName(candidate.target)+' ('+indices.length+' '+(indices.length===1?'note':'notes')+')':
       'Melody note outside the section key and current chord: '+midiName(pitch)+' ('+indices.length+' '+(indices.length===1?'note':'notes')+')',
      reason:candidate?'The same rhythm and surrounding melody match '+candidate.witnesses.slice(0,5).map(w=>w.inst+' M'+(w.bar+1)).join(', ')+
       (candidate.supporting?' · '+candidate.supporting+' matching accompaniment attacks':'')+'. The proposed note fits the key and chord. Audition to confirm.':
-      'Outside the section scale; there is not enough independent repeat and harmonic evidence to propose a change. The accidental may be intentional.'});
+      'Outside the section scale; there is not enough independent repeat and harmonic evidence to propose a change. The accidental may be intentional.'+
+      (context.length?' Matching melody lines: '+context.join(', ')+'. Parts in the same measure count as one occurrence.':'')});
    }
   }
  }

@@ -126,6 +126,23 @@ assert.equal(ambiguous.certainty,'judgment');
 assert.equal(d.isImportantArrangementFinding(ambiguous),false);
 assert.equal(ambiguous.voicing,undefined);
 assert.equal(d.isImportantArrangementFinding({category:'playability',severity:'warning',certainty:'likely'}),false,'heuristic playability remains in All findings');
+const doublingProject={...melodyProject,instruments:['Violin I','Violin II','Violin III','Piano'],
+ roles:{A:{'Violin I':'melody','Violin II':'melody','Violin III':'melody',Piano:'chords'}}};
+const doubledSameBar={'Violin I':phrase(0,82),'Violin II':phrase(1,83),'Violin III':phrase(1,83)};
+const doubledAdvisory=review(doublingProject,doubledSameBar).find(x=>x.instrument==='Violin I'&&x.category==='harmony');
+assert.equal(doubledAdvisory.certainty,'judgment','two copies of the same bar are not two independent repeats');
+assert.equal(d.isImportantArrangementFinding(doubledAdvisory),false);
+assert.equal(doubledAdvisory.voicing,undefined);
+assert.match(doubledAdvisory.reason,/Violin II M2.*Violin III M2/,'both parts remain visible as context');
+const distinctRepeats=review(doublingProject,{...doubledSameBar,'Violin III':phrase(2,83)})
+ .find(x=>x.instrument==='Violin I'&&x.category==='harmony');
+assert.equal(d.isImportantArrangementFinding(distinctRepeats),true,'a second distinct measure corroborates without accompaniment');
+const supportedRepeat=review(doublingProject,{'Violin I':phrase(0,82),'Violin II':phrase(1,83),Piano:melodyScore.Piano})
+ .find(x=>x.instrument==='Violin I'&&x.category==='harmony');
+assert.equal(d.isImportantArrangementFinding(supportedRepeat),true,'one distinct repeat plus matching written accompaniment still corroborates');
+const simultaneousOnly=review(doublingProject,{'Violin I':phrase(0,82),'Violin II':phrase(0,83),
+ 'Violin III':phrase(0,83),Piano:melodyScore.Piano}).find(x=>x.instrument==='Violin I'&&x.category==='harmony');
+assert.equal(d.isImportantArrangementFinding(simultaneousOnly),false,'simultaneous doublings do not substitute for a temporal repeat');
 const contrary=review(melodyProject,{...melodyScore,Piano:[...melodyScore.Piano,imported(70,.5)]}).find(x=>x.instrument==='Violin I'&&x.category==='harmony');
 assert.equal(contrary.certainty,'judgment','other written parts support original accidental');
 assert.equal(contrary.voicing,undefined);
