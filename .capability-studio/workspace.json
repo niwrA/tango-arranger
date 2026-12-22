@@ -3069,6 +3069,100 @@
       },
       "synonyms": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.ScoreIntegrityReviewRequest",
+      "name": "Score integrity review request",
+      "description": "Review an authored arrangement after import; evidence is evaluated within the scope of the score and its surrounding musical context.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "scoreRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scopeRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "important",
+              "all"
+            ]
+          },
+          "structuralProposals": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scoreRef",
+          "scopeRef",
+          "view",
+          "structuralProposals"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.ScoreIntegrityReviewOutcome",
+      "name": "Score integrity review outcome",
+      "description": "Findings identify evidence-supported issues separately from musical judgment; review never applies edits.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "scoreUnchanged": {
+            "type": "boolean"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "wrong-accidental",
+                    "octave-mismatch",
+                    "out-of-key-advisory"
+                  ]
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": [
+                    "important",
+                    "advisory"
+                  ]
+                },
+                "proposal": {
+                  "type": "string",
+                  "enum": [
+                    "retune",
+                    "octave-down",
+                    "none"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "priority",
+                "proposal"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "scoreUnchanged",
+          "findings"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
     }
   ],
   "capabilities": [
@@ -6708,6 +6802,121 @@
       "openQuestions": [
         "Position requires actual expected/detected string and finger identities in a next refinement; no automatic claim of measured articulation, pitch accuracy or polyphonic detection."
       ]
+    },
+    {
+      "id": "tango.reviewScoreIntegrity",
+      "name": "Review score integrity using musical evidence",
+      "description": "Read-only post-import diagnostic analysis of the authored score. Prioritize likely transcription errors and systematic pitch-coordinate problems rather than style preferences.",
+      "category": "Arrangement / Transactions",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.ScoreIntegrityReviewRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "outcome",
+          "type": "tango.ScoreIntegrityReviewOutcome"
+        }
+      ],
+      "criteria": [
+        "A melody note outside the section key and recognized local chord is suspect, but not proof of an error. Chord tones and deliberate chromatic passing or neighbor motion are valid.",
+        "Propose a semitone retune only for a unique in-key chord tone when identical surrounding rhythm and pitch-class patterns in another melody passage support it, plus matching written accompaniment or another independent repeat; conflicting written evidence or unsafe pitch-linked edits prevent a proposal.",
+        "When an imported contrabass part fits entirely one octave lower and multiple aligned written piano bass notes strongly corroborate that relationship, present a single whole-part octave mismatch instead of repetitive range flags. Without corroboration retain ordinary range diagnostics.",
+        "Important is the default view; all findings remain accessible. Review is read-only and proposals require explicit acceptance through the scoped musical-edit transaction, respecting protected measures and undo."
+      ],
+      "scenarios": [
+        {
+          "name": "Repeated wrong accidental: same three attacks with Bb instead of B over G7; other melody repeats and piano support B",
+          "input": {
+            "request": {
+              "scoreRef": "synthetic/repeated-accidental",
+              "scopeRef": "entire-arrangement",
+              "view": "important",
+              "structuralProposals": true
+            }
+          },
+          "expected": {
+            "outcome": {
+              "scoreUnchanged": true,
+              "findings": [
+                {
+                  "kind": "wrong-accidental",
+                  "priority": "important",
+                  "proposal": "retune"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "G-sharp over E7 in A minor, intentionally chromatic step and neighbor",
+          "input": {
+            "request": {
+              "scoreRef": "synthetic/legitimate-chromatic",
+              "scopeRef": "entire-arrangement",
+              "view": "important",
+              "structuralProposals": true
+            }
+          },
+          "expected": {
+            "outcome": {
+              "scoreUnchanged": true,
+              "findings": []
+            }
+          }
+        },
+        {
+          "name": "Isolated out-of-key note without independent witnesses",
+          "input": {
+            "request": {
+              "scoreRef": "synthetic/ambiguous-note",
+              "scopeRef": "entire-arrangement",
+              "view": "all",
+              "structuralProposals": true
+            }
+          },
+          "expected": {
+            "outcome": {
+              "scoreUnchanged": true,
+              "findings": [
+                {
+                  "kind": "out-of-key-advisory",
+                  "priority": "advisory",
+                  "proposal": "none"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Imported bass consistently one octave above piano bass, all notes fit down an octave",
+          "input": {
+            "request": {
+              "scoreRef": "synthetic/bass-octave",
+              "scopeRef": "entire-arrangement",
+              "view": "important",
+              "structuralProposals": true
+            }
+          },
+          "expected": {
+            "outcome": {
+              "scoreUnchanged": true,
+              "findings": [
+                {
+                  "kind": "octave-mismatch",
+                  "priority": "important",
+                  "proposal": "octave-down"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "effects": "read",
+      "children": [],
+      "status": "draft"
     }
   ],
   "journeys": [
@@ -12146,6 +12355,21 @@
         "collection": "capabilities",
         "definitionId": "tango.interpretInstrumentPracticeInput",
         "contextId": "tango.practiceCoaching"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ScoreIntegrityReviewRequest",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.ScoreIntegrityReviewOutcome",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.reviewScoreIntegrity",
+        "contextId": "tango.arrangementEditing"
       }
     ]
   },
@@ -12313,7 +12537,8 @@
       "description": "Apply a scoped musical command through a consistent preview and undoable transaction, preserving protected and unrelated material.",
       "contextId": "tango.arrangementEditing",
       "capabilityIds": [
-        "tango.applyScopedMusicalEdit"
+        "tango.applyScopedMusicalEdit",
+        "tango.reviewScoreIntegrity"
       ]
     },
     {
