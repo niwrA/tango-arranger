@@ -1,0 +1,2430 @@
+{
+  "schemaVersion": 1,
+  "kind": "studio-design-draft",
+  "base": {
+    "id": "studio.visual-language",
+    "version": "1.0.0"
+  },
+  "library": {
+    "schemaVersion": 1,
+    "kind": "studio-design-library",
+    "identity": {
+      "id": "tango.visual-language",
+      "version": "0.2.0"
+    },
+    "name": "Tango Arranger visual language",
+    "description": "A musician-first candidate visual language based on Tango Arranger's existing dark slate/gold shell. Quiet structural surfaces, compact contextual controls, purpose-built score and stage surfaces. Light theme is a proposal; generic CaSt renderers are illustrative, and unregistered music renderers are explicitly contract-only.",
+    "standard": {
+      "id": "tango.design-system",
+      "version": "0.2.0"
+    },
+    "tokens": [
+      {
+        "id": "canvas",
+        "label": "Canvas",
+        "type": "color",
+        "light": "#F5F3EF",
+        "dark": "#10151B"
+      },
+      {
+        "id": "surface",
+        "label": "Surface",
+        "type": "color",
+        "light": "#FFFFFF",
+        "dark": "#171E26"
+      },
+      {
+        "id": "elevated",
+        "label": "Elevated surface",
+        "type": "color",
+        "light": "#E9E4DC",
+        "dark": "#222C36"
+      },
+      {
+        "id": "ink",
+        "label": "Text",
+        "type": "color",
+        "light": "#20262C",
+        "dark": "#E8E9EC"
+      },
+      {
+        "id": "muted",
+        "label": "Secondary text",
+        "type": "color",
+        "light": "#52606A",
+        "dark": "#AAB4BD"
+      },
+      {
+        "id": "accent",
+        "label": "Primary action fill",
+        "type": "color",
+        "light": "#CFA76F",
+        "dark": "#C5A06A"
+      },
+      {
+        "id": "border",
+        "label": "Divider",
+        "type": "color",
+        "light": "#C5BDB1",
+        "dark": "#34404B"
+      },
+      {
+        "id": "glass-tint",
+        "label": "Glass tint",
+        "type": "color",
+        "light": "#D6BD98",
+        "dark": "#C5A06A"
+      },
+      {
+        "id": "glass-rim",
+        "label": "Reflective edge",
+        "type": "color",
+        "light": "#9C713B",
+        "dark": "#E7C38E"
+      },
+      {
+        "id": "focus",
+        "label": "Focus ring",
+        "type": "color",
+        "light": "#805A27",
+        "dark": "#F1CF95"
+      },
+      {
+        "id": "glass-opacity",
+        "label": "Glass intensity",
+        "type": "number",
+        "light": 12,
+        "dark": 10,
+        "min": 0,
+        "max": 75,
+        "unit": "%"
+      },
+      {
+        "id": "glass-edge",
+        "label": "Edge intensity",
+        "type": "number",
+        "light": 48,
+        "dark": 40,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      {
+        "id": "radius",
+        "label": "Control radius",
+        "type": "number",
+        "light": 8,
+        "dark": 8,
+        "min": 0,
+        "max": 24,
+        "unit": "px"
+      },
+      {
+        "id": "spacing",
+        "label": "Spacing unit",
+        "type": "number",
+        "light": 8,
+        "dark": 8,
+        "min": 4,
+        "max": 20,
+        "unit": "px"
+      },
+      {
+        "id": "elevation",
+        "label": "Elevation",
+        "type": "number",
+        "light": 4,
+        "dark": 4,
+        "min": 0,
+        "max": 16,
+        "unit": "px"
+      },
+      {
+        "id": "text-size",
+        "label": "Base text size",
+        "type": "number",
+        "light": 15,
+        "dark": 15,
+        "min": 12,
+        "max": 22,
+        "unit": "px"
+      },
+      {
+        "id": "motion",
+        "label": "Transition duration",
+        "type": "number",
+        "light": 120,
+        "dark": 120,
+        "min": 0,
+        "max": 400,
+        "unit": "ms"
+      },
+      {
+        "id": "selection-text",
+        "label": "Selection text",
+        "type": "alias",
+        "target": "ink"
+      },
+      {
+        "id": "accent-text",
+        "label": "Accented text / link",
+        "type": "color",
+        "light": "#805A27",
+        "dark": "#E7C38E"
+      },
+      {
+        "id": "on-accent",
+        "label": "Primary action text",
+        "type": "color",
+        "light": "#10151B",
+        "dark": "#10151B"
+      },
+      {
+        "id": "control-border",
+        "label": "Interactive control border",
+        "type": "color",
+        "light": "#82786D",
+        "dark": "#71808D"
+      },
+      {
+        "id": "subdued-surface",
+        "label": "Muted or inactive surface",
+        "type": "color",
+        "light": "#EDE9E2",
+        "dark": "#202A34"
+      },
+      {
+        "id": "score-background",
+        "label": "Notation paper",
+        "type": "color",
+        "light": "#FFFDF6",
+        "dark": "#FFFDF6"
+      },
+      {
+        "id": "score-ink",
+        "label": "Notation ink",
+        "type": "color",
+        "light": "#171A1D",
+        "dark": "#171A1D"
+      },
+      {
+        "id": "score-selection",
+        "label": "Notation selection stroke",
+        "type": "color",
+        "light": "#805A27",
+        "dark": "#805A27"
+      },
+      {
+        "id": "score-playback",
+        "label": "Notation play position",
+        "type": "color",
+        "light": "#1F6790",
+        "dark": "#1F6790"
+      },
+      {
+        "id": "status-confirmed",
+        "label": "Confirmed / ready",
+        "type": "color",
+        "light": "#216A48",
+        "dark": "#8FD7B9"
+      },
+      {
+        "id": "status-attention",
+        "label": "Needs attention / pending",
+        "type": "color",
+        "light": "#805A27",
+        "dark": "#F1CF95"
+      },
+      {
+        "id": "status-error",
+        "label": "Error / unavailable",
+        "type": "color",
+        "light": "#9E303A",
+        "dark": "#FF9AA4"
+      },
+      {
+        "id": "status-info",
+        "label": "Informational",
+        "type": "color",
+        "light": "#205E86",
+        "dark": "#A0CFEC"
+      },
+      {
+        "id": "status-neutral",
+        "label": "Local / unknown",
+        "type": "color",
+        "light": "#52606A",
+        "dark": "#AAB4BD"
+      },
+      {
+        "id": "role-melody",
+        "label": "Melody label",
+        "type": "color",
+        "light": "#245F87",
+        "dark": "#A4D9F5"
+      },
+      {
+        "id": "role-harmony",
+        "label": "Harmony label",
+        "type": "color",
+        "light": "#23674F",
+        "dark": "#A6D8B9"
+      },
+      {
+        "id": "role-chords",
+        "label": "Chord label",
+        "type": "color",
+        "light": "#79551E",
+        "dark": "#F1CF95"
+      },
+      {
+        "id": "role-bass",
+        "label": "Bass label",
+        "type": "color",
+        "light": "#664780",
+        "dark": "#D6B8EC"
+      },
+      {
+        "id": "role-fill",
+        "label": "Variation / fill label",
+        "type": "color",
+        "light": "#52606A",
+        "dark": "#C4CCD3"
+      },
+      {
+        "id": "role-rest",
+        "label": "Rest label",
+        "type": "color",
+        "light": "#52606A",
+        "dark": "#AAB4BD"
+      },
+      {
+        "id": "playback-active",
+        "label": "Active playback / pulse",
+        "type": "color",
+        "light": "#205E86",
+        "dark": "#A0CFEC"
+      },
+      {
+        "id": "recording",
+        "label": "Recording / destructive only",
+        "type": "color",
+        "light": "#9E303A",
+        "dark": "#FF9AA4"
+      },
+      {
+        "id": "protected",
+        "label": "Protected material / lock",
+        "type": "color",
+        "light": "#664780",
+        "dark": "#D6B8EC"
+      },
+      {
+        "id": "stage-canvas",
+        "label": "Stage canvas",
+        "type": "color",
+        "light": "#141B23",
+        "dark": "#10151B"
+      },
+      {
+        "id": "stage-ink",
+        "label": "Stage text",
+        "type": "color",
+        "light": "#FFFFFF",
+        "dark": "#F2F4F6"
+      },
+      {
+        "id": "stage-secondary",
+        "label": "Stage cue text",
+        "type": "color",
+        "light": "#C5CED6",
+        "dark": "#C5CED6"
+      },
+      {
+        "id": "text-small",
+        "label": "Secondary text",
+        "type": "number",
+        "light": 13,
+        "dark": 13,
+        "min": 12,
+        "max": 16,
+        "unit": "px"
+      },
+      {
+        "id": "text-heading",
+        "label": "Section heading",
+        "type": "number",
+        "light": 20,
+        "dark": 20,
+        "min": 16,
+        "max": 28,
+        "unit": "px"
+      },
+      {
+        "id": "text-title",
+        "label": "Page/song title",
+        "type": "number",
+        "light": 24,
+        "dark": 24,
+        "min": 20,
+        "max": 36,
+        "unit": "px"
+      },
+      {
+        "id": "text-stage",
+        "label": "Stage cue size",
+        "type": "number",
+        "light": 32,
+        "dark": 32,
+        "min": 24,
+        "max": 48,
+        "unit": "px"
+      },
+      {
+        "id": "text-beat",
+        "label": "Stage beat size",
+        "type": "number",
+        "light": 40,
+        "dark": 40,
+        "min": 28,
+        "max": 64,
+        "unit": "px"
+      },
+      {
+        "id": "space-tight",
+        "label": "Tight gap",
+        "type": "number",
+        "light": 4,
+        "dark": 4,
+        "min": 2,
+        "max": 8,
+        "unit": "px"
+      },
+      {
+        "id": "space-control",
+        "label": "Control gap",
+        "type": "number",
+        "light": 8,
+        "dark": 8,
+        "min": 4,
+        "max": 12,
+        "unit": "px"
+      },
+      {
+        "id": "space-section",
+        "label": "Section gap",
+        "type": "number",
+        "light": 16,
+        "dark": 16,
+        "min": 12,
+        "max": 32,
+        "unit": "px"
+      },
+      {
+        "id": "space-workspace",
+        "label": "Workspace padding",
+        "type": "number",
+        "light": 20,
+        "dark": 20,
+        "min": 12,
+        "max": 40,
+        "unit": "px"
+      },
+      {
+        "id": "control-radius-small",
+        "label": "Compact control radius",
+        "type": "number",
+        "light": 6,
+        "dark": 6,
+        "min": 2,
+        "max": 12,
+        "unit": "px"
+      },
+      {
+        "id": "panel-radius",
+        "label": "Panel corner radius",
+        "type": "number",
+        "light": 10,
+        "dark": 10,
+        "min": 4,
+        "max": 16,
+        "unit": "px"
+      },
+      {
+        "id": "control-height",
+        "label": "Default touch target",
+        "type": "number",
+        "light": 44,
+        "dark": 44,
+        "min": 40,
+        "max": 56,
+        "unit": "px"
+      },
+      {
+        "id": "control-height-compact",
+        "label": "Pointer compact height",
+        "type": "number",
+        "light": 36,
+        "dark": 36,
+        "min": 32,
+        "max": 44,
+        "unit": "px"
+      },
+      {
+        "id": "icon-size",
+        "label": "Standard icon glyph",
+        "type": "number",
+        "light": 20,
+        "dark": 20,
+        "min": 16,
+        "max": 24,
+        "unit": "px"
+      },
+      {
+        "id": "icon-size-small",
+        "label": "Inline status glyph",
+        "type": "number",
+        "light": 16,
+        "dark": 16,
+        "min": 14,
+        "max": 20,
+        "unit": "px"
+      },
+      {
+        "id": "focus-width",
+        "label": "Focus outline",
+        "type": "number",
+        "light": 2,
+        "dark": 2,
+        "min": 2,
+        "max": 4,
+        "unit": "px"
+      },
+      {
+        "id": "text-primary",
+        "label": "Primary text",
+        "type": "alias",
+        "target": "ink"
+      },
+      {
+        "id": "text-secondary",
+        "label": "Secondary text",
+        "type": "alias",
+        "target": "muted"
+      },
+      {
+        "id": "state-selected-text",
+        "label": "Selected text",
+        "type": "alias",
+        "target": "selection-text"
+      },
+      {
+        "id": "status-offline-ready",
+        "label": "Offline-ready",
+        "type": "alias",
+        "target": "status-confirmed"
+      },
+      {
+        "id": "status-conflict",
+        "label": "Conflict",
+        "type": "alias",
+        "target": "status-attention"
+      }
+    ],
+    "materials": [
+      {
+        "id": "glass",
+        "name": "Selected surface",
+        "description": "Restrained warm selection; independent visible focus; candidate appearance.",
+        "tokens": [
+          "glass-tint",
+          "glass-rim",
+          "glass-opacity",
+          "glass-edge",
+          "radius",
+          "elevation",
+          "selection-text",
+          "focus",
+          "motion"
+        ],
+        "requirements": [
+          "selection",
+          "accessible"
+        ]
+      },
+      {
+        "id": "neutral",
+        "name": "Workspace surface",
+        "description": "Quiet readable work surface without decorative nesting.",
+        "tokens": [
+          "surface",
+          "ink",
+          "muted",
+          "border",
+          "radius",
+          "spacing",
+          "text-size",
+          "text-small",
+          "space-tight",
+          "space-control",
+          "space-section",
+          "panel-radius",
+          "control-border"
+        ],
+        "requirements": [
+          "density",
+          "accessible",
+          "reuse"
+        ]
+      },
+      {
+        "id": "score-paper",
+        "name": "Score reading surface",
+        "description": "Dedicated high-contrast notation paper shared across themes; scoring layout doesn't inherit chrome color. Selection and playback have distinct strokes; not a substitute for OSMD tests.",
+        "tokens": [
+          "score-background",
+          "score-ink",
+          "score-selection",
+          "score-playback",
+          "focus-width",
+          "protected"
+        ],
+        "requirements": [
+          "score",
+          "music-state",
+          "accessible"
+        ]
+      },
+      {
+        "id": "control",
+        "name": "Action and form controls",
+        "description": "Quiet neutral control surfaces with clear border, primary fill, independent focus and appropriate density. Semantic state controls override only their intent.",
+        "tokens": [
+          "surface",
+          "control-border",
+          "accent",
+          "on-accent",
+          "accent-text",
+          "focus",
+          "focus-width",
+          "radius",
+          "control-height",
+          "control-height-compact",
+          "icon-size",
+          "text-size"
+        ],
+        "requirements": [
+          "actions",
+          "forms",
+          "accessible",
+          "reuse"
+        ]
+      },
+      {
+        "id": "status",
+        "name": "Readiness and feedback",
+        "description": "Text plus consistent status icon; no badge if it adds no meaning. Confirmed and offline availability are related but distinct.",
+        "tokens": [
+          "status-confirmed",
+          "status-attention",
+          "status-error",
+          "status-info",
+          "status-neutral",
+          "ink",
+          "muted",
+          "icon-size-small"
+        ],
+        "requirements": [
+          "feedback",
+          "offline",
+          "accessible"
+        ]
+      },
+      {
+        "id": "musical-state",
+        "name": "Music role and selection",
+        "description": "Role-specific accents with explicit labels; dedicated selection, protected and playback cues.",
+        "tokens": [
+          "role-melody",
+          "role-harmony",
+          "role-chords",
+          "role-bass",
+          "role-fill",
+          "role-rest",
+          "playback-active",
+          "recording",
+          "protected",
+          "focus",
+          "ink"
+        ],
+        "requirements": [
+          "music-state",
+          "score",
+          "accessible"
+        ]
+      },
+      {
+        "id": "stage",
+        "name": "Performance cue surface",
+        "description": "Dark high-contrast stage surface in either chrome theme. Big, stable current/next labels, pulse and role, no ornamental glass.",
+        "tokens": [
+          "stage-canvas",
+          "stage-ink",
+          "stage-secondary",
+          "text-stage",
+          "text-beat",
+          "playback-active",
+          "status-attention",
+          "control-height",
+          "space-section"
+        ],
+        "requirements": [
+          "stage",
+          "transport",
+          "score",
+          "accessible"
+        ]
+      },
+      {
+        "id": "overlay",
+        "name": "Contextual panel and dialog",
+        "description": "Elevated but restrained panel, visible heading and close affordance, scrollable content and stable action footer.",
+        "tokens": [
+          "elevated",
+          "ink",
+          "muted",
+          "border",
+          "panel-radius",
+          "space-control",
+          "space-section",
+          "control-height",
+          "focus"
+        ],
+        "requirements": [
+          "overlays",
+          "actions",
+          "accessible"
+        ]
+      }
+    ],
+    "components": [
+      {
+        "id": "navigation",
+        "name": "Workspace navigation",
+        "description": "Stable destinations Library, Arrange, Practice, Perform; active location is not a selection of a song or measure. Secondary views use contextual navigation. Preserve context and scroll when returning.",
+        "material": "glass",
+        "renderer": "navigation",
+        "source": "src/App.vue",
+        "story": "Navigation/Workspace",
+        "requirements": [
+          "shell",
+          "selection",
+          "density",
+          "accessible"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "selected",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "tabs",
+        "name": "Context tabs",
+        "description": "Switch mutually exclusive perspectives in the same context; keep selection/draft and distinguish tabs from actions; responsive overflow or compact alternatives.",
+        "material": "glass",
+        "renderer": "tabs",
+        "source": "src/App.vue",
+        "story": "Navigation/ContextTabs",
+        "requirements": [
+          "shell",
+          "selection",
+          "accessible"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "selected",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "search",
+        "name": "Library search",
+        "description": "One named search per collection; expose reset, query and filter state, empty result and loading. Keep title/composer/reference metadata searchable.",
+        "material": "control",
+        "renderer": "search",
+        "source": "src/domain/librarySearch.ts",
+        "story": "Library/Search",
+        "requirements": [
+          "library",
+          "forms",
+          "density"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "focused",
+          "disabled"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "edition-row",
+        "name": "Edition row",
+        "description": "Compact row for a musical work or exact arrangement/variant/revision. Primary title, relevant metadata and readiness; selected state independent of cloud and roster status.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/MusicCataloguePanel.vue",
+        "story": "Library/EditionRow",
+        "requirements": [
+          "library",
+          "selection",
+          "offline"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "focused",
+          "disabled",
+          "missing",
+          "pending"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ]
+      },
+      {
+        "id": "programme-entry",
+        "name": "Programme entry",
+        "description": "A stable occurrence, not necessarily a score. Show kind/title and relevant rhythm/tempo, with compact cue/availability summary. Keep edit/reorder options contextual; scoreless, break and cortina are first-class.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/CloudBandPanel.vue",
+        "story": "Programme/Entry",
+        "requirements": [
+          "programme",
+          "selection",
+          "offline"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "focused",
+          "disabled",
+          "missing",
+          "offline"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "scored",
+          "scoreless",
+          "break",
+          "cortina",
+          "announcement"
+        ]
+      },
+      {
+        "id": "action",
+        "name": "Context action",
+        "description": "Primary, secondary, quiet, destructive and icon variants; visible semantic label or accessible name, no ambiguous click region; loading disables repeated action and preserves context.",
+        "material": "control",
+        "renderer": "button",
+        "source": "src/App.vue",
+        "story": "Actions/Context",
+        "requirements": [
+          "actions",
+          "selection",
+          "feedback",
+          "editor"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "focused",
+          "disabled",
+          "loading",
+          "pressed"
+        ],
+        "variants": [
+          "primary",
+          "secondary",
+          "quiet",
+          "destructive",
+          "icon",
+          "compact"
+        ]
+      },
+      {
+        "id": "score",
+        "name": "Score surface",
+        "description": "Real score/notation contract; OSMD provides staff and measures. Preserve aspect and selected part, range, readable accidentals, dynamic/role cues. Gallery intentionally lacks a native Tango score renderer.",
+        "material": "score-paper",
+        "renderer": "tango-score",
+        "source": "src/ArrangementScore.vue",
+        "story": "Score/ReadingSurface",
+        "requirements": [
+          "score",
+          "music-state",
+          "accessible"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "focused",
+          "playing",
+          "protected",
+          "loading",
+          "error"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "fullscreen",
+          "split"
+        ]
+      },
+      {
+        "id": "transport",
+        "name": "Transport",
+        "description": "Consistent play origin, pause/stop, loop, count-in, tempo and position. The design is contract-only; live audio timing is not simulated in the workbench.",
+        "material": "control",
+        "renderer": "tango-transport",
+        "source": "src/App.vue",
+        "story": "Score/Transport",
+        "requirements": [
+          "transport",
+          "score",
+          "stage",
+          "accessible"
+        ],
+        "states": [
+          "idle",
+          "playing",
+          "paused",
+          "count-in",
+          "looping",
+          "disabled",
+          "error"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "stage"
+        ]
+      },
+      {
+        "id": "feedback",
+        "name": "Save and offline feedback",
+        "description": "Quiet persistent status for local save, cloud acknowledgement, pending, offline-ready and unavailable. Text plus meaningful icon; retry or conflict action where relevant.",
+        "material": "status",
+        "renderer": "work-card",
+        "source": "src/LibraryStatus.vue",
+        "story": "Feedback/Readiness",
+        "requirements": [
+          "feedback",
+          "offline",
+          "accessible"
+        ],
+        "states": [
+          "local",
+          "cloud",
+          "pending",
+          "offline",
+          "different",
+          "unknown",
+          "draft",
+          "missing",
+          "error"
+        ],
+        "variants": [
+          "inline",
+          "compact",
+          "banner"
+        ]
+      },
+      {
+        "id": "practice-feedback",
+        "name": "Practice feedback",
+        "description": "Per-attempt note detection: expected vs detected pitch/timing, focus range and evidence limitations. Never translate insufficient observations into ability judgment.",
+        "material": "musical-state",
+        "renderer": "tango-practice-feedback",
+        "source": "src/App.vue",
+        "story": "Practice/Feedback",
+        "requirements": [
+          "practice",
+          "music-state",
+          "accessible"
+        ],
+        "states": [
+          "idle",
+          "listening",
+          "success",
+          "deviation",
+          "insufficient-evidence",
+          "unavailable"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "detail"
+        ]
+      },
+      {
+        "id": "workspace-header",
+        "name": "Workspace header",
+        "description": "Single compact shell with destination, current song/part, save/cloud state and context actions. Keep transport in song context rather than repeating an oversized hero.",
+        "material": "neutral",
+        "renderer": "navigation",
+        "source": "src/App.vue",
+        "story": "Shell/Header",
+        "requirements": [
+          "shell",
+          "density",
+          "feedback"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "stage"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "focused",
+          "offline"
+        ]
+      },
+      {
+        "id": "icon-action",
+        "name": "Icon command",
+        "description": "Reusable AppIcon geometry, 19–24px glyph with 44px coarse pointer hit area; provide accessible name and tooltip where useful, no icon-only ambiguous destructive action.",
+        "material": "control",
+        "renderer": "button",
+        "source": "src/AppIcon.vue",
+        "story": "Actions/Icon",
+        "requirements": [
+          "actions",
+          "accessible",
+          "reuse"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "quiet",
+          "destructive"
+        ],
+        "states": [
+          "default",
+          "hover",
+          "focused",
+          "disabled",
+          "pressed",
+          "loading"
+        ]
+      },
+      {
+        "id": "form-field",
+        "name": "Labeled field",
+        "description": "Persistent label, input/select/textarea, optional help and adjacent actionable validation. Preserve typed values on failure and use touch/keyboard suitable input.",
+        "material": "control",
+        "renderer": "search",
+        "source": "src/App.vue",
+        "story": "Forms/Field",
+        "requirements": [
+          "forms",
+          "accessible"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "select",
+          "multiline"
+        ],
+        "states": [
+          "default",
+          "focused",
+          "invalid",
+          "disabled",
+          "readonly"
+        ]
+      },
+      {
+        "id": "filter-bar",
+        "name": "Collection filter bar",
+        "description": "Single search input, contextual filter and sort, removable active filters, clear/reset and result count only if helpful. Narrow screen wraps or opens concise filter sheet.",
+        "material": "control",
+        "renderer": "search",
+        "source": "src/MusicCataloguePanel.vue",
+        "story": "Collections/Filters",
+        "requirements": [
+          "forms",
+          "library",
+          "density"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "sheet"
+        ],
+        "states": [
+          "default",
+          "filtered",
+          "empty",
+          "loading"
+        ]
+      },
+      {
+        "id": "status-icon",
+        "name": "Cloud and occurrence indicator",
+        "description": "Exact LibraryStatus semantics: cloud-check confirmed, device local, archive offline-ready, clock pending, alert missing/different, cloud-off unknown; distinguish draft, reference, break and announcement. Never use icon color alone.",
+        "material": "status",
+        "renderer": "activity",
+        "source": "src/LibraryStatus.vue",
+        "story": "Status/Indicator",
+        "requirements": [
+          "feedback",
+          "offline",
+          "programme"
+        ],
+        "variants": [
+          "inline",
+          "compact"
+        ],
+        "states": [
+          "cloud",
+          "local",
+          "offline",
+          "different",
+          "unknown",
+          "draft",
+          "pending",
+          "missing",
+          "reference",
+          "break",
+          "announcement"
+        ]
+      },
+      {
+        "id": "account-context",
+        "name": "Account and band context",
+        "description": "Show current account/band and available local work. No large sign-in gate for local activity. Verification, restore, signed-out, uncertain, failure and retry are distinct.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/CloudAccountPanel.vue",
+        "story": "Library/AccountContext",
+        "requirements": [
+          "offline",
+          "shell",
+          "feedback"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "signed-out",
+          "verifying",
+          "confirmed",
+          "offline",
+          "unknown",
+          "error"
+        ]
+      },
+      {
+        "id": "context-menu",
+        "name": "Context menu and overflow",
+        "description": "Show low-frequency actions near their target; keyboard/pointer accessible, close on Escape, return focus and don't hide the primary action.",
+        "material": "overlay",
+        "renderer": "button",
+        "source": "src/App.vue",
+        "story": "Actions/Overflow",
+        "requirements": [
+          "actions",
+          "overlays",
+          "accessible"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "closed",
+          "open",
+          "focused",
+          "disabled"
+        ]
+      },
+      {
+        "id": "dialog",
+        "name": "Bounded dialog or mobile sheet",
+        "description": "One heading, close, content scroll independent of action footer; meaningful affirmative/cancel choices, inline error, appropriate focus return. Do not have a second modal layer for ordinary inspection.",
+        "material": "overlay",
+        "renderer": "work-card",
+        "source": "src/App.vue",
+        "story": "Overlays/DialogSheet",
+        "requirements": [
+          "overlays",
+          "forms",
+          "accessible"
+        ],
+        "variants": [
+          "dialog",
+          "sheet",
+          "compact"
+        ],
+        "states": [
+          "default",
+          "loading",
+          "error",
+          "dirty",
+          "confirm"
+        ]
+      },
+      {
+        "id": "inspector",
+        "name": "Context inspector",
+        "description": "Show selected record, part or measure, actionable fields and changes in place; side pane on large display, sheet or full-width on narrow. Preserve scroll/selection and dirty edits.",
+        "material": "overlay",
+        "renderer": "work-card",
+        "source": "src/App.vue",
+        "story": "Overlays/Inspector",
+        "requirements": [
+          "overlays",
+          "editor",
+          "selection"
+        ],
+        "variants": [
+          "side",
+          "sheet",
+          "inline"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "dirty",
+          "protected",
+          "error"
+        ]
+      },
+      {
+        "id": "empty-state",
+        "name": "Empty and missing content",
+        "description": "Describe the actual absence and one useful next action: import first score, clear filters, refresh missing resource, or continue with scoreless entry. No decoration or false fatal state.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/App.vue",
+        "story": "Feedback/Empty",
+        "requirements": [
+          "feedback",
+          "density",
+          "offline"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "empty",
+          "no-results",
+          "missing",
+          "offline",
+          "error"
+        ]
+      },
+      {
+        "id": "work-hierarchy",
+        "name": "Work and version detail",
+        "description": "Distinct work/arrangement/variant/revision hierarchy, exact pinned edition and band publication. Metadata and roster fit remain secondary to the title; actions context-specific.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/MusicCataloguePanel.vue",
+        "story": "Library/WorkDetail",
+        "requirements": [
+          "library",
+          "selection",
+          "offline"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "history"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "draft",
+          "published",
+          "missing",
+          "conflict"
+        ]
+      },
+      {
+        "id": "revision-picker",
+        "name": "Revision picker",
+        "description": "Select an exact historical or current variant revision; show head vs selected revision, roster and authorization/availability rather than silently selecting newest. Offer independent copy.",
+        "material": "neutral",
+        "renderer": "navigation",
+        "source": "src/MusicCataloguePanel.vue",
+        "story": "Library/RevisionPicker",
+        "requirements": [
+          "library",
+          "offline",
+          "selection"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "historical",
+          "missing",
+          "loading"
+        ]
+      },
+      {
+        "id": "programme-cue-editor",
+        "name": "Programme cue editor",
+        "description": "Edit rhythm/tempo, count-in leader and complete measures, pickup, notes and musical references for the occurrence. Score optional; set breaks and cortinas without fake arrangements.",
+        "material": "control",
+        "renderer": "work-card",
+        "source": "src/CloudBandPanel.vue",
+        "story": "Programme/CueEditor",
+        "requirements": [
+          "programme",
+          "forms",
+          "offline"
+        ],
+        "variants": [
+          "scored",
+          "scoreless",
+          "break",
+          "cortina",
+          "announcement"
+        ],
+        "states": [
+          "default",
+          "dirty",
+          "invalid",
+          "saving",
+          "conflict"
+        ]
+      },
+      {
+        "id": "reorder-handle",
+        "name": "Programme reorder action",
+        "description": "Move one occurrence without altering its identity. Provide accessible up/down alternative to drag; no reorder-only gesture. Stable focus after move.",
+        "material": "control",
+        "renderer": "button",
+        "source": "src/CloudBandPanel.vue",
+        "story": "Programme/Reorder",
+        "requirements": [
+          "programme",
+          "actions",
+          "accessible"
+        ],
+        "variants": [
+          "drag",
+          "move-up",
+          "move-down"
+        ],
+        "states": [
+          "default",
+          "focused",
+          "disabled",
+          "dragging"
+        ]
+      },
+      {
+        "id": "offline-preparation",
+        "name": "Offline preparation summary",
+        "description": "Report local package readiness per occurrence, exact revision coverage and missing data; clear retry/repair, export and launch controls. Readiness is separate from authentication.",
+        "material": "status",
+        "renderer": "work-card",
+        "source": "src/CloudBandPanel.vue",
+        "story": "Programme/OfflinePreparation",
+        "requirements": [
+          "offline",
+          "programme",
+          "feedback"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "not-prepared",
+          "preparing",
+          "ready",
+          "partial",
+          "missing",
+          "error"
+        ]
+      },
+      {
+        "id": "measure-map",
+        "name": "Orchestration measure map",
+        "description": "Scrollable two-axis musical grid with sticky part/measure headings; explicit melody/harmony/chords/bass/rest and protection/override states, keyboard navigation; keep musical cells readable and don't use role color alone.",
+        "material": "musical-state",
+        "renderer": "tango-measure-map",
+        "source": "src/App.vue",
+        "story": "Arrange/MeasureMap",
+        "requirements": [
+          "music-state",
+          "editor",
+          "score",
+          "selection"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "focused-part"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "focused",
+          "playing",
+          "protected",
+          "modified"
+        ]
+      },
+      {
+        "id": "note-grid",
+        "name": "Note editing grid",
+        "description": "Pitch/time axis with exact written duration, selection, chord context, accidentals and protection. Coordinate grid/score/split; responsive scroller, touch gesture alternatives, explicit apply/undo.",
+        "material": "musical-state",
+        "renderer": "tango-note-grid",
+        "source": "src/App.vue",
+        "story": "Arrange/NoteGrid",
+        "requirements": [
+          "score",
+          "editor",
+          "music-state",
+          "accessible"
+        ],
+        "variants": [
+          "grid",
+          "score",
+          "split"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "playing",
+          "preview",
+          "protected",
+          "dragging"
+        ]
+      },
+      {
+        "id": "edit-toolbar",
+        "name": "Musical edit tools",
+        "description": "Contextual tools for selected notes/measure/part: select, move, pitch, duration, expression, quantize, preview and undo. Keep range and affected notes visible; group uncommon controls into contextual menus.",
+        "material": "control",
+        "renderer": "button",
+        "source": "src/App.vue",
+        "story": "Arrange/EditToolbar",
+        "requirements": [
+          "editor",
+          "actions",
+          "selection"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "default",
+          "focused",
+          "disabled",
+          "preview",
+          "protected"
+        ]
+      },
+      {
+        "id": "review-finding",
+        "name": "Integrity review finding",
+        "description": "Evidence-first row: important/advisory, part, measure(s), original/proposed note or octave action, reason and confidence. Group repeated changes; show protected/no-proposal and selection independently.",
+        "material": "neutral",
+        "renderer": "work-card",
+        "source": "src/App.vue",
+        "story": "Arrange/ReviewFinding",
+        "requirements": [
+          "review",
+          "editor",
+          "feedback"
+        ],
+        "variants": [
+          "default",
+          "compact",
+          "grouped"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "protected",
+          "advisory",
+          "likely",
+          "applied",
+          "dismissed"
+        ]
+      },
+      {
+        "id": "review-summary",
+        "name": "Review scope and actions",
+        "description": "Important default, all findings accessible, count of proposed/selected/protected changes; audition original/proposed, apply approved correction, dismiss, export and rescan are distinct. No mutation by scan.",
+        "material": "control",
+        "renderer": "tabs",
+        "source": "src/App.vue",
+        "story": "Arrange/ReviewSummary",
+        "requirements": [
+          "review",
+          "editor",
+          "actions"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "idle",
+          "scanning",
+          "ready",
+          "no-findings",
+          "blocked",
+          "error"
+        ]
+      },
+      {
+        "id": "import-preview",
+        "name": "Musical import review",
+        "description": "Preview source, detected parts, meter/key, known warnings or mapping; choose merge/new and confirm. Do not require full integrity diagnostics while importing; subsequent review stays available.",
+        "material": "overlay",
+        "renderer": "work-card",
+        "source": "src/App.vue",
+        "story": "Arrange/ImportPreview",
+        "requirements": [
+          "editor",
+          "forms",
+          "review"
+        ],
+        "variants": [
+          "new",
+          "merge",
+          "lead"
+        ],
+        "states": [
+          "selecting",
+          "parsed",
+          "warning",
+          "error",
+          "confirm"
+        ]
+      },
+      {
+        "id": "instrument-picker",
+        "name": "Instrument and part picker",
+        "description": "Distinguish instrument from assigned arrangement role/edition. Part selection preserves source and current focus; expose unavailable instrument or missing part without fake score.",
+        "material": "neutral",
+        "renderer": "navigation",
+        "source": "src/App.vue",
+        "story": "Practice/InstrumentPicker",
+        "requirements": [
+          "practice",
+          "selection",
+          "music-state"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "default",
+          "selected",
+          "missing",
+          "disabled"
+        ]
+      },
+      {
+        "id": "instrument-surface",
+        "name": "Instrument guidance and input",
+        "description": "Explicit correct physical orientation, note/position/technique, expected vs actual input; instrument-specific diagram, MIDI/microphone/touch. Keep guidance labels and measured vs inferred distinction. Native renderer required.",
+        "material": "musical-state",
+        "renderer": "tango-instrument-surface",
+        "source": "src/App.vue",
+        "story": "Practice/InstrumentSurface",
+        "requirements": [
+          "practice",
+          "music-state",
+          "score"
+        ],
+        "variants": [
+          "piano",
+          "bandoneon",
+          "violin",
+          "contrabass",
+          "guitar",
+          "voice"
+        ],
+        "states": [
+          "idle",
+          "expected",
+          "playing",
+          "detected",
+          "unavailable",
+          "error"
+        ]
+      },
+      {
+        "id": "tuner",
+        "name": "Pitch tuner",
+        "description": "Show pitch, cents deviation, reference tuning and signal quality independently; no green confidence without measurement. Instrument and tuning accessible; no forced stage appearance.",
+        "material": "musical-state",
+        "renderer": "tango-tuner",
+        "source": "src/App.vue",
+        "story": "Practice/Tuner",
+        "requirements": [
+          "practice",
+          "music-state",
+          "accessible"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "idle",
+          "listening",
+          "flat",
+          "in-tune",
+          "sharp",
+          "no-signal"
+        ]
+      },
+      {
+        "id": "recording-controls",
+        "name": "Practice capture controls",
+        "description": "Explicit record, stop, preview, discard/replace and source status; preserve take context, no implicit replacement of authored score.",
+        "material": "control",
+        "renderer": "button",
+        "source": "src/App.vue",
+        "story": "Practice/Recording",
+        "requirements": [
+          "practice",
+          "editor",
+          "actions"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "idle",
+          "recording",
+          "captured",
+          "preview",
+          "error"
+        ]
+      },
+      {
+        "id": "stage-cue",
+        "name": "Current and next musical cue",
+        "description": "Now and Next title, entry kind, role, count-in, BPM/beat and availability. Large text readable hands-away; scoreless piece and break show genuine cue, never fabricated score.",
+        "material": "stage",
+        "renderer": "tango-stage-cue",
+        "source": "src/App.vue",
+        "story": "Perform/CurrentNext",
+        "requirements": [
+          "stage",
+          "programme",
+          "transport",
+          "offline"
+        ],
+        "variants": [
+          "now",
+          "next",
+          "compact"
+        ],
+        "states": [
+          "scored",
+          "scoreless",
+          "break",
+          "cortina",
+          "announcement",
+          "missing"
+        ]
+      },
+      {
+        "id": "stage-pulse",
+        "name": "Beat and section indication",
+        "description": "Stable large beat/count-in/section indicators, independent of selection and scroll. Use descriptive and visual pulse, not flashing decoration.",
+        "material": "stage",
+        "renderer": "tango-stage-pulse",
+        "source": "src/App.vue",
+        "story": "Perform/BeatCue",
+        "requirements": [
+          "stage",
+          "transport",
+          "music-state"
+        ],
+        "variants": [
+          "default",
+          "compact"
+        ],
+        "states": [
+          "idle",
+          "count-in",
+          "playing",
+          "rest",
+          "paused"
+        ]
+      },
+      {
+        "id": "stage-part-card",
+        "name": "Live part cue",
+        "description": "Instrument identity, current/next role, rests, dynamic/fingering cue and focus. Short label for immediately relevant detail; avoid a dense mini form on stage.",
+        "material": "stage",
+        "renderer": "tango-stage-part",
+        "source": "src/App.vue",
+        "story": "Perform/PartCue",
+        "requirements": [
+          "stage",
+          "music-state",
+          "score"
+        ],
+        "variants": [
+          "ensemble",
+          "focused",
+          "compact"
+        ],
+        "states": [
+          "playing",
+          "rest",
+          "role-change",
+          "selected",
+          "unavailable"
+        ]
+      }
+    ],
+    "patterns": [
+      {
+        "id": "library",
+        "name": "Library collection and detail",
+        "description": "Find work independently of online account; one concise title/header and search/filter row; work collection on left, exact work detail on right, stack/detail navigation on phone. Maintain query and selection; no empty decorative cards.",
+        "layout": "split",
+        "collectionWidth": 34,
+        "slots": [
+          {
+            "id": "filters",
+            "component": "filter-bar",
+            "region": "collection"
+          },
+          {
+            "id": "editions",
+            "component": "edition-row",
+            "region": "collection"
+          },
+          {
+            "id": "detail",
+            "component": "work-hierarchy",
+            "region": "detail"
+          },
+          {
+            "id": "revisions",
+            "component": "revision-picker",
+            "region": "detail"
+          },
+          {
+            "id": "actions",
+            "component": "action",
+            "region": "detail",
+            "variant": "primary"
+          },
+          {
+            "id": "feedback",
+            "component": "feedback",
+            "region": "detail",
+            "variant": "inline"
+          }
+        ],
+        "requirements": [
+          "library",
+          "density",
+          "selection",
+          "offline"
+        ]
+      },
+      {
+        "id": "programme",
+        "name": "Programme editor and review",
+        "description": "Ordered occurrences with contextual create, reorder and edit. Left collection, right occurrence cue editor, stack or sheet on phone. Preserve scroll, occurrence identity and dirty state; show offline readiness independently.",
+        "layout": "split",
+        "collectionWidth": 38,
+        "slots": [
+          {
+            "id": "entries",
+            "component": "programme-entry",
+            "region": "collection"
+          },
+          {
+            "id": "reorder",
+            "component": "reorder-handle",
+            "region": "collection",
+            "variant": "move-down"
+          },
+          {
+            "id": "cue",
+            "component": "programme-cue-editor",
+            "region": "detail"
+          },
+          {
+            "id": "action",
+            "component": "action",
+            "region": "detail",
+            "variant": "primary"
+          },
+          {
+            "id": "feedback",
+            "component": "feedback",
+            "region": "detail",
+            "variant": "inline"
+          }
+        ],
+        "requirements": [
+          "programme",
+          "feedback",
+          "density",
+          "offline"
+        ]
+      },
+      {
+        "id": "arrange",
+        "name": "Arrange score workspace",
+        "description": "Score-first workspace with contextual views, measure/part selection, edit tools and transport. Avoid page-wide horizontal scroll; the score/grid/map can scroll. On tablet adapt split view without shrinking notation.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "tabs",
+            "component": "tabs",
+            "region": "detail"
+          },
+          {
+            "id": "score",
+            "component": "score",
+            "region": "detail"
+          },
+          {
+            "id": "edit",
+            "component": "edit-toolbar",
+            "region": "detail"
+          },
+          {
+            "id": "transport",
+            "component": "transport",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "score",
+          "editor",
+          "transport",
+          "music-state"
+        ]
+      },
+      {
+        "id": "practice",
+        "name": "Practice selected part",
+        "description": "Select a real part then choose focus range and tempo; score/diagram/input remains dominant, transport adjacent and feedback compact. On narrow devices switch score/diagram without losing context.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "part",
+            "component": "instrument-picker",
+            "region": "detail"
+          },
+          {
+            "id": "transport",
+            "component": "transport",
+            "region": "detail"
+          },
+          {
+            "id": "score",
+            "component": "score",
+            "region": "detail"
+          },
+          {
+            "id": "guidance",
+            "component": "instrument-surface",
+            "region": "detail"
+          },
+          {
+            "id": "feedback",
+            "component": "practice-feedback",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "score",
+          "practice",
+          "transport",
+          "music-state"
+        ]
+      },
+      {
+        "id": "perform",
+        "name": "Stage score and cues",
+        "description": "Stage shell with stable Now/Next, large pulse and score or explicit scoreless/break cue. Minimal controls, no edit tools; keep reading area largest. Portrait stacks, landscape uses adjacent cues only if notation stays legible.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "now",
+            "component": "stage-cue",
+            "region": "detail",
+            "variant": "now"
+          },
+          {
+            "id": "pulse",
+            "component": "stage-pulse",
+            "region": "detail"
+          },
+          {
+            "id": "score",
+            "component": "score",
+            "region": "detail",
+            "variant": "fullscreen"
+          },
+          {
+            "id": "transport",
+            "component": "transport",
+            "region": "detail",
+            "variant": "stage"
+          },
+          {
+            "id": "next",
+            "component": "stage-cue",
+            "region": "detail",
+            "variant": "next"
+          }
+        ],
+        "requirements": [
+          "score",
+          "programme",
+          "transport",
+          "stage",
+          "offline"
+        ]
+      },
+      {
+        "id": "shell",
+        "name": "Application shell and activity navigation",
+        "description": "One header and current context, direct main destinations, explicit local/cloud status and contextual controls. On narrow displays secondary controls move to overflow; no redundant headings.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "header",
+            "component": "workspace-header",
+            "region": "detail"
+          },
+          {
+            "id": "nav",
+            "component": "navigation",
+            "region": "detail"
+          },
+          {
+            "id": "status",
+            "component": "status-icon",
+            "region": "detail"
+          },
+          {
+            "id": "action",
+            "component": "context-menu",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "shell",
+          "density",
+          "actions",
+          "selection"
+        ]
+      },
+      {
+        "id": "account-band",
+        "name": "Account and band management",
+        "description": "Local work remains accessible. Compact current account/band summary, meaningful membership and role fields; feedback and sign-in state visible without taking over library.",
+        "layout": "split",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "account",
+            "component": "account-context",
+            "region": "collection"
+          },
+          {
+            "id": "band",
+            "component": "edition-row",
+            "region": "collection"
+          },
+          {
+            "id": "details",
+            "component": "inspector",
+            "region": "detail"
+          },
+          {
+            "id": "form",
+            "component": "form-field",
+            "region": "detail"
+          },
+          {
+            "id": "status",
+            "component": "feedback",
+            "region": "detail",
+            "variant": "inline"
+          }
+        ],
+        "requirements": [
+          "offline",
+          "forms",
+          "feedback",
+          "library"
+        ]
+      },
+      {
+        "id": "library-import",
+        "name": "Import and associate music",
+        "description": "Explicit import preview, resolve new vs existing work/arrangement, preserve exact local source, then select variant or revision. Never publish automatically. Stack on phone.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "preview",
+            "component": "import-preview",
+            "region": "detail"
+          },
+          {
+            "id": "work",
+            "component": "work-hierarchy",
+            "region": "detail"
+          },
+          {
+            "id": "revision",
+            "component": "revision-picker",
+            "region": "detail"
+          },
+          {
+            "id": "apply",
+            "component": "action",
+            "region": "detail",
+            "variant": "primary"
+          },
+          {
+            "id": "feedback",
+            "component": "feedback",
+            "region": "detail",
+            "variant": "inline"
+          }
+        ],
+        "requirements": [
+          "library",
+          "editor",
+          "forms",
+          "offline"
+        ]
+      },
+      {
+        "id": "offline-programme",
+        "name": "Offline programme preparation",
+        "description": "Occurrence list and exact package coverage; one prepare/retry action, review missing resources, launch only with understood readiness. Keep current account and connectivity distinct.",
+        "layout": "split",
+        "collectionWidth": 35,
+        "slots": [
+          {
+            "id": "entries",
+            "component": "programme-entry",
+            "region": "collection"
+          },
+          {
+            "id": "readiness",
+            "component": "offline-preparation",
+            "region": "detail"
+          },
+          {
+            "id": "status",
+            "component": "feedback",
+            "region": "detail",
+            "variant": "inline"
+          },
+          {
+            "id": "action",
+            "component": "action",
+            "region": "detail",
+            "variant": "primary"
+          }
+        ],
+        "requirements": [
+          "programme",
+          "offline",
+          "feedback"
+        ]
+      },
+      {
+        "id": "arrange-map",
+        "name": "Orchestration and measure mapping",
+        "description": "Dense musical matrix is primary; side context only if space; selected part/range stays stable when opening score or inspector. Use sticky headings and labels in cells.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "tabs",
+            "component": "tabs",
+            "region": "detail"
+          },
+          {
+            "id": "map",
+            "component": "measure-map",
+            "region": "detail"
+          },
+          {
+            "id": "inspector",
+            "component": "inspector",
+            "region": "detail",
+            "variant": "inline"
+          },
+          {
+            "id": "tools",
+            "component": "edit-toolbar",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "score",
+          "editor",
+          "music-state",
+          "selection"
+        ]
+      },
+      {
+        "id": "arrange-notes",
+        "name": "Grid, score and split editing",
+        "description": "Use explicit view toggle, scroll musical viewport independently, keep part/range and action tools near view. Preview and protected state distinguish from playback. Split on wide, view switch on narrow.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "views",
+            "component": "tabs",
+            "region": "detail"
+          },
+          {
+            "id": "grid",
+            "component": "note-grid",
+            "region": "detail",
+            "variant": "split"
+          },
+          {
+            "id": "toolbar",
+            "component": "edit-toolbar",
+            "region": "detail"
+          },
+          {
+            "id": "inspector",
+            "component": "inspector",
+            "region": "detail",
+            "variant": "inline"
+          },
+          {
+            "id": "audio",
+            "component": "transport",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "score",
+          "editor",
+          "music-state",
+          "overlays"
+        ]
+      },
+      {
+        "id": "integrity-review",
+        "name": "Evidence-first arrangement review",
+        "description": "Group important findings by actual correction and part. Review list and inspect original/proposed score/context; show evidence and protection. No automatic changes; all findings, preview/audition and export remain accessible.",
+        "layout": "split",
+        "collectionWidth": 40,
+        "slots": [
+          {
+            "id": "summary",
+            "component": "review-summary",
+            "region": "collection"
+          },
+          {
+            "id": "finding",
+            "component": "review-finding",
+            "region": "collection",
+            "variant": "grouped",
+            "state": "selected"
+          },
+          {
+            "id": "score",
+            "component": "score",
+            "region": "detail"
+          },
+          {
+            "id": "evidence",
+            "component": "review-finding",
+            "region": "detail"
+          },
+          {
+            "id": "status",
+            "component": "feedback",
+            "region": "detail",
+            "variant": "inline"
+          },
+          {
+            "id": "apply",
+            "component": "action",
+            "region": "detail",
+            "variant": "primary"
+          }
+        ],
+        "requirements": [
+          "review",
+          "score",
+          "editor",
+          "overlays"
+        ]
+      },
+      {
+        "id": "practice-guidance",
+        "name": "Instrument guidance and tuner",
+        "description": "Guidance, sound input and note accuracy near part/score. Compact tuner or instrument-specific interaction without hiding transport; signal quality and technique cues independent.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "part",
+            "component": "instrument-picker",
+            "region": "detail"
+          },
+          {
+            "id": "audio",
+            "component": "transport",
+            "region": "detail",
+            "variant": "compact"
+          },
+          {
+            "id": "guidance",
+            "component": "instrument-surface",
+            "region": "detail"
+          },
+          {
+            "id": "tuner",
+            "component": "tuner",
+            "region": "detail",
+            "variant": "compact"
+          },
+          {
+            "id": "feedback",
+            "component": "practice-feedback",
+            "region": "detail"
+          }
+        ],
+        "requirements": [
+          "practice",
+          "music-state",
+          "transport"
+        ]
+      },
+      {
+        "id": "practice-recording",
+        "name": "Capture and review a take",
+        "description": "Record in retained range/tempo context, play back take without replacing notation, inspect measured feedback and explicitly discard or replace. Show recording state and progress.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "score",
+            "component": "score",
+            "region": "detail"
+          },
+          {
+            "id": "record",
+            "component": "recording-controls",
+            "region": "detail"
+          },
+          {
+            "id": "feedback",
+            "component": "practice-feedback",
+            "region": "detail",
+            "variant": "detail"
+          },
+          {
+            "id": "apply",
+            "component": "action",
+            "region": "detail",
+            "variant": "primary"
+          }
+        ],
+        "requirements": [
+          "practice",
+          "editor",
+          "feedback"
+        ]
+      },
+      {
+        "id": "perform-ensemble",
+        "name": "Ensemble and focused stage view",
+        "description": "Current cue and beat above actual part presentation, one explicit focus/score view; keep transport and next cue stable, no editor. Fit readable stage content rather than max card count.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "now",
+            "component": "stage-cue",
+            "region": "detail",
+            "variant": "now"
+          },
+          {
+            "id": "pulse",
+            "component": "stage-pulse",
+            "region": "detail"
+          },
+          {
+            "id": "part",
+            "component": "stage-part-card",
+            "region": "detail",
+            "variant": "ensemble"
+          },
+          {
+            "id": "score",
+            "component": "score",
+            "region": "detail",
+            "variant": "fullscreen"
+          },
+          {
+            "id": "next",
+            "component": "stage-cue",
+            "region": "detail",
+            "variant": "next"
+          }
+        ],
+        "requirements": [
+          "stage",
+          "score",
+          "transport",
+          "music-state"
+        ]
+      },
+      {
+        "id": "perform-scoreless",
+        "name": "Scoreless item, break or cortina",
+        "description": "Now/Next, entry kind, duration or relevant cue, rhythm/tempo and optional reference. Show no score panel when none exists; manual advance/return remains explicit, not simulated playback.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "now",
+            "component": "stage-cue",
+            "region": "detail",
+            "variant": "now",
+            "state": "scoreless"
+          },
+          {
+            "id": "next",
+            "component": "stage-cue",
+            "region": "detail",
+            "variant": "next"
+          },
+          {
+            "id": "action",
+            "component": "action",
+            "region": "detail",
+            "variant": "primary"
+          },
+          {
+            "id": "status",
+            "component": "feedback",
+            "region": "detail",
+            "variant": "inline"
+          }
+        ],
+        "requirements": [
+          "stage",
+          "programme",
+          "offline"
+        ]
+      },
+      {
+        "id": "safe-dialog",
+        "name": "Context changes and confirmations",
+        "description": "Short bounded dialog for consequential decision; title, selected identity, actionable field/summary, clear cancel or explicit apply. On mobile full-width sheet with reachable footer.",
+        "layout": "stack",
+        "collectionWidth": 32,
+        "slots": [
+          {
+            "id": "dialog",
+            "component": "dialog",
+            "region": "detail",
+            "variant": "dialog"
+          },
+          {
+            "id": "fields",
+            "component": "form-field",
+            "region": "detail"
+          },
+          {
+            "id": "action",
+            "component": "action",
+            "region": "detail",
+            "variant": "primary"
+          }
+        ],
+        "requirements": [
+          "overlays",
+          "forms",
+          "actions",
+          "editor"
+        ]
+      }
+    ]
+  },
+  "journeyIds": [
+    "tango.understandProgrammeEntry",
+    "tango.prepareProgramme",
+    "tango.reviewPublishedProgramme",
+    "tango.browseOfflineRevisions",
+    "tango.recoverProgrammeSave",
+    "tango.story.saveOrderedProgramme"
+  ],
+  "note": "Review-ready shared visual design for all five existing applications. Retain Tango's warm gold/dark slate character; reduce widget/heading clutter, use stable action hierarchy and semantic status icons; protect musical content and stage legibility. Extend 0.1.0, not a runtime CSS change or adoption. The unbound master covers all existing user stories; scoped drafts can be imported for exact realization targets. Native musical renderers intentionally do not claim a generic preview represents them. Bound subset: Programme preparation. This is the same immutable design library, scoped to this realization for workbench import.",
+  "target": {
+    "realization": {
+      "id": "tango.browser.programme",
+      "version": "0.3.1"
+    },
+    "applicationId": "tango.programme"
+  }
+}

@@ -3,17 +3,17 @@
   "kind": "standard",
   "identity": {
     "id": "tango.design-system",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
-  "name": "Tango Arranger visual and interaction standard — candidate",
-  "description": "Proposed product-specific browser requirements. Independent verification and adoption remain outstanding.",
+  "name": "Tango Arranger — visual and interaction standards",
+  "description": "Product-specific candidate requirements for a compact, musician-first browser/PWA experience. Independent review, adoption, implementation and verification are separate.",
   "requirements": [
     {
       "id": "selection",
       "title": "Stable selection and focus",
       "dimension": "interaction",
-      "expectation": "Expose selection, focus, pressed and disabled independently; preserve selected work, occurrence or measure across view changes.",
-      "verification": "Keyboard, pointer and touch checks across Library, Arrange, Practice and Perform.",
+      "expectation": "Use a consistent selected surface and an independent visible focus outline. Distinguish current navigation, selected record/range, pressed/toggled, playback position and disabled state. Preserve the active identity and scroll when switching perspectives.",
+      "verification": "Verify pointer, keyboard, touch and selection restoration in all five applications; focus and playback indicator remain visually distinguishable.",
       "applicability": {
         "channels": [
           "web"
@@ -27,8 +27,8 @@
       "id": "density",
       "title": "Adaptive typography and density",
       "dimension": "presentation",
-      "expectation": "Use restrained slate and warm accent colors, clear typography, modest surfaces and responsive collection/detail layouts; no decorative nesting or page-wide overflow. Light palette is a proposal.",
-      "verification": "Review screenshots at 390, 768, 1440 and 2560 CSS px, tablet landscape and zoom; check contrast and targets.",
+      "expectation": "Use shared semantic typography, spacing and control sizes, quiet slate/warm-gold surfaces, one page title and compact contextual actions. No decorative badges, redundant introductions or nested boxes merely for decoration. Content takes precedence over chrome; no uncontrolled page overflow. Light theme remains a candidate.",
+      "verification": "Compare phone at 360/390 CSS px; tablet 768, 1024 and landscape 1194; desktop 1440, 2560 and zoom. Measure main content area, target sizes, clipping, context and readability.",
       "applicability": {
         "channels": [
           "web"
@@ -57,8 +57,8 @@
       "id": "programme",
       "title": "Programme occurrence presentation",
       "dimension": "presentation",
-      "expectation": "Show title, rhythm, BPM, count-in leader and complete measures, independent upbeat, references and breaks where relevant. Distinguish score-backed, scoreless and break entries; never rely on color alone.",
-      "verification": "Review synthetic mixed programme, repeated work, missing snapshot and long titles on phone and tablet.",
+      "expectation": "Present a compact ordered list of occurrences rather than only arrangements. Keep work title, performance rhythm, BPM, count-in leader/measures and upbeat unambiguous. Distinguish scored, scoreless/reference, break, cortina and announcement with text/icon; use detail for optional references and credits. Explicitly show revision and availability.",
+      "verification": "Review synthetic mixed programme, repeated titles with different cues, missing snapshot, reordered entries and long titles at phone/tablet sizes; keyboard-accessible move alternative.",
       "applicability": {
         "channels": [
           "web"
@@ -72,8 +72,8 @@
       "id": "score",
       "title": "Score-first reading surface",
       "dimension": "presentation",
-      "expectation": "Protect legible notation and part identity; use minimal surrounding chrome and keep transport, current position and next cue readable. Confine score scrolling to its surface.",
-      "verification": "Check actual score rendering and transport on tablet landscape and phone, including full screen, pickup and long scores.",
+      "expectation": "Notation is the highest-priority content in score tasks. Use an intentional high-contrast score paper/ink combination in either chrome theme; retain staff, clef, part, section and measure context. Keep measure and note selection separate from active playback, protected material and review highlights; confine scroll to the score/grid surface.",
+      "verification": "Review real OSMD rendering, score/grid/split parity, pickup, tied notes, accidentals, dense passages, portrait/landscape, fullscreen and long songs. Never count placeholder gallery renders as proof.",
       "applicability": {
         "channels": [
           "web"
@@ -87,8 +87,8 @@
       "id": "transport",
       "title": "Predictable transport and stage controls",
       "dimension": "interaction",
-      "expectation": "Separate play, pause, stop, count-in and position; do not jump measure during count-in or trigger playback from navigation. Expose essential controls without opening editing panels.",
-      "verification": "Test count-in with pickup and later measure, pause/resume, next occurrence and touch/fullscreen navigation.",
+      "expectation": "Use one consistent transport: play/resume, play from beginning/range, pause/stop, tempo, loop and count-in. Keep play origin and count-in status separate from position, do not jump during count-in, no implicit start from navigation. Seek, section and beat indicators have accessible names.",
+      "verification": "Verify pickup and count-in, later-measure start, loop, pause/resume, next occurrence, foreground/background and touch/fullscreen navigation.",
       "applicability": {
         "channels": [
           "web"
@@ -102,8 +102,8 @@
       "id": "feedback",
       "title": "Explicit operation and readiness feedback",
       "dimension": "interaction",
-      "expectation": "Distinguish local saved, cloud pending, confirmed, offline readiness, unavailable and conflict states; retain drafts on failure and explain actionable recovery.",
-      "verification": "Test connectivity loss, lost acknowledgement, stale edits, missing resource and confirmed save separately.",
+      "expectation": "Save and network outcomes are explicit, quiet and actionable. Distinguish local only, pending, confirmed, offline-ready, unknown, conflict, unavailable and missing snapshot; text plus icon where needed. Never imply a server acknowledgement from a local edit. Retain drafts and permit retry; suppress repeated noise.",
+      "verification": "Test local edits, offline reopen, lost acknowledgement, stale edits, missing resource, confirmed save and account change separately; screen reader announcements do not repeat every poll.",
       "applicability": {
         "channels": [
           "web"
@@ -117,8 +117,8 @@
       "id": "accessible",
       "title": "Accessible material and motion",
       "dimension": "presentation",
-      "expectation": "Maintain contrast, visible focus, text alternatives for musical and status colors, reduced-motion and non-translucent fallbacks. Avoid expensive effects in transport-critical views.",
-      "verification": "Check contrast, keyboard focus, reduced motion, forced colors and playback responsiveness.",
+      "expectation": "Aim for WCAG AA: 4.5:1 normal text, 3:1 large text and meaningful control indicators, visible focus, meaningful labels, keyboard reachability, 44px touch targets on coarse input, reduced-motion and forced-colors fallbacks. Musical notation and specialized gestures need contextual keyboard alternatives, not indiscriminate enlargement.",
+      "verification": "Check intended foreground/background token pairs, then computed colors and states in rendered UI; keyboard order, focus return, coarse input, reduced motion and forced colors. Test physical iPad Safari separately.",
       "applicability": {
         "channels": [
           "web"
@@ -149,6 +149,141 @@
       "dimension": "presentation",
       "expectation": "Keep selected part, focus range, tempo, reference and attempt feedback together; distinguish measured note detection from inferred musical ability.",
       "verification": "Review note detection and rehearsal flow with missing or insufficient observations.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "shell",
+      "title": "Coherent workspace shell",
+      "dimension": "presentation",
+      "expectation": "Keep Library, Arrange, Practice and Perform directly reachable, with Programme/Setlists in Library or explicit active programme context. Persistent current song/part identity, one compact header, contextual submenu only for secondary actions. On phone replace secondary columns with full-width navigation; never duplicate equivalent tabs and headers.",
+      "verification": "Inspect entry/return paths from Library, song, selected part and programme; preserve unsaved work and selected state; check portrait and landscape with PWA safe areas.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "actions",
+      "title": "Clear action hierarchy and icon language",
+      "dimension": "interaction",
+      "expectation": "Use one primary action per active decision region, secondary/text/icon actions for ancillary work, consistent AppIcon 24-viewBox stroke system, accessible icon button names and destructive labels. Disable only with actionable reason, use overflow for low-frequency actions; never gate the core flow behind unexplained icons.",
+      "verification": "Inspect common actions across all workspaces for label, icon, destructive confirmation, loading, disabled/failure and keyboard/touch use.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "forms",
+      "title": "Efficient forms and filters",
+      "dimension": "interaction",
+      "expectation": "Use persistent field labels, concise help only where needed, inline validation with recovery, natural tab order, contextual defaults and adaptive columns. Keep one search field per collection, filter status clear and resettable; no input label only as placeholder.",
+      "verification": "Exercise empty, valid, invalid, long title, keyboard submission, touch keyboard and changed form dismissal.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "overlays",
+      "title": "Dialog, inspector and menu contracts",
+      "dimension": "interaction",
+      "expectation": "Use an inspector for reversible contextual adjustments and a modal only for bounded choice or consequential confirmation. Stable heading, close X, Escape/back and focus restoration; on phones use a scrollable sheet/full-width dialog with actions reachable above virtual keyboard. Avoid nested modal stacks.",
+      "verification": "Verify focus trap/return, Escape, backdrop and scroll, action visibility, dirty cancellation and keyboard at 360/390, 768 and desktop.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "review",
+      "title": "Evidence-first review presentation",
+      "dimension": "presentation",
+      "expectation": "Default to important actionable findings; group repeated errors and systematic issues, show location, original versus proposed value, confidence/reason/impact and protection. All findings and export remain accessible. Keep audition/preview and explicit apply distinct; no mutation from scan or dismissal.",
+      "verification": "Verify repeat-based pitch and grouped octave examples, no false correction of valid chromatic motion, protected edits, all-issues count and report; inspect a score with many low-priority observations.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "music-state",
+      "title": "Musical semantic states",
+      "dimension": "presentation",
+      "expectation": "Assign stable, distinguishable role, playback, selected, protected and correction states. Reserve warm gold for selected/focus actions; use dedicated role text/shape and separate playback accent. A pitch, dynamic, fingering or role never relies on hue alone.",
+      "verification": "Inspect orchestration map, piano roll, notation, overlays, rest and role changes; test grayscale, zoom, forced colors and selection during playback.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "stage",
+      "title": "Stage legibility and performance-safe UI",
+      "dimension": "interaction",
+      "expectation": "Perform has a dedicated score-first shell with large current/next piece, role/cue, beat and tempo. Use high-acuity labels with stable layout and optional fullscreen. Avoid editing tools, transient decorative motion and expensive effects in the live view. Navigation between scoreless entries and breaks is explicit.",
+      "verification": "Walk synthetic programme including scoreless piece and break in landscape and portrait, hands-away reading and disconnected rehearsal; confirm no implicit start/advance or score obstruction.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "offline",
+      "title": "Independent offline and cloud readiness",
+      "dimension": "interaction",
+      "expectation": "Indicate exact locally available revision and pending vs verified cloud state independently; shared account, selected band and current programme remain explicit. Offline actions work without forcing sign-in. Offer recover, refresh, independent copy or missing-resource action when appropriate.",
+      "verification": "Test signed out, account restore, transient network outage, draft conflict, prepared vs incomplete offline programme and exact historical revision.",
+      "applicability": {
+        "channels": [
+          "web"
+        ],
+        "platforms": [
+          "browser"
+        ]
+      }
+    },
+    {
+      "id": "reuse",
+      "title": "Visual-system reuse",
+      "dimension": "development",
+      "expectation": "Use semantic token names, shared materials, stable component stories and variants; prefer shared primitives and composition over new literal hex colors or one-off CSS. Map actual source references and merge incrementally without altering functional semantics. Document deliberate specialized score colors and exceptions.",
+      "verification": "Review changed CSS/components against the versioned design library, story manifests and independent visual checks; track new hard-coded UI colors separately from notation/instrument rendering.",
       "applicability": {
         "channels": [
           "web"
