@@ -1,6 +1,6 @@
 # Tango Arranger visual realization
 
-**Status: design candidate 0.2.0; realization candidates 0.3.0.** No production CSS is changed, and neither adoption nor independent visual/musical verification is implied. Functional outcomes remain in the portable workspace. This is the single design source for the browser/PWA appearances of Library, Programme preparation, Arrange, Practice and Perform.
+**Status: design candidate 0.2.0; realization candidates 0.3.1.** No production CSS is changed, and neither adoption nor independent visual/musical verification is implied. Functional outcomes remain in the portable workspace. This is the single design source for the browser/PWA appearances of Library, Programme preparation, Arrange, Practice and Perform.
 
 ## What to open in Capability Studio
 
@@ -63,7 +63,7 @@ Phone and tablet decisions should respond to usable CSS viewport, input modality
 4. Practice/Perform: large score/surface, reliable transport and stage controls; special renderers, not generic UI card surrogates.
 5. Acceptance and design adoption: screenshot review across devices and themes, contrast/focus/keyboard/touch, performance and independent score/music state review, recorded separately from deployment and functional conformance.
 
-Source anchors: `src/App.vue` (shell, editor, playback, review, practice and stage), `src/style.css` (current UI visual rules), `src/AppIcon.vue` (existing icon language), `src/LibraryStatus.vue` (actual state labels), `src/MusicCataloguePanel.vue` (work/revision), `src/CloudBandPanel.vue` (programme/offline), `src/CloudAccountPanel.vue` (account), `src/ArrangementScore.vue` (OSMD score). Scope pinned to the existing Git workspace; actual layout remains independently reviewable.
+Source anchors: `src/App.vue` (shell, editor, playback, review, practice and stage), `src/style.css` (current UI visual rules), `src/AppIcon.vue` (existing icon language), `src/LibraryStatus.vue` (actual state labels), `src/MusicCataloguePanel.vue` (work/revision), `src/CloudBandPanel.vue` (programme/offline), `src/CloudAccountPanel.vue` (account), `src/ArrangementScore.vue` (OSMD score). Scope pinned to the current functional model after PR #146; all 28 user stories and five application scopes are unchanged from the earlier design candidate. Actual layout remains independently reviewable.
 
 ### Verification status
 
