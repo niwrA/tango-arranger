@@ -211,6 +211,11 @@
       "level": "partial",
       "test": "tests/arrangement-diagnostics.cjs",
       "limit": "Synthetic real diagnostics cover distinct and same-measure doubled melody repeats, accompaniment controls, chromatic exceptions, grouped octave correction, preview and protection. Portable score references are not direct adapters; actual imported-score musical judgment and device acceptance remain separate."
+    },
+    "tango.projectSoundingHarmony": {
+      "level": "implementation",
+      "test": "tests/library-capabilities.cjs",
+      "limit": "Pure concert harmony projection; regression also covers bundled example, note events and MusicXML. Physical audio, device and deployed acceptance separate."
     }
   }
 }

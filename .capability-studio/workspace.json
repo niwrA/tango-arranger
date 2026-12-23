@@ -3163,6 +3163,60 @@
       },
       "synonyms": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.SoundingHarmonyRequest",
+      "name": "Sounding harmony request",
+      "description": "Written key and harmony plus absolute arrangement transposition, relative to the original score.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "chord": {
+            "type": "string"
+          },
+          "semitones": {
+            "type": "integer",
+            "minimum": -24,
+            "maximum": 24
+          }
+        },
+        "required": [
+          "key",
+          "chord",
+          "semitones"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.SoundingHarmony",
+      "name": "Sounding harmony",
+      "description": "Concert key and chord with the selected interval applied exactly once.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "chord": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "chord"
+        ],
+        "additionalProperties": false
+      },
+      "synonyms": [],
+      "status": "draft"
     }
   ],
   "capabilities": [
@@ -6915,6 +6969,100 @@
         }
       ],
       "effects": "read",
+      "children": [],
+      "status": "draft"
+    },
+    {
+      "id": "tango.projectSoundingHarmony",
+      "name": "Project sounding arrangement harmony",
+      "description": "Derive the concert key and harmony for a selected interval without modifying written material.",
+      "category": "Arrangement / Editing",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.SoundingHarmonyRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "result",
+          "type": "tango.SoundingHarmony"
+        }
+      ],
+      "criteria": [
+        "An applied interval is an absolute offset from the original written score, not a cumulative change. A preview has no effect until explicitly applied.",
+        "Every concert projection uses the same applied interval, including read-only lead sheets, chord audition, performance cues and exported score.",
+        "Transpose root and slash bass, preserving chord quality and timing; keep silence unchanged.",
+        "Written keys, chords and protected notes remain unchanged. Returning to zero restores original pitch. Register adaptations may independently shift individual notes by octaves.",
+        "The applied interval is saved and restored with the arrangement; the user can distinguish a proposed interval from the active one."
+      ],
+      "scenarios": [
+        {
+          "name": "F to C with slash bass",
+          "input": {
+            "request": {
+              "key": "F",
+              "chord": "F/A",
+              "semitones": -5
+            }
+          },
+          "expected": {
+            "result": {
+              "key": "C",
+              "chord": "C/E"
+            }
+          }
+        },
+        {
+          "name": "Minor quality and destination spelling",
+          "input": {
+            "request": {
+              "key": "Dm",
+              "chord": "Bbmaj7/F",
+              "semitones": -2
+            }
+          },
+          "expected": {
+            "result": {
+              "key": "Cm",
+              "chord": "Abmaj7/Eb"
+            }
+          }
+        },
+        {
+          "name": "Original key restored",
+          "input": {
+            "request": {
+              "key": "F",
+              "chord": "F/A",
+              "semitones": 0
+            }
+          },
+          "expected": {
+            "result": {
+              "key": "F",
+              "chord": "F/A"
+            }
+          }
+        },
+        {
+          "name": "An empty measure remains silent",
+          "input": {
+            "request": {
+              "key": "F",
+              "chord": "",
+              "semitones": -5
+            }
+          },
+          "expected": {
+            "result": {
+              "key": "C",
+              "chord": ""
+            }
+          }
+        }
+      ],
+      "effects": "none",
       "children": [],
       "status": "draft"
     }
@@ -11491,6 +11639,126 @@
       "scenarios": [],
       "status": "draft",
       "kind": "task"
+    },
+    {
+      "id": "tango.story.projectSoundingHarmony",
+      "name": "Read harmony in the applied arrangement key",
+      "goal": "Read and audition a transposed arrangement while preserving the original written source.",
+      "roleIds": [
+        "arranger"
+      ],
+      "category": "Arrangement / Editing",
+      "external": [
+        {
+          "name": "request",
+          "type": "tango.SoundingHarmonyRequest"
+        }
+      ],
+      "steps": [
+        {
+          "id": "project",
+          "capability": "tango.projectSoundingHarmony",
+          "bindings": {
+            "request": {
+              "from": "external",
+              "key": "request"
+            }
+          },
+          "featureIds": [
+            "tango.feature.editArrangement"
+          ]
+        }
+      ],
+      "outcomes": [
+        "The active interval determines concert harmony and source edits remain in original pitch coordinates."
+      ],
+      "scenarios": [
+        {
+          "name": "F to C with slash bass",
+          "external": {
+            "request": {
+              "key": "F",
+              "chord": "F/A",
+              "semitones": -5
+            }
+          },
+          "expected": {
+            "project": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "key": "C",
+                  "chord": "C/E"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Minor quality and destination spelling",
+          "external": {
+            "request": {
+              "key": "Dm",
+              "chord": "Bbmaj7/F",
+              "semitones": -2
+            }
+          },
+          "expected": {
+            "project": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "key": "Cm",
+                  "chord": "Abmaj7/Eb"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Original key restored",
+          "external": {
+            "request": {
+              "key": "F",
+              "chord": "F/A",
+              "semitones": 0
+            }
+          },
+          "expected": {
+            "project": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "key": "F",
+                  "chord": "F/A"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "An empty measure remains silent",
+          "external": {
+            "request": {
+              "key": "F",
+              "chord": "",
+              "semitones": -5
+            }
+          },
+          "expected": {
+            "project": {
+              "state": "simulated",
+              "output": {
+                "result": {
+                  "key": "C",
+                  "chord": ""
+                }
+              }
+            }
+          }
+        }
+      ],
+      "status": "draft"
     }
   ],
   "profiles": [
@@ -11579,7 +11847,8 @@
         "tango.reviewArrangementReshape",
         "tango.story.importMusicalMaterial",
         "tango.story.exportWrittenScore",
-        "tango.story.applyScopedMusicalEdit"
+        "tango.story.applyScopedMusicalEdit",
+        "tango.story.projectSoundingHarmony"
       ],
       "profiles": [
         "tango.profile.arrangementEditor"
@@ -12370,6 +12639,21 @@
         "collection": "capabilities",
         "definitionId": "tango.reviewScoreIntegrity",
         "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.SoundingHarmonyRequest",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "terms",
+        "definitionId": "tango.SoundingHarmony",
+        "contextId": "tango.arrangementEditing"
+      },
+      {
+        "collection": "capabilities",
+        "definitionId": "tango.projectSoundingHarmony",
+        "contextId": "tango.arrangementEditing"
       }
     ]
   },
@@ -12443,7 +12727,8 @@
       "description": "Check eligibility before bulk edits change authored music.",
       "contextId": "tango.arrangementEditing",
       "capabilityIds": [
-        "tango.checkArrangementReshape"
+        "tango.checkArrangementReshape",
+        "tango.projectSoundingHarmony"
       ]
     },
     {
