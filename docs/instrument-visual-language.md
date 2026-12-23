@@ -5,10 +5,14 @@ Approved design direction: Piano Black is the default comfort theme. Piano White
 ## Increment 1 — piano-black library appearance
 Scoped lacquer and neutral black/white palette for home/library chrome, a uniform translucent selected finish, restrained gold brand, reduced spacing, independent semantic status colors and preserved touch targets. Existing editor, notation, stage, account and workflow behavior remain unchanged. Other profiles are not yet exposed as usable runtime choices.
 
+## Increment 2 — interaction-first Library and Programme
+The interaction direction takes precedence over adding themes. Personal, Band and Manage share one base-level scope; mobile uses a native scope dropdown beside search. Personal search spans local titles, canonical works/credits and cloud copies without combining different storage identities. Band search is independent and Manage exposes band membership and invitations without granting new rights. Programme is a peer Workspace destination; choose shared or offline programmes there. The same mounted band workspace retains draft and selection across these views.
+
+Cue edits are transactional within the selected occurrence: the pencil creates a deep copy (including references), Apply validates and replaces only that occurrence by ID, Cancel changes nothing, and reorder works while editing. Programme Save is separate and disabled until the active cue is applied or cancelled. A conflict or invalid cue does not mutate the ordered programme. The existing permission, publication and retry contracts remain in place. Add-to-programme controls can be collapsed, fairly dense icon actions retain accessible names and titles, and status meaning is independent of material.
+
 ## Subsequent increments
+- Finish any remaining score-first Arrange, Practice, Perform and viewport-specific interaction refinements before adding additional themes.
 - Theme selection in existing display preferences, persisting locally without changing project data: Piano Black (default), Piano White, Tango, Bandoneon. Audit all text/control/state pairs, not only a sample pair. Theme switching cannot discard a draft. Tango uses deep red textile beneath clear finish, flowing violin-maple varnish for secondary chrome, recessed gold on ebony. Bandoneon uses round pearl caps for icon actions and a compact cap plus text for labelled actions.
-- Library: Personal/Band/Manage scope at base level, desktop tabs and mobile dropdown beside search. Compact icon buttons with accessible names, no duplicate page headings or account prose. Clearly distinguish offline/local/cloud/pending/reference status. Preserve selected work, query and draft.
-- Programme: expand editable cue at the selected occurrence, preserve draft on reorder/theme, explicit apply/cancel and separate programme save. Score optional for songs, announcements, breaks and cortinas. Keep keyboard reorder.
 - Arrange, Practice, Perform: score first, contextual edit tools and compact icon controls; notation/roles/status/readability invariant; stage maximizes space and does not expose theme selection.
 
 ## Verification

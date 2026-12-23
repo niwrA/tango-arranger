@@ -10,10 +10,10 @@ import {listLocalSongs,readLocalSong,type LocalSongSummary} from './localProject
 import {exportProjectZip} from './io';
 import type {CanonicalPublishSelection} from './cloudBands';
 
-const props=defineProps<{visible:boolean;currentProject?:Project;openCopy:(bytes:Blob)=>Promise<void>}>();
-const emit=defineEmits<{publishRevision:[source:CanonicalPublishSelection]}>();
+const props=defineProps<{visible:boolean;query:string;currentProject?:Project;openCopy:(bytes:Blob)=>Promise<void>}>();
+const emit=defineEmits<{publishRevision:[source:CanonicalPublishSelection];'update:query':[query:string]}>();
 const catalogue=shallowRef<MusicCatalogue|null>(null);
-const query=ref(''),selected=ref(''),busy=ref(false),notice=ref(''),fresh=ref(false);
+const selected=ref(''),busy=ref(false),notice=ref(''),fresh=ref(false);
 const genre=ref('all');
 const workHeading=ref<HTMLElement|null>(null);
 let workTrigger:HTMLElement|null=null;
@@ -24,8 +24,8 @@ function chooseWork(id:string,event:MouseEvent){
 function backToWorks(){selected.value='';void nextTick(()=>{if(workTrigger?.isConnected)workTrigger.focus();});}
 const requested=ref<Record<string,number>>({});
 let active:AbortController|null=null;
-const works=computed(()=>catalogue.value?searchWorks(catalogue.value,query.value).filter(w=>genre.value==='all'||w.genre===genre.value):[]);
-const detail=computed(()=>catalogue.value?selectWorkDetails(catalogue.value,selected.value):null);
+const works=computed(()=>catalogue.value?searchWorks(catalogue.value,props.query).filter(w=>genre.value==='all'||w.genre===genre.value):[]);
+const detail=computed(()=>catalogue.value&&(editor.value||works.value.some(work=>work.id===selected.value))?selectWorkDetails(catalogue.value,selected.value):null);
 
 type Editor='work'|'arrangement'|'variant'|'commit';
 type Pending={kind:'definition';command:CatalogueDefinitionCommand}|{kind:'commit';operation:VariantCommitOperation};
@@ -46,7 +46,7 @@ const genres:WorkGenre[]=['tango','vals','milonga','cortina','other','unspecifie
 
 function closeEditor(){if(!locked.value){editor.value=null;source.value=null;targetVariant.value=null;}}
 function reset(){
- active?.abort();active=null;catalogue.value=null;selected.value='';query.value='';genre.value='all';requested.value={};busy.value=false;notice.value='';fresh.value=false;
+ active?.abort();active=null;catalogue.value=null;selected.value='';genre.value='all';requested.value={};busy.value=false;notice.value='';fresh.value=false;
  pending.value=null;editor.value=null;source.value=null;targetVariant.value=null;localChoices.value=[];sourceId.value='current';name.value='';composer.value='';lyricist.value='';arranger.value='';parts.value='';originVariant.value='';originRevision.value=1;
 }
 watch(account.sessionGeneration,reset,{flush:'sync'});
@@ -128,7 +128,7 @@ async function sendPending(signal:AbortSignal){
   if(operation.kind==='definition'){
    await account.createCatalogueDefinition(operation.command,signal);
    if(signal.aborted)return;
-   if(operation.command.type==='CreateMusicalWork')selected.value=operation.command.payload.id;
+   if(operation.command.type==='CreateMusicalWork'){selected.value=operation.command.payload.id;genre.value='all';emit('update:query','');}
    confirmation='Catalogue definition saved.';
   }else{
    const receipt=await account.commitVariantRevision(operation.operation,signal);
@@ -233,7 +233,7 @@ function discardRetry(){
    </div>
    <div class="catalogue-collection-detail" :class="{'has-detail':!!detail}">
    <div class="catalogue-browser">
-    <div class="catalogue-toolbar"><label>Search works<input type="search" v-model="query" placeholder="Title, composer or arranger"/></label><label>Genre<select v-model="genre"><option value="all">All genres</option><option v-for="g in genres" :key="g" :value="g">{{g}}</option></select></label></div>
+    <div class="catalogue-toolbar"><label>Genre<select v-model="genre"><option value="all">All genres</option><option v-for="g in genres" :key="g" :value="g">{{g}}</option></select></label></div>
     <p v-if="!catalogue.works.length">No canonical works yet. Create a work to start; local songs and private copies stay separate.</p>
     <p v-else-if="!works.length">No matching works.</p>
     <div class="catalogue-grid">
