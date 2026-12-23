@@ -12,6 +12,8 @@ Keep domain logic reusable and independent of Vue, C#, Azure, browser storage an
 
 Follow the repository's existing tests and deployment gates. Commit coherent increments containing contract, code, independent tests and documentation. Use short-lived PRs for concurrent work, risky changes and CI validation; merge only after relevant checks pass and reconcile other agents' changes rather than overwrite them. Do not bypass main deployment checks.
 
+CI is gated on pull requests being ready for review. Keep work-in-progress changes in draft while preparing the increment; once implementation and available local checks are ready, mark the PR ready for review to trigger CI. Do not wait for CI to pass while the PR is still a draft, and do not treat ready-for-review as approval or permission to bypass required checks.
+
 Use `npm run test:capabilities` for the first real implementation adapters, then the relevant regression and browser suites. Validate the portable model in Capability Studio using `npm run validate -- /path/to/tango-arranger/.capability-studio/workspace.json` when the authorized checkout is available; local reference checks are not equivalent to Studio's semantic validator. Report checks actually run and outstanding device, live service or musical acceptance. Use synthetic examples only; never commit private source, user data or secrets to the functional model.
 
 See [functional adoption notes](docs/capability-adoption.md) for boundaries and next slices. Preserve existing local-first music editing, recording and performance safeguards.
