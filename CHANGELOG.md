@@ -1,3 +1,8 @@
+## Unreleased — Arrangement transposition
+
+- Show the applied interval separately from the proposed interval; apply exact transposition directly or review register adaptations before applying. Restore the interval and adaptation controls when switching songs or undoing an edit.
+- Read-only lead sheets and chord auditions now follow the sounding key, without changing written chord or lyric source. Slash basses are included in chord preview.
+
 ## Unreleased — Practice take continuity
 
 - Changing the exercise no longer clears your last take. Its review, playback and export retain the recorded measures and settings. Confirm before replacing an unexported take with a new recording.
