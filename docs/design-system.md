@@ -1,11 +1,11 @@
 # Tango Arranger visual realization
 
-**Status: design candidate 0.2.0; realization candidates 0.3.1.** No production CSS is changed, and neither adoption nor independent visual/musical verification is implied. Functional outcomes remain in the portable workspace. This is the single design source for the browser/PWA appearances of Library, Programme preparation, Arrange, Practice and Perform.
+**Status: design candidate 0.4.0; realization candidates 0.3.1.** The first Library UI implementation increment uses the dark candidate tokens. Adoption and independent visual/musical verification remain separate. Functional outcomes remain in the portable workspace. This is the single design source for the browser/PWA appearances of Library, Programme preparation, Arrange, Practice and Perform.
 
 ## What to open in Capability Studio
 
 - [Design standard](../.capability-studio/design-standard.json): 19 verifiable presentation, interaction and development requirements.
-- [Reusable visual draft](../.capability-studio/design-draft.json): 64 semantic tokens (light/dark and aliases), 8 materials, 38 component contracts, 17 layout patterns, all 28 user stories from the pinned model. The same library is used by all five applications.
+- [Reusable visual draft](../.capability-studio/design-draft.json): 64 semantic tokens (light/dark and aliases), 8 materials, 38 component contracts, 28 layout patterns, 184 static previews, all 28 user stories from the pinned model. The same library is used by all five applications.
 - [Project References import](../.capability-studio/project-artifacts.json): an immutable source-pinned artifact index with the five realization candidates and the exact standard. Import in the linked project's **Project tools → References**. In the local **Realization → Design System → Standards & scope**, select an exact realization; use one of the drafts below in **Visual workbench → Import draft**. Open the unbound master with no selected target.
 - Each target is independently scoped and versioned. The five bound drafts contain identical library bytes, but carry the corresponding realization identity and only its selected user stories. They are exchange snapshots, not independently maintained libraries.
 
@@ -17,7 +17,7 @@
 | Practice | [practice](../.capability-studio/realizations/practice.json) | [Practice draft](../.capability-studio/design-drafts/practice.json) |
 | Perform | [perform](../.capability-studio/realizations/perform.json) | [Perform draft](../.capability-studio/design-drafts/perform.json) |
 
-The visual workbench supports generic representative examples, not Tango-specific executable components. Score, instrument surfaces, meter/transport, stage pulse and note grids deliberately use unregistered Tango renderer identities so a generic card cannot masquerade as an actual score. Real visual verification must use the application. The current cloud Design System panel in Studio is a historical read-only standards projection; it is not the local visual draft editor. Shared lifecycle locators and portable References exchange preserve meaning without implying cloud draft adoption.
+The cloud Design System now supports native saved project designs. Version 0.4.0 is the exact readback at lifecycle owner sequence 18 (revision 51606acd96ddfff1c9dbba417895ea96dc8927f24e29c8991c216a6b40a51470); these six portable snapshots mirror those documents. The eleven complete-screen patterns have static illustrative phone, tablet and desktop previews, not executable Tango components. The project References index still pins the unchanged standard and realization candidates; these pins are historical, not adoption. Open the saved master in Realization → Design System → Patterns & layout. Actual score, interaction and device verification must use the application.
 
 ## Visual language: a musical desk, not a dashboard
 
@@ -67,4 +67,14 @@ Source anchors: `src/App.vue` (shell, editor, playback, review, practice and sta
 
 ### Verification status
 
-This is a candidate, not an implemented redesign. The exact current Capability Studio design-library parser was exercised for the master plus the five scoped drafts; the current realization resolver was exercised with all five targets. The authoritative JSON Schema was validated using Python jsonschema (Ajv unavailable in the local environment); semantic links and intended token contrast pairs were checked independently. Actual browser screenshot and physical iPad/phone acceptance remain outstanding. The portable check `node tests/design-realization.cjs` validates artifact consistency and intended contrast without requiring a Studio installation; do not mistake it for complete Studio or WCAG conformance.
+The six candidate snapshot files are not proof of an implemented redesign. The exact current Capability Studio design-library parser was exercised for the master plus the five scoped drafts; the current realization resolver was exercised with all five targets. The authoritative JSON Schema was validated using Python jsonschema (Ajv unavailable in the local environment); semantic links and intended token contrast pairs were checked independently. Actual browser screenshot and physical iPad/phone acceptance remain outstanding. The portable check `node tests/design-realization.cjs` validates artifact consistency and intended contrast without requiring a Studio installation; do not mistake it for complete Studio or WCAG conformance.
+
+### First implementation increment — Library
+
+The shared dark token layer in `src/design-tokens.css` is extracted from v0.4.0. `src/library-design.css` applies it to Library chrome, local collections, canonical work/edition browsing, band and programme surfaces; `LibraryStatus.vue` maps existing state semantics to the same status colors. The global musical editor, stage and actual score styles are intentionally unchanged. Light values are retained in the design for later runtime adoption.
+
+- `App.vue`: one Music library page title, no decorative hero; phone local-song collection/details with explicit back and focus restoration; wide views keep existing collection/detail selection.
+- `MusicCataloguePanel.vue`: compact searchable work rows, selected work details alongside on wider viewports and a separate narrow detail with back; exact revision selection, editor locks, pending retry and publication confirmation remain unchanged. Search/filter remains separate for local scores and canonical cloud works because the two sources have different identity and freshness boundaries. Full cross-source browsing is future work.
+- `CloudBandPanel.vue` and programme editor: shared presentation only. Existing ordering, mixed cues, drafts, saved revisions and offline preparation paths remain unchanged; full phone cue editor redesign and improvements to other workspaces follow.
+
+Verification: `node tests/design-realization.cjs` checks the portable snapshots, token-to-CSS mapping, intended contrast and viewport selector coverage. Existing mock-cloud browser tests include local and canonical phone selection/back, wide detail, preserved search/selection, and no new cloud calls from selection. Full production build, integration tests and actual browser review must pass the normal PR gate; physical-device acceptance and adoption remain separate.

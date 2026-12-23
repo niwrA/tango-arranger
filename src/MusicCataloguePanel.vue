@@ -15,6 +15,13 @@ const emit=defineEmits<{publishRevision:[source:CanonicalPublishSelection]}>();
 const catalogue=shallowRef<MusicCatalogue|null>(null);
 const query=ref(''),selected=ref(''),busy=ref(false),notice=ref(''),fresh=ref(false);
 const genre=ref('all');
+const workHeading=ref<HTMLElement|null>(null);
+let workTrigger:HTMLElement|null=null;
+function chooseWork(id:string,event:MouseEvent){
+ selected.value=id;workTrigger=event.currentTarget as HTMLElement;
+ if(window.matchMedia('(max-width:760px)').matches)void nextTick(()=>workHeading.value?.focus());
+}
+function backToWorks(){selected.value='';void nextTick(()=>{if(workTrigger?.isConnected)workTrigger.focus();});}
 const requested=ref<Record<string,number>>({});
 let active:AbortController|null=null;
 const works=computed(()=>catalogue.value?searchWorks(catalogue.value,query.value).filter(w=>genre.value==='all'||w.genre===genre.value):[]);
@@ -184,7 +191,7 @@ function discardRetry(){
 </script>
 <template>
  <section class="canonical-library" aria-labelledby="canonical-title">
-  <div class="catalogue-heading"><div><h3 id="canonical-title">Works &amp; arrangements</h3><p>Organize an independent work, its arrangements, roster variants and exact score revisions.</p></div><div class="catalogue-actions"><button type="button" class="secondary" :disabled="locked||!!editor" @click="refresh"><AppIcon name="refresh-cw"/> {{catalogue?'Refresh catalogue':'Load music catalogue'}}</button><button v-if="catalogue" type="button" class="primary" :disabled="!canWrite" @click="start('work')"><AppIcon name="plus"/> New work</button></div></div>
+  <div class="catalogue-heading"><div><h3 id="canonical-title">Works &amp; arrangements</h3></div><div class="catalogue-actions"><button type="button" class="secondary" :disabled="locked||!!editor" @click="refresh"><AppIcon name="refresh-cw"/> {{catalogue?'Refresh catalogue':'Load music catalogue'}}</button><button v-if="catalogue" type="button" class="primary" :disabled="!canWrite" @click="start('work')"><AppIcon name="plus"/> New work</button></div></div>
   <div v-if="pending" class="catalogue-pending"><LibraryStatus state="pending" label="Awaiting cloud acknowledgement"/><p>{{pending.kind==='commit'?'Retry uses the same revision target, command and score bytes.':'Retry uses the same definition and command identity.'}}</p><div class="catalogue-actions"><button type="button" class="primary" :disabled="busy" @click="run(sendPending)">Retry catalogue operation</button><button type="button" class="secondary" :disabled="busy" @click="discardRetry">Discard retry</button></div></div>
   <p v-if="busy" role="status">Working on catalogue request…</p>
   <p v-if="notice" role="status">{{notice}}</p>
@@ -224,19 +231,20 @@ function discardRetry(){
      <small v-if="editor==='commit'">Creates an immutable private cloud revision. Existing revisions and local music stay unchanged.</small>
     </div>
    </div>
-   <div v-if="!detail" class="catalogue-browser">
+   <div class="catalogue-collection-detail" :class="{'has-detail':!!detail}">
+   <div class="catalogue-browser">
     <div class="catalogue-toolbar"><label>Search works<input type="search" v-model="query" placeholder="Title, composer or arranger"/></label><label>Genre<select v-model="genre"><option value="all">All genres</option><option v-for="g in genres" :key="g" :value="g">{{g}}</option></select></label></div>
     <p v-if="!catalogue.works.length">No canonical works yet. Create a work to start; local songs and private copies stay separate.</p>
     <p v-else-if="!works.length">No matching works.</p>
     <div class="catalogue-grid">
-     <button v-for="work in works" :key="work.id" type="button" class="secondary work-tile" :disabled="!!editor||locked" @click="selected=work.id">
-      <span class="genre-label">{{work.genre}}</span><strong>{{work.title}}</strong><small>{{work.composerCredits.join(', ')||'Composer not specified'}}</small><small>{{catalogue.arrangements.filter(a=>a.workId===work.id).length}} arrangements</small>
+     <button v-for="work in works" :key="work.id" type="button" class="secondary work-tile" :aria-pressed="detail?.work.id===work.id" :disabled="!!editor||locked" @click="chooseWork(work.id,$event)">
+      <strong>{{work.title}}</strong><small>{{work.genre}} · {{work.composerCredits.join(', ')||'Composer not specified'}}</small><small>{{catalogue.arrangements.filter(a=>a.workId===work.id).length}} arrangements</small>
      </button>
     </div>
    </div>
-   <div v-else class="work-detail">
-    <button type="button" class="secondary" :disabled="!!editor||locked" @click="selected=''"><AppIcon name="arrow-left"/> Back to works</button>
-    <div class="work-detail-heading"><span class="genre-label">{{detail.work.genre}}</span><h2>{{detail.work.title}}</h2><p>{{detail.work.composerCredits.join(', ')||'Composer not specified'}}</p><p v-if="detail.work.lyricistCredits.length">Lyrics: {{detail.work.lyricistCredits.join(', ')}}</p></div>
+   <div v-if="detail" class="work-detail">
+    <button type="button" class="secondary" :disabled="!!editor||locked" @click="backToWorks"><AppIcon name="arrow-left"/> Back to works</button>
+    <div class="work-detail-heading"><span class="genre-label">{{detail.work.genre}}</span><h2 ref="workHeading" tabindex="-1">{{detail.work.title}}</h2><p>{{detail.work.composerCredits.join(', ')||'Composer not specified'}}</p><p v-if="detail.work.lyricistCredits.length">Lyrics: {{detail.work.lyricistCredits.join(', ')}}</p></div>
     <div class="catalogue-heading"><h3>Arrangements</h3><button type="button" class="secondary" :disabled="!canWrite" @click="start('arrangement')"><AppIcon name="plus"/> New arrangement</button></div><p v-if="!detail.arrangements.length">No arrangements defined yet.</p>
     <article v-for="group in detail.arrangements" :key="group.arrangement.id" class="arrangement-card">
      <div class="catalogue-heading"><div><h4>{{group.arrangement.name}}</h4><p>{{group.arrangement.arrangerCredits.join(', ')||'Arranger not specified'}}</p></div><button type="button" class="secondary" :disabled="!canWrite" @click="start('variant',group.arrangement.id)"><AppIcon name="plus"/> New variant</button></div>
@@ -249,6 +257,7 @@ function discardRetry(){
       <p v-if="hasExplicitRevision(head)&&!isRevisionAvailable(head)" role="status">The selected revision is unavailable. Choose a saved revision or use the latest.</p>
      </section>
     </article>
+   </div>
    </div>
   </template>
  </section>

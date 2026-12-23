@@ -11,6 +11,9 @@ const icon=computed(()=>icons[props.state]);
 .library-status{display:inline-flex!important;align-items:center;gap:.32rem;vertical-align:middle;line-height:1.35;min-width:0;max-width:100%;font-size:.77rem}
 .library-status :deep(svg){flex:none;width:15px;height:15px}
 .library-status>span{min-width:0;overflow-wrap:anywhere}
-.library-status[data-state=offline] :deep(svg),.library-status[data-state=cloud] :deep(svg){color:var(--library-confirmed,#438e86)}
-.library-status[data-state=different] :deep(svg),.library-status[data-state=missing] :deep(svg),.library-status[data-state=pending] :deep(svg){color:var(--library-attention,#b88a50)}
+.library-status :deep(svg){color:var(--ta-status-neutral,#aab4bd)}
+.library-status[data-state=offline] :deep(svg),.library-status[data-state=cloud] :deep(svg){color:var(--ta-status-confirmed,#8fd7b9)}
+.library-status[data-state=different] :deep(svg),.library-status[data-state=pending] :deep(svg),.library-status[data-state=draft] :deep(svg){color:var(--ta-status-attention,#f1cf95)}
+.library-status[data-state=missing] :deep(svg){color:var(--ta-status-error,#ff9aa4)}
+.library-status[data-state=reference] :deep(svg),.library-status[data-state=announcement] :deep(svg){color:var(--ta-status-info,#a0cfec)}
 </style>

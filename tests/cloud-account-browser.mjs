@@ -209,7 +209,7 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  const file=await download;
  assert.deepEqual(await readFile(await file.path()),uploads.at(-1).bytes);
  await panel.getByText('Verified cloud copy downloaded.',{exact:false}).waitFor();
- assert.equal(await page.locator('#home-songs').getByText(title,{exact:true}).count(),1);
+ assert.equal(await local.getByRole('group',{name:'Saved songs',exact:true}).getByText(title,{exact:true}).count(),1,'Downloading a cloud copy does not create a local song');
  const browserStorage=await page.evaluate(()=>JSON.stringify({local:Object.entries(localStorage),session:Object.entries(sessionStorage)}));
  assert.equal(browserStorage.includes(bearer),false);
  assert.equal(browserStorage.includes(token),false);
@@ -217,7 +217,7 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await page.getByRole('navigation',{name:'Main work areas'}).waitFor();
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
  await enterLibrary();
- assert.equal(await page.locator('#home-songs').getByText(title,{exact:true}).count(),2,'Opening a cloud copy creates an independent local song');
+ assert.equal(await local.getByRole('group',{name:'Saved songs',exact:true}).getByText(title,{exact:true}).count(),2,'Opening a cloud copy creates an independent local song');
  await enterAccount();
  await panel.getByRole('button',{name:'Sign out'}).click();
  await panel.getByText('Signed out.',{exact:true}).waitFor();

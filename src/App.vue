@@ -173,6 +173,19 @@ const librarySearch=ref('');
 const librarySort=ref<LibrarySort>('recent');
 const libraryLayout=ref<'list'|'cards'>('list');
 const librarySelectedSongId=ref('');
+const libraryDetailOpen=ref(false);
+const libraryDetailHeading=ref<HTMLElement|null>(null);
+let libraryDetailTrigger:HTMLElement|null=null;
+function selectLibrarySong(id:string,event:MouseEvent){
+ librarySelectedSongId.value=id;
+ libraryDetailOpen.value=true;
+ libraryDetailTrigger=event.currentTarget as HTMLElement;
+ if(window.matchMedia('(max-width:760px)').matches)void nextTick(()=>libraryDetailHeading.value?.focus());
+}
+function showLibraryCollection(){
+ libraryDetailOpen.value=false;
+ void nextTick(()=>{if(libraryDetailTrigger?.isConnected)libraryDetailTrigger.focus();});
+}
 const publishSourceId=ref('');
 const cloudSignedIn=cloudAccount.expiresAt;
 const cloudBusy=cloudAccount.busy;
@@ -8440,6 +8453,8 @@ function showHome(section:'home'|'library'|'account'='home'){
  if(homeBusy.value||setlistRecordingActive.value||setlistPracticeViews.value.some(view=>!view.confirmNavigation()))return;
  if(setlistInterlude.value)endOfflineSetlist();
  homeSection.value=section;
+ libraryDetailOpen.value=false;
+ libraryDetailTrigger=null;
  rememberActivity();
  closeDirectPracticePicker(false);
  stopPlayback();
@@ -8459,6 +8474,8 @@ function openLibrary(tab:'songs'|'bands'|'setlists'|'offline'='songs'){
  if(!homeOpen.value){showHome('library');if(!homeOpen.value)return;}
  else {homeSection.value='library';homePracticePick.value=false;}
  libraryTab.value=tab;
+ libraryDetailOpen.value=false;
+ libraryDetailTrigger=null;
  if(tab==='songs'&&cloudSignedIn.value&&!cloudAccount.library.value&&!cloudBusy.value)void cloudAccount.refreshLibrary();
 }
 function publishCloudSong(id:string){publishSourceId.value=id;openLibrary('bands');}
@@ -8799,7 +8816,7 @@ async function homePractise(inst:Instrument){
   </div>
  </section>
  <section v-else-if="homeOpen&&!newSongOpen" class="home-workspace" :class="{'music-library-workspace':homeSection==='library'}" aria-labelledby="home-title">
-  <div class="home-intro"><div><h1 id="home-title" tabindex="-1">Your tango workspace</h1><p>Arrange, practise and perform.</p><p v-if="offlineLaunch!=='unsupported'" role="status" class="offline-launch-status">
+  <div class="home-intro"><div><h1 id="home-title" tabindex="-1">{{homeSection==='library'?'Music library':'Your tango workspace'}}</h1><p v-if="homeSection==='home'">Arrange, practise and perform.</p><p v-if="offlineLaunch!=='unsupported'" role="status" class="offline-launch-status">
    {{offlineLaunch==='ready'?'Ready for offline launch':offlineLaunch==='preparing'?'Preparing offline launch…':'Offline launch not ready. Reopen while connected.'}}
   </p></div><div class="home-intro-actions"><button v-if="canInstall" type="button" class="secondary" @click="installApp">Install Tango Arranger</button><details class="home-display-settings" @keydown.esc.stop="closeHomeDisplaySettings"><summary aria-label="Display preferences" title="Display preferences"><AppIcon name="settings"/><span>Settings</span></summary><div class="home-settings-popover"><strong>Display preferences</strong><p v-if="!wakeSupported">Screen wake lock is unavailable in this browser or connection. Your device's display timeout still applies.</p><div v-else><p><label><input type="checkbox" v-model="keepPracticeAwake"/> Keep screen awake during practice</label></p><p><label><input type="checkbox" v-model="keepPerformanceAwake"/> Keep screen awake during performance</label></p><p><label><input type="checkbox" v-model="keepEditingAwake"/> Keep screen awake while arranging</label></p></div><small class="hint">Preferences are saved on this device. Battery saving may override screen wake lock. Fullscreen is available from the practice and performance toolbars.</small></div></details></div></div>
   
@@ -8821,20 +8838,20 @@ async function homePractise(inst:Instrument){
     <article class="editor home-activity-card"><div class="home-activity-heading"><span class="home-activity-icon"><AppIcon name="presentation"/></span><div><h2>Perform</h2><p>Play with the stage display.</p></div></div><div class="home-actions"><button v-if="localSongId" class="primary" :disabled="homeBusy" aria-describedby="home-current-song-name" @click="homeChooseSong(localSongId,'perform')">Open stage <AppIcon name="play"/></button><a class="home-other-song" href="#home-songs">Choose another song</a></div></article>
    </div>
    <section v-if="homeSection==='library'" class="library-heading">
-    <div class="library-hero"><div><small class="library-eyebrow">YOUR COLLECTION</small><h2>Music library</h2><p>From the first score to the next concert.</p></div><div class="library-hero-stat"><strong>{{localSongs.length}}</strong><span>Saved on this device</span></div></div>
+    
     <nav class="home-main-tabs library-tabs" aria-label="Library views">
      <button v-for="tab in (['songs','bands','setlists','offline'] as const)" :key="tab" type="button" class="secondary" :aria-pressed="libraryTab===tab" @click="openLibrary(tab)">{{tab==='songs'?'My songs':tab==='bands'?'Bands':tab==='setlists'?'Setlists':'Offline setlists'}}</button>
     </nav>
    </section>
-   <section v-show="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">{{homeSection==='library'?'Songs on this device':'Your songs'}}</h2><div v-if="homeSection==='library'" class="home-actions library-add-actions"><button type="button" class="primary" :disabled="homeBusy" @click="startHomeSong('blank')">New song</button><button type="button" class="secondary" :disabled="homeBusy" @click="startHomeSong('score')">Import score</button><button type="button" class="secondary" :disabled="homeBusy" @click="openContextImport('project')">Open project file</button></div><div v-if="homeSection==='library'" class="library-toolbar"><label class="library-search"><span>Search music</span><input type="search" v-model="librarySearch" placeholder="Search saved song titles"/></label><label>Sort by<select v-model="librarySort"><option value="recent">Recently edited</option><option value="title">Title A–Z</option></select></label><div class="library-layout-switch" role="group" aria-label="Music layout"><button type="button" class="secondary" :aria-pressed="libraryLayout==='list'" @click="libraryLayout='list'">List</button><button type="button" class="secondary" :aria-pressed="libraryLayout==='cards'" @click="libraryLayout='cards'">Cards</button></div></div><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><p v-else-if="!visibleLocalSongs.length" role="status">No songs match your search. <button type="button" class="secondary" @click="librarySearch=''">Clear search</button></p><div v-if="homeSection==='library'&&visibleLocalSongs.length" class="library-collection-detail">
+   <section v-show="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">{{homeSection==='library'?'Songs on this device':'Your songs'}}</h2><div v-if="homeSection==='library'" class="home-actions library-add-actions"><button type="button" class="primary" :disabled="homeBusy" @click="startHomeSong('blank')">New song</button><button type="button" class="secondary" :disabled="homeBusy" @click="startHomeSong('score')">Import score</button><button type="button" class="secondary" :disabled="homeBusy" @click="openContextImport('project')">Open project file</button></div><div v-if="homeSection==='library'" class="library-toolbar"><label class="library-search"><span>Search music</span><input type="search" v-model="librarySearch" placeholder="Search saved song titles"/></label><label>Sort by<select v-model="librarySort"><option value="recent">Recently edited</option><option value="title">Title A–Z</option></select></label><div class="library-layout-switch" role="group" aria-label="Music layout"><button type="button" class="secondary" :aria-pressed="libraryLayout==='list'" @click="libraryLayout='list'">List</button><button type="button" class="secondary" :aria-pressed="libraryLayout==='cards'" @click="libraryLayout='cards'">Cards</button></div></div><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><p v-else-if="!visibleLocalSongs.length" role="status">No songs match your search. <button type="button" class="secondary" @click="librarySearch=''">Clear search</button></p><div v-if="homeSection==='library'&&visibleLocalSongs.length" class="library-collection-detail" :class="{'phone-detail':libraryDetailOpen&&!!visibleSelectedLibrarySong}">
     <div class="library-song-collection" :class="'layout-'+libraryLayout" role="group" aria-label="Saved songs">
-     <button v-for="song in visibleLocalSongs" :key="song.id" type="button" class="library-song-choice" :aria-pressed="selectedLibrarySong?.id===song.id" :disabled="homeBusy" @click="librarySelectedSongId=song.id">
+     <button v-for="song in visibleLocalSongs" :key="song.id" type="button" class="library-song-choice" :aria-pressed="selectedLibrarySong?.id===song.id" :disabled="homeBusy" @click="selectLibrarySong(song.id,$event)">
       <span class="library-song-icon" aria-hidden="true"><AppIcon name="music"/></span>
       <span class="library-song-copy"><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures<span v-if="song.id===localSongId"> · Current song</span></small><small v-if="song.updatedAt">Edited {{new Date(song.updatedAt).toLocaleDateString()}} {{new Date(song.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}}</small><LibraryStatus state="local" label="On this device"/></span>
      </button>
     </div>
     <aside v-if="visibleSelectedLibrarySong" class="library-song-detail" aria-label="Selected song actions">
-     <div class="library-detail-heading"><LibraryStatus state="local" label="On this device"/><h3>Selected: {{visibleSelectedLibrarySong.title||'Untitled tango'}}</h3><p>{{visibleSelectedLibrarySong.measures}} measures · Local project<span v-if="visibleSelectedLibrarySong.id===localSongId"> · Current song</span></p></div>
+     <button type="button" class="secondary library-detail-back" @click="showLibraryCollection"><AppIcon name="arrow-left"/> Back to songs</button><div class="library-detail-heading"><LibraryStatus state="local" label="On this device"/><h3 ref="libraryDetailHeading" tabindex="-1">{{visibleSelectedLibrarySong.title||'Untitled tango'}}</h3><p>{{visibleSelectedLibrarySong.measures}} measures · Local project<span v-if="visibleSelectedLibrarySong.id===localSongId"> · Current song</span></p></div>
      <div class="library-detail-group"><h4>Open song</h4><div class="home-actions">
       <button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" :class="activity==='arrange'?'primary':'secondary'" :disabled="homeBusy" :aria-label="activity+' '+visibleSelectedLibrarySong.title" @click="homeChooseSong(visibleSelectedLibrarySong.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button>
      </div></div>

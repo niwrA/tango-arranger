@@ -44,3 +44,14 @@ for(const theme of ['light','dark']){
  console.log('PASS',theme,'candidate contrast pairs');
 }
 console.log('PASS portable design contracts; real Studio parser and real UI checks still separate.');
+
+// The production dark tokens are a deliberate subset of the native candidate.
+const css=fs.readFileSync(path.join(__dirname,'..','src','design-tokens.css'),'utf8');
+const cssTokens=[...css.matchAll(/--ta-([a-z-]+):\s*([^;]+);/g)];
+assert.ok(cssTokens.length>=30,'semantic token layer');
+for(const [,id,value] of cssTokens){const expected=resolve(id,'dark');assert.equal(value.trim(),typeof expected==='number'?expected+(id==='motion'?'ms':'px'):expected,id);}
+assert.equal(library.identity.version,'0.4.0');
+const screens=library.patterns.filter(p=>p.id.startsWith('screen.'));
+assert.equal(screens.length,11);
+for(const screen of screens)for(const viewport of ['mobile','tablet','desktop'])assert.equal(library.previews.filter(p=>p.target.kind==='pattern'&&p.target.id===screen.id&&p.selector.viewport===viewport).length,1,`${screen.id} ${viewport}`);
+console.log('PASS dark runtime tokens and 33 portable viewport selectors');
