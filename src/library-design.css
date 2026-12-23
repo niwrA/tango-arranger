@@ -1,0 +1,163 @@
+/* First implementation slice of Tango visual language v0.4.0.
+   Scope ordinary controls and library surfaces: score, playback and editor
+   specialist rendering are deliberately not overridden. */
+.music-library-workspace {
+  --library-accent: var(--ta-accent);
+  --library-edge: var(--ta-border);
+  --library-radius: var(--ta-radius);
+  --library-space: var(--ta-space-control);
+  color: var(--ta-ink);
+  gap: var(--ta-space-section);
+  padding: clamp(12px, 2vw, 24px);
+}
+.music-library-workspace .home-intro h1 {
+  font-size: var(--ta-text-title);
+  margin: 0 0 var(--ta-space-tight);
+}
+.music-library-workspace .home-intro .offline-launch-status {color: var(--ta-muted);font-size:var(--ta-text-small)}
+.music-library-workspace .library-heading {gap:0}
+.music-library-workspace .library-tabs {
+  background: var(--ta-surface);
+  border: 1px solid var(--ta-border);
+  border-radius: var(--ta-radius);
+  padding: var(--ta-space-tight);
+  gap: var(--ta-space-tight);
+}
+.music-library-workspace .home-main-tabs button[aria-pressed=true],
+.music-library-workspace .band-view-tabs button[aria-pressed=true],
+.music-library-workspace .library-layout-switch button[aria-pressed=true] {
+  background: var(--ta-elevated);
+  border-color: var(--ta-accent);
+  box-shadow: inset 0 -2px 0 var(--ta-accent);
+  color: var(--ta-ink);
+}
+.music-library-workspace > .editor {
+  background: var(--ta-surface);
+  border: 1px solid var(--ta-border);
+  border-radius: var(--ta-panel-radius);
+  padding: var(--ta-space-section);
+  margin: 0;
+  box-shadow: none;
+  min-width: 0;
+}
+.music-library-workspace h2 {font-size:var(--ta-text-heading)}
+.music-library-workspace .library-toolbar {margin:var(--ta-space-control) 0 var(--ta-space-section);gap:var(--ta-space-control)}
+.music-library-workspace button:where(:not(.primary):not(.library-song-choice):not(.band-choice):not(.work-tile)),
+.music-library-workspace input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.music-library-workspace select,
+.music-library-workspace textarea {
+  border-color: var(--ta-control-border);
+  border-radius: var(--ta-radius);
+  background-color: var(--ta-subdued-surface);
+  color: var(--ta-ink);
+}
+.music-library-workspace button.primary {
+  background: var(--ta-accent);
+  border-color: var(--ta-accent);
+  color: var(--ta-on-accent);
+  border-radius: var(--ta-radius);
+}
+.music-library-workspace button:not(:disabled), .music-library-workspace summary {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.music-library-workspace button:focus-visible,
+.music-library-workspace input:focus-visible,
+.music-library-workspace select:focus-visible,
+.music-library-workspace textarea:focus-visible,
+.music-library-workspace summary:focus-visible,
+.music-library-workspace a:focus-visible {
+  outline: var(--ta-focus-width) solid var(--ta-focus);
+  outline-offset: 3px;
+}
+.music-library-workspace button:disabled {cursor:not-allowed}
+.music-library-workspace .library-song-choice,
+.music-library-workspace .band-workspace button.band-choice,
+.music-library-workspace button.work-tile {
+  background: transparent;
+  color: var(--ta-ink);
+  border: 1px solid transparent;
+  border-radius: var(--ta-radius);
+  box-shadow: none;
+  text-align: left;
+}
+.music-library-workspace .library-song-choice[aria-pressed=true],
+.music-library-workspace .band-workspace button.band-choice[aria-pressed=true],
+.music-library-workspace button.work-tile[aria-pressed=true] {
+  border-color: var(--ta-accent);
+  background: var(--ta-elevated);
+  color: var(--ta-ink);
+}
+.music-library-workspace .library-song-copy small,
+.music-library-workspace .band-choice-copy small,
+.music-library-workspace .work-tile small,
+.music-library-workspace .work-detail-heading p {
+  color: var(--ta-muted);
+  opacity: 1;
+  font-size: var(--ta-text-small);
+}
+.music-library-workspace .library-status {opacity:1;font-size:var(--ta-text-small);letter-spacing:normal}
+.music-library-workspace .library-song-collection {max-height: none}
+.music-library-workspace .library-song-detail,
+.music-library-workspace .band-detail,
+.music-library-workspace .work-detail,
+.music-library-workspace .variant-card {
+  background: var(--ta-canvas);
+  border: 1px solid var(--ta-border);
+  border-radius: var(--ta-panel-radius);
+  padding: var(--ta-space-section);
+  min-width: 0;
+}
+.music-library-workspace .library-detail-heading h3,
+.music-library-workspace .work-detail-heading h2 {
+  font-size:var(--ta-text-heading); margin: var(--ta-space-tight) 0; overflow-wrap:anywhere
+}
+.music-library-workspace .library-detail-heading h3:focus,
+.music-library-workspace .work-detail-heading h2:focus {outline:var(--ta-focus-width) solid var(--ta-focus);outline-offset:3px}
+.music-library-workspace .library-detail-back {display:none}
+.music-library-workspace .cloud-account-panel {margin:0}
+.music-library-workspace .canonical-library {
+  border:0;border-bottom:1px solid var(--ta-border);border-radius:0;
+  background:none;margin:0 0 var(--ta-space-section);padding:0 0 var(--ta-space-section);
+  gap:var(--ta-space-control);min-width:0;
+}
+.music-library-workspace .catalogue-heading h3 {font-size:var(--ta-text-heading)}
+.music-library-workspace .catalogue-collection-detail {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ta-space-section);align-items:start}
+.music-library-workspace .catalogue-collection-detail.has-detail {grid-template-columns:minmax(220px,2fr) minmax(0,3fr)}
+.music-library-workspace .catalogue-browser {min-width:0}
+.music-library-workspace .catalogue-grid {grid-template-columns:minmax(0,1fr);gap:var(--ta-space-tight)}
+.music-library-workspace button.work-tile {min-width:0;min-height:var(--ta-control-height);padding:10px 12px;gap:4px;width:100%;justify-content:stretch;overflow-wrap:anywhere}
+.music-library-workspace button.work-tile strong {font-size:var(--ta-text-size);min-width:0}
+.music-library-workspace .work-detail-heading {padding:0;background:none;border-radius:0}
+.music-library-workspace .genre-label {font-size:var(--ta-text-small);letter-spacing:normal;text-transform:none;color:var(--ta-muted);opacity:1}
+.music-library-workspace .arrangement-card {border:0;border-top:1px solid var(--ta-border);padding:var(--ta-space-section) 0 0;border-radius:0;min-width:0}
+.music-library-workspace .variant-card {background:var(--ta-surface);padding:var(--ta-space-control)}
+.music-library-workspace .band-fields,
+.music-library-workspace .programme-picker,
+.music-library-workspace .setlist-context,
+.music-library-workspace .cloud-song-list li,
+.music-library-workspace .catalogue-editor {
+  border-color:var(--ta-border);border-radius:var(--ta-panel-radius);
+}
+.music-library-workspace .programme-save-bar {background:var(--ta-surface);color:var(--ta-ink);border-color:var(--ta-border)}
+@media (max-width: 760px) {
+  .music-library-workspace {gap:var(--ta-space-control)}
+  .music-library-workspace > .editor {padding:12px}
+  .music-library-workspace .library-tabs button {flex:1 1 40%;min-height:var(--ta-control-height)}
+  .music-library-workspace .library-collection-detail {grid-template-columns:minmax(0,1fr)}
+  .music-library-workspace .library-song-collection {max-height:none;overflow:visible}
+  .music-library-workspace .library-collection-detail:not(.phone-detail) > .library-song-detail {display:none}
+  .music-library-workspace .library-collection-detail.phone-detail > .library-song-collection {display:none}
+  .music-library-workspace .library-detail-back {display:inline-flex;align-items:center;gap:var(--ta-space-control);margin-bottom:var(--ta-space-control)}
+  .music-library-workspace .catalogue-collection-detail.has-detail {grid-template-columns:minmax(0,1fr)}
+  .music-library-workspace .catalogue-collection-detail.has-detail > .catalogue-browser {display:none}
+  .music-library-workspace .library-song-detail,.music-library-workspace .work-detail {padding:12px}
+}
+@media (pointer:coarse) {
+  .music-library-workspace button, .music-library-workspace summary,
+  .music-library-workspace input:not([type=checkbox]):not([type=radio]):not([type=range]),
+  .music-library-workspace select {min-height:var(--ta-control-height)}
+}
+@media (forced-colors:active) {
+  .music-library-workspace button[aria-pressed=true] {border:2px solid Highlight}
+}
+@media (prefers-reduced-motion:reduce) {
+  .music-library-workspace button,.music-library-workspace summary {transition:none}
+}

@@ -1,0 +1,36 @@
+/* Tango visual language v0.4.0 — dark candidate, source: .capability-studio/design-draft.json.
+   Light values are retained in the portable design, not enabled in the product yet. */
+:root {
+  --ta-canvas: #10151B;
+  --ta-surface: #171E26;
+  --ta-elevated: #222C36;
+  --ta-ink: #E8E9EC;
+  --ta-muted: #AAB4BD;
+  --ta-accent: #C5A06A;
+  --ta-border: #34404B;
+  --ta-focus: #F1CF95;
+  --ta-accent-text: #E7C38E;
+  --ta-on-accent: #10151B;
+  --ta-control-border: #71808D;
+  --ta-subdued-surface: #202A34;
+  --ta-status-confirmed: #8FD7B9;
+  --ta-status-attention: #F1CF95;
+  --ta-status-error: #FF9AA4;
+  --ta-status-info: #A0CFEC;
+  --ta-status-neutral: #AAB4BD;
+  --ta-text-size: 15px;
+  --ta-text-small: 13px;
+  --ta-text-heading: 20px;
+  --ta-text-title: 24px;
+  --ta-space-tight: 4px;
+  --ta-space-control: 8px;
+  --ta-space-section: 16px;
+  --ta-space-workspace: 20px;
+  --ta-radius: 8px;
+  --ta-panel-radius: 10px;
+  --ta-control-height: 44px;
+  --ta-control-height-compact: 36px;
+  --ta-icon-size-small: 16px;
+  --ta-focus-width: 2px;
+  --ta-motion: 120ms;
+}
