@@ -1,0 +1,100 @@
+/* Instrument-inspired appearance foundation — Piano Black.
+   Intentionally scoped to the home/library chrome. Not a global score, role,
+   stage, editor or status recolour. Other material profiles await migration. */
+.home-workspace {
+  --piano-canvas: #0A0B0D;
+  --piano-surface: #191A1D;
+  --piano-elevated: #25262B;
+  --piano-ink: #F3F2EF;
+  --piano-muted: #C0C1C5;
+  --piano-accent: #E5C88C;
+  --piano-border: #515258;
+  --piano-control-border: #777980;
+  --piano-gloss: linear-gradient(180deg,#38393E 0%,#242529 43%,#191A1D 46%,#151619 100%);
+  --piano-selected: linear-gradient(155deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 48%,rgba(255,255,255,.09));
+  --piano-rim: #B4B5B8;
+  color: var(--piano-ink);
+  background: var(--piano-canvas);
+}
+.music-library-workspace {
+  --ta-canvas: var(--piano-canvas);
+  --ta-surface: var(--piano-surface);
+  --ta-elevated: var(--piano-elevated);
+  --ta-ink: var(--piano-ink);
+  --ta-muted: var(--piano-muted);
+  --ta-accent: var(--piano-accent);
+  --ta-accent-text: var(--piano-accent);
+  --ta-border: var(--piano-border);
+  --ta-control-border: var(--piano-control-border);
+  --ta-subdued-surface: #303137;
+  --ta-space-section: 12px;
+}
+.shell:has(> .home-workspace) {
+  background: #0A0B0D;
+}
+.shell:has(> .home-workspace) > .app-topbar {
+  background: linear-gradient(180deg,#292A2E,#101114 56%,#0A0B0D);
+  color: #F3F2EF;
+  border-bottom-color: #515258;
+}
+.shell:has(> .home-workspace) > .app-topbar .brand strong {
+  color: #E5C88C;
+  text-shadow: 0 -1px 0 #09090A, 0 1px 0 #FFF0BD;
+}
+.shell:has(> .home-workspace) > .app-topbar .brand .logo { color: #E5C88C; }
+.home-workspace .home-main-tabs,
+.music-library-workspace .library-tabs {
+  background: var(--piano-surface);
+  border-color: var(--piano-border);
+}
+.home-workspace .home-main-tabs button,
+.music-library-workspace .library-tabs button,
+.music-library-workspace .band-view-tabs button,
+.music-library-workspace .library-layout-switch button,
+.music-library-workspace .icon-action:not(.primary):not(.danger):not(:disabled) {
+  background: var(--piano-gloss);
+  border-color: var(--piano-control-border);
+  color: var(--piano-ink);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.13),0 2px 3px rgba(0,0,0,.25);
+}
+.home-workspace .home-main-tabs button[aria-pressed=true],
+.music-library-workspace .library-tabs button[aria-pressed=true],
+.music-library-workspace .band-view-tabs button[aria-pressed=true],
+.music-library-workspace .library-layout-switch button[aria-pressed=true],
+.music-library-workspace .library-song-choice[aria-pressed=true],
+.music-library-workspace .band-workspace button.band-choice[aria-pressed=true],
+.music-library-workspace button.work-tile[aria-pressed=true] {
+  background: var(--piano-selected),var(--piano-elevated);
+  border: 1px solid var(--piano-rim);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.05);
+  color: var(--piano-ink);
+}
+.music-library-workspace .library-song-collection,
+.music-library-workspace .catalogue-browser,
+.music-library-workspace .catalogue-editor {
+  background-color: var(--piano-surface);
+  border-color: var(--piano-border);
+}
+.music-library-workspace .home-intro { gap:8px; align-items:center; }
+.music-library-workspace .home-intro h1 { font-size:var(--ta-text-heading); margin:0; }
+.music-library-workspace .home-intro-actions .home-display-settings summary {
+  background:var(--piano-gloss);
+  border:1px solid var(--piano-control-border);
+  color:var(--piano-ink);
+}
+.music-library-workspace .library-toolbar {margin:8px 0 12px}
+.music-library-workspace .home-main-tabs button:focus-visible,
+.music-library-workspace .home-display-settings summary:focus-visible {
+  outline:2px solid var(--ta-focus);outline-offset:3px;
+}
+@media (max-width:760px) {
+  .music-library-workspace {padding:8px;gap:8px}
+  .music-library-workspace .home-intro h1 {font-size:18px}
+  .music-library-workspace .home-intro-actions .home-display-settings summary > span {display:none}
+  .music-library-workspace .home-intro .offline-launch-status {margin:3px 0 0}
+  .music-library-workspace .library-tabs {padding:3px;gap:3px}
+  .music-library-workspace > .editor {padding:10px}
+}
+@media (forced-colors:active) {
+  .home-workspace button[aria-pressed=true] {border:2px solid Highlight}
+}
