@@ -5,6 +5,7 @@ import App from './App.vue';
 import './design-tokens.css';
 import './style.css';
 import './library-design.css';
+import './instrument-theme.css';
 captureCloudLogin();
 void restoreCloudLogin();
 window.addEventListener('online',restoreCloudLogin);
