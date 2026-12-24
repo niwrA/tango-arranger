@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const m=require('./load-domain.cjs').createDomainLoader()('src/music.ts');
+const load=require('./load-domain.cjs').createDomainLoader();
+const m=load('src/music.ts');
 const p=m.demoProject();
 const base=m.generate(p);
 const inst='Violin I';
@@ -112,7 +113,7 @@ const impossible={ [inst]:[note(55,0,1,{stringGlissando:{interval:41,beats:1}})]
 const cannot=m.planRegisterTransposition(impossible,form,-5);
 assert.equal(cannot.decisions[0].unresolved,1,'both glissando endpoints must fit');
 assert.equal(cannot.corrections[0].strategy,'unresolved');
-assert.equal(m.adaptTransposedScore(impossible,{...form,transposeSemitones:-5,adaptiveTranspose:{enabled:true,semitones:-5,chordToneRhythm:false}}),impossible);
+assert.equal(m.adaptTransposedScore(impossible,{...form,transposeSemitones:-5,adaptiveTranspose:{enabled:true,semitones:-5,chordToneRhythm:false,algorithmVersion:2}}),impossible);
 
 const exactVoice={Voice:[note(24,0)]};
 const voicePlan=m.planRegisterTransposition(exactVoice,form,-5);
@@ -125,7 +126,7 @@ const crossingPlan=m.planRegisterTransposition(crossed,form,-5);
 const reversed=m.planRegisterTransposition(Object.fromEntries(Object.entries(crossed).reverse()),form,-5);
 const canon=plan=>plan.corrections.map(c=>[c.instrument,c.start,c.suggestedPitch]).sort();
 assert.deepEqual(canon(crossingPlan),canon(reversed),'roster ordering does not affect automatic choice');
-const adapted=m.adaptTransposedScore(crossed,{...form,transposeSemitones:-5,adaptiveTranspose:{enabled:true,semitones:-5,chordToneRhythm:false}});
+const adapted=m.adaptTransposedScore(crossed,{...form,transposeSemitones:-5,adaptiveTranspose:{enabled:true,semitones:-5,chordToneRhythm:false,algorithmVersion:2}});
 for(const [part,notes] of Object.entries(crossed)){
  notes.forEach((n,i)=>{
   const changed=adapted[part][i];
@@ -139,3 +140,28 @@ for(let i=0;i<crossed['Violin I'].length;i++){
  assert.ok(a.pitch>=b.pitch,'avoid a newly crossed violin pair when a playable alternative exists');
 }
 console.log('PASS automatic range, minimal displacement, tie and endpoint integrity, and deterministic ensemble coordination');
+
+// Previously persisted unversioned recipes retain exact legacy output on reopening.
+const legacyRecipe={...form,generatedScore:sparse,transposeSemitones:-5,adaptiveTranspose:{enabled:true,semitones:-5,chordToneRhythm:false}};
+const legacyOutput=m.adaptTransposedScore(sparse,legacyRecipe);
+assert.equal(legacyOutput[inst].filter((n,i)=>n.pitch!==sparse[inst][i].pitch).length,9);
+assert.deepEqual(m.adaptTransposedScore(sparse,{...legacyRecipe,adaptiveTranspose:{...legacyRecipe.adaptiveTranspose,algorithmVersion:1}}),legacyOutput);
+const reviewed=load('src/arrangementTranspose.ts').withArrangementTranspose(legacyRecipe,-5,{enabled:true,chordToneRhythm:false});
+assert.equal(reviewed.adaptiveTranspose.algorithmVersion,2);
+assert.equal(m.adaptTransposedScore(sparse,reviewed)[inst].filter((n,i)=>n.pitch!==sparse[inst][i].pitch).length,1);
+assert.equal(legacyRecipe.adaptiveTranspose.algorithmVersion,undefined);
+assert.throws(()=>m.adaptTransposedScore(sparse,{...reviewed,adaptiveTranspose:{...reviewed.adaptiveTranspose,algorithmVersion:3}}),/Unsupported adaptive transposition algorithm version/);
+const crossStaff={ [inst]:[note(67,0,1,{xmlVoice:'1',xmlStaff:1}),note(67,1,1,{xmlVoice:'1',xmlStaff:2,xmlTieContinuation:true,approachSlideFrom:55}),...sparse[inst].slice(1)] };
+const crossStaffOffsets=m.planRegisterTransposition(crossStaff,form,-5).corrections.filter(c=>c.start<=1).map(c=>c.suggestedPitch-c.intendedPitch);
+assert.deepEqual(crossStaffOffsets,[12,12],'adjacent cross-staff tie must share the endpoint-driven correction');
+(async()=>{
+ const io=load('src/io.ts');
+ for(const [recipe,output] of [[legacyRecipe,legacyOutput],[reviewed,m.adaptTransposedScore(sparse,reviewed)]]){
+  const packed=await io.exportProjectZip(recipe);
+  const reopened=await io.loadProject(packed);
+  assert.deepEqual(reopened.adaptiveTranspose,recipe.adaptiveTranspose);
+  assert.deepEqual(m.adaptTransposedScore(sparse,reopened),output);
+ }
+ await assert.rejects(()=>io.loadProject(new Blob([JSON.stringify({...reviewed,adaptiveTranspose:{...reviewed.adaptiveTranspose,algorithmVersion:3}})])),/Unsupported adaptive transposition algorithm version/);
+ console.log('PASS legacy recipe preservation and explicit optimizer version archive roundtrips');
+})().catch(err=>{console.error(err);process.exitCode=1;});
