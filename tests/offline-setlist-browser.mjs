@@ -36,8 +36,8 @@ test('Import a pinned offline setlist, reopen after reload and navigate without 
  const page=await context.newPage();page.setDefaultTimeout(20_000);
  await page.goto(origin);
  const openOffline=async()=>{
-  await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
-  await page.getByRole('navigation',{name:'Library views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
+  await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Programme',exact:true}).click();
+  await page.getByRole('navigation',{name:'Programme views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
  };
  await openOffline();
  const panel=page.getByRole('region',{name:'Offline setlists'});
@@ -231,8 +231,8 @@ test('Flexible offline programme preserves scoreless stops and practice instrume
  const page=await context.newPage();page.setDefaultTimeout(20_000);
  await page.goto(origin);
  const openOffline=async()=>{
-  await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
-  await page.getByRole('navigation',{name:'Library views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
+  await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Programme',exact:true}).click();
+  await page.getByRole('navigation',{name:'Programme views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
  };
  await openOffline();
  const panel=page.getByRole('region',{name:'Offline setlists'});
@@ -386,8 +386,8 @@ test('Perform explains first-use audio offline and starts transport after an onl
    const button=name=>page.getByRole('button',{name,exact:true});
    const play=button('Play arrangement from beginning'),stop=button('Stop arrangement playback');
    await page.goto(origin);
-   await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Library',exact:true}).click();
-   await page.getByRole('navigation',{name:'Library views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
+   await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Programme',exact:true}).click();
+   await page.getByRole('navigation',{name:'Programme views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
    const panel=page.getByRole('region',{name:'Offline setlists'});
    await panel.locator('input[type=file]').setInputFiles({name:'audio.tango-setlist.zip',mimeType:'application/zip',buffer});
    await panel.getByText('Offline audio',{exact:true}).waitFor();
