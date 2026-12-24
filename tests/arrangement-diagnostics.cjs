@@ -55,7 +55,7 @@ console.log('PASS sounding range with transpose and adaptation, assigned bandone
 
 const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/App.vue'),'utf8');
 const toolbar=app.slice(app.indexOf('<div class="arrangement-commandbar"'),app.indexOf('<details v-if="arrangementOperation===\'tempo\'"'));
-assert.match(toolbar,/<button[^>]*ref="arrangementReviewButton"[^>]*:disabled="!!arrangementDraft"[^>]*@click="openArrangementReviewFromToolbar">Review arrangement<\/button>/);
+assert.match(toolbar,/<button[^>]*ref="arrangementReviewButton"[^>]*aria-label="Review arrangement"[^>]*:disabled="!!arrangementDraft"[^>]*@click="openArrangementReviewFromToolbar"><AppIcon name="check-circle"\/><\/button>/);
 assert.ok(app.includes('@click="openArrangementReview">Review arrangement</button>'),'Song settings retains review entry');
 assert.ok(app.includes('if(arrangementDraft.value)return;\n reviewFromToolbar=true;'));
 assert.ok(app.includes('arrangementReviewButton.value.focus()'));

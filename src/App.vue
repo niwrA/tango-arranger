@@ -834,12 +834,17 @@ let performanceExpandTrigger:HTMLElement|null=null;
 function setPerformanceCardMode(inst:Instrument,mode:'diagram'|'cues'){
  performanceCardModes.value={...performanceCardModes.value,[inst]:mode};
 }
-function openPerformanceInstrument(inst:Instrument,event:MouseEvent){
+const preferredFocusViews=new Map<Instrument,'off'|'score'|'both'>();
+function setPerformanceFocusView(view:'off'|'score'|'both'){
+ performanceScoreView.value=view;
+ if(performanceExpandedInstrument.value)preferredFocusViews.set(performanceExpandedInstrument.value,view);
+}
+function openPerformanceInstrument(inst:Instrument,event:MouseEvent,initialView?:'score'){
  focusScoreRange.value=null;resumedPracticeRange.value=undefined;resumedPracticeMeasure.value=undefined;
  performanceExpandTrigger=event.currentTarget as HTMLElement;
  instrumentLearnMode.value=false;
- performanceScoreView.value='off';
  performanceExpandedInstrument.value=inst;
+ setPerformanceFocusView(initialView??preferredFocusViews.get(inst)??'off');
  void nextTick(()=>document.querySelector<HTMLElement>('.instrument-focus-close')?.focus());
 }
 function closePerformanceInstrument(){
@@ -8325,6 +8330,14 @@ const arrangementActions=computed(()=>{
 });
 const arrangementMeasurePage=ref(0);
 const arrangementScoreSelectionOnly=ref(false);
+const arrangementToolsOpen=ref(false);
+const arrangementToolsVisible=computed(()=>arrangementView.value!=='score'||arrangementToolsOpen.value||arrangementOperation.value!=='select'||!!arrangementDraft.value);
+function toggleArrangementTools(){
+ if(arrangementDraft.value)return;
+ if(arrangementToolsVisible.value){arrangementOperation.value='select';arrangementToolsOpen.value=false;}
+ else arrangementToolsOpen.value=true;
+}
+watch(arrangementView,()=>{arrangementToolsOpen.value=false;});
 const arrangementMeasures=computed(()=>Array.from({length:project.value.bars.length},(_,i)=>i).slice(arrangementMeasurePage.value*16,arrangementMeasurePage.value*16+16));
 const arrangementPageCount=computed(()=>Math.max(1,Math.ceil(project.value.bars.length/16)));
 function arrangementNotes(inst:Instrument,bar:number){return (arrangementScore.value[inst]??[]).filter(n=>Math.floor((n.start+1e-7)/project.value.beats)===bar);}
@@ -8946,6 +8959,7 @@ async function homePractise(inst:Instrument){
       <span v-if="!cardShowsDiagram(part.inst)" class="performance-card-mode-hint">⇄</span>
     </button>
     <button type="button" class="performance-instrument-expand" :aria-label="'Expand '+part.display+' instrument'" :title="'Focus on '+part.display" @click="openPerformanceInstrument(part.inst,$event)"><AppIcon name="maximize"/></button>
+    <button v-if="(practiceScore[part.inst]??[]).length" type="button" class="performance-instrument-expand performance-instrument-score" :aria-label="'Focus written score for '+part.display" :title="'Focus written score for '+part.display" @click="openPerformanceInstrument(part.inst,$event,'score')"><AppIcon name="staff"/></button>
     </div>
   </div>
   </div>
@@ -8967,9 +8981,9 @@ async function homePractise(inst:Instrument){
    <small v-if="setlistRecordingActive" role="status">Finish or cancel recording to change songs.</small>
   </div>
            <div v-if="!instrumentLearnMode&&!performanceFreePlay" class="instrument-focus-mode-switch" role="group" :aria-label="part.display+' view'">
-             <button type="button" :class="{selected:!focusShowsScore&&cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&cardShowsDiagram(part.inst)" @click="performanceScoreView='off';setPerformanceCardMode(part.inst,'diagram')">Diagram</button>
-             <button type="button" :class="{selected:performanceScoreView==='score'}" :aria-pressed="performanceScoreView==='score'" @click="performanceScoreView='score'">Score</button>
-             <button type="button" :class="{selected:performanceScoreView==='both'}" :aria-pressed="performanceScoreView==='both'" @click="performanceScoreView='both'">Both</button>
+             <button type="button" :class="{selected:!focusShowsScore&&cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&cardShowsDiagram(part.inst)" @click="setPerformanceFocusView('off');setPerformanceCardMode(part.inst,'diagram')" aria-label="Diagram" title="Diagram"><AppIcon name="fingerboard"/></button>
+             <button type="button" :class="{selected:performanceScoreView==='score'}" :aria-pressed="performanceScoreView==='score'" @click="setPerformanceFocusView('score')" aria-label="Score" title="Score"><AppIcon name="staff"/></button>
+             <button type="button" :class="{selected:performanceScoreView==='both'}" :aria-pressed="performanceScoreView==='both'" @click="setPerformanceFocusView('both')" aria-label="Both" title="Score and diagram"><AppIcon name="split-view"/></button>
              <button type="button" :class="{selected:!focusShowsScore&&!cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&!cardShowsDiagram(part.inst)" @click="performanceScoreView='off';setPerformanceCardMode(part.inst,'cues')">Role &amp; cues</button>
            </div>
            <button v-if="!instrumentLearnMode&&freePlayFamily" type="button" class="secondary"
@@ -9004,8 +9018,8 @@ async function homePractise(inst:Instrument){
            <button v-if="instrumentLearnMode" type="button" class="secondary icon-action" :aria-pressed="performanceFullscreenActive||performanceStageCompact" :aria-label="performanceFullscreenActive||performanceStageCompact?'Exit full screen':'Enter full screen'" :title="performanceFullscreenActive||performanceStageCompact?'Exit full screen':'Enter full screen'" @click="togglePerformanceFullscreen"><AppIcon :name="performanceFullscreenActive||performanceStageCompact?'minimize':'maximize'"/></button>
            
            <button v-if="!instrumentLearnMode" type="button" class="secondary instrument-focus-learn" aria-label="Learn this instrument's notes" title="Enter Learn mode for this instrument" @click="enterInstrumentLearn"><AppIcon name="graduation-cap"/></button>
-           <button v-else type="button" class="secondary instrument-focus-learn" aria-label="Return to performance instrument view" title="Return to performance instrument view" @click="exitInstrumentLearn"><AppIcon name="presentation"/><span class="focus-button-label">Performance</span></button>
-           <button type="button" class="secondary instrument-focus-close" aria-label="Close instrument focus" title="Return to ensemble" @click="closePerformanceInstrument"><AppIcon name="minimize"/><span>Close</span></button>
+           <button v-else type="button" class="secondary instrument-focus-learn" aria-label="Return to performance instrument view" title="Return to performance instrument view" @click="exitInstrumentLearn"><AppIcon name="presentation"/></button>
+           <button type="button" class="secondary instrument-focus-close" aria-label="Close instrument focus" title="Return to ensemble" @click="closePerformanceInstrument"><AppIcon name="minimize"/></button>
          </div>
          <div v-show="instrumentLearnMode" id="practice-learn-controls" class="instrument-focus-learn-controls"></div>
          <div v-show="instrumentLearnMode" id="practice-learn-tuner" class="instrument-focus-learn-tuner"></div>
@@ -9491,9 +9505,11 @@ async function homePractise(inst:Instrument){
 <button class="secondary lead-add-measure" @click="addBar">+ Add measure to last section</button></section>
 <section v-else-if="active==='arrange'" class="overview-section">
 <div class="arrangement-commandbar" role="group" aria-label="Arrangement views and operations">
- <button ref="arrangementReviewButton" type="button" class="secondary arrangement-review-action" :disabled="!!arrangementDraft" title="Check and refine arrangement: pitch, harmony, dynamics, balance, playability and style" @click="openArrangementReviewFromToolbar">Review arrangement</button>
- <div class="arrangement-views" role="group" aria-label="Arrangement representation"><button v-for="view in (['map','score','dynamics','rhythm'] as const)" :key="view" type="button" class="secondary" :aria-pressed="arrangementView===view" @click="arrangementView=view">{{view==='map'?'Map':view==='score'?'Score':view==='dynamics'?'Dynamics':'Rhythm'}}</button></div>
- <label class="arrangement-operation">Action <select v-model="arrangementOperation" :disabled="!!arrangementDraft"><option value="select">Select</option><option value="role">Roles</option><option value="dynamics">Dynamics</option><option value="rhythm">Rhythm</option><option value="articulation">Articulation</option><option value="pitch">Pitch</option><option value="create">Generate</option><option value="tempo">Tempo &amp; holds</option></select></label>
+ <button ref="arrangementReviewButton" type="button" class="secondary arrangement-review-action icon-action" aria-label="Review arrangement" :disabled="!!arrangementDraft" title="Review arrangement" @click="openArrangementReviewFromToolbar"><AppIcon name="check-circle"/></button>
+ <div class="arrangement-views" role="group" aria-label="Arrangement representation"><button v-for="view in (['score','map','dynamics','rhythm'] as const)" :key="view" type="button" class="secondary icon-action" :aria-pressed="arrangementView===view" :aria-label="view==='map'?'Map':view==='score'?'Score':view==='dynamics'?'Dynamics':'Rhythm'" :title="view==='map'?'Map':view==='score'?'Score':view==='dynamics'?'Dynamics':'Rhythm'" @click="arrangementView=view"><AppIcon :name="view==='map'?'layers':view==='score'?'staff':view==='dynamics'?'sliders-horizontal':'metronome'"/></button></div>
+ <button v-if="arrangementView==='score'" type="button" class="secondary icon-action" :aria-expanded="arrangementToolsVisible" aria-controls="arrangement-edit-actions" :aria-label="arrangementToolsVisible?'Hide editing tools':'Show editing tools'" :title="arrangementToolsVisible?'Hide editing tools':'Show editing tools'" :disabled="!!arrangementDraft" @click="toggleArrangementTools"><AppIcon name="pencil"/></button>
+ <button v-if="arrangementView==='score'" type="button" class="secondary icon-action" :aria-pressed="arrangementScoreSelectionOnly" :aria-label="arrangementScoreSelectionOnly?'Show entire score':'Show selected range'" :title="arrangementScoreSelectionOnly?'Show entire score':'Show selected range'" @click="arrangementScoreSelectionOnly=!arrangementScoreSelectionOnly"><AppIcon :name="arrangementScoreSelectionOnly?'maximize':'minimize'"/></button>
+ <label v-show="arrangementToolsVisible" id="arrangement-edit-actions" class="arrangement-operation"><span class="sr-only">Action</span><select aria-label="Action" v-model="arrangementOperation" :disabled="!!arrangementDraft"><option value="select">Select</option><option value="role">Roles</option><option value="dynamics">Dynamics</option><option value="rhythm">Rhythm</option><option value="articulation">Articulation</option><option value="pitch">Pitch</option><option value="create">Generate</option><option value="tempo">Tempo &amp; holds</option></select></label>
  <div v-if="arrangementDraft" class="arrangement-context-actions"><button type="button" class="primary" @click="commitArrangementDraft">Apply</button><button type="button" class="secondary" @click="cancelArrangementDraft">Cancel</button><small role="status">{{arrangementDraft.description}}<span v-if="arrangementView==='map'"> · Switch to Score, Dynamics or Rhythm to see proposed notes</span><span v-if="arrangementDraft.warnings.length"> · {{arrangementDraft.warnings.join('; ')}}</span></small></div>
  <div v-else-if="arrangementOperation==='rhythm'" class="arrangement-context-actions"><select v-model="rhythmPreset" aria-label="Rhythm pattern"><option v-for="preset in rhythmPresets" :key="preset.id" :value="preset.id">{{preset.label}}</option><option v-for="pattern in customRhythms.filter(r=>r.beats===project.beats)" :key="pattern.id" :value="pattern.id">{{pattern.name}}</option></select><select v-model="rhythmMode" aria-label="Rhythm application mode"><option value="rhythm">Reshape rhythm</option><option value="accents">Accents only</option></select><button type="button" class="secondary" @click="openArrangementRhythm">Design / record…</button><button type="button" class="secondary" @click="stageArrangementRhythm">Preview pattern</button></div>
  <div v-else-if="arrangementOperation==='tempo'" class="arrangement-context-actions"><small>Arrangement-wide expressive timing · existing markings and holds</small></div>
@@ -9549,7 +9565,7 @@ async function homePractise(inst:Instrument){
   <div class="expressive-actions"><button type="submit" class="primary">Save marking</button><button type="button" @click="expressiveMark=null">Cancel</button></div>
  </form>
 </details>
-<template v-if="arrangementView==='score'"><div class="arrangement-score-controls"><button type="button" class="secondary" :aria-pressed="arrangementScoreSelectionOnly" @click="arrangementScoreSelectionOnly=!arrangementScoreSelectionOnly">{{arrangementScoreSelectionOnly?'Show entire score':'Show selected range'}}</button><small>Click a staff measure or use the selection controls. Shift+click extends the range.</small></div><ArrangementScore :project="arrangementProject" :score="arrangementScore" :from="arrangementScoreSelectionOnly?overviewStart:1" :to="arrangementScoreSelectionOnly?overviewEnd:project.bars.length" :selected-from="overviewStart" :selected-to="overviewEnd" :selected-parts="arrangementParts" @select="arrangementSelectCell"/></template>
+<template v-if="arrangementView==='score'"><ArrangementScore :project="arrangementProject" :score="arrangementScore" :from="arrangementScoreSelectionOnly?overviewStart:1" :to="arrangementScoreSelectionOnly?overviewEnd:project.bars.length" :selected-from="overviewStart" :selected-to="overviewEnd" :selected-parts="arrangementParts" @select="arrangementSelectCell"/></template>
 <div v-if="arrangementView==='dynamics'||arrangementView==='rhythm'" class="arrangement-timeline">
  <div class="arrangement-timeline-caption"><small>{{arrangementView==='dynamics'?'Mean written note velocity (not playback intensity)':'Written attacks within each measure'}} · song overview</small><button type="button" class="secondary" :disabled="arrangementMeasurePage===0" @click="arrangementMeasurePage--">‹</button><small>{{arrangementMeasurePage+1}} / {{arrangementPageCount}}</small><button type="button" class="secondary" :disabled="arrangementMeasurePage+1>=arrangementPageCount" @click="arrangementMeasurePage++">›</button></div>
  <div class="arrangement-timeline-scroll"><table><thead><tr><th>Part</th><th v-for="bar in arrangementMeasures" :key="bar">M{{bar+1}}</th></tr></thead><tbody><tr v-for="inst in activeRoster" :key="inst"><th>{{rosterDisplayName(inst)}}</th><td v-for="bar in arrangementMeasures" :key="bar"><button type="button" :class="{'arrangement-target':arrangementParts.includes(inst)&&bar+1>=overviewStart&&bar+1<=overviewEnd}" :aria-label="rosterDisplayName(inst)+' measure '+(bar+1)" @click="arrangementSelectCell(inst,bar,$event.shiftKey)"><template v-if="arrangementView==='dynamics'"><span class="arrangement-velocity" :style="{height:100*arrangementDynamic(inst,bar)/127+'%'}"></span><small>{{arrangementDynamic(inst,bar)||'–'}}</small></template><template v-else><span v-for="(note,index) in arrangementNotes(inst,bar)" :key="index" class="arrangement-attack" :style="{left:100*(note.start-bar*project.beats)/project.beats+'%',width:Math.min(100,100*note.duration/project.beats)+'%'}"></span></template></button></td></tr></tbody></table></div>
@@ -12397,4 +12413,26 @@ async function homePractise(inst:Instrument){
 .programme-stop-next{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-top:12px;display:grid;gap:4px}.programme-stop-next small{opacity:.75}
 .programme-stop-actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}.programme-stop-actions button{min-height:44px;display:inline-flex;align-items:center;gap:6px}
 .offline-setlist-navigation:has(.offline-programme-cue){flex-wrap:wrap}
+</style>
+
+<style scoped>
+/* Score-first chrome: keep the actual score, role colors and transport untouched. */
+.arrangement-commandbar .icon-action,.arrangement-commandbar .arrangement-selection-menu summary{min-height:44px}
+.arrangement-commandbar .icon-action{min-width:44px;padding:8px;display:inline-flex;align-items:center;justify-content:center}
+.arrangement-commandbar .arrangement-operation select{min-height:44px}
+.arrangement-commandbar .arrangement-selection-menu summary{box-sizing:border-box;display:flex;align-items:center}
+.performance-live .performance-instrument-expand{width:44px;height:44px;min-width:44px;min-height:44px}
+.performance-live .performance-cue-card-wrap:has(.performance-instrument-score) .performance-cue-identity{padding-right:92px}
+.performance-live .performance-instrument-score{right:54px}
+.instrument-focus-mode-switch button{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.instrument-focus-toolbar .instrument-focus-close,.instrument-focus-toolbar .instrument-focus-learn{min-width:44px;min-height:44px}
+.instrument-focus-learn-tuner:has(:deep(.learn-tuner-idle)){display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.instrument-focus-learn-tuner :deep(.learn-midi-idle){flex:0 0 auto}
+.instrument-focus-learn-tuner :deep(.learn-tuner-idle){flex:1 1 200px;min-width:0}
+.instrument-focus-learn-tuner :deep(.learn-midi-active){flex:1 0 100%}
+@media(max-width:600px){
+ .arrangement-commandbar{gap:4px}
+ .arrangement-commandbar .arrangement-selection-menu{margin-left:0}
+ .performance-live .performance-cue-card-wrap:has(.performance-instrument-score) .performance-cue-identity{padding-right:92px}
+}
 </style>
