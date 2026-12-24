@@ -216,6 +216,11 @@
       "level": "implementation",
       "test": "tests/library-capabilities.cjs",
       "limit": "Pure concert harmony projection; regression also covers bundled example, note events and MusicXML. Physical audio, device and deployed acceptance separate."
+    },
+    "tango.derivePlayableTransposition": {
+      "level": "partial",
+      "test": "tests/adaptive-transpose.cjs",
+      "limit": "Register optimizer, exact vocal default within the plan, source preservation and range/gesture constraints. Physical hand/bellows, piano voicing, default UI and live acceptance are separate tasks."
     }
   }
 }

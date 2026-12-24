@@ -93,3 +93,49 @@ console.log('PASS ensemble coordination and transpose keys');
 // A sounding C7 at -5 semitones is stored as F7 in the adapted score.
 assert.deepEqual(m.editablePitchRange(inst,[note(101,0),note(50,2)]),[50,101]);
 assert.deepEqual(m.editablePitchRange(inst,[]),m.instrumentRange(inst));
+
+// Automatic chooses between the whole, phrase and local candidates. Isolated
+// range fixtures are deliberately not musical repertoire.
+const sparse={ [inst]:[note(55,0),...Array.from({length:8},(_,i)=>note(76,4+i*4))] };
+const sparseBefore=JSON.stringify(sparse);
+const sparsePlan=m.planRegisterTransposition(sparse,form,-5);
+assert.equal(sparsePlan.decisions[0].outOfRange,1);
+assert.equal(sparsePlan.decisions[0].unresolved,0);
+assert.equal(sparsePlan.corrections.length,1,'avoid shifting eight already-playable events');
+assert.equal(sparsePlan.corrections[0].suggestedPitch,62);
+assert.equal(JSON.stringify(sparse),sparseBefore);
+
+const ties={ [inst]:[note(55,0,1,{xmlVoice:'1'}),note(55,1,1,{xmlVoice:'1',xmlTieContinuation:true}),note(76,8)] };
+const tiePlan=m.planRegisterTransposition(ties,form,-5);
+assert.deepEqual(tiePlan.corrections.map(c=>[c.start,c.suggestedPitch]),[[0,62],[1,62]],'tie continuations share an octave correction');
+const impossible={ [inst]:[note(55,0,1,{stringGlissando:{interval:41,beats:1}})] };
+const cannot=m.planRegisterTransposition(impossible,form,-5);
+assert.equal(cannot.decisions[0].unresolved,1,'both glissando endpoints must fit');
+assert.equal(cannot.corrections[0].strategy,'unresolved');
+assert.equal(m.adaptTransposedScore(impossible,{...form,transposeSemitones:-5,adaptiveTranspose:{enabled:true,semitones:-5,chordToneRhythm:false}}),impossible);
+
+const exactVoice={Voice:[note(24,0)]};
+const voicePlan=m.planRegisterTransposition(exactVoice,form,-5);
+assert.equal(voicePlan.decisions[0].strategy,'exact');
+assert.equal(voicePlan.decisions[0].unresolved,1);
+assert.deepEqual(voicePlan.corrections,[],'voice stays in requested register even when unavailable');
+
+const crossed={'Violin I':[note(67,0),note(67,4),note(67,8)],'Violin II':[note(55,0),note(60,4),note(60,8)]};
+const crossingPlan=m.planRegisterTransposition(crossed,form,-5);
+const reversed=m.planRegisterTransposition(Object.fromEntries(Object.entries(crossed).reverse()),form,-5);
+const canon=plan=>plan.corrections.map(c=>[c.instrument,c.start,c.suggestedPitch]).sort();
+assert.deepEqual(canon(crossingPlan),canon(reversed),'roster ordering does not affect automatic choice');
+const adapted=m.adaptTransposedScore(crossed,{...form,transposeSemitones:-5,adaptiveTranspose:{enabled:true,semitones:-5,chordToneRhythm:false}});
+for(const [part,notes] of Object.entries(crossed)){
+ notes.forEach((n,i)=>{
+  const changed=adapted[part][i];
+  assert.equal((changed.pitch-n.pitch)%12,0);
+  assert.equal(changed.start,n.start);assert.equal(changed.duration,n.duration);
+  assert.ok(m.instrumentPitchPlayable(part,changed.pitch-5,form));
+ });
+}
+for(let i=0;i<crossed['Violin I'].length;i++){
+ const a=adapted['Violin I'][i],b=adapted['Violin II'][i];
+ assert.ok(a.pitch>=b.pitch,'avoid a newly crossed violin pair when a playable alternative exists');
+}
+console.log('PASS automatic range, minimal displacement, tie and endpoint integrity, and deterministic ensemble coordination');
