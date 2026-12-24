@@ -31,15 +31,25 @@ const pickerQuery=ref(''),draggedEntry=ref<string|null>(null);
 const insertAfterId=ref('');
 const quickPieceTitle=ref(''),quickPieceRhythm=ref<ProgrammeEntry['rhythm']>(null);
 const cueEdit=ref<CueEdit|null>(null),cueError=ref(''),pickerOpen=ref(true);
+// An untitled scoreless occurrence is provisional until the cue is applied.
+const provisionalCue=ref<{id:string;previousAnchor:string}|null>(null);
 function openCue(entry:ProgrammeEntry){
  if(!supportsProgrammes.value||!canPublish.value||busy.value||pending.value||cueEdit.value)return;
  cueEdit.value=beginCueEdit(entry);cueError.value='';
 }
-function cancelCue(){cueEdit.value=null;cueError.value='';}
+function clearCue(){cueEdit.value=null;cueError.value='';provisionalCue.value=null;}
+function cancelCue(){
+ const draft=provisionalCue.value;
+ if(draft){
+  setEntries.value=setEntries.value.filter(entry=>entry.id!==draft.id);
+  if(insertAfterId.value===draft.id)insertAfterId.value=setEntries.value.some(entry=>entry.id===draft.previousAnchor)?draft.previousAnchor:'';
+ }
+ clearCue();
+}
 function applyCue(){
  if(!cueEdit.value||!canPublish.value||busy.value||pending.value)return;
  const result=commitCueEdit(setEntries.value,cueEdit.value,url=>!!musicalReferenceUrl(url));
- if(result.ok){setEntries.value=result.entries;cancelCue();}
+ if(result.ok){setEntries.value=result.entries;clearCue();}
  else cueError.value=result.reason;
 }
 const bandSetupOpen=ref(false),editorOpen=ref(false),setlistQuery=ref('');
@@ -60,10 +70,12 @@ function appendPublication(id:string){
 }
 function insertEntry(entry:ProgrammeEntry){
  if(setEntries.value.length>=100||!canPublish.value||busy.value||pending.value)return;
- const after=setEntries.value.findIndex(e=>e.id===insertAfterId.value);
+ if(!entry.title.trim()&&cueEdit.value)return;
+ const previousAnchor=insertAfterId.value;
+ const after=setEntries.value.findIndex(e=>e.id===previousAnchor);
  if(after<0)setEntries.value.push(entry);
  else {setEntries.value.splice(after+1,0,entry);insertAfterId.value=entry.id;}
- if(!entry.title.trim()&&!cueEdit.value)openCue(entry);
+ if(!entry.title.trim()){provisionalCue.value={id:entry.id,previousAnchor};openCue(entry);}
 }
 function duplicateEntry(index:number){
  if(setEntries.value.length>=100||!canPublish.value||busy.value||pending.value)return;
@@ -181,12 +193,13 @@ async function loadOverview(){
 const setSnapshot=()=>JSON.stringify([setName.value,setEntries.value]);
 const savedSetSnapshot=ref(setSnapshot());
 const hasUnsavedSet=()=>draftDirty.value;
+defineExpose({confirmReplaceSet});
 function confirmReplaceSet(){
  return !hasUnsavedSet()||window.confirm('Discard unsaved setlist changes? Choose Cancel to keep editing.');
 }
 function resetSet(){
  editorOpen.value=false;
- setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];pickerQuery.value='';quickPieceTitle.value='';quickPieceRhythm.value=null;draggedEntry.value=null;insertAfterId.value='';cancelCue();pickerOpen.value=true;editingRich.value=false;setConflict.value=false;
+ setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];pickerQuery.value='';quickPieceTitle.value='';quickPieceRhythm.value=null;draggedEntry.value=null;insertAfterId.value='';clearCue();pickerOpen.value=true;editingRich.value=false;setConflict.value=false;
  savedSetSnapshot.value=setSnapshot();
 }
 function newSet(){if(!openingSong.value&&confirmReplaceSet()){resetSet();editorOpen.value=true;}}
@@ -318,7 +331,7 @@ function editSet(set:BandSetlist){
  setName.value=set.name;setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;setConflict.value=false;
  quickPieceTitle.value='';quickPieceRhythm.value=null;
  setEntries.value=set.entries?JSON.parse(JSON.stringify(set.entries)) as ProgrammeEntry[]:set.songIds.map(id=>newEntry(id));
- insertAfterId.value='';cancelCue();pickerOpen.value=false;
+ insertAfterId.value='';clearCue();pickerOpen.value=false;
  savedSetSnapshot.value=setSnapshot();
 }
 function moveSong(index:number,delta:number){
@@ -357,7 +370,7 @@ function numericField(entry:ProgrammeEntry,key:'bpm'|'countInMeasures'|'upbeatBe
  entry[key]=input.value===''?null:input.valueAsNumber;
 }
 function addUnscoredPiece(cortina=false){
- if(!supportsProgrammes.value||!canPublish.value||busy.value||pending.value||setEntries.value.length>=100)return;
+ if(!supportsProgrammes.value||!canPublish.value||busy.value||pending.value||setEntries.value.length>=100||(!cortina&&!quickPieceTitle.value.trim()&&cueEdit.value))return;
  insertEntry({...newEntry(),title:quickPieceTitle.value.trim()||(cortina?'Cortina':''),rhythm:cortina?'cortina':quickPieceRhythm.value});
  quickPieceTitle.value='';quickPieceRhythm.value=null;
 }
@@ -559,7 +572,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
       <div class="programme-section-heading"><h5>Add without an arrangement</h5><LibraryStatus state="reference" label="Score optional"/></div>
       <div class="programme-quick-fields"><label>Song or cortina title<input v-model="quickPieceTitle" maxlength="250" placeholder="Name of the piece" @keydown.enter.prevent="addUnscoredPiece()"/></label><label>Music type<select v-model="quickPieceRhythm"><option :value="null">Not specified</option><option value="tango">Tango</option><option value="vals">Vals</option><option value="milonga">Milonga</option><option value="cortina">Cortina</option><option value="other">Other</option></select></label></div>
       <div class="band-actions programme-add-options">
-       <button type="button" class="primary" :disabled="busy||!!pending||setEntries.length>=100" @click="addUnscoredPiece()"><AppIcon name="plus"/> Add piece without arrangement</button>
+       <button type="button" class="primary" :disabled="busy||!!pending||setEntries.length>=100||!!cueEdit&&!quickPieceTitle.trim()" @click="addUnscoredPiece()"><AppIcon name="plus"/> Add piece without arrangement</button>
        <button type="button" class="secondary" :disabled="busy||!!pending||setEntries.length>=100" @click="addUnscoredPiece(true)"><AppIcon name="music"/> Add cortina</button>
        <button type="button" class="secondary" :disabled="busy||!!pending||setEntries.length>=100" @click="addBreak"><AppIcon name="pause"/> Add break</button>
        <button type="button" class="secondary" :disabled="busy||!!pending||setEntries.length>=100" @click="insertEntry({...newEntry(),title:'Announcement',kind:'announcement'})"><AppIcon name="info"/> Add announcement</button>

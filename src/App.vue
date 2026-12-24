@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {soundingMeasureHarmony,soundingLeadSource,soundingChordPreview,withArrangementTranspose} from './arrangementTranspose';
 import {selectLocalLibrarySongs,type LibrarySort} from './domain/librarySearch';
 import {fillBlankMeasureChords,fillChordsBeforeGenerate,chordSuggestionSummary} from './measureChordInference';
 import {convertFourFourToTwo,isEmptyForMeterChange,type FourToTwoMode} from './meterConversion';
@@ -167,6 +168,8 @@ import {previewLeadSheetImport,projectFromLeadSheet,arrangeImportedSections,type
 // Local-first autosave: each song has a stable ID independent of its (editable) title.
 const localSongId=ref('');
 const homeOpen=ref(true);
+const cloudPanel=ref<InstanceType<typeof CloudAccountPanel>|null>(null);
+function confirmProgrammeDeparture(){return cloudPanel.value?.confirmProgrammeDeparture()??true;}
 const homeSection=ref<'home'|'library'|'account'>('home');
 type LibraryScope='songs'|'bands'|'manage';
 type LibraryView=LibraryScope|'setlists'|'offline';
@@ -708,6 +711,18 @@ const transposeChordSubstitution=ref(false);
 const transposePreviewOpen=ref(false);
 const keyChangeAdaptProtected=ref(true);
 const transposePartSettings=ref<Record<string,{strategy:'auto'|'individual'|'whole'|'phrase'|'exact';octaves:-24|-12|0|12|24}>>({});
+function syncTransposeDraft(){
+ const shift=project.value.transposeSemitones??0;
+ const settings=project.value.adaptiveTranspose;
+ const applied=settings?.semitones===shift?settings:undefined;
+ transposePreviewSemitones.value=shift;
+ transposeAdapt.value=applied?.enabled??true;
+ transposeChordSubstitution.value=applied?.chordToneRhythm??false;
+ transposePartSettings.value=Object.fromEntries(Object.entries(applied?.parts??{}).map(([inst,part])=>[inst,{strategy:part.strategy,octaves:part.octaves??12}]));
+ transposePreviewOpen.value=false;
+}
+watch(()=>[project.value.transposeSemitones,project.value.adaptiveTranspose],syncTransposeDraft,{immediate:true,deep:true,flush:'sync'});
+
 const transposeStrategies=[{value:'auto',label:'Automatic'},{value:'whole',label:'Shift whole part'},{value:'phrase',label:'By phrase / section'},{value:'individual',label:'Individual notes'},{value:'exact',label:'Exact — no corrections'}];
 function transposePartStrategy(inst:string){return transposePartSettings.value[inst]?.strategy??(inst.startsWith('Voice')?'exact':'auto');}
 function setTransposePartStrategy(inst:string,value:string){transposePartSettings.value={...transposePartSettings.value,[inst]:{strategy:value as 'auto'|'individual'|'whole'|'phrase'|'exact',octaves:transposePartSettings.value[inst]?.octaves??12}};}
@@ -1368,16 +1383,6 @@ function applySectionKeyChange(){
     let changed=project.value;
     for(const section of targets)changed=changeSectionKey(changed,section,pending.to,mode,keyChangeAdaptProtected.value&&mode==='chords-and-melody');
     project.value=changed;
-    // Only use the global transpose engine when every section shares the original key.
-    // Otherwise it would transpose unrelated sections.
-    if(mode==='chords-and-melody'&&targets.length===sections.value.length){
-      const from=parsePitch(pending.from.replace(/m$/,'')+'4');
-      const to=parsePitch(pending.to.replace(/m$/,'')+'4');
-      if(from!==null&&to!==null){
-        const up=((to-from)%12+12)%12;
-        transposePreviewSemitones.value=up>6?up-12:up;
-      }
-    }
     pendingKeyChange.value=null;
     message.value=`${targets.length} section(s): ${pending.from} → ${pending.to}. ${mode==='signature'?'Key signature only; pitches and harmony unchanged.':mode==='chords'?'Chords transposed; melody and protected notes kept unchanged.':'Chords and lead melody transposed; protected instrument notes transposed as well.'} Chord qualities are preserved.`;
   }catch(error){
@@ -4087,11 +4092,20 @@ const articulationModes:Articulation[]=['auto','marcato_staccato','staccato','le
 function barArticulation(inst:Instrument):Articulation{return project.value.articulation?.overrides?.[`${inst}:${selectedBar.value}`]??'auto';}
 function setBarArticulation(inst:Instrument,e:Event){project.value.articulation??=defaultArticulation();const key=`${inst}:${selectedBar.value}`;const value=(e.target as HTMLSelectElement).value as Articulation;if(value==='auto')delete project.value.articulation.overrides[key];else project.value.articulation.overrides[key]=value;}
 function inferredArticulation(inst:Instrument):string{return measureArticulation(project.value,inst,selectedBar.value,plannedPhrasesByMeasure.value[selectedBar.value]??null)??'not applicable';}
-function setTranspose(e:Event){const n=Number((e.target as HTMLInputElement).value);if(Number.isInteger(n)&&n>=-24&&n<=24){project.value.transposeSemitones=n;project.value.adaptiveTranspose=undefined;}}
+function applyExactTranspose(n:number){
+ if(!Number.isInteger(n)||Math.abs(n)>24)return;
+ stopPlayback();
+ project.value=withArrangementTranspose(project.value,n);
+ syncTransposeDraft();
+ message.value='Transposition applied: '+transposeIntervalLabel(n)+'. Original notes are preserved.';
+}
+function setTranspose(e:Event){applyExactTranspose(Number((e.target as HTMLInputElement).value));}
 function applyAdaptiveTranspose(){
  if(!Number.isInteger(transposePreviewSemitones.value)||Math.abs(transposePreviewSemitones.value)>24)return;
- project.value.transposeSemitones=transposePreviewSemitones.value;
- project.value.adaptiveTranspose={enabled:transposeAdapt.value,chordToneRhythm:transposeChordSubstitution.value,semitones:transposePreviewSemitones.value,parts:Object.fromEntries(activeRoster.value.map(inst=>[inst,{strategy:transposePartStrategy(inst),octaves:transposePartSettings.value[inst]?.octaves??12}]))};
+ const shift=transposePreviewSemitones.value;
+ const settings={enabled:transposeAdapt.value,chordToneRhythm:transposeAdapt.value&&transposeChordSubstitution.value,parts:Object.fromEntries(activeRoster.value.map(inst=>[inst,{strategy:transposePartStrategy(inst),octaves:transposePartSettings.value[inst]?.octaves??12}]))};
+ stopPlayback();
+ project.value=withArrangementTranspose(project.value,shift,settings);
  transposePreviewOpen.value=false;
  message.value='Transposition applied. Adapted notes are derived from the original score; source notes are preserved.';
 }
@@ -4694,10 +4708,16 @@ const leadPrintableSource=computed(()=>{
  const source=leadLyricsSource.value.trim();
  const voice=leadLyricsExisting.value;
  if(/(?:^|\s)~(?:single|begin|middle|end):/.test(source)){
-  try{return serializeVisualAlignment(createLeadAlignment(project.value,source,alignmentVoice.value,leadLyricsVerse.value,leadLyricsUseMelody.value));}
+  try{return soundingLeadSource(project.value,serializeVisualAlignment(createLeadAlignment(project.value,source,alignmentVoice.value,leadLyricsVerse.value,leadLyricsUseMelody.value)));}
   catch{/* Fall back to the committed song when the source cannot be parsed. */}
- }else if(source)return source;
- return voice?leadLyricsFromSong(project.value,score.value,voice,leadLyricsVerse.value):'';
+ }else if(source){
+  let mappedStarts:number[]=[];
+  try{mappedStarts=createLeadAlignment(project.value,source,alignmentVoice.value,leadLyricsVerse.value,leadLyricsUseMelody.value).syllables.map(s=>s.start);}catch{/* Preserve the readable draft. */}
+  return soundingLeadSource(project.value,source,mappedStarts);
+ }
+ const p=project.value;
+ const sounding={...p,bars:p.bars.map((bar,i)=>({...bar,chord:soundingMeasureHarmony(p,i).chord}))};
+ return voice?leadLyricsFromSong(sounding,score.value,voice,leadLyricsVerse.value):'';
 });
 const leadPrintableText=computed(()=>readableLeadSheet(leadPrintableSource.value));
 function showLeadLyricsEditor(){
@@ -6092,15 +6112,12 @@ async function previewPart(kind:'lead'|'instrument',fromMeasure:number,toMeasure
     let count=0;
     if(kind==='lead'){
       for(let bar=from;bar<=to;bar++){
-        const changes=parseChordSequence(project.value.bars[bar].chord,beats);
-        for(let i=0;i<changes.length;i++){
-          const change=changes[i];
-          if(!change.chord.trim())continue;
-          const next=changes[i+1]?.beat??beats;
+        for(const change of soundingChordPreview(project.value,bar)){
+          const next=change.through;
           const onset=Math.max(bar*beats+change.beat,startBeat);
           if(bar*beats+next<=onset)continue;
           const durationBeats=Math.max(0.1,(bar*beats+next-onset)*0.88);
-          const pitches=chordTones(change.chord).map(pc=>60+pc);
+          const pitches=change.pitches;
           const cueBeat=onset-startBeat;
           transport.schedule(t=>{
             if(session===noteLoopSession)for(const pitch of pitches)triggerInstrument('Piano',pitch,durationBeats*60/effectivePlaybackBpm.value,t,.55);
@@ -8275,7 +8292,7 @@ async function choosePracticeInstrument(inst:Instrument){
  finally{homeBusy.value=false;}
 }
 async function switchActivity(activity:Activity,event?:MouseEvent){
- if(homeBusy.value||directPracticePick.value||!localSongId.value||(!homeOpen.value&&currentActivity.value===activity))return;
+ if(homeBusy.value||directPracticePick.value||!localSongId.value||(!homeOpen.value&&currentActivity.value===activity)||!confirmProgrammeDeparture())return;
  const trigger=event?.currentTarget instanceof HTMLElement?event.currentTarget:null;
  homeBusy.value=true;homeError.value='';
  try{
@@ -8440,7 +8457,7 @@ async function openOfflineSetlistSong(index:number,activity:'practice'|'perform'
  finally{setlistOpening.value=false;homeBusy.value=false;}
 }
 function startOfflineSetlist(set:OfflineSetlist,activity:'practice'|'perform'){
- if(homeBusy.value||!libraryReady.value)return;
+ if(homeBusy.value||!libraryReady.value||!confirmProgrammeDeparture())return;
  activeSetlist.value=set;setlistCopies.clear();setlistIndex.value=0;setlistInterlude.value=false;setlistActivity.value=activity;setlistPreferred.value=undefined;
  void openOfflineSetlistSong(0,activity);
 }
@@ -8504,9 +8521,9 @@ async function openVerifiedCloudCopy(bytes:Blob){
  catch(error){homeError.value='Could not open cloud copy: '+String(error);throw error;}
  finally{homeBusy.value=false;}
 }
-function startHomeSong(method:'blank'|'score'){homePracticePick.value=false;newSongStart.value=method;newSongOpen.value=true;}
+function startHomeSong(method:'blank'|'score'){if(!confirmProgrammeDeparture())return;homePracticePick.value=false;newSongStart.value=method;newSongOpen.value=true;}
 async function homeChooseSong(id:string,activity:Activity){
- if(homeBusy.value)return;homeBusy.value=true;homeError.value='';
+ if(homeBusy.value||!confirmProgrammeDeparture())return;homeBusy.value=true;homeError.value='';
  try{
   rememberActivity();const previous=localSongId.value;
   await openSongById(id);
@@ -8888,7 +8905,7 @@ async function homePractise(inst:Instrument){
    </div>
    <div v-else-if="homeSection==='home'"><div v-for="song in visibleLocalSongs" :key="song.id" class="home-song-row"><div><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></div></section>
    <p v-if="homeSection==='library'&&(libraryTab==='bands'||libraryTab==='manage'||libraryTab==='setlists')&&!cloudAccount.configured" class="editor">Band music and shared setlists are not available in this build. You can still use music and saved setlists on this device.</p>
-   <CloudAccountPanel v-show="homeSection==='account'||(homeSection==='library'&&libraryTab!=='offline')" :view="libraryCloudView" :personal-query="librarySearch" :band-query="bandSearch" @update:band-query="bandSearch=$event" @update:personal-query="librarySearch=$event" :current-project="localSongId ? project : undefined" :open-copy="openVerifiedCloudCopy" :publish-source-id="publishSourceId" @publish-song="publishCloudSong" @publish-source-consumed="publishSourceId=''" @offline-saved="offlineLibraryRevision++" @open-band-view="openLibrary($event)"/>
+   <CloudAccountPanel ref="cloudPanel" v-show="homeSection==='account'||(homeSection==='library'&&libraryTab!=='offline')" :view="libraryCloudView" :personal-query="librarySearch" :band-query="bandSearch" @update:band-query="bandSearch=$event" @update:personal-query="librarySearch=$event" :current-project="localSongId ? project : undefined" :open-copy="openVerifiedCloudCopy" :publish-source-id="publishSourceId" @publish-song="publishCloudSong" @publish-source-consumed="publishSourceId=''" @offline-saved="offlineLibraryRevision++" @open-band-view="openLibrary($event)"/>
    <OfflineSetlistPanel v-show="homeSection==='library'&&libraryTab==='offline'" :disabled="homeBusy||!libraryReady" :revision="offlineLibraryRevision" @open="startOfflineSetlist"/>
    <section v-if="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" class="editor library-examples"><h2>Explore example songs</h2><p>Open an independent editable copy. The built-in original stays unchanged.</p><div v-for="song in homeExamples" :key="song.id" class="home-song-row"><div><strong>{{song.title}}</strong><small>{{song.description}}</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></section>
    <details v-if="homeSection==='home'" class="editor"><summary>Getting started</summary><p>Start with an example to listen to a complete arrangement. Arrange lets you edit melody, harmony, orchestration and individual notes. Practice opens instrument learning, and Perform opens the stage display. Your songs are saved in this browser; export a portable backup to move them to another device.</p></details>
@@ -9378,7 +9395,8 @@ async function homePractise(inst:Instrument){
 <div v-show="structureSubtab==='transpose'" role="tabpanel" aria-label="Transpose and adapt" class="editor">
  <h3>Transpose &amp; Adapt</h3>
  <p class="muted">Preview an arrangement-wide interval and identify notes that would fall outside instrument ranges. Exact transposition remains available in Song settings.</p>
- <label>Transpose by<select v-model.number="transposePreviewSemitones"><option v-for="interval in transposeIntervals" :key="interval" :value="interval">{{transposeIntervalLabel(interval)}}</option></select></label>
+ <p role="status"><strong>Applied: {{transposeIntervalLabel(project.transposeSemitones??0)}}</strong><span v-if="transposePreviewSemitones!==(project.transposeSemitones??0)"> · Proposed: {{transposeIntervalLabel(transposePreviewSemitones)}} (not applied)</span></p>
+ <label>Transpose by (from original key)<select v-model.number="transposePreviewSemitones"><option v-for="interval in transposeIntervals" :key="interval" :value="interval">{{transposeIntervalLabel(interval)}}</option></select></label>
  <label><input type="checkbox" v-model="transposeAdapt"/> Suggest nearest playable octaves</label>
  <label><input type="checkbox" v-model="transposeChordSubstitution" :disabled="!transposeAdapt"/> Consider chord tones for rhythm/accompaniment (manual review)</label>
  <h4>Register strategy per instrument</h4>
@@ -9387,7 +9405,8 @@ async function homePractise(inst:Instrument){
   <label>{{rosterDisplayName(inst)}} <select :value="transposePartStrategy(inst)" @change="setTransposePartStrategy(inst,($event.target as HTMLSelectElement).value)"><option v-for="option in transposeStrategies" :key="option.value" :value="option.value">{{option.label}}</option></select></label>
   <label v-if="transposePartStrategy(inst)==='whole'">Octaves <select :value="transposePartSettings[inst]?.octaves??12" @change="setTransposePartOctaves(inst,Number(($event.target as HTMLSelectElement).value))"><option v-for="shift in [-24,-12,0,12,24]" :key="shift" :value="shift">{{shift===0?'No shift':(shift>0?'+':'')+shift+' semitones'}}</option></select></label>
  </div>
- <button type="button" class="primary" :disabled="!Number.isInteger(transposePreviewSemitones)||Math.abs(transposePreviewSemitones)>24" @click="transposePreviewOpen=true">Analyze &amp; preview</button>
+ <div class="row"><button type="button" class="primary" @click="applyExactTranspose(transposePreviewSemitones)">Apply exact transposition</button>
+ <button type="button" class="secondary" :disabled="!Number.isInteger(transposePreviewSemitones)||Math.abs(transposePreviewSemitones)>24" @click="transposePreviewOpen=true">Analyze &amp; preview adaptations</button></div>
  <div v-if="transposePreviewOpen" role="region" aria-label="Transposition analysis">
   <p class="hint">Preview only — no changes have been applied. Corrections preserve the transposed pitch class when a playable octave exists.</p>
   <p><strong>{{transposeCorrections.length}}</strong> out-of-range notes · <strong>{{transposeCorrections.filter(c=>c.strategy==='unresolved').length}}</strong> unresolved</p>
@@ -9396,7 +9415,7 @@ async function homePractise(inst:Instrument){
    <span>{{transposePlan.decisions.find(d=>d.instrument===inst)?.strategy}} · {{transposePlan.decisions.find(d=>d.instrument===inst)?.outOfRange}} initially out of range · {{transposePlan.decisions.find(d=>d.instrument===inst)?.unresolved}} unresolved</span>
   </div>
   <p v-if="transposeCorrections.some(c=>c.strategy==='unresolved')" role="alert">Some notes cannot be corrected within their configured range. Review those instrument parts after applying.</p>
-  <button type="button" class="primary" @click="applyAdaptiveTranspose">Apply transposition</button><p class="hint">Original notes remain unchanged; adaptations are recalculated from the original pitches.</p>
+  <button type="button" class="primary" @click="applyAdaptiveTranspose">Apply transposition with selected adaptations</button><p class="hint">Original notes remain unchanged; adaptations are recalculated from the original pitches.</p>
  </div>
 </div>
 <div class="overview-actions"><button type="button" class="primary" @click="active='lead'">Continue to Lead Sheet →</button></div></section>
@@ -9426,10 +9445,11 @@ async function homePractise(inst:Instrument){
 <section v-if="leadDisplayMode==='sheet'" class="lead-printable" aria-label="Printable lead sheet">
   <div class="lead-print-actions"><label>Verse <select v-model.number="leadLyricsVerse"><option :value="1">1</option><option :value="2">2</option></select></label><button type="button" class="secondary" @click="exportReadableLeadSheet">Export text</button><button type="button" class="primary" @click="printReadableLeadSheet">Print / Save as PDF</button></div>
   <h2>{{project.title}}</h2>
-  <p class="lead-print-meta">{{project.beats}}/4 · {{project.bpm}} BPM · {{project.bars.length-(pickupBeats?1:0)}} measures<span v-if="pickupBeats"> · {{pickupBeats}}-beat pickup</span></p>
+  <p class="lead-print-meta"><span v-if="project.transposeSemitones">Sounding key: {{soundingMeasureHarmony(project,0).key}} · {{project.transposeSemitones>0?'+':''}}{{project.transposeSemitones}} semitones · </span>{{project.beats}}/4 · {{project.bpm}} BPM · {{project.bars.length-(pickupBeats?1:0)}} measures<span v-if="pickupBeats"> · {{pickupBeats}}-beat pickup</span></p>
   <pre v-if="leadPrintableText.trim()" class="lead-sheet-typography">{{leadPrintableText}}</pre>
-  <div v-else class="lead-instrumental-fallback"><p>No lyrics for this verse. Chord progression:</p><div v-for="span in leadEditorSpans" :key="span.start"><strong>{{span.label}}</strong><div class="lead-instrumental-chords"><button v-for="offset in span.measures" :key="offset" type="button" @click="leadDisplayMode='edit';selectLeadMeasure(span.start+offset-1)"><small>{{measureLabel(span.start+offset-1)}}</small><strong>{{project.bars[span.start+offset-1].chord||'—'}}</strong></button></div></div></div>
+  <div v-else class="lead-instrumental-fallback"><p>No lyrics for this verse. Chord progression:</p><div v-for="span in leadEditorSpans" :key="span.start"><strong>{{span.label}}</strong><div class="lead-instrumental-chords"><button v-for="offset in span.measures" :key="offset" type="button" @click="leadDisplayMode='edit';selectLeadMeasure(span.start+offset-1)"><small>{{measureLabel(span.start+offset-1)}}</small><strong>{{soundingMeasureHarmony(project,span.start+offset-1).chord||'—'}}</strong></button></div></div></div>
 </section>
+<p v-if="leadDisplayMode!=='sheet'&&project.transposeSemitones" class="hint">Editing original written harmony · sounding key {{soundingMeasureHarmony(project,0).key}} ({{project.transposeSemitones}} semitones).</p>
 <div v-if="leadDisplayMode==='edit'&&copySectionMode" class="lead-copy-banner" role="status"><span><strong>Copy section {{sectionLetter(copySourceIndex)}}</strong> · click the destination section header to paste. Melody, keys and instrument settings will not change.</span><button type="button" class="secondary" @click="cancelSectionCopy">Cancel</button></div>
 <section v-if="leadDisplayMode==='alignment'" class="lead-alignment-workspace">
  <div class="lead-lyrics-toolbar"><button type="button" :class="leadAlignmentMode==='visual'?'primary':'secondary'" @click="changeLeadAlignmentMode('visual')">Visual</button><button type="button" :class="leadAlignmentMode==='advanced'?'primary':'secondary'" @click="changeLeadAlignmentMode('advanced')">Advanced</button><label>Verse <select v-model.number="leadLyricsVerse"><option :value="1">1</option><option :value="2">2</option></select></label><label v-if="leadAlignmentMode==='visual'"><input type="checkbox" v-model="leadLyricsUseMelody" @change="preserveVisualAlignment();loadVisualAlignment()"/> Use existing Voice melody</label></div>

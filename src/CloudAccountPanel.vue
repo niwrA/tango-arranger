@@ -13,6 +13,9 @@ import {cloudAccount as account} from './cloudAccount';
 const props=defineProps<{currentProject?:Project;view:'account'|'songs'|'bands'|'manage'|'setlists';personalQuery:string;bandQuery:string;openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string}>();
 const emit=defineEmits<{offlineSaved:[];publishSong:[id:string];publishSourceConsumed:[];openBandView:[view:'bands'|'manage'|'setlists'];'update:bandQuery':[query:string];'update:personalQuery':[query:string]}>();
 const {configured,busy,pending,expiresAt,message,browserSession,restoreUnavailable,library,pendingCopyTitle,sessionGeneration,canInviteUser,codePending,confirmationPending}=account;
+const bandPanel=ref<InstanceType<typeof CloudBandPanel>|null>(null);
+function confirmProgrammeDeparture(){return bandPanel.value?.confirmReplaceSet()??true;}
+defineExpose({confirmProgrammeDeparture});
 const canonicalSource=shallowRef<CanonicalPublishSelection|null>(null);
 const visibleCloudSongs=computed(()=>(library.value??[]).filter(song=>matchesLibraryQuery(song.title,props.personalQuery)));
 watch(sessionGeneration,()=>{canonicalSource.value=null;},{flush:'sync'});
@@ -98,7 +101,7 @@ async function requestLink(){
     <p v-else-if="!visibleCloudSongs.length">No matching private copies.</p><ul v-else class="cloud-song-list"><li v-for="song in visibleCloudSongs" :key="song.id"><span class="cloud-song-identity"><strong>{{song.title}} · revision {{song.revision}}</strong><small><LibraryStatus state="cloud" label="Private cloud copy"/></small></span><button type="button" class="primary" :disabled="busy" :aria-label="'Open cloud copy of '+song.title" @click="openSong(song)">Open local copy</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Publish '+song.title+' to band'" @click="emit('publishSong',song.id)">Publish to band</button><button type="button" class="secondary" :disabled="busy" :aria-label="'Download cloud copy of '+song.title" @click="downloadCopy(song)">Download project</button></li></ul>
    </template>
    </div>
-   <CloudBandPanel v-show="view==='bands'||view==='manage'||view==='setlists'" :key="sessionGeneration" :visible="view==='bands'||view==='manage'||view==='setlists'" :view="view==='setlists'?'setlists':view==='manage'?'manage':'bands'" :repertoire-query="bandQuery" @update:repertoire-query="emit('update:bandQuery',$event)" :open-copy="openCopy" :publish-source-id="publishSourceId" :canonical-source="canonicalSource" @canonical-source-consumed="canonicalSource=null" @publish-source-consumed="emit('publishSourceConsumed')" @offline-saved="emit('offlineSaved')" @open-band-view="emit('openBandView',$event)"/>
+   <CloudBandPanel ref="bandPanel" v-show="view==='bands'||view==='manage'||view==='setlists'" :key="sessionGeneration" :visible="view==='bands'||view==='manage'||view==='setlists'" :view="view==='setlists'?'setlists':view==='manage'?'manage':'bands'" :repertoire-query="bandQuery" @update:repertoire-query="emit('update:bandQuery',$event)" :open-copy="openCopy" :publish-source-id="publishSourceId" :canonical-source="canonicalSource" @canonical-source-consumed="canonicalSource=null" @publish-source-consumed="emit('publishSourceConsumed')" @offline-saved="emit('offlineSaved')" @open-band-view="emit('openBandView',$event)"/>
   </template>
   <form v-else-if="codePending" class="cloud-account-actions" @submit.prevent="confirmCode">
    <p>In the installed app? Enter the 8-digit code from your email instead of opening the link.</p>

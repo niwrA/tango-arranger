@@ -209,7 +209,7 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  assert.equal(new URL(page.url()).hash,'');
  assert.deepEqual(calls,[],'Navigation must not redeem the link');
  await panel.getByRole('button',{name:'Confirm sign-in'}).click();
- await panel.getByText('Signed in on this app or tab. Local songs are unchanged.',{exact:true}).waitFor().catch(async error=>{
+ await panel.getByText('Signed in on this app or tab. Reloading or closing it clears the session.',{exact:true}).waitFor().catch(async error=>{
   throw new Error('Cloud confirmation failed; observed requests: '+JSON.stringify(calls)+'; status: '+(await panel.getByRole('status').allTextContents()).join(' | '),{cause:error});
  });
  assert.deepEqual(calls,['/api/v1/auth/redeem']);
@@ -415,6 +415,18 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  await workspace.getByRole('button',{name:'New setlist',exact:true}).click();
  await workspace.getByLabel('Setlist name').fill('Mixed programme');
  await addArrangement.click();
+ const provisionalInsertion=workspace.getByLabel('Add entries at');
+ await provisionalInsertion.selectOption({label:'After 1. '+title});
+ const anchorBefore=await provisionalInsertion.inputValue();
+ const writesBeforeProvisional=bandCalls.length;
+ await scoreless.getByRole('button',{name:'Add piece without arrangement'}).click();
+ const provisional=workspace.locator('.programme-entry').nth(1);
+ await provisional.getByLabel('Title',{exact:true}).fill('Cancelled scoreless piece');
+ await provisional.getByRole('button',{name:'Cancel cue'}).click();
+ assert.equal(await workspace.locator('.programme-entry').count(),1,'Cancel removes the provisional occurrence');
+ assert.equal(await provisionalInsertion.inputValue(),anchorBefore,'Cancel restores the previous insertion anchor');
+ assert.equal(bandCalls.length,writesBeforeProvisional);
+ await provisionalInsertion.selectOption('');
  await scoreless.getByLabel('Song or cortina title').fill('Reference vals');
  await scoreless.getByRole('combobox').selectOption('vals');
  await scoreless.getByRole('button',{name:'Add piece without arrangement'}).click();
@@ -524,6 +536,21 @@ test('Local song → cloud copy → pinned band programme, as publisher and memb
  assert.equal(snapshotRequests.length,snapshotsBeforeCancel,'Cancelled legacy open does not fetch the arrangement');
  await workspace.locator('.draft-state').getByText('Unsaved changes',{exact:true}).waitFor();
  await chooseDiscard(()=>workspace.getByRole('button',{name:'Close editor',exact:true}).click());
+ // A local programme launch must not silently unmount a dirty cloud programme.
+ await enterOffline();
+ const soloCue={id:randomUUID(),title:'Scoreless stop',kind:'announcement',publicationId:null,references:[],notes:'Welcome',rhythm:null,bpm:null,countInBy:null,countInMeasures:null,upbeatBeats:null,breakMinutes:null};
+ const scorelessArchive=new JSZip();
+ scorelessArchive.file('setlist.json',JSON.stringify({version:2,bandId:band.id,setlistId:randomUUID(),name:'Scoreless offline',revision:1,songs:[],entries:[soloCue]}));
+ await offline.locator('input[type=file]').setInputFiles({name:'scoreless.tango-setlist.zip',mimeType:'application/zip',buffer:await scorelessArchive.generateAsync({type:'nodebuffer'})});
+ await offline.getByText('Scoreless offline',{exact:true}).waitFor();
+ for(const name of ['Rehearsal','Scoreless offline']){
+  await chooseDiscard(()=>offline.locator('.home-song-row').filter({hasText:name}).getByRole('button',{name:'Perform setlist'}).click());
+  await offline.getByText(name,{exact:true}).waitFor();
+  await enterSetlists();
+  assert.equal(await setName.inputValue(),'Mixed programme');
+  await enterOffline();
+ }
+ await enterSetlists();
  assert.equal(bandCalls.length,callsBeforeCancel,'Cancellation makes no server requests');
  assert.equal(await setName.inputValue(),'Mixed programme');
  await piece.getByText(/0\.5 upbeat beats/).waitFor();
