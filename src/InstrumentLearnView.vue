@@ -1338,7 +1338,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     </div>
     <button v-if="tutorAvailable&&!feedbackOpen" type="button" class="secondary learn-tutor-toggle" :class="{'primary':tutorEnabled}"
       :aria-pressed="tutorEnabled" :disabled="busy||demoPlaying||takeBeat!==null||midiTimed"
-      aria-label="Play on screen" title="Play on screen" @click="toggleTutor"><AppIcon name="fingerboard"/><span>Play on screen</span></button>
+      aria-label="Play on screen" title="Play on screen" @click="toggleTutor"><AppIcon name="fingerboard"/></button>
     <div class="learn-transport-controls" role="group" aria-label="Exercise playback and recording">
       <button type="button" class="secondary" :disabled="!targets.length||takeBeat!==null||takePreparing||midiTimed||busy||auditionPlaying" :aria-pressed="demoPlaying&&!auditionPlaying" :aria-label="demoPlaying&&!auditionPlaying?'Stop preview':'Listen to notes'" :title="demoPlaying&&!auditionPlaying?'Stop preview':'Listen to notes'" @click="listenToNotes"><AppIcon :name="demoPlaying&&!auditionPlaying?'square':'play'"/></button>
       <button v-if="takeExport?.detected.length" type="button" class="secondary learn-audition-toggle" :class="{'primary':auditionPlaying}"
@@ -1348,7 +1348,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
       <button v-if="microphoneSupported" type="button" class="secondary learn-record-toggle" :class="{'is-recording':takeBeat!==null||takePreparing}" :disabled="navigationPending||!targets.length||demoPlaying||midiTimed||busy&&!takePreparing" :aria-pressed="takeBeat!==null||takePreparing" :aria-label="takeBeat===null&&!takePreparing?'Record for feedback':'Cancel recording'" :title="takeBeat===null&&!takePreparing?'Record for feedback':'Cancel recording'" @click="startTake"><AppIcon :name="takeBeat===null&&!takePreparing?'record':'square'"/></button>
       <button v-if="microphoneSupported" type="button" class="secondary learn-headphone-toggle" :class="{'primary':takeHeadphones}" :aria-pressed="takeHeadphones"
        :disabled="takeBeat!==null||takePreparing||busy" aria-label="Headphones" :title="takeHeadphones?'Turn off headphone output':'Enable audio cues with headphones'"
-       @click="takeHeadphones=!takeHeadphones"><AppIcon name="headphones"/><span>Headphones</span></button>
+       @click="takeHeadphones=!takeHeadphones"><AppIcon name="headphones"/></button>
      </div>
      <div class="learn-range-settings" role="group" aria-label="Practice section and settings">
       <SectionRangePicker v-if="!feedbackOpen" :measures="measures" :from="from" compact toolbar label="Select practice section"
@@ -1428,8 +1428,8 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
   <p v-else-if="family==='Guitar'" class="learn-mic-instructions">Microphone checks one note at a time, not a chord or string position. For chords and strum timing, use a compatible MIDI controller.</p>
   <p v-else-if="microphoneSupported" class="learn-mic-instructions">Play one note at a time for feedback. Chords and double stops use the {{chordTarget}} note{{grandStaff&&staff!=='all'?' on the '+staff+' staff':''}}. The score shows the full part.</p>
   <Teleport to="#practice-learn-tuner">
-  <div v-if="midiSupported&&!tutorEnabled&&!feedbackOpen" class="editor" :class="{'learn-piano-midi-controls':family==='Piano'}" aria-label="MIDI practice">
-    <button type="button" class="secondary" :aria-pressed="midiPractice" :disabled="busy||takeBeat!==null||demoPlaying" @click="toggleMidiPractice">{{midiRequestPending?'Cancel MIDI start':midiPractice?'Stop MIDI practice':'Practise with MIDI'}}</button>
+  <div v-if="midiSupported&&!tutorEnabled&&!feedbackOpen" class="editor" :class="{'learn-piano-midi-controls':family==='Piano','learn-midi-idle':!midiPractice&&!midiRequestPending&&midiStatus==='Not enabled','learn-midi-active':midiPractice||midiRequestPending||midiStatus!=='Not enabled'}" aria-label="MIDI practice">
+    <button type="button" class="secondary learn-midi-toggle" :aria-pressed="midiPractice" :disabled="busy||takeBeat!==null||demoPlaying" :aria-label="midiRequestPending?'Cancel MIDI start':midiPractice?'Stop MIDI practice':'Practise with MIDI'" :title="midiRequestPending?'Cancel MIDI start':midiPractice?'Stop MIDI practice':'Practise with MIDI'" @click="toggleMidiPractice"><AppIcon :name="midiRequestPending||midiPractice?'square':'device'"/></button>
     <template v-if="midiPractice">
       <p role="status">{{midiInputId?'Play the complete expected attack.':midiStatus}}</p>
       <p v-if="family!=='Piano'||!showDiagram">Expected: {{midiExpected.map(pitchLabel).join(' · ')||'Exercise complete'}}</p>
@@ -1440,7 +1440,7 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
     </template>
     <p v-else class="hint">{{midiStatus}}</p>
   </div>
-  <div v-show="!tutorEnabled&&!feedbackOpen" class="learn-tuner" :class="{'is-auto-tuner':autoTuner,'is-live-practice':listening&&!demoPlaying}" role="region" :aria-label="autoTuner?'Automatic chromatic tuner':'Target-aware pitch tuner'">
+  <div v-show="!tutorEnabled&&!feedbackOpen" class="learn-tuner" :class="{'is-auto-tuner':autoTuner,'is-live-practice':listening&&!demoPlaying,'learn-tuner-idle':!listening&&!busy&&!autoTuner&&micStatus==='Microphone off'}" role="region" :aria-label="autoTuner?'Automatic chromatic tuner':'Target-aware pitch tuner'">
    <div class="learn-tuner-title"><div class="learn-navigation learn-practice-controls" role="group" aria-label="Note practice controls">
      <button v-if="microphoneSupported" type="button" class="learn-mic-toggle" :class="{'is-listening':listening}" :aria-label="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :title="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :aria-pressed="listening" :disabled="busy||takeBeat!==null" @click="startMicrophone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
      <button type="button" class="secondary" :disabled="cursor===0||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(-1)" aria-label="Previous note" title="Previous note"><AppIcon name="arrow-left"/></button>
@@ -2209,4 +2209,14 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
 }
 .learn-expressive-toggle{justify-self:start;margin:.15rem 0}
 .learn-expressive-toggle[aria-pressed=true]{background:#eed49e;color:#17272d;border-color:#ffebb9;font-weight:750}
+</style>
+
+<style scoped>
+/* Idle diagnostics must not take a row away from the written score.
+   Active, pending and error states remain visible; only the idle status is visually compacted. */
+.learn-midi-idle{padding:0;border:0;background:transparent;box-shadow:none}
+.learn-midi-idle .hint,.learn-tuner-idle .learn-mic-row{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0}
+.learn-tuner-idle{padding:0;border:0;background:transparent;box-shadow:none;min-height:0}
+.learn-tuner-idle .learn-tuner-title{margin:0;gap:4px;justify-content:flex-start}
+.learn-midi-toggle,.learn-tutor-toggle,.learn-headphone-toggle,.learn-tuner-title button{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 </style>

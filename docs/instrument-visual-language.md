@@ -11,5 +11,8 @@ Scoped lacquer and neutral black/white palette for home/library chrome, a unifor
 - Programme: expand editable cue at the selected occurrence, preserve draft on reorder/theme, explicit apply/cancel and separate programme save. Score optional for songs, announcements, breaks and cortinas. Keep keyboard reorder.
 - Arrange, Practice, Perform: score first, contextual edit tools and compact icon controls; notation/roles/status/readability invariant; stage maximizes space and does not expose theme selection.
 
+## Score-first interaction increment
+Arrange keeps its map for orchestration, but choosing Score puts reading first: representation, selected range and review remain on one compact toolbar; edit actions are disclosed on demand and a pending edit cannot be hidden. Practice compacts inactive microphone and MIDI information while retaining accessible controls and showing active, pending and error feedback. Perform offers a direct per-part written-score action beside existing focus; Score, Diagram and Both use the same live measure and remember the explicit focus choice during the session. Ensemble cues retain their existing purpose and role colors. Additional appearance themes remain a later increment.
+
 ## Verification
 Run `node --test tests/instrument-theme.cjs` plus repo CI and viewport/browser checks. Test physical mobile/tablet touch, keyboard focus, light/dark contrast, cloud and offline workflows and stage independently. The initial CSS is a scoped first increment, not a fully implemented four-theme system.
