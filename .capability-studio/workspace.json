@@ -3217,6 +3217,109 @@
       },
       "synonyms": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.AdaptiveTranspositionRequest",
+      "name": "Arrangement transposition request",
+      "description": "Absolute key interval relative to the source arrangement, with optional explicitly selected register strategy.",
+      "synonyms": [],
+      "status": "draft",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "arrangementId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "semitones": {
+            "type": "integer",
+            "minimum": -24,
+            "maximum": 24
+          },
+          "mode": {
+            "enum": [
+              "automatic",
+              "exact",
+              "advanced"
+            ]
+          },
+          "partStrategies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string"
+                },
+                "strategy": {
+                  "enum": [
+                    "automatic",
+                    "exact",
+                    "whole",
+                    "phrase",
+                    "individual"
+                  ]
+                }
+              },
+              "required": [
+                "part",
+                "strategy"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "arrangementId",
+          "semitones"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "tango.AdaptiveTranspositionOutcome",
+      "name": "Arrangement transposition outcome",
+      "description": "Derived result and review summary; not a replacement of source musical material.",
+      "synonyms": [],
+      "status": "draft",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "resolved",
+              "needs-review",
+              "exact"
+            ]
+          },
+          "semitones": {
+            "type": "integer"
+          },
+          "adjustedNoteCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unresolvedConstraintCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sourcePreserved": {
+            "type": "boolean"
+          },
+          "reviewRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "semitones",
+          "adjustedNoteCount",
+          "unresolvedConstraintCount",
+          "sourcePreserved",
+          "reviewRequired"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "capabilities": [
@@ -7065,6 +7168,37 @@
       "effects": "none",
       "children": [],
       "status": "draft"
+    },
+    {
+      "id": "tango.derivePlayableTransposition",
+      "name": "Derive a musically appropriate playable transposition",
+      "description": "Apply a requested arrangement key change with automatic ensemble-aware register correction unless exact or advanced mode is explicitly selected; preserve original musical material.",
+      "input": [
+        {
+          "name": "request",
+          "type": "tango.AdaptiveTranspositionRequest"
+        }
+      ],
+      "output": [
+        {
+          "name": "result",
+          "type": "tango.AdaptiveTranspositionOutcome"
+        }
+      ],
+      "criteria": [
+        "Automatic is the default for a fresh key change; the vocal line keeps the exact requested interval unless the user explicitly selects another vocal strategy.",
+        "Maintain the requested key and pitch classes; never silently change harmony, timing, rests, source notes or protected musical material.",
+        "Compare coherent whole-part, phrase and local octave candidates jointly across the ensemble; minimize unnecessary shifts, melodic contour disruption, voice crossing and bass-function loss, while respecting instrument constraints.",
+        "Evaluate playable pitch, bandoneon hand/button/common bellows direction and piano hand/voicing constraints; never claim an unresolved candidate is playable.",
+        "Exact performs the requested interval without any register correction; Advanced permits explicit instrument choices. Material substitutions require separate user review.",
+        "Show distinct counts of initial out-of-range events, altered events and unresolved constraints; flag only unresolved constraints as hard warnings, with musical tradeoffs separate.",
+        "Derived pitches are shared consistently by notation, playback, review and export exactly once; undo, reset, reopen and repeat transposition preserve original source."
+      ],
+      "scenarios": [],
+      "status": "draft",
+      "category": "Arrangement / Editing",
+      "effects": "none",
+      "children": []
     }
   ],
   "journeys": [
@@ -12728,7 +12862,8 @@
       "contextId": "tango.arrangementEditing",
       "capabilityIds": [
         "tango.checkArrangementReshape",
-        "tango.projectSoundingHarmony"
+        "tango.projectSoundingHarmony",
+        "tango.derivePlayableTransposition"
       ]
     },
     {

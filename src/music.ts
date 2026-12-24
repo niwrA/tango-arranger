@@ -320,7 +320,15 @@ export type PartEditions=Partial<Record<Instrument,Partial<Record<Difficulty,Par
 export type Project = CustomBandoneonContext & { version:1; recordingStudio?:RecordingStudioData; dismissedArrangementFindings?:string[]; nextMusicalEditId?:number; tempoExpressions?:TempoExpressions; leadLyrics?:Record<string,{source:string;useExistingMelody:boolean}>; importMergeBackup?:MergeBackup; importReference?:{sourceName:string;sourceXml:string;plan:MergePlan;savedAt:string}; phrasePlan?:PhrasePlan; partEditions?:PartEditions; bandoneonGrandStaff?:Record<string,boolean>; bandoneonModels?:Record<string,BandoneonModelId>; instrumentNames?:Record<string,string>; lyricOverflow?:Record<string,[unknown,unknown,unknown][]>; lyricSequences?:Record<string,{text:string;syllabic?:string;melisma?:boolean}[]>; instruments?:Instrument[]; orchestralGroups?:Partial<Record<InstrumentGroup,Instrument[]>>; sectionKeys?:Record<string,KeySignature>; pianoSplitPitch?:number; pianoFigures?:Record<string,FigureKind>; pianoFigureVariation?:Record<string,number>; expressionRanges?:ExpressionRange[]; measureDynamics?:Record<string,MeasureDynamics>; melodyDucking?:MelodyDucking; transposeSemitones?:number; adaptiveTranspose?:AdaptiveTranspose; tuning?:{a4Hz:number;overrides?:Record<string,number>}; articulation?:{phraseBars:number; enabled:boolean; overrides:Record<string,Exclude<Articulation,'auto'>>}; title:string; bpm:number; beats:number; profile:string; sectionStyles?:Record<string,OrchestraStyleId>; styleStrength?:number; phraseStyles?:Record<string,OrchestraStyleId>; bars:Bar[]; roles:Record<string,Partial<Record<Instrument,Role>>>; protectedBars:Record<string,boolean>; measureRoles?:Record<string,Role>; measureViolinTechniques?:Record<string,ViolinTechnique>; measureBassTechniques?:Record<string,BassTechnique>; violinMarcatoBeats?:Record<string,Partial<Record<ViolinPart,number[]>>>; violinArpeggioDirections?:Record<string,Partial<Record<ViolinPart,ArpeggioDirection>>>; orchestration?:OrchestrationSettings; difficulty?:Difficulty; instrumentSettings?:Partial<Record<Instrument,InstrumentSettings>>; expression?:ExpressionSettings; importedScore?:Score; generatedScore?:Score; baseScore?:Score };
 export type RegisterStrategy='auto'|'individual'|'whole'|'phrase'|'exact';
 export type RegisterPartSetting={strategy:RegisterStrategy;octaves?:-24|-12|0|12|24};
-export type AdaptiveTranspose={enabled:boolean;chordToneRhythm:boolean;semitones:number;parts?:Record<string,RegisterPartSetting>};
+export const CURRENT_ADAPTIVE_TRANSPOSE_VERSION=2 as const;
+export type AdaptiveTranspose={enabled:boolean;chordToneRhythm:boolean;semitones:number;parts?:Record<string,RegisterPartSetting>;algorithmVersion?:1|2};
+/** Missing version means the original persisted recipe, never the latest optimizer. */
+export function adaptiveTransposeVersion(settings?:AdaptiveTranspose):1|2{
+ const version=settings?.algorithmVersion;
+ if(version===undefined)return 1;
+ if(version===1||version===2)return version;
+ throw Error('Unsupported adaptive transposition algorithm version: '+String(version));
+}
 export type TransposeCorrection={instrument:Instrument;measure:number;start:number;originalPitch:number;intendedPitch:number;suggestedPitch:number;strategy:'octave'|'chord-tone'|'unresolved'|'whole'|'phrase';};
 export type RegisterDecision={instrument:Instrument;strategy:RegisterStrategy;octaves:number;outOfRange:number;unresolved:number;};
 function nearestPlayablePitch(pitch:number,low:number,high:number,tones?:number[],playable?:(pitch:number)=>boolean):{pitch:number;strategy:'octave'|'chord-tone'|'unresolved'}{
@@ -339,11 +347,18 @@ function chordAtNote(p:Project,n:Note):string{
 }
 function noteFits(n:Note,offset:number,low:number,high:number,playable?:(pitch:number)=>boolean):boolean{
  const pitches=[n.pitch,n.slideTo,n.approachSlideFrom];
+ if(n.gesture)pitches.push(...n.gesture.points.map(pt=>pt.pitch),...(n.gesture.partner??[]).map(pt=>pt.pitch));
+ if(n.stringGlissando)pitches.push(n.pitch+n.stringGlissando.interval);
+ if(n.pianoGlissando)pitches.push(n.pitch+n.pianoGlissando.interval);
+ return pitches.every(v=>v===undefined||(v+offset>=low&&v+offset<=high&&(!playable||playable(v+offset))));
+}
+function legacyNoteFits(n:Note,offset:number,low:number,high:number,playable?:(pitch:number)=>boolean):boolean{
+ const pitches=[n.pitch,n.slideTo,n.approachSlideFrom];
  if(playable&&n.gesture)pitches.push(...n.gesture.points.map(pt=>pt.pitch),...(n.gesture.partner??[]).map(pt=>pt.pitch));
  return pitches.every(v=>v===undefined||(v+offset>=low&&v+offset<=high&&(!playable||playable(v+offset))));
 }
-function bestOctave(notes:Note[],semitones:number,low:number,high:number,playable?:(pitch:number)=>boolean):number|null{
- const options=[0,12,-12,24,-24].filter(o=>notes.every(n=>noteFits(n,semitones+o,low,high,playable)));
+function bestOctave(notes:Note[],semitones:number,low:number,high:number,playable?:(pitch:number)=>boolean,fits=noteFits):number|null{
+ const options=[0,12,-12,24,-24].filter(o=>notes.every(n=>fits(n,semitones+o,low,high,playable)));
  return options.length?options.sort((a,b)=>Math.abs(a)-Math.abs(b))[0]:null;
 }
 /** Register boundaries follow the score, not fixed-size measure buckets.
@@ -393,7 +408,7 @@ function registerBoundaryPitch(group:Note[],exit:boolean):number{
 }
 /** Range first; then avoid newly enlarged leaps and reversals of melodic direction.
  * Preserve register continuity before soft tessitura and displacement preferences. */
-export function optimizePhraseOctaves(groups:Note[][],semitones:number,low:number,high:number,tessitura?:readonly [number,number],ensembleCost?:(group:Note[],offset:number)=>number,playable?:(pitch:number)=>boolean):number[]{
+export function optimizePhraseOctaves(groups:Note[][],semitones:number,low:number,high:number,tessitura?:readonly [number,number],ensembleCost?:(group:Note[],offset:number)=>number,playable?:(pitch:number)=>boolean,fits=noteFits):number[]{
  const options=[0,12,-12,24,-24];
  type Cost=[number,number,number,number,number,number];
  type State={cost:Cost;previous:number};
@@ -404,7 +419,7 @@ export function optimizePhraseOctaves(groups:Note[][],semitones:number,low:numbe
  for(let i=0;i<groups.length;i++){
   const group=groups[i];
   const row=options.map((offset):State=>{
-   const violations=group.filter(n=>!noteFits(n,semitones+offset,low,high,playable)).length;
+   const violations=group.filter(n=>!fits(n,semitones+offset,low,high,playable)).length;
    const displacement=Math.abs(offset)/12*group.length;
    const comfort=tessitura?group.reduce((sum,n)=>{
     const pitch=n.pitch+semitones+offset;
@@ -442,7 +457,143 @@ export function ensembleRegisterCost(a:Note,aOffset:number,b:Note,bOffset:number
  if(original===0)return 0;
  return overlap*(original*adapted<0?2:adapted===0?1:0);
 }
-export function planRegisterTransposition(score:Score,p:Project,semitones:number,parts:Record<string,RegisterPartSetting>={},chordToneRhythm=false):{corrections:TransposeCorrection[];decisions:RegisterDecision[]}{
+/** Local register units preserve ties and identical attack/pitch identities.
+ * Same-onset grouping is also tried as a candidate to prefer coherent chords.
+ * The tie-only alternative permits a necessary octave inversion without
+ * rewriting any duration, pitch class or articulation. */
+function registerUnits(notes:Note[],joinOnset:boolean):Note[][]{
+ const sorted=[...notes].sort((a,b)=>a.start-b.start||a.pitch-b.pitch||(a.xmlStaff??1)-(b.xmlStaff??1)||(a.xmlVoice??'').localeCompare(b.xmlVoice??''));
+ const parent=sorted.map((_,i)=>i);
+ const root=(i:number):number=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+ const unite=(a:number,b:number)=>{const x=root(a),y=root(b);if(x!==y)parent[Math.max(x,y)]=Math.min(x,y);};
+ const tick=(n:number)=>Math.round(n*1e6);
+ const identity=(n:Note)=>[n.pitch,n.staffOverride??n.xmlStaff??1,n.xmlVoice??'',n.stringMidi??''].join(':');
+ const attacks=new Map<string,number>(),ends=new Map<string,number>(),voiceEnds=new Map<string,number[]>(),onsets=new Map<number,number>();
+ sorted.forEach((n,i)=>{
+  const t=tick(n.start),attack=t+':'+n.pitch,old=attacks.get(attack);
+  if(old!==undefined)unite(old,i);else attacks.set(attack,i);
+  if(joinOnset){const prior=onsets.get(t);if(prior!==undefined)unite(prior,i);else onsets.set(t,i);}
+  const voiceKey=(time:number)=>[time,n.pitch,n.xmlVoice??''].join(':');
+  const sameVoice=voiceEnds.get(voiceKey(t))??[];
+  const tie=ends.get(t+':'+identity(n))??(sameVoice.length===1?sameVoice[0]:undefined);
+  if(n.xmlTieContinuation&&tie!==undefined)unite(tie,i);
+  const end=tick(n.start+n.duration);
+  ends.set(end+':'+identity(n),i);
+  const key=voiceKey(end),prior=voiceEnds.get(key)??[];
+  prior.push(i);voiceEnds.set(key,prior);
+ });
+ const units=new Map<number,Note[]>();
+ sorted.forEach((n,i)=>{const key=root(i),group=units.get(key)??[];group.push(n);units.set(key,group);});
+ return [...units.values()];
+}
+type RegisterCost={violations:number;penalty:number};
+const registerLess=(a:RegisterCost,b:RegisterCost)=>a.violations<b.violations||a.violations===b.violations&&a.penalty<b.penalty-1e-8;
+const registerAdd=(a:RegisterCost,b:RegisterCost):RegisterCost=>({violations:a.violations+b.violations,penalty:a.penalty+b.penalty});
+const REGISTER_OFFSETS=[0,12,-12,24,-24,36,-36,48,-48,60,-60,72,-72,84,-84,96,-96,108,-108,120,-120];
+type RegisterBoundary={start:number;end:number;entry:number;exit:number};
+function registerBoundary(group:Note[]):RegisterBoundary{
+ return {start:group.reduce((v,n)=>Math.min(v,n.start),Infinity),end:group.reduce((v,n)=>Math.max(v,n.start+n.duration),-Infinity),
+  entry:group.length?registerBoundaryPitch(group,false):0,exit:group.length?registerBoundaryPitch(group,true):0};
+}
+function registerTransition(a:RegisterBoundary,aOffset:number,b:RegisterBoundary,bOffset:number):number{
+ if(aOffset===bOffset)return 0;
+ const gap=b.start-a.end;
+ if(gap<-1e-6)return 0; // overlapping voices are handled by crossing cost
+ const original=b.entry-a.exit,adapted=original+bOffset-aOffset;
+ const weight=gap<.5?1:gap<2?.4:.1;
+ return weight*(4*Math.abs(bOffset-aOffset)/12+
+  .35*Math.max(0,Math.abs(adapted)-Math.abs(original))+
+  (original*adapted<0?2+.25*Math.min(Math.abs(original),Math.abs(adapted)):0));
+}
+/** Bounded dynamic programming with playable range as a hard first objective.
+ * Displacement, melodic discontinuity and new crossings are commensurable soft
+ * costs, rather than a whole-part-first or tessitura-first rule. */
+function weightedRegisterPlan(groups:Note[][],options:number[],cost:(group:Note[],offset:number)=>RegisterCost):Map<Note,number>{
+ const result=new Map<Note,number>();
+ if(!groups.length)return result;
+ const rows:{cost:RegisterCost;previous:number}[][]=[];
+ const boundaries=groups.map(registerBoundary);
+ for(let i=0;i<groups.length;i++){
+  const group=groups[i];
+  rows.push(options.map(offset=>{
+   const own=cost(group,offset);
+   if(!i)return {cost:own,previous:-1};
+   let best:{cost:RegisterCost;previous:number}|undefined;
+   for(let k=0;k<options.length;k++){
+    const c=registerAdd(rows[i-1][k].cost,{violations:own.violations,penalty:own.penalty+registerTransition(boundaries[i-1],options[k],boundaries[i],offset)});
+    if(!best||registerLess(c,best.cost))best={cost:c,previous:k};
+   }
+   return best!;
+  }));
+ }
+ let j=0;for(let k=1;k<options.length;k++)if(registerLess(rows.at(-1)![k].cost,rows.at(-1)![j].cost))j=k;
+ for(let i=groups.length-1;i>=0;i--){for(const n of groups[i])result.set(n,options[j]);j=rows[i][j].previous;}
+ return result;
+}
+type RegisterCandidate={offsets:Map<Note,number>;strategy:RegisterStrategy};
+function automaticRegisterCandidate(notes:Note[],p:Project,inst:Instrument,semitones:number,low:number,high:number,
+ playable:((pitch:number)=>boolean)|undefined,otherOffsets:ReadonlyMap<Note,number>,overlaps:ReadonlyMap<Note,Note[]>):RegisterCandidate{
+ const family=instrumentFamily(inst),tessitura=REGISTER_TESSITURA[family];
+ const atoms=registerUnits(notes,false),onsets=registerUnits(notes,true),phrases=phraseGroups(notes,p);
+ const boundaries=atoms.map(registerBoundary);
+ const options=REGISTER_OFFSETS.filter(o=>o===0||notes.some(n=>noteFits(n,semitones+o,low,high,playable)));
+ const fits=(n:Note,o:number)=>noteFits(n,semitones+o,low,high,playable);
+ const penalty=(n:Note,o:number)=>{
+  const pitch=n.pitch+semitones+o;
+  const displacement=(family==='Contrabass'?6:4)*Math.abs(o)/12;
+  const comfort=o&&tessitura?0.05*Math.max(0,tessitura[0]-pitch,pitch-tessitura[1])*Math.min(4,n.duration):0;
+  const others=overlaps.get(n)??[];
+  const crossing=others.reduce((sum,b)=>sum+ensembleRegisterCost(n,o,b,otherOffsets.get(b)??0),0);
+  return displacement+comfort+8*crossing/Math.max(1,others.length);
+ };
+ // Cache per-note costs: group candidates differ in grouping, not in the
+ // same note's displacement or its overlap with the fixed other parts.
+ const cached=new Map(notes.map(n=>[n,new Map(options.map(o=>[o,{violations:fits(n,o)?0:1,penalty:penalty(n,o)}]))]));
+ const cost=(group:Note[],o:number):RegisterCost=>group.reduce((sum,n)=>registerAdd(sum,cached.get(n)!.get(o)!),{violations:0,penalty:0});
+ const candidates:RegisterCandidate[]=[
+  ...options.map(o=>({offsets:new Map(notes.map(n=>[n,o])),strategy:'whole' as const})),
+  {offsets:weightedRegisterPlan(phrases,options,cost),strategy:'phrase'},
+  {offsets:weightedRegisterPlan(onsets,options,cost),strategy:'individual'},
+  {offsets:weightedRegisterPlan(atoms,options,cost),strategy:'individual'}
+ ];
+ // Evaluate every candidate on the same local units, including simultaneous
+ // voices. Keep a tie unit unchanged if its complete gesture cannot fit.
+ const normalize=(candidate:RegisterCandidate)=>{
+  for(const atom of atoms){
+   const o=candidate.offsets.get(atom[0])??0;
+   if(atom.some(n=>candidate.offsets.get(n)!==o||!fits(n,o))){
+    if(o!==0)candidate.strategy='individual';
+    for(const n of atom)candidate.offsets.set(n,0);
+   }
+  }
+  return candidate;
+ };
+ const samePartPairs: [Note,Note][]=[];
+ const ordered=[...notes].sort((a,b)=>a.start-b.start||a.pitch-b.pitch);
+ for(let i=0;i<ordered.length;i++)for(let j=i+1;j<ordered.length&&ordered[j].start<ordered[i].start+ordered[i].duration-1e-6;j++)samePartPairs.push([ordered[i],ordered[j]]);
+ const evaluate=(candidate:RegisterCandidate):RegisterCost=>{
+  const offset=(n:Note)=>candidate.offsets.get(n)??0;
+  let c:RegisterCost={violations:0,penalty:0};
+  for(let i=0;i<atoms.length;i++){
+   const group=atoms[i],o=offset(group[0]);c=registerAdd(c,cost(group,o));
+   if(i)c.penalty+=registerTransition(boundaries[i-1],offset(atoms[i-1][0]),boundaries[i],o);
+  }
+  for(const [a,b] of samePartPairs)c.penalty+=8*ensembleRegisterCost(a,offset(a),b,offset(b));
+  return c;
+ };
+ let best=normalize(candidates[0]),bestCost=evaluate(best);
+ for(const candidate of candidates.slice(1)){
+  normalize(candidate);const c=evaluate(candidate);
+  if(registerLess(c,bestCost)){best=candidate;bestCost=c;}
+ }
+ const actual=new Set(best.offsets.values());
+ if(actual.size===1)best.strategy='whole';
+ else if(best.strategy==='whole')best.strategy='individual';
+ return best;
+}
+/** Version 1 is the exact pre-optimizer planning policy for existing local,
+ * offline and pinned published recipes. New reviewed applies use version 2. */
+function planLegacyRegisterTransposition(score:Score,p:Project,semitones:number,parts:Record<string,RegisterPartSetting>={},chordToneRhythm=false):{corrections:TransposeCorrection[];decisions:RegisterDecision[]}{
  const corrections:TransposeCorrection[]=[],decisions:RegisterDecision[]=[];
  const entries=Object.entries(score);
  const ensembleOffsets=new Map<Note,number>();
@@ -450,11 +601,11 @@ export function planRegisterTransposition(score:Score,p:Project,semitones:number
  const playableFor=(inst:Instrument)=>instrumentFamily(inst)==='Bandoneon'?(pitch:number)=>instrumentPitchPlayable(inst,pitch,p):undefined;
  for(const [name,notes] of entries){
   const [low,high]=instrumentRange(name,p),playable=playableFor(name),requested=parts[name]?.strategy??'auto';
-  const uniform=bestOctave(notes,semitones,low,high,playable);
+  const uniform=bestOctave(notes,semitones,low,high,playable,legacyNoteFits);
   if(requested==='whole'||(requested==='auto'&&uniform!==null)){
    for(const n of notes)ensembleOffsets.set(n,requested==='whole'?parts[name]?.octaves??0:uniform??0);
   }else if(requested==='phrase'||requested==='auto'){
-   const groups=phraseGroups(notes,p),shifts=optimizePhraseOctaves(groups,semitones,low,high,REGISTER_TESSITURA[instrumentFamily(name)],undefined,playable);
+   const groups=phraseGroups(notes,p),shifts=optimizePhraseOctaves(groups,semitones,low,high,REGISTER_TESSITURA[instrumentFamily(name)],undefined,playable,legacyNoteFits);
    groups.forEach((group,i)=>group.forEach(n=>ensembleOffsets.set(n,shifts[i])));
    flexible.push({name,groups,low,high,playable});
   }
@@ -469,14 +620,14 @@ export function planRegisterTransposition(score:Score,p:Project,semitones:number
    overlaps.set(n,matching);
   }
   const shifts=optimizePhraseOctaves(groups,semitones,low,high,REGISTER_TESSITURA[instrumentFamily(name)],
-   (group,offset)=>group.reduce((sum,n)=>sum+(overlaps.get(n)??[]).reduce((cost,b)=>cost+ensembleRegisterCost(n,offset,b,ensembleOffsets.get(b)??0),0),0),playable);
+   (group,offset)=>group.reduce((sum,n)=>sum+(overlaps.get(n)??[]).reduce((cost,b)=>cost+ensembleRegisterCost(n,offset,b,ensembleOffsets.get(b)??0),0),0),playable,legacyNoteFits);
   groups.forEach((group,i)=>group.forEach(n=>ensembleOffsets.set(n,shifts[i])));
  }
  for(const [name,notes] of entries){
   const inst=name as Instrument,[low,high]=instrumentRange(inst,p),playable=playableFor(inst);
   const requested=parts[inst]?.strategy??'auto';
-  const originalOut=notes.filter(n=>!noteFits(n,semitones,low,high,playable)).length;
-  const uniform=bestOctave(notes,semitones,low,high,playable);
+  const originalOut=notes.filter(n=>!legacyNoteFits(n,semitones,low,high,playable)).length;
+  const uniform=bestOctave(notes,semitones,low,high,playable,legacyNoteFits);
   let strategy:RegisterStrategy=requested;
   if(strategy==='auto')strategy=uniform!==null?'whole':'phrase';
   const chosen=parts[inst]?.octaves??0;
@@ -492,8 +643,95 @@ export function planRegisterTransposition(score:Score,p:Project,semitones:number
    const intended=n.pitch+semitones,measure=Math.max(0,Math.min(p.bars.length-1,Math.floor(n.start/p.beats)));
    let offset=offsets.get(n)??0,kind:TransposeCorrection['strategy']=strategy==='whole'?'whole':strategy==='phrase'?'phrase':'octave';
    if(strategy==='exact')continue;
-   if(!noteFits(n,semitones+offset,low,high,playable)){
+   if(!legacyNoteFits(n,semitones+offset,low,high,playable)){
     if(strategy==='whole'){kind='unresolved';unresolved++;}
+    else{
+     const role=p.measureRoles?.[`${inst}:${measure}`]??p.roles?.[p.bars[measure]?.section]?.[inst];
+     const chord=chordAtNote(p,n);
+     const tones=chordToneRhythm&&['chords','harmony','fill'].includes(role??'')&&chord?chordTones(chord).map(pc=>(pc+semitones+120)%12):undefined;
+     const suggestion=nearestPlayablePitch(intended,low,high,tones,playable);
+     offset=suggestion.pitch-intended;kind=suggestion.strategy;
+     if(!legacyNoteFits(n,semitones+offset,low,high,playable)){kind='unresolved';unresolved++;}
+    }
+   }
+   if(offset!==0||kind==='unresolved')corrections.push({instrument:inst,measure,start:n.start,originalPitch:n.pitch,intendedPitch:intended,suggestedPitch:kind==='unresolved'?intended:intended+offset,strategy:kind});
+  }
+  decisions.push({instrument:inst,strategy,octaves:wholeOffset,outOfRange:originalOut,unresolved});
+ }
+ return {corrections,decisions};
+}
+export function planRegisterTransposition(score:Score,p:Project,semitones:number,parts:Record<string,RegisterPartSetting>={},chordToneRhythm=false):{corrections:TransposeCorrection[];decisions:RegisterDecision[]}{
+ const corrections:TransposeCorrection[]=[],decisions:RegisterDecision[]=[];
+ const entries=Object.entries(score);
+ const ordered=[...entries].sort(([a],[b])=>a.localeCompare(b));
+ const ensembleOffsets=new Map<Note,number>(),automatic=new Map<string,RegisterCandidate>();
+ const flexible:{name:string;groups:Note[][];low:number;high:number;playable?:(pitch:number)=>boolean}[]=[];
+ const playableFor=(inst:Instrument)=>instrumentFamily(inst)==='Bandoneon'?(pitch:number)=>instrumentPitchPlayable(inst,pitch,p):undefined;
+ const requestedFor=(inst:Instrument):RegisterStrategy=>parts[inst]?.strategy??(instrumentFamily(inst)==='Voice'?'exact':'auto');
+ const overlaps=new Map<Note,Note[]>();
+ for(const [name,notes] of ordered){
+  const others=ordered.filter(([other])=>other!==name).flatMap(([,ns])=>ns).sort((a,b)=>a.start-b.start);
+  let next=0,active:Note[]=[];
+  for(const n of [...notes].sort((a,b)=>a.start-b.start)){
+   active=active.filter(b=>b.start+b.duration>n.start);
+   while(next<others.length&&others[next].start<n.start+n.duration){
+    const b=others[next++];if(b.start+b.duration>n.start)active.push(b);
+   }
+   overlaps.set(n,active.filter(b=>b.start<n.start+n.duration));
+  }
+  const [low,high]=instrumentRange(name,p),playable=playableFor(name),requested=requestedFor(name);
+  if(requested==='whole')for(const n of notes)ensembleOffsets.set(n,parts[name]?.octaves??0);
+  else if(requested==='phrase'){
+   const groups=phraseGroups(notes,p),shifts=optimizePhraseOctaves(groups,semitones,low,high,REGISTER_TESSITURA[instrumentFamily(name)],undefined,playable);
+   groups.forEach((group,i)=>group.forEach(n=>ensembleOffsets.set(n,shifts[i])));
+   flexible.push({name,groups,low,high,playable});
+  }else if(requested==='individual')for(const n of notes)ensembleOffsets.set(n,nearestPlayablePitch(n.pitch+semitones,low,high,undefined,playable).pitch-n.pitch-semitones);
+ }
+ // Fixed explicit choices are seeded first. Three deterministic coordinate
+ // passes let each Automatic part reconsider local/phrase/whole candidates
+ // against the corrected ensemble. This is bounded optimization, not a proof
+ // of a global musical optimum.
+ for(let pass=0;pass<3;pass++){
+  let changed=false;
+  for(const [name,notes] of ordered){
+   if(requestedFor(name)!=='auto')continue;
+   const [low,high]=instrumentRange(name,p),playable=playableFor(name);
+   const candidate=automaticRegisterCandidate(notes,p,name,semitones,low,high,playable,ensembleOffsets,overlaps);
+   automatic.set(name,candidate);
+   for(const [n,o] of candidate.offsets){if((ensembleOffsets.get(n)??0)!==o)changed=true;ensembleOffsets.set(n,o);}
+  }
+  if(!changed)break;
+ }
+ // Preserve the established explicit phrase strategy, coordinated against
+ // both explicit and automatically selected registers.
+ for(const {name,groups,low,high,playable} of flexible){
+  const shifts=optimizePhraseOctaves(groups,semitones,low,high,REGISTER_TESSITURA[instrumentFamily(name)],
+   (group,offset)=>group.reduce((sum,n)=>sum+(overlaps.get(n)??[]).reduce((cost,b)=>cost+ensembleRegisterCost(n,offset,b,ensembleOffsets.get(b)??0),0),0),playable);
+  groups.forEach((group,i)=>group.forEach(n=>ensembleOffsets.set(n,shifts[i])));
+ }
+ for(const [name,notes] of entries){
+  const inst=name as Instrument,[low,high]=instrumentRange(inst,p),playable=playableFor(inst);
+  const requested=requestedFor(inst),auto=automatic.get(name);
+  const originalOut=notes.filter(n=>!noteFits(n,semitones,low,high,playable)).length;
+  const strategy=auto?.strategy??requested;
+  const wholeOffset=strategy==='whole'?(auto?auto.offsets.get(notes[0])??0:parts[inst]?.octaves??0):0;
+  const independent=auto&&chordToneRhythm?new Set(registerUnits(notes,false).filter(g=>g.length===1).map(g=>g[0])):undefined;
+  let unresolved=0;
+  for(const n of notes){
+   const intended=n.pitch+semitones,measure=Math.max(0,Math.min(p.bars.length-1,Math.floor(n.start/p.beats)));
+   let offset=auto?auto.offsets.get(n)??0:strategy==='whole'?wholeOffset:strategy==='phrase'?ensembleOffsets.get(n)??0:0;
+   let kind:TransposeCorrection['strategy']=strategy==='whole'?'whole':strategy==='phrase'?'phrase':'octave';
+   if(strategy==='exact'){if(!noteFits(n,semitones,low,high,playable))unresolved++;continue;}
+   if(!noteFits(n,semitones+offset,low,high,playable)){
+    // Automatic never splits a tie/gesture to disguise a range failure.
+    if(auto){
+     const role=p.measureRoles?.[`${inst}:${measure}`]??p.roles?.[p.bars[measure]?.section]?.[inst];
+     const chord=chordAtNote(p,n);
+     const tones=independent?.has(n)&&!n.xmlTieContinuation&&!n.gesture&&!n.stringGlissando&&!n.pianoGlissando&&n.slideTo===undefined&&n.approachSlideFrom===undefined&&['chords','harmony','fill'].includes(role??'')&&chord?chordTones(chord).map(pc=>(pc+semitones+120)%12):undefined;
+     const suggestion=tones?nearestPlayablePitch(intended,low,high,tones,playable):undefined;
+     if(suggestion?.strategy==='chord-tone'&&noteFits(n,suggestion.pitch-n.pitch,low,high,playable)){offset=suggestion.pitch-intended;kind='chord-tone';}
+     else{kind='unresolved';unresolved++;}
+    }else if(strategy==='whole'){kind='unresolved';unresolved++;}
     else{
      const role=p.measureRoles?.[`${inst}:${measure}`]??p.roles?.[p.bars[measure]?.section]?.[inst];
      const chord=chordAtNote(p,n);
@@ -517,8 +755,10 @@ export function planAdaptiveTransposition(score:Score,p:Project,semitones:number
  * song key changes; do not advertise a fret that no longer sounds that pitch. */
 export function adaptTransposedScore(score:Score,project:Project):Score{
  const shift=project.transposeSemitones??0,settings=project.adaptiveTranspose;
+ const version=adaptiveTransposeVersion(settings);
+ const planner=version===1?planLegacyRegisterTransposition:planRegisterTransposition;
  const corrections=settings?.enabled&&settings.semitones===shift
-  ?planRegisterTransposition(score,project,settings.semitones,settings.parts,settings.chordToneRhythm).corrections:[];
+  ?planner(score,project,settings.semitones,settings.parts,settings.chordToneRhythm).corrections:[];
  const lookup=new Map(corrections.map(c=>[`${c.instrument}:${c.start}:${c.originalPitch}`,c]));
  let changed=false;
  const parts=Object.entries(score).map(([inst,notes])=>{

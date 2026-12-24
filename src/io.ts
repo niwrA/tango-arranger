@@ -13,7 +13,7 @@ import {tempoAutomationPoints,normalizedTempoExpressions} from './tempoExpressio
 import {EDITION_LEVELS,assembleEditionScore,currentEditionLevel,getEditionInfo,snapshotActiveEditions,type EditionChoice} from './editions';
 import {gestureLabel} from './tangoGestures';
 import { Midi } from '@tonejs/midi';
-import {INSTRUMENTS,projectInstruments,authoredPianoFinger,partStaffForNote,partUsesGrandStaff,parsePitch,midiName,transposeScore,transposeChord,soundingChord,chordTones,parseChordSequence,chordSequenceFromBeats,parseKeySignature,sectionKey,transposeKeySignature,inferSectionKeys,KEY_SIGNATURES,sectionLetter,openingPickupBeats,type ChordChange,type Project,type Score,type Note,type Instrument,instrumentFamily,INSTRUMENT_CAPABILITIES} from './music';
+import {adaptiveTransposeVersion,INSTRUMENTS,projectInstruments,authoredPianoFinger,partStaffForNote,partUsesGrandStaff,parsePitch,midiName,transposeScore,transposeChord,soundingChord,chordTones,parseChordSequence,chordSequenceFromBeats,parseKeySignature,sectionKey,transposeKeySignature,inferSectionKeys,KEY_SIGNATURES,sectionLetter,openingPickupBeats,type ChordChange,type Project,type Score,type Note,type Instrument,instrumentFamily,INSTRUMENT_CAPABILITIES} from './music';
 export function download(content: Blob | string, filename: string, mimeType = 'application/octet-stream'): void {
   const blob = content instanceof Blob ? content : new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -1136,6 +1136,7 @@ export async function loadProject(file:File):Promise<Project>{
   }
   const p=JSON.parse(raw) as Project;
   if(p.version!==1||!Array.isArray(p.bars))throw Error('Unsupported project format');
+  adaptiveTransposeVersion(p.adaptiveTranspose);
   validateProjectBandoneonLayouts(p);
   if(p.recordingStudio!==undefined)p.recordingStudio=normalizeRecordingStudio(p.recordingStudio,p.bars.length,p.beats);
   p.sectionKeys??=inferSectionKeys(p);
