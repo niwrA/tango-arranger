@@ -3303,6 +3303,24 @@
             "type": "integer",
             "minimum": 0
           },
+          "handReassignmentCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "physicalConstraints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {"type": "string"},
+                "startBeat": {"type": "number"},
+                "endBeat": {"type": "number"},
+                "reason": {"type": "string"}
+              },
+              "required": ["part", "startBeat", "endBeat", "reason"],
+              "additionalProperties": false
+            }
+          },
           "sourcePreserved": {
             "type": "boolean"
           },
@@ -7190,6 +7208,7 @@
         "Maintain the requested key and pitch classes; never silently change harmony, timing, rests, source notes or protected musical material.",
         "Compare coherent whole-part, phrase and local octave candidates jointly across the ensemble; minimize unnecessary shifts, melodic contour disruption, voice crossing and bass-function loss, while respecting instrument constraints.",
         "Evaluate playable pitch, bandoneon hand/button/common bellows direction and piano hand/voicing constraints; never claim an unresolved candidate is playable.",
+        "Review derived hand changes before applying; preserve authored staff/button identity in the source. Piano hand-size estimates are advisory and must be traded off against musical displacement, while configured unavailable pitches and incompatible button combinations remain constraints.",
         "Exact performs the requested interval without any register correction; Advanced permits explicit instrument choices. Material substitutions require separate user review.",
         "Show distinct counts of initial out-of-range events, altered events and unresolved constraints; flag only unresolved constraints as hard warnings, with musical tradeoffs separate.",
         "Derived pitches are shared consistently by notation, playback, review and export exactly once; undo, reset, reopen and repeat transposition preserve original source."

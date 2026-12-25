@@ -147,10 +147,10 @@ const legacyOutput=m.adaptTransposedScore(sparse,legacyRecipe);
 assert.equal(legacyOutput[inst].filter((n,i)=>n.pitch!==sparse[inst][i].pitch).length,9);
 assert.deepEqual(m.adaptTransposedScore(sparse,{...legacyRecipe,adaptiveTranspose:{...legacyRecipe.adaptiveTranspose,algorithmVersion:1}}),legacyOutput);
 const reviewed=load('src/arrangementTranspose.ts').withArrangementTranspose(legacyRecipe,-5,{enabled:true,chordToneRhythm:false});
-assert.equal(reviewed.adaptiveTranspose.algorithmVersion,2);
+assert.equal(reviewed.adaptiveTranspose.algorithmVersion,3);
 assert.equal(m.adaptTransposedScore(sparse,reviewed)[inst].filter((n,i)=>n.pitch!==sparse[inst][i].pitch).length,1);
 assert.equal(legacyRecipe.adaptiveTranspose.algorithmVersion,undefined);
-assert.throws(()=>m.adaptTransposedScore(sparse,{...reviewed,adaptiveTranspose:{...reviewed.adaptiveTranspose,algorithmVersion:3}}),/Unsupported adaptive transposition algorithm version/);
+assert.throws(()=>m.adaptTransposedScore(sparse,{...reviewed,adaptiveTranspose:{...reviewed.adaptiveTranspose,algorithmVersion:4}}),/Unsupported adaptive transposition algorithm version/);
 const crossStaff={ [inst]:[note(67,0,1,{xmlVoice:'1',xmlStaff:1}),note(67,1,1,{xmlVoice:'1',xmlStaff:2,xmlTieContinuation:true,approachSlideFrom:55}),...sparse[inst].slice(1)] };
 const crossStaffOffsets=m.planRegisterTransposition(crossStaff,form,-5).corrections.filter(c=>c.start<=1).map(c=>c.suggestedPitch-c.intendedPitch);
 assert.deepEqual(crossStaffOffsets,[12,12],'adjacent cross-staff tie must share the endpoint-driven correction');
@@ -162,6 +162,59 @@ assert.deepEqual(crossStaffOffsets,[12,12],'adjacent cross-staff tie must share 
   assert.deepEqual(reopened.adaptiveTranspose,recipe.adaptiveTranspose);
   assert.deepEqual(m.adaptTransposedScore(sparse,reopened),output);
  }
- await assert.rejects(()=>io.loadProject(new Blob([JSON.stringify({...reviewed,adaptiveTranspose:{...reviewed.adaptiveTranspose,algorithmVersion:3}})])),/Unsupported adaptive transposition algorithm version/);
+ await assert.rejects(()=>io.loadProject(new Blob([JSON.stringify({...reviewed,adaptiveTranspose:{...reviewed.adaptiveTranspose,algorithmVersion:4}})])),/Unsupported adaptive transposition algorithm version/);
  console.log('PASS legacy recipe preservation and explicit optimizer version archive roundtrips');
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+// Physical constraints are evaluated before selecting the register, not
+// merely reported after the choice. Only synthetic pitches are used.
+{
+ const bando='Bandoneon I';
+ const fixture=(buttons)=>({...form, customBandoneonLayouts:[{schemaVersion:1,id:'physical-test',name:'Synthetic',source:'test',buttons}],customBandoneonParts:{[bando]:'physical-test'}});
+ const button=(id,hand,pull,push,x)=>({id,hand,pull,push,x,y:0});
+ // Pitch is available on opposite hand at exact octave, same hand +12.
+ const handFixture=fixture([button('R','right',60,61,0),button('L','left',72,73,1)]);
+ const handScore={[bando]:[note(60,0,1,{xmlStaff:2})]};
+ const old=m.planRegisterTransposition(handScore,handFixture,0,{},false,false);
+ assert.equal(old.corrections.length,0);
+ const physical=m.planRegisterTransposition(handScore,handFixture,0);
+ assert.equal(physical.corrections[0].suggestedPitch,72);
+ assert.equal(physical.decisions[0].physicalIssues.length,0);
+ assert.equal(physical.decisions[0].handReassignments,0);
+ // If no same-hand octave exists, a single note may move to the other
+ // hand in the derived projection, but the authored staff stays unchanged.
+ const moveFixture=fixture([button('R','right',60,61,0),button('L','left',65,66,1)]);
+ const move=m.planRegisterTransposition(handScore,moveFixture,0);
+ assert.equal(move.corrections[0].staffOverride,1);
+ assert.equal(move.decisions[0].handReassignments,1);
+ const applied=m.adaptTransposedScore(handScore,{...moveFixture,transposeSemitones:0,adaptiveTranspose:{enabled:true,semitones:0,chordToneRhythm:false,algorithmVersion:3}});
+ assert.equal(applied[bando][0].staffOverride,1);
+ assert.equal(applied[bando][0].pitch,60);
+ assert.equal(handScore[bando][0].staffOverride,undefined);
+ const version2=m.adaptTransposedScore(handScore,{...moveFixture,transposeSemitones:0,adaptiveTranspose:{enabled:true,semitones:0,chordToneRhythm:false,algorithmVersion:2}});
+ assert.equal(version2[bando][0].staffOverride,undefined);
+ // Exact chord has one pull-only pitch and one push-only pitch; moving
+ // the upper pitch an octave yields a common pull direction.
+ const chordFixture=fixture([button('L','left',60,61,0),button('R','right',65,64,1),button('R2','right',76,77,2)]);
+ const chordScore={[bando]:[note(60,0,1,{xmlStaff:2}),note(64,0,1,{xmlStaff:1})]};
+ const chord=m.planRegisterTransposition(chordScore,chordFixture,0);
+ assert.equal(chord.decisions[0].physicalIssues.length,0);
+ assert.equal(chord.corrections.find(c=>c.originalPitch===64).suggestedPitch,76);
+ const exact=m.planRegisterTransposition(chordScore,chordFixture,0,{[bando]:{strategy:'exact'}});
+ assert.equal(exact.decisions[0].physicalIssues.length,1);
+ assert.match(exact.decisions[0].physicalIssues[0].reason,/common bellows/);
+ assert.equal(exact.corrections.length,0);
+ const noSolution=m.planRegisterTransposition(chordScore,fixture([button('L','left',60,61,0),button('R','right',65,64,1)]),0);
+ assert.equal(noSolution.decisions[0].physicalIssues.length,1);
+ // Piano written right hand has a span of 19 semitones. An octave
+ // inversion retains its classes and brings it inside conservative reach.
+ const piano={Piano:[note(60,0,1,{staffOverride:1}),note(79,0,1,{staffOverride:1})]};
+ const pianoPlan=m.planRegisterTransposition(piano,form,0);
+ assert.equal(pianoPlan.decisions[0].physicalIssues.length,0);
+ assert.ok(pianoPlan.corrections.length);
+ assert.ok(pianoPlan.corrections.every(c=>(c.suggestedPitch-c.intendedPitch)%12===0));
+ const bassPlan=m.planRegisterTransposition({Contrabass:[note(28,0),note(35,1)]},form,-5);
+ assert.equal(bassPlan.decisions[0].unresolved,0);
+ assert.ok(bassPlan.corrections.every(c=>c.suggestedPitch>=28&&c.suggestedPitch<=55));
+ console.log('PASS physical bandoneon hand, common bellows, explicit unresolved group, piano span, bass range and v2 compatibility');
+}

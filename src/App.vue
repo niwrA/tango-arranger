@@ -9400,7 +9400,7 @@ async function homePractise(inst:Instrument){
  <label><input type="checkbox" v-model="transposeAdapt"/> Suggest nearest playable octaves</label>
  <label><input type="checkbox" v-model="transposeChordSubstitution" :disabled="!transposeAdapt"/> Consider chord tones for rhythm/accompaniment (manual review)</label>
  <h4>Register strategy per instrument</h4>
- <p class="hint">Automatic prefers a whole-part octave when possible, then phrase-level corrections. Exact keeps the selected interval without register adaptation.</p>
+ <p class="hint">Automatic compares whole-part, phrase and local octave changes, including configured physical constraints. Exact keeps the selected interval without register adaptation.</p>
  <div v-for="inst in activeRoster" :key="inst" class="transpose-preview-part">
   <label>{{rosterDisplayName(inst)}} <select :value="transposePartStrategy(inst)" @change="setTransposePartStrategy(inst,($event.target as HTMLSelectElement).value)"><option v-for="option in transposeStrategies" :key="option.value" :value="option.value">{{option.label}}</option></select></label>
   <label v-if="transposePartStrategy(inst)==='whole'">Octaves <select :value="transposePartSettings[inst]?.octaves??12" @change="setTransposePartOctaves(inst,Number(($event.target as HTMLSelectElement).value))"><option v-for="shift in [-24,-12,0,12,24]" :key="shift" :value="shift">{{shift===0?'No shift':(shift>0?'+':'')+shift+' semitones'}}</option></select></label>
@@ -9409,12 +9409,19 @@ async function homePractise(inst:Instrument){
  <button type="button" class="secondary" :disabled="!Number.isInteger(transposePreviewSemitones)||Math.abs(transposePreviewSemitones)>24" @click="transposePreviewOpen=true">Analyze &amp; preview adaptations</button></div>
  <div v-if="transposePreviewOpen" role="region" aria-label="Transposition analysis">
   <p class="hint">Preview only — no changes have been applied. Corrections preserve the transposed pitch class when a playable octave exists.</p>
-  <p><strong>{{transposeCorrections.length}}</strong> out-of-range notes · <strong>{{transposeCorrections.filter(c=>c.strategy==='unresolved').length}}</strong> unresolved</p>
+  <p><strong>{{transposePlan.decisions.reduce((sum,d)=>sum+d.outOfRange,0)}}</strong> initially out of range · <strong>{{transposeCorrections.filter(c=>c.strategy!=='unresolved').length}}</strong> proposed changes · <strong>{{transposePlan.decisions.reduce((sum,d)=>sum+d.unresolved+(d.physicalIssues?.length??0),0)}}</strong> unresolved note/group constraints</p>
   <div v-for="inst in activeRoster" :key="inst" class="transpose-preview-part">
    <strong>{{rosterDisplayName(inst)}}</strong>
    <span>{{transposePlan.decisions.find(d=>d.instrument===inst)?.strategy}} · {{transposePlan.decisions.find(d=>d.instrument===inst)?.outOfRange}} initially out of range · {{transposePlan.decisions.find(d=>d.instrument===inst)?.unresolved}} unresolved</span>
+   <details v-if="transposePlan.decisions.find(d=>d.instrument===inst)?.handReassignments">
+    <summary>{{transposePlan.decisions.find(d=>d.instrument===inst)?.handReassignments}} proposed hand reassignments (review before applying)</summary>
+    <ul><li v-for="(change,index) in transposeCorrections.filter(c=>c.instrument===inst&&c.staffOverride)" :key="index">Measure {{change.measure+1}}, beat {{Math.round((change.start%project.beats+1)*100)/100}}: {{change.staffOverride===1?'right':'left'}} hand</li></ul>
+   </details>
+   <ul v-if="transposePlan.decisions.find(d=>d.instrument===inst)?.physicalIssues?.length">
+    <li v-for="(issue,index) in transposePlan.decisions.find(d=>d.instrument===inst)?.physicalIssues" :key="index">Measure {{Math.floor(issue.start/project.beats)+1}}, beat {{Math.round((issue.start%project.beats+1)*100)/100}}: {{issue.reason}}</li>
+   </ul>
   </div>
-  <p v-if="transposeCorrections.some(c=>c.strategy==='unresolved')" role="alert">Some notes cannot be corrected within their configured range. Review those instrument parts after applying.</p>
+  <p v-if="transposePlan.decisions.some(d=>d.unresolved||d.physicalIssues?.length)" role="alert">Some note or group constraints remain. Review the affected instruments; piano estimates are advisory and depend on the player.</p>
   <button type="button" class="primary" @click="applyAdaptiveTranspose">Apply transposition with selected adaptations</button><p class="hint">Original notes remain unchanged; adaptations are recalculated from the original pitches.</p>
  </div>
 </div>
