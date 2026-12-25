@@ -6,7 +6,7 @@ class TestZip{constructor(){this.files={};}file(path,content){this.files[path]=c
 const load=createDomainLoader({imports:{'jszip':{default:TestZip},'@tonejs/midi':{Midi:class Midi{}}}});
 const {blankProject,generate,projectInstruments,sectionSpans,resizeSections}=load('src/music.ts');
 const {normalizedTempoExpressions,validateTempoExpressions,tempoAutomationPoints,writtenTempoAtBeat,performanceTempoAtBeat,soundingSeconds,duplicateTempoExpressions,moveTempoExpressions}=load('src/tempoExpressions.ts');
-const {exportMusicXml,exportMuseScoreMscz,validateMusicXmlDurations}=load('src/io.ts');
+const {exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,validateMusicXmlDurations}=load('src/io.ts');
 const {scoreNoteheadColors}=load('src/scoreNoteheads.ts');
 const {duplicateProjectSection}=load('src/sectionDuplication.ts');
 const {deleteProjectSection}=load('src/sectionDeletion.ts');
@@ -236,7 +236,51 @@ function notesInNativeScore(mscx,beats){
  }
  return result;
 }
+const {planNotationMeasure,normalizeNotationInterval}=load('packages/notation-engine/src/index.ts');
+test('shared notation contract projects complete measures and preserves source identities',()=>{
+ const intervals=[{id:'a',startTick:0,endTick:480},{id:'b',startTick:160,endTick:480},{id:'c',startTick:720,endTick:1080}];
+ const plan=planNotationMeasure(1920,intervals);
+ assert.equal(plan.contractVersion,1);
+ let cursor=0,tuplet=false;
+ for(const p of plan.segments){
+  assert.equal(p.at,cursor);
+  if(p.tupletStart){assert.equal(tuplet,false);tuplet=true;}
+  assert.equal(!!p.tupletBase,tuplet);
+  if(p.tupletEnd){assert.equal(tuplet,true);tuplet=false;}
+  cursor+=p.ticks;
+ }
+ assert.equal(cursor,1920);assert.equal(tuplet,false);
+ for(const n of intervals)assert.equal(plan.segments.filter(p=>p.sourceIds.includes(n.id)).reduce((sum,p)=>sum+p.ticks,0),n.endTick-n.startTick);
+ assert.ok(plan.segments.some(p=>p.sourceIds.length===2));
+ assert.ok(plan.segments.some(p=>p.sourceIds.length===0));
+ assert.equal(normalizeNotationInterval(1/3,1).startTick,160);
+ assert.throws(()=>normalizeNotationInterval(0,0.001),/collapses/);
+ assert.throws(()=>planNotationMeasure(480,[{id:'a',startTick:0,endTick:0}]),/collapsed/);
+});
 (async()=>{
+ await check('native, MusicXML, compressed MusicXML and preview share exact mixed-rhythm fragments',async()=>{
+  const p=blankProject({sections:1,measuresPerSection:2,beats:4});
+  const score={'Violin I':[{pitch:60,start:0,duration:1/3},{pitch:63,start:1/3,duration:2/3},{pitch:67,start:1,duration:1.5},{pitch:69,start:3,duration:2/3},{pitch:66,start:3+2/3,duration:1/3},{pitch:62,start:4,duration:1}]};
+  const source=JSON.stringify(score);
+  const native=(await exportMuseScoreMscz(p,score,'Violin I')).files['score.mscx'];
+  const plain=exportMusicXml(p,score,{onlyInstrument:'Violin I'});
+  const mxl=(await exportCompressedMusicXml(p,score,{onlyInstrument:'Violin I'})).files['score.musicxml'];
+  assert.equal(mxl,plain);
+  const numerator=(xml)=>Array.from(new DOMParser().parseFromString(xml,'application/xml').getElementsByTagName('measure')).flatMap((measure,bar)=>{
+   let cursor=bar*1920;
+   return Array.from(measure.childNodes).filter(n=>n.nodeName==='note').flatMap(n=>{
+    const value=tag=>n.getElementsByTagName(tag).item(0)?.textContent;
+    const ticks=Number(value('duration')),beat=cursor;cursor+=ticks;
+    return value('step')?[{beat,ticks}]:[];
+   });
+  });
+  const expected=notesInNativeScore(native,4).get('1').map(({beat,ticks})=>({beat,ticks}));
+  assert.deepEqual(numerator(plain),expected);
+  assert.deepEqual(numerator(exportMusicXml(p,score,{onlyInstrument:'Violin I',engravingPreview:true})),expected);
+  assert.equal(validateMusicXmlDurations(plain,4,1).length,0);
+  assert.equal((plain.match(/<tuplet type="start"/g)||[]).length,(plain.match(/<tuplet type="stop"/g)||[]).length);
+  assert.equal(JSON.stringify(score),source);
+ });
  await check('native tuplets preserve exact third-beat attacks and no extra voice rests',async()=>{
   const p=blankProject({sections:1,measuresPerSection:2,beats:4});
   const score={'Violin I':[
