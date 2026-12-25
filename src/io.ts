@@ -1,3 +1,4 @@
+import {nativeRhythmTick,planNativeMeasure,nativeDurationXml,nativeTupletStart,type NativePiece} from './nativeRhythm';
 import {completeOneBowGroups,isOneBowPart} from './oneBow';
 import {bowTremoloRateText,sliceBowTremoloRate,bowVibratoRateText,clipBowVibrato,sliceBowVibratoRate} from './violinCapture';
 import {normalizeRecordingStudio} from './recordingStudio';
@@ -462,14 +463,17 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
     const flat=[14,9,16,11,18,13,8,15,10,17,12,19];
     return (fifths<0?flat:sharp)[pc];
   };
-  const staffIds=instruments.map((_,i)=>1+instruments.slice(0,i).reduce((sum,inst)=>sum+((inst.startsWith('Piano')||(inst.startsWith('Bandoneon')&&p.bandoneonGrandStaff?.[inst]))?2:1),0));
+  const grandStaves=new Set(instruments.filter(inst=>partUsesGrandStaff(p,inst,scoreNotes[inst]??[])));
+  const nativeClef=(inst:Instrument,staffIndex:number)=>instrumentFamily(inst)==='Guitar'?'G8vb':instrumentFamily(inst)==='Contrabass'?'F8vb':staffIndex===1?'F':INSTRUMENT_CAPABILITIES[instrumentFamily(inst)].clef;
+  const staffDefinition=(inst:Instrument,id:number,index:number)=>`<Staff id="${id}"><StaffType group="pitched"><name>stdNormal</name></StaffType><defaultClef>${nativeClef(inst,index)}</defaultClef></Staff>`;
+  const staffIds=instruments.map((_,i)=>1+instruments.slice(0,i).reduce((sum,inst)=>sum+(grandStaves.has(inst)?2:1),0));
   const partXml=instruments.map((inst,index)=>{
     const family=instrumentFamily(inst);
     const program=INSTRUMENT_CAPABILITIES[family].program;
     const staffId=staffIds[index];
     const name=esc(p.instrumentNames?.[inst]||inst);
     const guitarStrings=family==='Guitar'?`<StringData><frets>${GUITAR_NOTATION_MAX_FRET}</frets>${STANDARD_GUITAR_TUNING.map(pitch=>`<string>${pitch}</string>`).join('')}</StringData>`:'';
-    return `<Part><Staff id="${staffId}"><StaffType group="pitched"><name>stdNormal</name></StaffType></Staff>${(family==='Piano'||(family==='Bandoneon'&&p.bandoneonGrandStaff?.[inst]))?`<Staff id="${staffId+1}"><StaffType group="pitched"><name>stdNormal</name></StaffType></Staff>`:''}<trackName>${name}</trackName><Instrument><longName>${name}</longName><shortName>${name}</shortName><trackName>${name}</trackName><minPitchP>0</minPitchP><maxPitchP>127</maxPitchP><minPitchA>0</minPitchA><maxPitchA>127</maxPitchA>${guitarStrings}<Channel><program value="${program}"/></Channel></Instrument></Part>`;
+    return `<Part>${staffDefinition(inst,staffId,0)}${grandStaves.has(inst)?staffDefinition(inst,staffId+1,1):''}<trackName>${name}</trackName><Instrument><longName>${name}</longName><shortName>${name}</shortName><trackName>${name}</trackName><minPitchP>0</minPitchP><maxPitchP>127</maxPitchP><minPitchA>0</minPitchA><maxPitchA>127</maxPitchA>${guitarStrings}<Channel><program value="${program}"/></Channel></Instrument></Part>`;
   }).join('');
   const staffs=instruments.map((inst,index)=>{
     const guitar=instrumentFamily(inst)==='Guitar';
@@ -481,10 +485,14 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
     const allNotes=(scoreNotes[inst]??[]).flatMap(n=>n.gesture?.partner?
       [n,{...n,pitch:n.gesture.partner[0].pitch,pianoFinger:undefined,...(guitar?{stringMidi:undefined,finger:undefined,guitarRightFinger:undefined,guitarFret:undefined,guitarBarre:undefined,guitarTechnique:undefined,guitarStroke:undefined}:{}),gesture:undefined,slideTo:undefined,lyric:undefined,lyric2:undefined,melisma:undefined,melisma2:undefined}]:[n])
       .filter(n=>Number.isFinite(n.start)&&n.start>=pickupStart-1e-7&&Number.isFinite(n.duration)&&n.duration>0)
-      .slice().sort((a,b)=>a.start-b.start||a.pitch-b.pitch);
+      .map(n=>{
+       const start=nativeRhythmTick(n.start),end=nativeRhythmTick(n.start+n.duration);
+       return {...n,start:start/tpq,duration:(end-start)/tpq};
+      }).filter(n=>n.duration>0)
+      .sort((a,b)=>a.start-b.start||a.pitch-b.pitch);
     // Allocate overlapping notes to independent voices rather than silently discarding them.
     const renderStaff=(staffIndex:number)=>{
-    const notes=inst.startsWith('Bandoneon')&&p.bandoneonGrandStaff?.[inst]
+    const notes=inst.startsWith('Bandoneon')&&grandStaves.has(inst)
       ?allNotes.filter(n=>partStaffForNote(n,inst,p.pianoSplitPitch??60,p.transposeSemitones??0,bandoneonProfileForPart(p,inst))===staffIndex+1)
       :inst.startsWith('Piano')?allNotes.filter(n=>partStaffForNote(n,inst,p.pianoSplitPitch??60,p.transposeSemitones??0)===staffIndex+1):allNotes;
     // The score's duration is the sole authority for notation. Playback
@@ -500,32 +508,28 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
       if(group)group.notes.push(note);
       else groups.push({start:note.start,duration:note.duration,notes:[note],voice});
     }
-    // Compute absolute note-head positions for each independent chord/voice.
-    // Native MSCX Tie next/prev distances are between note *onsets*, not the
-    // current fragment's duration. Using the latter creates vertical arcs to
-    // unrelated notes (sometimes even another staff) after unequal chunks.
-    const groupHeads=new Map<(typeof groups)[number],number[]>();
-    for(const group of groups){
-      const positions:number[]=[];
-      const first=Math.max(0,Math.floor(group.start/beats));
-      const last=Math.min(p.bars.length-1,Math.floor((group.start+group.duration-1e-7)/beats));
-      for(let bar=first;bar<=last;bar++){
-        const barBegin=bar*beats,barEnd=barBegin+beats;
-        const from=Math.max(0,Math.round((Math.max(barBegin,group.start)-barBegin)*8)*60);
-        const until=Math.min(beats*tpq,Math.round((Math.min(barEnd,group.start+group.duration)-barBegin)*8)*60);
-        if(until<=from)continue;
-        let absolute=bar*beats*tpq+from;
-        for(const piece of chunks((until-from)/tpq)){positions.push(absolute);absolute+=piece.ticks;}
-      }
-      groupHeads.set(group,positions);
-    }
+    // Allocate lanes on the exact same quantized timeline used for encoding.
     const lanes:{end:number;groups:typeof groups;voice:number}[]=[];
     for(const group of groups){
       let lane=lanes.find(l=>l.voice===group.voice&&l.end<=group.start+1e-7);
       if(!lane){lane={end:-Infinity,groups:[],voice:group.voice};lanes.push(lane);}
       lane.groups.push(group);lane.end=group.start+group.duration;
     }
-    if(guitar&&lanes.length>4)throw Error(`MuseScore native output supports four voices per guitar staff; export ${inst} as MusicXML to keep all lines.`);
+    if(lanes.length>4)throw Error(`MuseScore native output supports four voices per staff; export ${inst} as MusicXML to keep all lines.`);
+    type NativeEvent={piece:NativePiece;group?:typeof groups[number]};
+    const groupHeads=new Map<(typeof groups)[number],number[]>();
+    const lanePlans=lanes.map(lane=>p.bars.map((_,bar)=>{
+      const begin=bar*beats+(bar===0?pickupStart:0),end=(bar+1)*beats,origin=Math.round(begin*tpq);
+      const duration=Math.round((end-begin)*tpq);
+      const intervals=lane.groups.filter(g=>g.start<end-1e-7&&g.start+g.duration>begin+1e-7)
+       .map(group=>({group,start:Math.max(0,Math.round(group.start*tpq)-origin),end:Math.min(duration,Math.round((group.start+group.duration)*tpq)-origin)}));
+      const pieces=planNativeMeasure(duration,intervals.flatMap(g=>[g.start,g.end]));
+      return pieces.map((piece):NativeEvent=>{
+       const group=intervals.find(g=>g.start<=piece.at&&g.end>=piece.at+piece.ticks)?.group;
+       if(group){const heads=groupHeads.get(group)??[];heads.push(origin+piece.at);groupHeads.set(group,heads);}
+       return {piece,group};
+      });
+    }));
     // Slurs anchor to Chord objects (rather than the Note heads used by ties).
     // For a cross-bar slur, the native location is a measure delta plus
     // the difference between the two positions within their own measures.
@@ -572,7 +576,7 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
       const fifths=parseKeySignature(key).fifths;
       const previousKey=barIndex?transposeKeySignature(sectionKey(p,p.bars[barIndex-1].section),p.transposeSemitones??0):null;
       const keySignature=barIndex===0||key!==previousKey?`<KeySig><accidental>${fifths}</accidental></KeySig>`:'';
-      const clef=guitar?'G8vb':instrumentFamily(inst)==='Contrabass'?'F8vb':staffIndex===1?'F':INSTRUMENT_CAPABILITIES[instrumentFamily(inst)].clef;
+      const clef=nativeClef(inst,staffIndex);
       // MuseScore creates its own leading clef unless the tick-zero clef is
       // a header, before the signatures. Lower staves use F in both views.
       const header=barIndex===0?`<Clef><concertClefType>${clef}</concertClefType><transposingClefType>${clef}</transposingClefType><isHeader>1</isHeader></Clef>`:'';
@@ -643,23 +647,19 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
        `<tick>${scoreTick(beat)}</tick><StaffText><text>${esc(label)}</text></StaffText>`).join(''):'';
       const directionXml=chordXml+bellowsXml;
       const chordPrefix=directionXml?`${directionXml}<tick>${scoreTick(begin)}</tick>`:'';
-      const voices=lanes.slice(0,4).map((lane,laneIndex)=>{
-        const active=lane.groups.filter(g=>g.start<end-1e-7&&g.start+g.duration>begin+1e-7);
-        let cursor=0;
-        const events:string[]=[];
-        const rest=(ticks:number)=>{for(const c of chunks(ticks/tpq))events.push(`<Rest><durationType>${c.type}</durationType></Rest>`);};
-        for(const group of active){
+      const lastActive=lanePlans.reduce((last,plan,index)=>plan[barIndex].some(e=>e.group)?index:last,0);
+      const voices=lanes.slice(0,lastActive+1).map((lane,laneIndex)=>{
+        const events:string[]=[],seen=new Set<typeof groups[number]>();
+        for(const {piece,group} of lanePlans[laneIndex][barIndex]){
+          const marker=nativeTupletStart(piece);
+          if(marker)events.push(marker);
+          const finish=()=>{if(piece.tupletEnd)events.push('<endTuplet/>');};
+          if(!group){events.push(`<Rest>${nativeDurationXml(piece)}</Rest>`);finish();continue;}
           const n=group.notes.find(note=>note.gesture||note.lyric||note.lyric2)??group.notes[0];
-          const startTick=Math.max(0,Math.round((Math.max(begin,n.start)-begin)*8)*60);
-          const endTick=Math.min(measureBeats*tpq,Math.round((Math.min(end,n.start+n.duration)-begin)*8)*60);
-          if(endTick<=startTick)continue;
-          if(startTick>cursor)rest(startTick-cursor);
-          if(startTick<cursor)continue;
-          const pieces=chunks((endTick-startTick)/tpq);
-          const previous=n.start<begin-1e-7;
-          let pieceStart=begin*tpq+startTick;
-          for(let pi=0;pi<pieces.length;pi++){
-            const piece=pieces[pi],heads=groupHeads.get(group)??[];
+          const previous=n.start<begin-1e-7,pi=seen.has(group)?1:0;
+          seen.add(group);
+          const pieceStart=Math.round(begin*tpq)+piece.at;
+            const heads=groupHeads.get(group)??[];
             const position=heads.indexOf(pieceStart);
             const tiedBack=position>0,tiedForward=position>=0&&position<heads.length-1;
             const previousTicks=tiedBack?pieceStart-heads[position-1]:0;
@@ -720,12 +720,9 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
               if(n.vibrato)events.push('<StaffText><text>vibrato</text></StaffText>');
             }
             const slurs=[slurStops.get(n),slurStarts.get(n)].filter(mark=>mark?.at===pieceStart).map(mark=>mark!.xml).join('');
-            events.push(`<Chord><durationType>${piece.type}</durationType>${articulation}${slurs}${noteXml}${lyric(n.lyric,n.syllabic,1)}${lyric(n.lyric2,n.syllabic2,2)}</Chord>`);
-            pieceStart+=piece.ticks;
-          }
-          cursor=endTick;
+            events.push(`<Chord>${nativeDurationXml(piece)}${articulation}${slurs}${noteXml}${lyric(n.lyric,n.syllabic,1)}${lyric(n.lyric2,n.syllabic2,2)}</Chord>`);
+            finish();
         }
-        if(cursor<measureBeats*tpq)rest(measureBeats*tpq-cursor);
         const fermata=staffIndex===0&&laneIndex===0?timing.fermatas.find(mark=>mark.measure===barIndex&&mark.instrument===inst):undefined;
         if(fermata){
           let last=-1;
@@ -754,7 +751,7 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
       :'';
     return `<Staff id="${staffIds[index]+staffIndex}">${titleFrame}${measures}</Staff>`;
     };
-    return (inst.startsWith('Piano')||(inst.startsWith('Bandoneon')&&p.bandoneonGrandStaff?.[inst]))?renderStaff(0)+renderStaff(1):renderStaff(0);
+    return grandStaves.has(inst)?renderStaff(0)+renderStaff(1):renderStaff(0);
   }).join('');
   const mscx=`<?xml version="1.0" encoding="utf-8"?><museScore version="3.6"><programVersion>3.6.2</programVersion><Score><Division>480</Division><Style><concertPitch>1</concertPitch></Style><metaTag name="workTitle">${titleXml}</metaTag><metaTag name="movementTitle">${titleXml}</metaTag><metaTag name="title">${titleXml}</metaTag>${partXml}${staffs}</Score></museScore>`;
   const zip=new JSZip();

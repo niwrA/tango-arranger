@@ -1,3 +1,11 @@
+## Unreleased — MuseScore rhythmic notation
+
+- Preserve exact triplet boundaries in native MSCZ, allocate voices after timing normalization, and use dotted values instead of unnecessary tied fragments. Empty trailing voices no longer add rests to otherwise single-voice measures.
+
+## Unreleased — MuseScore bandoneon export
+
+- Native MuseScore exports use the same inferred grand-staff layout as MusicXML, including imported lower-staff notes, and set the native staff default clef consistently with the initial clef.
+
 ## Unreleased — Arrangement transposition
 
 - Automatic register planning compares whole-part, phrase and local octave candidates across the ensemble. It favors minimal necessary displacement and preserves ties and gesture endpoints; unresolved range constraints remain explicit. Version 3 also considers explicit bandoneon hand, configured button and common bellows direction, conservative piano hand capacity, and derived hand reassignments in the preview. Existing version 1 and 2 recipes retain their original semantics. The default transpose control and physical playing acceptance are separate follow-up work.
