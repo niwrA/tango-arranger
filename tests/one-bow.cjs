@@ -96,8 +96,9 @@ assert.equal(planPassageBowing(p,inst,applied.slice(1,3),'up').assignments.size,
  const mscz=await JSZip.loadAsync(await (await exportMuseScoreMscz(p,score)).arrayBuffer());
  const mscx=await Object.values(mscz.files).find(file=>file.name.endsWith('.mscx')).async('string');
  assert.equal((mscx.match(/<Spanner type="Slur">/g)||[]).length,2);
- assert.match(mscx,/<Chord>[^<]*<durationType>quarter<\/durationType><Spanner type="Slur"><Slur\/><next><location><measures>1<\/measures><fractions>-3\/8<\/fractions>/);
- assert.match(mscx,/<Spanner type="Slur"><prev><location><measures>-1<\/measures><fractions>3\/8<\/fractions>/);
+ // Dotted final note now has one head, so the slur ends at its attack.
+ assert.match(mscx,/<Chord>[^<]*<durationType>quarter<\/durationType><Spanner type="Slur"><Slur\/><next><location><measures>1<\/measures><fractions>-5\/8<\/fractions>/);
+ assert.match(mscx,/<Spanner type="Slur"><prev><location><measures>-1<\/measures><fractions>5\/8<\/fractions>/);
  const mxl=await JSZip.loadAsync(await (await exportCompressedMusicXml(p,score)).arrayBuffer());
  assert.match(await mxl.file('score.musicxml').async('string'),/<slur type="start"/);
  p.importedScore=score;p.generatedScore=score;

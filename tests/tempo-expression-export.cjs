@@ -201,7 +201,7 @@ function notesInNativeScore(mscx,beats){
  const doc=new DOMParser().parseFromString(mscx,'application/xml');
  const score=doc.getElementsByTagName('Score').item(0);
  const result=new Map();
- const duration={whole:1920,half:960,quarter:480,eighth:240,'16th':120,'32nd':60};
+ const duration={whole:1920,half:960,quarter:480,eighth:240,'16th':120,'32nd':60,'64th':30,'128th':15};
  const direct=(node,tag)=>Array.from(node.childNodes).filter(ch=>ch.nodeType===1&&ch.nodeName===tag);
  const text=(node,tag)=>direct(node,tag)[0]?.textContent??'';
  for(const staff of direct(score,'Staff')){
@@ -209,10 +209,13 @@ function notesInNativeScore(mscx,beats){
   const notes=[];
   direct(staff,'Measure').forEach((measure,bar)=>{
    direct(measure,'voice').forEach((voice,voiceIndex)=>{
-    let cursor=bar*beats*480;
+    let cursor=bar*beats*480,ratio=1;
     for(const event of Array.from(voice.childNodes).filter(x=>x.nodeType===1)){
+     if(event.nodeName==='Tuplet'){ratio=Number(text(event,'normalNotes'))/Number(text(event,'actualNotes'));continue;}
+     if(event.nodeName==='endTuplet'){ratio=1;continue;}
      if(event.nodeName!=='Chord'&&event.nodeName!=='Rest')continue;
-     const ticks=duration[text(event,'durationType')];
+     const dots=Number(text(event,'dots')||0);
+     const ticks=duration[text(event,'durationType')]*(2-2**(-dots))*ratio;
      assert.ok(ticks,'valid native duration');
      if(event.nodeName==='Chord')for(const note of direct(event,'Note')){
       const pitch=Number(text(note,'pitch'));
@@ -234,6 +237,32 @@ function notesInNativeScore(mscx,beats){
  return result;
 }
 (async()=>{
+ await check('native tuplets preserve exact third-beat attacks and no extra voice rests',async()=>{
+  const p=blankProject({sections:1,measuresPerSection:2,beats:4});
+  const score={'Violin I':[
+   {pitch:60,start:0,duration:1/3},
+   {pitch:63,start:1/3,duration:2/3},
+   {pitch:67,start:1,duration:1.5},
+   {pitch:69,start:3,duration:2/3},
+   {pitch:66,start:3+2/3,duration:1/3},
+   {pitch:62,start:4,duration:1+.00000001},
+   {pitch:65,start:5,duration:1}
+  ]};
+  const source=JSON.stringify(score);
+  const xml=(await exportMuseScoreMscz(p,score,'Violin I')).files['score.mscx'];
+  assert.equal((xml.match(/<voice>/g)||[]).length,2,'one voice in each measure');
+  const starts=(xml.match(/<Tuplet>/g)||[]).length;
+  assert.ok(starts>=2);
+  assert.equal(starts,(xml.match(/<endTuplet\/>/g)||[]).length);
+  assert.match(xml,/<normalNotes>2<\/normalNotes><actualNotes>3<\/actualNotes>/);
+  assert.match(xml,/<dots>1<\/dots><durationType>quarter<\/durationType>/);
+  const attacks=notesInNativeScore(xml,p.beats).get('1').filter(n=>!n.spans.some(s=>s.side==='prev'));
+  assert.deepEqual(attacks.map(n=>n.beat),[0,160,480,1440,1760,1920,2400]);
+  assert.equal(JSON.stringify(score),source);
+  const mixed={'Violin I':[{pitch:63,start:0,duration:2},{pitch:67,start:1,duration:2/3},{pitch:68,start:1+2/3,duration:1/3}]};
+  const mixedXml=(await exportMuseScoreMscz(p,mixed,'Violin I')).files['score.mscx'];
+  assert.equal((mixedXml.match(/<voice>/g)||[]).length,3,'true overlap retains second voice; empty trailing voice omitted in next measure');
+ });
  await check('native MuseScore writes a short opening measure with rebased chord ticks',async()=>{
   const p=blankProject({sections:1,measuresPerSection:3,beats:3});
   p.bars[0].pickupBeats=1;

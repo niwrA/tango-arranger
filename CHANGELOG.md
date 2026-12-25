@@ -1,3 +1,7 @@
+## Unreleased — MuseScore rhythmic notation
+
+- Preserve exact triplet boundaries in native MSCZ, allocate voices after timing normalization, and use dotted values instead of unnecessary tied fragments. Empty trailing voices no longer add rests to otherwise single-voice measures.
+
 ## Unreleased — MuseScore bandoneon export
 
 - Native MuseScore exports use the same inferred grand-staff layout as MusicXML, including imported lower-staff notes, and set the native staff default clef consistently with the initial clef.
