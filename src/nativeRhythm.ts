@@ -1,6 +1,6 @@
 // Format-specific native MuseScore serialization only. The musical plan is
 // supplied by Smart Musician Studio's independent shared notation package.
-import type {RhythmPiece} from '../packages/notation-engine/src/index';
+import type {RhythmPiece} from './sharedNotation';
 export function nativeDurationXml(piece:RhythmPiece){
  return (piece.dots?`<dots>${piece.dots}</dots>`:'')+`<durationType>${piece.type}</durationType>`;
 }

@@ -1,5 +1,5 @@
 import {nativeDurationXml,nativeTupletStart} from './nativeRhythm';
-import {normalizeNotationTick as notationTick,normalizeNotationInterval,planNotationMeasure,NOTATION_TICKS_PER_QUARTER,type RhythmPiece} from '../packages/notation-engine/src/index';
+import {normalizeNotationTick as notationTick,normalizeNotationInterval,planNotationMeasure,NOTATION_TICKS_PER_QUARTER,type RhythmPiece} from './sharedNotation';
 import {completeOneBowGroups,isOneBowPart} from './oneBow';
 import {bowTremoloRateText,sliceBowTremoloRate,bowVibratoRateText,clipBowVibrato,sliceBowVibratoRate} from './violinCapture';
 import {normalizeRecordingStudio} from './recordingStudio';
