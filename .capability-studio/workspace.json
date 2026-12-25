@@ -6680,7 +6680,8 @@
       ],
       "criteria": [
         "Export does not mutate the source score; preserve explicitly selected part and supported written pitches, timing and notation.",
-        "Unsupported or unresolved information must not be silently invented; third-party engraving is a separate acceptance check."
+        "Unsupported or unresolved information must not be silently invented; third-party engraving is a separate acceptance check.",
+        "Native MuseScore and MusicXML preserve the same bandoneon staff structure (including imported lower-staff notes); the initial treble or bass clef agrees with the staff role and native staff default."
       ],
       "scenarios": [
         {
