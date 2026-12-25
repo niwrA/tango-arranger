@@ -534,15 +534,37 @@ function weightedRegisterPlan(groups:Note[][],options:number[],cost:(group:Note[
 }
 type RegisterCandidate={offsets:Map<Note,number>;strategy:RegisterStrategy};
 type PhysicalAssessment={issues:RegisterPhysicalIssue[];hands:Map<Note,1|2>};
-/** Connected overlapping notes share a physical constraint. Use written
- * durations to form components; bandoneon checks use the audible gate.
- * The register optimizer preserves tie-unit offsets. */
+/** Keep each actually held bandoneon note together across notated ties.
+ * Unlike registerUnits, simultaneous unison attacks remain separate reeds.
+ * Use the same exact voice/staff match and unambiguous cross-staff fallback. */
+function bandoneonHeldRegisterUnits(notes:Note[]):Note[][]{
+ const units:Note[][]=[],ends=new Map<string,Note[][]>();
+ const tick=(time:number)=>Math.round(time*1e6);
+ const voiceKey=(n:Note,time:number)=>[tick(time),n.pitch,n.xmlVoice??''].join(':');
+ const identity=(n:Note)=>[n.staffOverride??n.xmlStaff??1,n.stringMidi??''].join(':');
+ for(const n of [...notes].sort((a,b)=>a.start-b.start||a.pitch-b.pitch)){
+  const candidates=ends.get(voiceKey(n,n.start))??[];
+  const exact=candidates.filter(unit=>identity(unit.at(-1)!)===identity(n));
+  const held=n.xmlTieContinuation?(exact.length===1?exact[0]:exact.length===0&&candidates.length===1?candidates[0]:undefined):undefined;
+  const unit=held??[];
+  if(!held)units.push(unit);
+  else ends.set(voiceKey(n,n.start),candidates.filter(candidate=>candidate!==held));
+  unit.push(n);
+  const endKey=voiceKey(n,n.start+n.duration);
+  ends.set(endKey,[...(ends.get(endKey)??[]),unit]);
+ }
+ return units;
+}
+/** Connected overlapping notes share a physical constraint. A tied
+ * bandoneon reed is one continuous interval, not two audible gates.
+ * The register optimizer independently preserves tie-unit offsets. */
 function physicalRegisterGroups(notes:Note[],family:InstrumentFamily):Note[][]{
  if(family!=='Bandoneon'&&family!=='Piano')return [];
  const groups:Note[][]=[];let end=-Infinity;
- for(const n of [...notes].sort((a,b)=>a.start-b.start||a.pitch-b.pitch)){
-  if(n.start>=end-1e-7){groups.push([]);end=-Infinity;}
-  groups.at(-1)!.push(n);end=Math.max(end,n.start+n.duration);
+ const units=family==='Bandoneon'?bandoneonHeldRegisterUnits(notes):notes.map(n=>[n]);
+ for(const unit of units.sort((a,b)=>a[0].start-b[0].start||a[0].pitch-b[0].pitch)){
+  if(unit[0].start>=end-1e-7){groups.push([]);end=-Infinity;}
+  for(const n of unit){groups.at(-1)!.push(n);end=Math.max(end,n.start+n.duration);}
  }
  return groups;
 }
@@ -568,12 +590,26 @@ function assessRegisterPhysical(group:Note[],p:Project,inst:Instrument,semitones
    }
    return {issues,hands};
   }
-  const targets=(relax:boolean):TimedButtonTarget[]=>group.flatMap((n,i)=>{
-   const hand=relax&&reassign.has(n)&&!n.bandoneonButtonId?undefined:targetHand(n);
-   const shift=semitones+offset(n);
-   const end=n.start+noteSoundingDuration(n);
-   const primary:TimedButtonTarget={id:String(i),pitch:n.pitch+shift,hand,start:n.start,end,direction:n.bellowsDirection,buttonId:n.bandoneonButtonId};
-   return [primary,...(n.gesture?.partner?.length?[{...primary,id:i+':partner',pitch:n.gesture.partner[0].pitch+shift,buttonId:undefined}]:[])];
+  const heldUnits=bandoneonHeldRegisterUnits(group),indices=new Map(group.map((n,i)=>[n,i]));
+  const defined=<T,>(values:(T|undefined)[])=>[...new Set(values.filter((value):value is T=>value!==undefined))];
+  const heldTargets=heldUnits.map(unit=>{
+   const first=unit[0],last=unit.at(-1)!;
+   const pitches=defined(unit.map(n=>n.pitch+semitones+offset(n)));
+   const hands=defined(unit.map(targetHand)),directions=defined(unit.map(n=>n.bellowsDirection)),buttons=defined(unit.map(n=>n.bandoneonButtonId));
+   const end=last.start+noteSoundingDuration(last);
+   if(pitches.length!==1||hands.length>1||directions.length>1||buttons.length>1){
+    issues.push({start:first.start,end,reason:'Incompatible pitch, hand, direction or button constraints during an uninterrupted tie'});
+   }
+   const primary:TimedButtonTarget={id:String(indices.get(first)),pitch:pitches[0],hand:hands[0],start:first.start,end,direction:directions[0],buttonId:buttons[0]};
+   const partners=unit.flatMap(n=>n.gesture?.partner?.length?[{
+    ...primary,id:indices.get(n)+':partner',pitch:n.gesture.partner[0].pitch+semitones+offset(n),hand:targetHand(n),
+    start:n.start,end:n.start+noteSoundingDuration(n),direction:n.bellowsDirection,buttonId:undefined
+   }]:[]);
+   return {primary,partners,n:first,held:unit.length>1};
+  });
+  const targets=(relax:boolean):TimedButtonTarget[]=>heldTargets.flatMap(({primary,partners,n,held})=>{
+   const hand=relax&&!held&&reassign.has(n)&&!primary.buttonId?undefined:primary.hand;
+   return [{...primary,hand},...partners.map(partner=>({...partner,hand:held?partner.hand:hand}))];
   });
   const strict=planSustainedBellows(layout,targets(false));
   const failures=(frames:ReturnType<typeof planSustainedBellows>)=>frames.filter(f=>!f.direction);

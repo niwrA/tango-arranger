@@ -206,6 +206,34 @@ assert.deepEqual(crossStaffOffsets,[12,12],'adjacent cross-staff tie must share 
  assert.equal(exact.corrections.length,0);
  const noSolution=m.planRegisterTransposition(chordScore,fixture([button('L','left',60,61,0),button('R','right',65,64,1)]),0);
  assert.equal(noSolution.decisions[0].physicalIssues.length,1);
+ // A held tie connects adjacent written beats even though each stored
+ // fragment has a gate. The first and second attacks demand different
+ // directions; splitting at the notation boundary would falsely pass.
+ const tieButtons=[button('hold-pull','left',60,59,0),button('hold-push','left',61,60,1),
+  button('first','right',65,66,2),button('second','right',68,67,3)];
+ const tieFixture=fixture(tieButtons);
+ const tiedScore={[bando]:[note(60,0,1,{xmlStaff:2,xmlVoice:'1'}),
+  note(65,0,1,{xmlStaff:1,xmlVoice:'2'}),
+  note(60,1,1,{xmlStaff:2,xmlVoice:'1',xmlTieContinuation:true}),
+  note(67,1,1,{xmlStaff:1,xmlVoice:'2'})]};
+ const exactTie=m.planRegisterTransposition(tiedScore,tieFixture,0,{[bando]:{strategy:'exact'}});
+ assert.equal(exactTie.corrections.length,0);
+ assert.ok(exactTie.decisions[0].physicalIssues.some(issue=>issue.start===0&&issue.end>1&&/common bellows/.test(issue.reason)),
+  'A notated tie cannot silently change reed or bellows direction at a segment boundary');
+ // Add a pull-compatible octave for the second attack. The optimizer
+ // must select it before reporting the tied group playable.
+ const feasibleTie=fixture([...tieButtons,button('second-alt','right',79,80,4)]);
+ const tiePlan=m.planRegisterTransposition(tiedScore,feasibleTie,0);
+ assert.equal(tiePlan.decisions[0].physicalIssues.length,0);
+ assert.equal(tiePlan.corrections.find(c=>c.originalPitch===67)?.suggestedPitch,79);
+ const tieApplied=m.adaptTransposedScore(tiedScore,{...feasibleTie,transposeSemitones:0,
+  adaptiveTranspose:{enabled:true,semitones:0,chordToneRhythm:false,algorithmVersion:3}});
+ assert.equal(tieApplied[bando][3].pitch,79);
+ assert.deepEqual(tieApplied[bando].map(n=>[n.start,n.duration,n.xmlStaff,n.xmlTieContinuation]),
+  tiedScore[bando].map(n=>[n.start,n.duration,n.xmlStaff,n.xmlTieContinuation]));
+ assert.equal(tiedScore[bando][3].pitch,67);
+ assert.deepEqual(m.planRegisterTransposition(tiedScore,feasibleTie,0,{},false,false).corrections,[],
+  'v2 does not acquire v3 physical tie constraints');
  // Piano written right hand has a span of 19 semitones. An octave
  // inversion retains its classes and brings it inside conservative reach.
  const piano={Piano:[note(60,0,1,{staffOverride:1}),note(79,0,1,{staffOverride:1})]};
