@@ -1,8 +1,12 @@
 # Smart Musician Studio notation engine (0.1.0)
 
 First extraction of a format-independent, offline written-score planner. It is
-currently vendored in Tango Arranger pending the independent Studio package
-repository and release contract. It has no runtime dependencies.
+currently vendored in Tango Arranger to preserve the existing offline build.
+The candidate authoritative source is now [Smart Musician Studio](https://github.com/niwrA/smart-musician-studio-backend/pull/1)
+(commit `6c486ad2d2ca328158ec0ba4a426bea8327875f3`, source blob
+`8c845a46fc81fff176e1d21b0869eab8c4e5c033`). It has no runtime dependencies.
+Do not independently evolve this copy; switch to a reviewed, immutable private
+package release when the release and compatibility gates are complete.
 
 ## Contract v1
 
