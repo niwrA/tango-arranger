@@ -462,14 +462,17 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
     const flat=[14,9,16,11,18,13,8,15,10,17,12,19];
     return (fifths<0?flat:sharp)[pc];
   };
-  const staffIds=instruments.map((_,i)=>1+instruments.slice(0,i).reduce((sum,inst)=>sum+((inst.startsWith('Piano')||(inst.startsWith('Bandoneon')&&p.bandoneonGrandStaff?.[inst]))?2:1),0));
+  const grandStaves=new Set(instruments.filter(inst=>partUsesGrandStaff(p,inst,scoreNotes[inst]??[])));
+  const nativeClef=(inst:Instrument,staffIndex:number)=>instrumentFamily(inst)==='Guitar'?'G8vb':instrumentFamily(inst)==='Contrabass'?'F8vb':staffIndex===1?'F':INSTRUMENT_CAPABILITIES[instrumentFamily(inst)].clef;
+  const staffDefinition=(inst:Instrument,id:number,index:number)=>`<Staff id="${id}"><StaffType group="pitched"><name>stdNormal</name></StaffType><defaultClef>${nativeClef(inst,index)}</defaultClef></Staff>`;
+  const staffIds=instruments.map((_,i)=>1+instruments.slice(0,i).reduce((sum,inst)=>sum+(grandStaves.has(inst)?2:1),0));
   const partXml=instruments.map((inst,index)=>{
     const family=instrumentFamily(inst);
     const program=INSTRUMENT_CAPABILITIES[family].program;
     const staffId=staffIds[index];
     const name=esc(p.instrumentNames?.[inst]||inst);
     const guitarStrings=family==='Guitar'?`<StringData><frets>${GUITAR_NOTATION_MAX_FRET}</frets>${STANDARD_GUITAR_TUNING.map(pitch=>`<string>${pitch}</string>`).join('')}</StringData>`:'';
-    return `<Part><Staff id="${staffId}"><StaffType group="pitched"><name>stdNormal</name></StaffType></Staff>${(family==='Piano'||(family==='Bandoneon'&&p.bandoneonGrandStaff?.[inst]))?`<Staff id="${staffId+1}"><StaffType group="pitched"><name>stdNormal</name></StaffType></Staff>`:''}<trackName>${name}</trackName><Instrument><longName>${name}</longName><shortName>${name}</shortName><trackName>${name}</trackName><minPitchP>0</minPitchP><maxPitchP>127</maxPitchP><minPitchA>0</minPitchA><maxPitchA>127</maxPitchA>${guitarStrings}<Channel><program value="${program}"/></Channel></Instrument></Part>`;
+    return `<Part>${staffDefinition(inst,staffId,0)}${grandStaves.has(inst)?staffDefinition(inst,staffId+1,1):''}<trackName>${name}</trackName><Instrument><longName>${name}</longName><shortName>${name}</shortName><trackName>${name}</trackName><minPitchP>0</minPitchP><maxPitchP>127</maxPitchP><minPitchA>0</minPitchA><maxPitchA>127</maxPitchA>${guitarStrings}<Channel><program value="${program}"/></Channel></Instrument></Part>`;
   }).join('');
   const staffs=instruments.map((inst,index)=>{
     const guitar=instrumentFamily(inst)==='Guitar';
@@ -484,7 +487,7 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
       .slice().sort((a,b)=>a.start-b.start||a.pitch-b.pitch);
     // Allocate overlapping notes to independent voices rather than silently discarding them.
     const renderStaff=(staffIndex:number)=>{
-    const notes=inst.startsWith('Bandoneon')&&p.bandoneonGrandStaff?.[inst]
+    const notes=inst.startsWith('Bandoneon')&&grandStaves.has(inst)
       ?allNotes.filter(n=>partStaffForNote(n,inst,p.pianoSplitPitch??60,p.transposeSemitones??0,bandoneonProfileForPart(p,inst))===staffIndex+1)
       :inst.startsWith('Piano')?allNotes.filter(n=>partStaffForNote(n,inst,p.pianoSplitPitch??60,p.transposeSemitones??0)===staffIndex+1):allNotes;
     // The score's duration is the sole authority for notation. Playback
@@ -572,7 +575,7 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
       const fifths=parseKeySignature(key).fifths;
       const previousKey=barIndex?transposeKeySignature(sectionKey(p,p.bars[barIndex-1].section),p.transposeSemitones??0):null;
       const keySignature=barIndex===0||key!==previousKey?`<KeySig><accidental>${fifths}</accidental></KeySig>`:'';
-      const clef=guitar?'G8vb':instrumentFamily(inst)==='Contrabass'?'F8vb':staffIndex===1?'F':INSTRUMENT_CAPABILITIES[instrumentFamily(inst)].clef;
+      const clef=nativeClef(inst,staffIndex);
       // MuseScore creates its own leading clef unless the tick-zero clef is
       // a header, before the signatures. Lower staves use F in both views.
       const header=barIndex===0?`<Clef><concertClefType>${clef}</concertClefType><transposingClefType>${clef}</transposingClefType><isHeader>1</isHeader></Clef>`:'';
@@ -754,7 +757,7 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
       :'';
     return `<Staff id="${staffIds[index]+staffIndex}">${titleFrame}${measures}</Staff>`;
     };
-    return (inst.startsWith('Piano')||(inst.startsWith('Bandoneon')&&p.bandoneonGrandStaff?.[inst]))?renderStaff(0)+renderStaff(1):renderStaff(0);
+    return grandStaves.has(inst)?renderStaff(0)+renderStaff(1):renderStaff(0);
   }).join('');
   const mscx=`<?xml version="1.0" encoding="utf-8"?><museScore version="3.6"><programVersion>3.6.2</programVersion><Score><Division>480</Division><Style><concertPitch>1</concertPitch></Style><metaTag name="workTitle">${titleXml}</metaTag><metaTag name="movementTitle">${titleXml}</metaTag><metaTag name="title">${titleXml}</metaTag>${partXml}${staffs}</Score></museScore>`;
   const zip=new JSZip();

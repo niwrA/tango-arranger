@@ -1,3 +1,7 @@
+## Unreleased — MuseScore bandoneon export
+
+- Native MuseScore exports use the same inferred grand-staff layout as MusicXML, including imported lower-staff notes, and set the native staff default clef consistently with the initial clef.
+
 ## Unreleased — Arrangement transposition
 
 - Automatic register planning compares whole-part, phrase and local octave candidates across the ensemble. It favors minimal necessary displacement and preserves ties and gesture endpoints; unresolved range constraints remain explicit. Physical layout/voicing and the default transpose control are separate follow-up work.
