@@ -8,7 +8,7 @@
 
 ## Unreleased — Arrangement transposition
 
-- Automatic register planning compares whole-part, phrase and local octave candidates across the ensemble. It favors minimal necessary displacement and preserves ties and gesture endpoints; unresolved range constraints remain explicit. Physical layout/voicing and the default transpose control are separate follow-up work.
+- Automatic register planning compares whole-part, phrase and local octave candidates across the ensemble. It favors minimal necessary displacement and preserves ties and gesture endpoints; unresolved range constraints remain explicit. Version 3 also considers explicit bandoneon hand, configured button and common bellows direction, conservative piano hand capacity, and derived hand reassignments in the preview. Existing version 1 and 2 recipes retain their original semantics. The default transpose control and physical playing acceptance are separate follow-up work.
 
 - Show the applied interval separately from the proposed interval; apply exact transposition directly or review register adaptations before applying. Restore the interval and adaptation controls when switching songs or undoing an edit.
 - Read-only lead sheets and chord auditions now follow the sounding key, without changing written chord or lyric source. Slash basses are included in chord preview.
