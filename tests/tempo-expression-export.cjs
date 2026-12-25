@@ -6,7 +6,7 @@ class TestZip{constructor(){this.files={};}file(path,content){this.files[path]=c
 const load=createDomainLoader({imports:{'jszip':{default:TestZip},'@tonejs/midi':{Midi:class Midi{}}}});
 const {blankProject,generate,projectInstruments,sectionSpans,resizeSections}=load('src/music.ts');
 const {normalizedTempoExpressions,validateTempoExpressions,tempoAutomationPoints,writtenTempoAtBeat,performanceTempoAtBeat,soundingSeconds,duplicateTempoExpressions,moveTempoExpressions}=load('src/tempoExpressions.ts');
-const {exportMusicXml,exportMuseScoreMscz,validateMusicXmlDurations}=load('src/io.ts');
+const {exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,validateMusicXmlDurations,writtenTimingNotice}=load('src/io.ts');
 const {scoreNoteheadColors}=load('src/scoreNoteheads.ts');
 const {duplicateProjectSection}=load('src/sectionDuplication.ts');
 const {deleteProjectSection}=load('src/sectionDeletion.ts');
@@ -236,7 +236,105 @@ function notesInNativeScore(mscx,beats){
  }
  return result;
 }
+const {planNotationMeasure,normalizeNotationInterval}=load('packages/notation-engine/src/index.ts');
+test('shared notation contract projects complete measures and preserves source identities',()=>{
+ const intervals=[{id:'a',startTick:0,endTick:480},{id:'b',startTick:160,endTick:480},{id:'c',startTick:720,endTick:1080}];
+ const plan=planNotationMeasure(1920,intervals);
+ assert.equal(plan.contractVersion,1);
+ let cursor=0,tuplet=false;
+ for(const p of plan.segments){
+  assert.equal(p.at,cursor);
+  if(p.tupletStart){assert.equal(tuplet,false);tuplet=true;}
+  assert.equal(!!p.tupletBase,tuplet);
+  if(p.tupletEnd){assert.equal(tuplet,true);tuplet=false;}
+  cursor+=p.ticks;
+ }
+ assert.equal(cursor,1920);assert.equal(tuplet,false);
+ for(const n of intervals)assert.equal(plan.segments.filter(p=>p.sourceIds.includes(n.id)).reduce((sum,p)=>sum+p.ticks,0),n.endTick-n.startTick);
+ assert.ok(plan.segments.some(p=>p.sourceIds.length===2));
+ assert.ok(plan.segments.some(p=>p.sourceIds.length===0));
+ assert.equal(normalizeNotationInterval(1/3,1).startTick,160);
+ assert.throws(()=>normalizeNotationInterval(0,0.001),/collapses/);
+ assert.throws(()=>planNotationMeasure(480,[{id:'a',startTick:0,endTick:0}]),/collapsed/);
+});
 (async()=>{
+ await check('native, MusicXML, compressed MusicXML and preview share exact mixed-rhythm fragments',async()=>{
+  const p=blankProject({sections:1,measuresPerSection:2,beats:4});
+  const score={'Violin I':[{pitch:60,start:0,duration:1/3},{pitch:63,start:1/3,duration:2/3},{pitch:67,start:1,duration:1.5},{pitch:69,start:3,duration:2/3},{pitch:66,start:3+2/3,duration:1/3},{pitch:62,start:4,duration:1}]};
+  const source=JSON.stringify(score);
+  const native=(await exportMuseScoreMscz(p,score,'Violin I')).files['score.mscx'];
+  const plain=exportMusicXml(p,score,{onlyInstrument:'Violin I'});
+  const mxl=(await exportCompressedMusicXml(p,score,{onlyInstrument:'Violin I'})).files['score.musicxml'];
+  assert.equal(mxl,plain);
+  const numerator=(xml)=>Array.from(new DOMParser().parseFromString(xml,'application/xml').getElementsByTagName('measure')).flatMap((measure,bar)=>{
+   let cursor=bar*1920;
+   return Array.from(measure.childNodes).filter(n=>n.nodeName==='note').flatMap(n=>{
+    const value=tag=>n.getElementsByTagName(tag).item(0)?.textContent;
+    const ticks=Number(value('duration')),beat=cursor;cursor+=ticks;
+    return value('step')?[{beat,ticks}]:[];
+   });
+  });
+  const expected=notesInNativeScore(native,4).get('1').map(({beat,ticks})=>({beat,ticks}));
+  assert.deepEqual(numerator(plain),expected);
+  assert.deepEqual(numerator(exportMusicXml(p,score,{onlyInstrument:'Violin I',engravingPreview:true})),expected);
+  assert.equal(validateMusicXmlDurations(plain,4,1).length,0);
+  assert.equal((plain.match(/<tuplet type="start"/g)||[]).length,(plain.match(/<tuplet type="stop"/g)||[]).length);
+  assert.equal(JSON.stringify(score),source);
+ });
+ await check('short binary notes and offset thirds stay exact; fallback projection is disclosed in both written formats',async()=>{
+  const p=blankProject({sections:1,measuresPerSection:2,beats:4});
+  const ticks=[[60,0,15],[61,15,10],[62,25,10],[63,35,10],[64,45,45],[65,480,96]];
+  const score={'Violin I':ticks.map(([pitch,start,duration])=>({pitch,start:start/480,duration:duration/480}))};
+  const source=JSON.stringify(score);
+  const native=(await exportMuseScoreMscz(p,score,'Violin I')).files['score.mscx'];
+  const plain=exportMusicXml(p,score,{onlyInstrument:'Violin I'});
+  const mxl=(await exportCompressedMusicXml(p,score,{onlyInstrument:'Violin I'})).files['score.musicxml'];
+  assert.equal(plain,mxl);
+  const expected=ticks.map(([pitch,start,duration])=>({pitch,beat:start,ticks:pitch===65?90:duration}));
+  const summarize=fragments=>[...new Set(fragments.map(n=>n.pitch))].map(pitch=>{
+   const notes=fragments.filter(n=>n.pitch===pitch);
+   return {pitch,beat:Math.min(...notes.map(n=>n.beat)),ticks:notes.reduce((sum,n)=>sum+n.ticks,0)};
+  });
+  assert.deepEqual(summarize(notesInNativeScore(native,4).get('1')),expected);
+  const doc=new DOMParser().parseFromString(plain,'application/xml');
+  const xmlNotes=Array.from(doc.getElementsByTagName('measure')).flatMap((measure,bar)=>{
+   let cursor=bar*1920;
+   return Array.from(measure.childNodes).filter(n=>n.nodeName==='note').flatMap(n=>{
+    const field=tag=>n.getElementsByTagName(tag).item(0)?.textContent;
+    const duration=Number(field('duration')),beat=cursor;cursor+=duration;
+    const step=field('step');if(!step)return [];
+    const pitch=(Number(field('octave'))+1)*12+({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[step])+Number(field('alter')||0);
+    return [{pitch,beat,ticks:duration}];
+   });
+  });
+  assert.deepEqual(summarize(xmlNotes),expected);
+  assert.match(native,/<metaTag name="writtenTimingProjection">Written timing was rounded for 1 note/);
+  assert.match(plain,/<miscellaneous-field name="writtenTimingProjection">Written timing was rounded for 1 note/);
+  assert.match(writtenTimingNotice(p,score,'Violin I'),/1 note.*6\/480/);
+  assert.equal(writtenTimingNotice(p,{'Violin I':score['Violin I'].slice(0,5)},'Violin I'),'');
+  assert.equal(writtenTimingNotice(p,score,'Piano'),'');
+  assert.equal(JSON.stringify(score),source);
+ });
+ await check('both written formats refuse a positive interval rounded entirely outside the score',async()=>{
+  const p=blankProject({sections:1,measuresPerSection:1,beats:3});
+  const scoreEnd=p.bars.length*p.beats;
+  // This note intersects the score, but quantizing the attack moves it to the
+  // excluded endpoint while its duration still remains positive.
+  const lost={'Violin I':[{pitch:60,start:scoreEnd-6/480,duration:30/480}]};
+  const source=JSON.stringify(lost);
+  assert.throws(()=>exportMusicXml(p,lost,{onlyInstrument:'Violin I'}),/cannot represent a positive note interval/);
+  await assert.rejects(()=>exportCompressedMusicXml(p,lost,{onlyInstrument:'Violin I'}),/cannot represent a positive note interval/);
+  await assert.rejects(()=>exportMuseScoreMscz(p,lost,'Violin I'),/cannot represent a positive note interval/);
+  assert.equal(JSON.stringify(lost),source);
+  // Clipping an interval that retains a positive duration is supported; an
+  // authored note already outside the score is still intentionally excluded.
+  const clipped={'Violin I':[{pitch:60,start:scoreEnd-.25,duration:.5},{pitch:61,start:scoreEnd,duration:15/480}]};
+  const native=(await exportMuseScoreMscz(p,clipped,'Violin I')).files['score.mscx'];
+  const plain=exportMusicXml(p,clipped,{onlyInstrument:'Violin I'});
+  assert.deepEqual(notesInNativeScore(native,3).get('1').map(n=>[n.pitch,n.beat,n.ticks]),[[60,(scoreEnd-.25)*480,120]]);
+  assert.match(plain,/<step>C<\/step><octave>4<\/octave><\/pitch><duration>120<\/duration>/);
+  assert.equal((plain.match(/<pitch>/g)||[]).length,1);
+ });
  await check('native tuplets preserve exact third-beat attacks and no extra voice rests',async()=>{
   const p=blankProject({sections:1,measuresPerSection:2,beats:4});
   const score={'Violin I':[
