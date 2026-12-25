@@ -377,6 +377,24 @@ function automaticBellowsLabels(p:Project,inst:Instrument,notes:readonly Note[],
  return marks.filter(m=>('rearticulated' in m&&m.rearticulated)||!explicitTicks.get(notationTick(m.beat))?.has(m.direction))
   .map(m=>({beat:m.beat,label:'['+(m.direction==='pull'?'Pull':'Push')+('rearticulated' in m&&m.rearticulated?'; re-attack':'')+']'}));
 }
+/** Diagnostic for the written-score projection; never changes the authored score.
+ * Selected parts and the visible score range match the export's input scope.
+ * Sub-half-tick jitter does not count as deliberate fallback quantization. */
+export function writtenTimingNotice(p:Project,score:Score,onlyInstrument?:Instrument):string {
+ const pickup=openingPickupBeats(p),pickupStart=pickup?p.beats-pickup:0,scoreEnd=p.bars.length*p.beats;
+ const instruments=onlyInstrument?[onlyInstrument]:projectInstruments(p);
+ let count=0,maxDelta=0;
+ for(const inst of instruments)for(const note of score[inst]??[]){
+  if(!Number.isFinite(note.start)||!Number.isFinite(note.duration)||note.duration<=0||note.start<pickupStart-1e-7||note.start>=scoreEnd)continue;
+  const projected=normalizeNotationInterval(note.start,note.start+note.duration);
+  // Preserve the existing exclusion of authored notes outside a pickup/score,
+  // but never erase an in-range positive note by rounding it outside the score.
+  if(projected.startTick>=scoreEnd*NOTATION_TICKS_PER_QUARTER||projected.endTick<=pickupStart*NOTATION_TICKS_PER_QUARTER)
+   throw Error(`Written timing cannot represent a positive note interval in ${inst} at beat ${note.start} within the exported score; review timing before export.`);
+  if(projected.quantized){count++;maxDelta=Math.max(maxDelta,Math.abs(projected.startDeltaTicks),Math.abs(projected.endDeltaTicks));}
+ }
+ return count?`Written timing was rounded for ${count} note${count===1?'':'s'} (up to ${Math.ceil(maxDelta)}/480 of a quarter-note beat); authored timing is unchanged.`:'';
+}
 /** Compressed MusicXML (MXL), not MuseScore's proprietary MSCZ format. */
 export async function exportCompressedMusicXml(p:Project,score:Score,options?:{guitarTab?:boolean;onlyInstrument?:Instrument}):Promise<Blob>{
   const zip=new JSZip();
@@ -391,6 +409,7 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
   const pickupStart=pickup?beats-pickup:0;
   const scoreTick=(beat:number)=>Math.round(Math.max(0,beat-pickupStart)*tpq);
   const titleXml=esc(exportSongTitle(p));
+  const timingNotice=writtenTimingNotice(p,score,onlyInstrument);
   const instruments=onlyInstrument?[onlyInstrument]:projectInstruments(p);
   if(onlyInstrument&&!projectInstruments(p).includes(onlyInstrument))throw Error('Instrument is not in the current ensemble');
   const scoreNotes=transposeScore(score,p.transposeSemitones??0);
@@ -425,7 +444,7 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
     }
     const allNotes=(scoreNotes[inst]??[]).flatMap(n=>n.gesture?.partner?
       [n,{...n,pitch:n.gesture.partner[0].pitch,pianoFinger:undefined,...(guitar?{stringMidi:undefined,finger:undefined,guitarRightFinger:undefined,guitarFret:undefined,guitarBarre:undefined,guitarTechnique:undefined,guitarStroke:undefined}:{}),gesture:undefined,slideTo:undefined,lyric:undefined,lyric2:undefined,melisma:undefined,melisma2:undefined}]:[n])
-      .filter(n=>Number.isFinite(n.start)&&n.start>=pickupStart-1e-7&&Number.isFinite(n.duration)&&n.duration>0)
+      .filter(n=>Number.isFinite(n.start)&&n.start>=pickupStart-1e-7&&n.start<p.bars.length*beats&&Number.isFinite(n.duration)&&n.duration>0)
       .map(n=>{
        const {startTick:start,endTick:end}=normalizeNotationInterval(n.start,n.start+n.duration);
        return {...n,start:start/tpq,duration:(end-start)/tpq};
@@ -694,7 +713,7 @@ export async function exportMuseScoreMscz(p:Project,score:Score,onlyInstrument?:
     };
     return grandStaves.has(inst)?renderStaff(0)+renderStaff(1):renderStaff(0);
   }).join('');
-  const mscx=`<?xml version="1.0" encoding="utf-8"?><museScore version="3.6"><programVersion>3.6.2</programVersion><Score><Division>480</Division><Style><concertPitch>1</concertPitch></Style><metaTag name="workTitle">${titleXml}</metaTag><metaTag name="movementTitle">${titleXml}</metaTag><metaTag name="title">${titleXml}</metaTag>${partXml}${staffs}</Score></museScore>`;
+  const mscx=`<?xml version="1.0" encoding="utf-8"?><museScore version="3.6"><programVersion>3.6.2</programVersion><Score><Division>480</Division><Style><concertPitch>1</concertPitch></Style><metaTag name="workTitle">${titleXml}</metaTag><metaTag name="movementTitle">${titleXml}</metaTag><metaTag name="title">${titleXml}</metaTag>${timingNotice?`<metaTag name="writtenTimingProjection">${esc(timingNotice)}</metaTag>`:'' }${partXml}${staffs}</Score></museScore>`;
   const zip=new JSZip();
   zip.file('META-INF/container.xml','<?xml version="1.0" encoding="utf-8"?><container><rootfiles><rootfile full-path="score.mscx"/></rootfiles></container>');
   zip.file('score.mscx',mscx);
@@ -713,6 +732,7 @@ export function exportMusicXml(p:Project,score:Score,options?:{onlyInstrument?:I
   const sectionStarts=(bar:number)=>bar===(pickup?1:0)||(bar>0&&p.bars[bar].section!==p.bars[bar-1].section);
 
   const instruments=options?.onlyInstrument?[options.onlyInstrument]:projectInstruments(p);
+  const timingNotice=writtenTimingNotice(p,score,options?.onlyInstrument);
   const grandStaves=new Set(instruments.filter(inst=>partUsesGrandStaff(p,inst,transposed[inst]??[])));
   const bowGroupMembers=new Map(instruments.filter(isOneBowPart).map(inst=>[inst,new Set(completeOneBowGroups(transposed[inst]??[]).flat())]));
   const guitarParts=new Set(instruments.filter(inst=>instrumentFamily(inst)==='Guitar'));
@@ -774,7 +794,7 @@ export function exportMusicXml(p:Project,score:Score,options?:{onlyInstrument?:I
    const {step,alter,octave}=spellMusicXmlPitch(pitch);
    return `<staff-tuning line="${index+1}"><tuning-step>${step}</tuning-step>${alter?`<tuning-alter>${alter}</tuning-alter>`:''}<tuning-octave>${octave}</tuning-octave></staff-tuning>`;
   }).join('')}</staff-details>`;
-  const head=`<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0"><work><work-title>${titleXml}</work-title></work><movement-title>${titleXml}</movement-title><defaults><scaling><millimeters>7</millimeters><tenths>40</tenths></scaling></defaults>${subtitle}<credit page="1"><credit-type>title</credit-type><credit-words default-x="595" default-y="1627" justify="center" valign="top" font-size="24">${titleXml}</credit-words></credit><part-list>${instruments.map((inst,i)=>`<score-part id="P${i+1}"><part-name>${esc(partName(inst))}</part-name><part-abbreviation>${esc(partName(inst))}</part-abbreviation><score-instrument id="I${i+1}"><instrument-name>${esc(isOneBowPart(inst)?inst:partName(inst))}</instrument-name>${guitarParts.has(inst)?'<instrument-sound>pluck.guitar</instrument-sound>':''}</score-instrument>${guitarParts.has(inst)||inst.startsWith('Piano')?`<midi-instrument id="I${i+1}"><midi-program>${guitarParts.has(inst)?25:1}</midi-program></midi-instrument>`:''}</score-part>`).join('')}</part-list>`;
+  const head=`<?xml version="1.0" encoding="utf-8"?><score-partwise version="4.0"><work><work-title>${titleXml}</work-title></work><movement-title>${titleXml}</movement-title>${timingNotice?`<identification><miscellaneous><miscellaneous-field name="writtenTimingProjection">${esc(timingNotice)}</miscellaneous-field></miscellaneous></identification>`:''}<defaults><scaling><millimeters>7</millimeters><tenths>40</tenths></scaling></defaults>${subtitle}<credit page="1"><credit-type>title</credit-type><credit-words default-x="595" default-y="1627" justify="center" valign="top" font-size="24">${titleXml}</credit-words></credit><part-list>${instruments.map((inst,i)=>`<score-part id="P${i+1}"><part-name>${esc(partName(inst))}</part-name><part-abbreviation>${esc(partName(inst))}</part-abbreviation><score-instrument id="I${i+1}"><instrument-name>${esc(isOneBowPart(inst)?inst:partName(inst))}</instrument-name>${guitarParts.has(inst)?'<instrument-sound>pluck.guitar</instrument-sound>':''}</score-instrument>${guitarParts.has(inst)||inst.startsWith('Piano')?`<midi-instrument id="I${i+1}"><midi-program>${guitarParts.has(inst)?25:1}</midi-program></midi-instrument>`:''}</score-part>`).join('')}</part-list>`;
   const timing=normalizedTempoExpressions(p);
   const tempoMarks=tempoAutomationPoints(p,true).filter(point=>!options?.engravingPreview||point.label);
   const tempoDirections=(measure:number)=>tempoMarks.filter(point=>Math.floor(point.beat/p.beats)===measure).map(point=>{

@@ -2,19 +2,23 @@
 
 First extraction of a format-independent, offline written-score planner. It is
 currently vendored in Tango Arranger to preserve the existing offline build.
-The candidate authoritative source is now [Smart Musician Studio](https://github.com/niwrA/smart-musician-studio-backend/pull/1)
-(commit `6c486ad2d2ca328158ec0ba4a426bea8327875f3`, source blob
-`8c845a46fc81fff176e1d21b0869eab8c4e5c033`). It has no runtime dependencies.
+The authoritative source is [Smart Musician Studio](https://github.com/niwrA/smart-musician-studio-backend/pull/1)
+(commit `e8db109bb999ec942c18852a3178331d584ddbbf`, source blob
+`040182111125a87bedb94da11a109ae2dc9b9e36`). It has no runtime dependencies.
 Do not independently evolve this copy; switch to a reviewed, immutable private
 package release when the release and compatibility gates are complete.
 
 ## Contract v1
 
-* 480 integer ticks per quarter note; binary 30-tick grid and exact 10-tick
-  subdivisions for supported 3:2 tuplets.
+* 480 integer ticks per quarter note; binary 15-tick grid through 128ths (including dotted 64ths), and supported
+  3:2 tuplet subdivisions including offset thirds. Exact candidate boundaries
+  are retained and rejected if they cannot form a full supported measure.
 * `normalizeNotationInterval` projects authored timing without mutation and
-  returns endpoint deltas. A collapsed event is an explicit error, never a
-  silently dropped note.
+  returns endpoint deltas and a `quantized` flag when arbitrary/free timing is
+  deliberately projected to the 30-tick fallback grid (excluding sub-half-tick
+  jitter). The exporters retain a projection notice in the written formats
+  and the app displays this notice upon export. A collapsed event is an
+  explicit error, never a silently dropped note.
 * `planNotationMeasure` accepts uniquely identified intervals already clipped
   to a single measure and voice/staff. It returns contiguous written segments,
   including actual rests, nominal type/dots, balanced 3:2 tuplet markings and

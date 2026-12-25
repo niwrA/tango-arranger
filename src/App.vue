@@ -110,7 +110,7 @@ const appDisplayBuild=appBuildId||'unknown build';
 import changelogMarkdown from '../CHANGELOG.md?raw';
 import {demoProject,blankProject,generate,mergeScores,INSTRUMENTS,FACTORY_INSTRUMENTS,projectInstruments,syncActiveInstruments,setProjectRoster,INSTRUMENT_GROUPS,instrumentsForGroup,type InstrumentGroup,pianoStaffForPitch,partUsesGrandStaff,midiName,editorPitchName,parsePitch,scoreStats,type Project,type Note,type Instrument,type Role,defaultOrchestration,type ViolinTechnique,type BassTechnique,BASS_TECHNIQUES,bassTechniqueFor,type ArpeggioDirection,violinMarcatoBeatsFor,type FollowTarget,type FollowMethod,type Difficulty,type DynamicMark,DYNAMIC_MARKS,defaultInstrumentSettings,defaultExpression,convertTwoFourToFour,parseChordSequence,chordSequenceFromBeats,chordAt,chordTones,chordCompletions,completeChordToken,changeSectionKey,type SectionKeyChangeMode,instrumentActivity,transposeScore,defaultArticulation,measureArticulation,type Articulation,MAJOR_KEYS,MINOR_KEYS,sectionKey,soundingChord,stageHarmonyAt,transposeKeySignature,parseKeySignature,inferSectionKeys,sectionSpans,openingPickupBeats,sectionLetter,resizeSections,copySectionChords,noteEditorContext,noteEditorPitchClass,newNoteWrittenDuration,suggestedEditorNote,replaceInstrumentMeasure,resetInstrumentMeasure,instrumentRange,instrumentPitchPlayable,writtenInstrumentRange,writtenInstrumentPitchPlayable,editablePitchRange,adaptTransposedScore,planAdaptiveTransposition,planRegisterTransposition,instrumentFamily,noteSoundingDuration,noteSoundingVelocity,stringGlissandoPlayback,stringPitchAtBeat,ARTICULATION_GATES,figureMeasure,FIGURE_KINDS,assessPianoPlayability,type FigureKind} from './music';
 import {listRosterPresets,saveRosterPreset,removeRosterPreset,getDefaultRoster,setDefaultRoster,type RosterPreset} from './rosterPresets';
-import {download,exportProjectZip,exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,exportAbc,exportMobileSheetsBundle,validateMusicXmlDurations,saveProject,loadProject,isPortableProjectFileName,importMusicXml,importMidi,scoreFromParts,exportEditionPrintPack} from './io';
+import {download,exportProjectZip,exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,writtenTimingNotice,exportAbc,exportMobileSheetsBundle,validateMusicXmlDurations,saveProject,loadProject,isPortableProjectFileName,importMusicXml,importMidi,scoreFromParts,exportEditionPrintPack} from './io';
 import {newLocalSongId,saveLocalSong,listLocalSongs,readLocalSong,deleteLocalSong,lastOpenedSongId,rememberOpenedSongId,type LocalSongSummary} from './localProjects';
 import {measureLoopEvents} from './measureLoop';
 import {noteGridSpan,noteGridViewport,NOTE_GRID_CELL_PX,NOTE_GRID_LABEL_PX,type NoteGridViewport} from './noteGridWindow';
@@ -5561,31 +5561,34 @@ function setRole(inst:Instrument,e:Event){
     : `${inst} role updated in section ${sec}; unprotected parts regenerated.`;
 }
 function setProtected(inst:Instrument,b:number,v:boolean){project.value.protectedBars[`${inst}:${b}`]=v;}
+const notationExportNotice=(onlyInstrument?:Instrument)=>{const notice=writtenTimingNotice(project.value,score.value,onlyInstrument);return notice?' '+notice:'';};
 async function exportMxl(){
   try{
+    const timingNotice=notationExportNotice();
     const xml=exportMusicXml(project.value,score.value);
     const problems=validateMusicXmlDurations(xml,project.value.beats,activeRoster.value.length,pickupBeats.value);
     if(problems.length){message.value='MusicXML validation failed: '+problems.slice(0,3).join('; ');return;}
     const blob=await exportCompressedMusicXml(project.value,score.value);
     download(blob,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}.mxl`,'application/vnd.recordare.musicxml');
-    message.value='Compressed MusicXML (.mxl) exported. This is not a native MuseScore .mscz file.';
+    message.value='Compressed MusicXML (.mxl) exported. This is not a native MuseScore .mscz file.'+timingNotice;
   }catch(err){message.value=`MXL export failed: ${String(err)}`;}
 }
 async function exportMscz(onlyInstrument?:string){
   try{
+    const timingNotice=notationExportNotice(onlyInstrument);
     const blob=await exportMuseScoreMscz(project.value,score.value,onlyInstrument);
     download(blob,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}${onlyInstrument?'-'+onlyInstrument.replace(/[^a-z0-9-]+/gi,'-'):''}.mscz`,'application/vnd.musescore.mscz');
-    message.value='Experimental MuseScore .mscz exported. Check notation in MuseScore; complex rhythms and overlapping voices may not be preserved.';
+    message.value='Experimental MuseScore .mscz exported. Check engraving in MuseScore.'+timingNotice;
   }catch(err){message.value=`MSCZ export failed: ${String(err)}`;}
 }
-function exportXml(){try{const xml=exportMusicXml(project.value,score.value);const problems=validateMusicXmlDurations(xml,project.value.beats,activeRoster.value.length,pickupBeats.value);if(problems.length){message.value='MusicXML validation failed: '+problems.slice(0,3).join('; ');return;}download(xml,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}.musicxml`,'application/vnd.recordare.musicxml+xml');message.value='MusicXML exported; all instrument-measures passed rhythmic validation.';}catch(err){message.value=`Export failed: ${String(err)}`;}}
+function exportXml(){try{const xml=exportMusicXml(project.value,score.value);const problems=validateMusicXmlDurations(xml,project.value.beats,activeRoster.value.length,pickupBeats.value);if(problems.length){message.value='MusicXML validation failed: '+problems.slice(0,3).join('; ');return;}download(xml,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}.musicxml`,'application/vnd.recordare.musicxml+xml');message.value='MusicXML exported; all instrument-measures passed rhythmic validation.'+notationExportNotice();}catch(err){message.value=`Export failed: ${String(err)}`;}}
 function exportGuitarTabXml(){
  try{
   const xml=exportMusicXml(project.value,score.value,{guitarTab:true});
   const problems=validateMusicXmlDurations(xml,project.value.beats,activeRoster.value.length,pickupBeats.value);
   if(problems.length){message.value='MusicXML validation failed: '+problems.slice(0,3).join('; ');return;}
   download(xml,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}-with-guitar-tab.musicxml`,'application/vnd.recordare.musicxml+xml');
-  message.value='MusicXML exported with guitar TAB where the score has a playable string assignment.';
+  message.value='MusicXML exported with guitar TAB where the score has a playable string assignment.'+notationExportNotice();
  }catch(err){message.value=`Export failed: ${String(err)}`;}
 }
 function exportAbcLead(){try{const filename=(project.value.title.replace(/[^a-z0-9-]+/gi,'-')||'tango').toLowerCase();download(exportAbc(project.value,score.value),filename+'-lead-sheet.abc','text/vnd.abc');message.value='ABC lead sheet exported.';}catch(err){message.value='ABC export failed: '+String(err);}}
