@@ -1,3 +1,4 @@
+import {resolveImportedSlideMarks,type ImportedSlideMark} from './importedSlideMarks';
 import {completeOneBowGroups,oneBowMarkFromText} from './oneBow';
 import {bowTremoloRateFromText,bowVibratoRateFromText} from './violinCapture';
 import {bellowsPressureFromText,validBellowsPressure} from './bellowsPressureCurve';
@@ -127,7 +128,7 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
   const guitarIssue=(text:string)=>guitarWarnings.add(text);
   let notes:Note[]=[];
   const declaredMirrors=new Set<Note>();
-  const glissStarts=new Map<string,Note>();
+  const glissMarks:ImportedSlideMark[]=[];
   const octaveMarks:{beat:number;staff:number;number:string;shift:number|null}[]=[];
   const pedalMarks:{beat:number;type:string}[]=[];
   const bowedName=(value:string)=>/violin|viola|cello|violoncello|contrabass|double bass/i.test(value);
@@ -342,19 +343,7 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
        if(strokes===1||strokes===2||strokes===3)note.bowedTremolo={...note.bowedTremolo,strokes};
       }
       for(const mark of [...descendants(child,'glissando'),...descendants(child,'slide')]){
-       const key=mark.localName+':'+(mark.getAttribute('number')||'1')+':'+note.xmlVoice+(isPiano?'':':'+note.xmlStaff);
-       if(mark.getAttribute('type')==='stop'){
-        const from=glissStarts.get(key);glissStarts.delete(key);
-        if(from&&note.start>from.start&&note.pitch!==from.pitch){
-         const interval=note.pitch-from.pitch,beats=note.start-from.start;
-         if(isPiano)from.pianoGlissando={interval,beats,keys:'white'};
-         else if(isBowed)from.stringGlissando={interval,beats};
-         else from.unresolvedSlide=true;
-        }else (from??note).unresolvedSlide=true;
-       }else if(mark.getAttribute('type')==='start'){
-        const previous=glissStarts.get(key);if(previous)previous.unresolvedSlide=true;
-        glissStarts.set(key,note);
-       }else note.unresolvedSlide=true;
+       glissMarks.push({note,key:mark.localName+':'+(mark.getAttribute('number')||'1'),type:mark.getAttribute('type')??''});
       }
       notes.push(note);
       if(mirror)declaredMirrors.add(note);else hadPitch=true;
@@ -367,8 +356,7 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
    if(partIndex===0)reference.push({number:mIndex+1,offset,beats:length,beatType,keyFifths:fifths,mode,keyChanged,rehearsal,chords:harmonies});
    offset+=length;
   }
-  for(const note of glissStarts.values())note.unresolvedSlide=true;
-  if(notes.some(n=>n.unresolvedSlide))warnings.push(id+': unresolved or unsupported slide marks; Practice requires manual advance');
+  if(resolveImportedSlideMarks(glissMarks,isPiano,isBowed))warnings.push(id+': unmatched or malformed slide/glissando marks; Practice requires manual advance');
   if(isBowed&&notes.some(n=>n.bowGroup)){
    const active=new Set(completeOneBowGroups(notes).flat());
    for(const note of notes)if(note.bowGroup&&!active.has(note))delete note.bowGroup;

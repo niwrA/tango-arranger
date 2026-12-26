@@ -34,3 +34,33 @@ assert.doesNotMatch(view.match(/function moveCursor\(direction:number\)\{[^}]+\}
 assert.match(view,/slideTarget\.value\.kind!=='note'\|\|midiAcceptedTarget/);
 assert.match(view,/Slide not assessed on screen · Skip/);
 assert.match(view,/@click="moveCursor\(1\)">Skip slide/);
+
+const {DOMParser}=require('@xmldom/xmldom');
+const {parseMusicXmlDetailed}=createDomainLoader({globals:{DOMParser}})('src/musicXmlImport.ts');
+const {resolveImportedSlideMarks}=createDomainLoader()('src/importedSlideMarks.ts');
+// Original synthetic two-note exercise; no imported composition or real music.
+const atom=(step,mark,voice=1,staff=1)=>'<note><pitch><step>'+step+'</step><octave>4</octave></pitch><duration>1</duration><voice>'+voice+'</voice><type>quarter</type><staff>'+staff+'</staff>'+(mark?'<notations><glissando type="'+mark+'" number="1"/></notations>':'')+'</note>';
+const rest='<note><rest/><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>';
+const xml=(name,body,staves=1)=>'<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>'+name+'</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><staves>'+staves+'</staves></attributes>'+body+'</measure></part></score-partwise>';
+const parse=(name,body,staves)=>parseMusicXmlDetailed(xml(name,body,staves));
+const valid=parse('Violin',atom('C','start')+atom('E','stop'));
+assert.deepEqual(valid.warnings,[]);
+assert.deepEqual(valid.parts[0].notes[0].stringGlissando,{interval:4,beats:1});
+assert.equal(resolve(valid.parts[0].notes[0]).kind,'slide');
+const unsupported=parse('Bandoneon',atom('C','start')+atom('E','stop'));
+assert.deepEqual(unsupported.warnings,[]);
+assert.equal(unsupported.parts[0].notes[0].unresolvedSlide,true);
+assert.equal(resolve(unsupported.parts[0].notes[0],60,'Bandoneon').kind,'manual');
+assert.equal(resolve(unsupported.parts[0].notes[1],64,'Bandoneon').kind,'note');
+for(const mark of ['start','stop']){
+ const unmatched=parse('Violin',atom('C',mark)+atom('E',null));
+ assert.match(unmatched.warnings.join(' '),/unmatched or malformed slide\/glissando marks/);
+ assert.equal(unmatched.parts[0].notes[0].unresolvedSlide,true);
+ assert.equal(resolve(unmatched.parts[0].notes[0]).kind,'manual');
+}
+// Voice 1 is serialized first, but the lower-staff note occurs earlier.
+const cross=parse('Piano',rest+atom('E','stop')+'<backup><duration>2</duration></backup>'+atom('C','start',2,2)+rest,2);
+assert.deepEqual(cross.warnings,[]);
+const origin=cross.parts[0].notes.find(n=>n.pitch===60);
+assert.deepEqual(origin.pianoGlissando,{interval:4,beats:1,keys:'white'});
+assert.equal(resolve(origin,60,'Piano').kind,'manual');
