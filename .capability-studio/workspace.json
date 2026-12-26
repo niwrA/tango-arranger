@@ -6916,7 +6916,8 @@
       "criteria": [
         "Recognize confirmed pitch separately from separately known physical position; do not claim a string/fret or fingering from pitch alone.",
         "When a required physical position is unavailable, report unresolved rather than declaring it correct.",
-        "Use input-specific limits; polyphonic acoustic detection and exact expressive pitch/duration accuracy need separate validation."
+        "Use input-specific limits; polyphonic acoustic detection and exact expressive pitch/duration accuracy need separate validation.",
+        "For an explicitly notated slide/glissando, use continuous-pitch evidence of its defined concert-pitch start, intermediate pitches and destination; an unsupported or unresolved gesture is manually advanceable and cannot be scored as a match. Normal note checks remain unchanged."
       ],
       "scenarios": [
         {
@@ -6976,7 +6977,8 @@
         }
       ],
       "openQuestions": [
-        "Position requires actual expected/detected string and finger identities in a next refinement; no automatic claim of measured articulation, pitch accuracy or polyphonic detection."
+        "Position requires actual expected/detected string and finger identities in a next refinement; no automatic claim of measured articulation, pitch accuracy or polyphonic detection.",
+        "Synthetic trajectory evidence does not establish physical-musician/device acceptance for slides, polyphonic contours, timing or articulation; manually advancing is not verification."
       ]
     },
     {

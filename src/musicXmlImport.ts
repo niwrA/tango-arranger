@@ -349,8 +349,12 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
          const interval=note.pitch-from.pitch,beats=note.start-from.start;
          if(isPiano)from.pianoGlissando={interval,beats,keys:'white'};
          else if(isBowed)from.stringGlissando={interval,beats};
-        }
-       }else if(mark.getAttribute('type')==='start')glissStarts.set(key,note);
+         else from.unresolvedSlide=true;
+        }else (from??note).unresolvedSlide=true;
+       }else if(mark.getAttribute('type')==='start'){
+        const previous=glissStarts.get(key);if(previous)previous.unresolvedSlide=true;
+        glissStarts.set(key,note);
+       }else note.unresolvedSlide=true;
       }
       notes.push(note);
       if(mirror)declaredMirrors.add(note);else hadPitch=true;
@@ -363,6 +367,8 @@ export function parseMusicXmlDetailed(text:string):ParsedMusicXml{
    if(partIndex===0)reference.push({number:mIndex+1,offset,beats:length,beatType,keyFifths:fifths,mode,keyChanged,rehearsal,chords:harmonies});
    offset+=length;
   }
+  for(const note of glissStarts.values())note.unresolvedSlide=true;
+  if(notes.some(n=>n.unresolvedSlide))warnings.push(id+': unresolved or unsupported slide marks; Practice requires manual advance');
   if(isBowed&&notes.some(n=>n.bowGroup)){
    const active=new Set(completeOneBowGroups(notes).flat());
    for(const note of notes)if(note.bowGroup&&!active.has(note))delete note.bowGroup;
