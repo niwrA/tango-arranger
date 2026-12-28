@@ -12455,8 +12455,11 @@ async function homePractise(inst:Instrument){
 
 <style scoped>
 /* Score-first chrome: keep the actual score, role colors and transport untouched. */
-.arrangement-commandbar .icon-action,.arrangement-commandbar .arrangement-selection-menu summary{min-height:44px}
-.arrangement-commandbar .icon-action{min-width:44px;padding:8px;display:inline-flex;align-items:center;justify-content:center}
+.arrangement-commandbar .arrangement-selection-menu summary{min-height:44px}
+/* Keep the actual hit box at 44px in both compact and expanded toolbars,
+   including while the shared button press feedback is being animated. */
+.arrangement-commandbar button.icon-action{box-sizing:border-box;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:8px;display:inline-flex;align-items:center;justify-content:center;transform:none;transition:background-color .2s,border-color .2s,color .2s,box-shadow .2s}
+.arrangement-commandbar button.icon-action:not(:disabled):active{transform:none}
 .arrangement-commandbar .arrangement-operation select{min-height:44px}
 .arrangement-commandbar .arrangement-selection-menu summary{box-sizing:border-box;display:flex;align-items:center}
 .performance-live .performance-instrument-expand{width:44px;height:44px;min-width:44px;min-height:44px}

@@ -33,8 +33,12 @@ test('Compact score tools, draft safety and a direct written-score stage focus a
   await page.setViewportSize(viewport);
   assert.ok(await command.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Command bar fits the available width');
   for(const name of ['Score','Map','Dynamics','Rhythm']){
-   const rect=await representation.getByRole('button',{name,exact:true}).boundingBox();
-   assert.ok(rect&&rect.height>=44&&rect.width>=44,'Representation has a 44px touch target');
+   const control=representation.getByRole('button',{name,exact:true});
+   const geometry=await control.evaluate(el=>{
+    const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
+    return {width:rect.width,height:rect.height,minWidth:style.minWidth,minHeight:style.minHeight,transform:style.transform};
+   });
+   assert.ok(geometry.height>=44&&geometry.width>=44,name+' at '+viewport.width+'px has a 44px touch target: '+JSON.stringify(geometry));
   }
  }
  await command.getByRole('button',{name:'Show editing tools'}).click();
