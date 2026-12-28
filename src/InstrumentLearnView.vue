@@ -49,7 +49,7 @@ import {instrumentFamily,instrumentRange,partStaffForNote,noteSoundingDuration,t
 import {detectMonophonicPitch} from './microphonePitch';
 import {deviationCents,expectedFrequency,matchesPracticePitch,practiceMidi,sensitivityThresholdDb} from './learnPitch';
 import {DEFAULT_PITCH_POSTPROCESS,reprocessPitchFrames,hasLikelyVibrato,type PitchFrame} from './pitchPostprocess';
-import {slideEvidence,type GestureSample} from './practiceGestures';
+import {slideEvidence,slideEndpointTolerance,practiceSlideTarget,type GestureSample} from './practiceGestures';
 import {alignLearnTake} from './learnTake';
 import {download} from './io';
 import {practiceTargets,bandoneonPracticeHands,practiceAttackDuration,type ChordTarget,type PracticeStaff} from './practiceTargets';
@@ -204,15 +204,17 @@ const requiredHoldMs=computed(()=>{
  return holdMs.value;
 });
 const heldProgress=ref(0);
-const slideSpec=computed(()=>{
- const n=current.value,m=targetMidi.value;
- if(!n||m===null)return null;
- if(n.stringGlissando)return {start:m,end:m+n.stringGlissando.interval,durationMs:n.stringGlissando.beats*60000/props.bpm};
- if(n.approachSlideFrom!==undefined)return {start:n.approachSlideFrom+props.concertTranspose,end:m,durationMs:requiredHoldMs.value};
- return null;
+const slideTarget=computed(()=>practiceSlideTarget(current.value,targetMidi.value,props.concertTranspose,requiredHoldMs.value,60000/props.bpm,family.value));
+const slideSpec=computed(()=>slideTarget.value.kind==='slide'?slideTarget.value.spec:null);
+const slidePrompt=computed(()=>{
+ const target=slideTarget.value;
+ if(target.kind==='note')return '';
+ if(target.kind==='manual')return target.reason+' · Skip';
+ if(midiPractice.value||tutorEnabled.value||!microphoneSupported.value)return 'Slide not assessed in this input mode · Skip';
+ return 'Slide '+pitchLabel(target.spec.start)+' → '+pitchLabel(target.spec.end);
 });
 const voiceVibratoActive=computed(()=>family.value==='Voice'&&allowVoiceVibrato.value&&
- !autoTuner.value&&!slideSpec.value&&!!current.value&&!current.value.vibrato&&
+ !autoTuner.value&&slideTarget.value.kind==='note'&&!!current.value&&!current.value.vibrato&&
  requiredHoldMs.value>=VOICE_VIBRATO_MIN_MS&&noteSoundingDuration(current.value)*60000/props.bpm>=VOICE_VIBRATO_MIN_MS);
 const assessedCents=computed(()=>voiceVibratoActive.value?voiceCenter.value:cents.value);
 const feedbackCents=computed(()=>assessedCents.value===null?null:Math.round(assessedCents.value));
@@ -223,6 +225,7 @@ let gestureNote:Note|null=null;
 function clearGesture(){gestureTrace=[];gestureStatus.value='';}
 
 const intonationFeedback=computed(()=>{
+ if(!autoTuner.value&&slideTarget.value.kind!=='note')return gestureStatus.value||slidePrompt.value;
  if(tutorEnabled.value)return tutorFeedbackCorrect.value?'Correct note':'Waiting for note';
  if(gestureStatus.value&&!autoTuner.value)return gestureStatus.value;
  if(!listening.value||detectedMidi.value===null)return 'Waiting for note';
@@ -831,6 +834,7 @@ function signed(value:number,unit:string,precision=2){
  return `${number>0?'+':''}${number.toFixed(precision)}${unit}`;
 }
 function stopMicrophone(){
+ clearGesture();
  if(take||takePreparing.value){cancelTake();restart();}
  generation++;
  if(frame)cancelAnimationFrame(frame);
@@ -949,12 +953,13 @@ async function startMicrophone(){
      const lastCents=last&&reading?deviationCents(reading.frequency,targetPitch(last)+props.concertTranspose,referenceHz.value,allowAnyOctave.value):null;
      if(detectedMidi.value===null||lastCents===null||Math.abs(lastCents)>practiceTolerance.value)armed=true;
     }
+    else if(slideTarget.value.kind==='manual'){stableSince=0;heldProgress.value=0;accepted.value=false;clearGesture();}
     else if(slideSpec.value||current.value.vibrato){
      const note=current.value,spec=slideSpec.value;
      if(!reading||reading.clarity<.65||midi===null){
       if(gestureTrace.length&&time-gestureTrace[gestureTrace.length-1].time>150){clearGesture();heldProgress.value=0;armed=true;accepted.value=false;}
      }else{
-      if(!armed&&(spec?Math.abs(midi-spec.start)<=.35:Math.abs(midi-targetMidi.value!)>1)){armed=true;accepted.value=false;clearGesture();}
+      if(!armed&&(spec?Math.abs(midi-spec.start)<=slideEndpointTolerance(spec,practiceTolerance.value):Math.abs(midi-targetMidi.value!)>1)){armed=true;accepted.value=false;clearGesture();}
       if(armed){
        const windowMs=spec?Math.max(700,spec.durationMs*2.5):Math.max(900,requiredHoldMs.value);
        if(gestureTrace.length&&time-gestureTrace[gestureTrace.length-1].time>150)clearGesture();
@@ -962,8 +967,8 @@ async function startMicrophone(){
        gestureTrace=gestureTrace.filter(f=>time-f.time<=windowMs);
        let complete=false;
        if(spec){
-        const evidence=slideEvidence(gestureTrace,spec,tolerance.value);
-        heldProgress.value=evidence.progress;gestureStatus.value=evidence.progress>0?'Glissando':'Start slide';complete=evidence.complete;
+        const evidence=slideEvidence(gestureTrace,spec,practiceTolerance.value);
+        heldProgress.value=evidence.progress;gestureStatus.value=evidence.progress>0?'Glissando':slidePrompt.value;complete=evidence.complete;
        }else{
         const near=gestureTrace.filter(f=>Math.abs(f.pitch-targetMidi.value!)<=.85);
         const elapsed=near.length?time-near[0].time:0;
@@ -975,7 +980,7 @@ async function startMicrophone(){
        if(complete){
         accepted.value=true;heldProgress.value=1;stableSince=0;armed=false;gestureStatus.value=spec?'Glissando OK':'Vibrato OK';
         completedTargets.value.add(note);
-        if(autoAdvance.value&&cursor.value<targets.value.length){cursor.value++;clearGesture();}
+        if(autoAdvance.value&&cursor.value<targets.value.length){cursor.value++;clearGesture();if(spec){accepted.value=false;heldProgress.value=0;}}
        }
       }
      }
@@ -1127,7 +1132,7 @@ const unsubscribeMidi=subscribeMidi(event=>{
  else midiKeys.delete(key);
  midiHeld.value=[...new Set(midiKeys.values())].sort((a,b)=>a-b);
  const target=current.value;
- if(!target||midiAcceptedTarget===target||!midiExpected.value.length||midiMissing.value.length||
+ if(!target||slideTarget.value.kind!=='note'||midiAcceptedTarget===target||!midiExpected.value.length||midiMissing.value.length||
   midiExtra.value.length||!midiExpected.value.every(p=>freshMidiKeys.has(p)))return;
  midiAcceptedTarget=target;
  completedTargets.value.add(target);
@@ -1197,6 +1202,7 @@ function toggleExpressiveTutor(){
 const tutorPrompt=computed(()=>{
  const target=tutorExpected.value;
  if(!target)return done.value?'Pass complete':'No practice notes';
+ if(slideTarget.value.kind!=='note')return 'Slide not assessed on screen · Skip';
  const position=family.value==='Guitar'&&followGuitarFret.value?guitarTargetPosition.value:undefined;
  return 'Play '+pitchLabel(target.pitch)+(position?' · string '+position.stringNumber+' · '+(position.harmonic?'touch harmonic at fret '+position.fret:position.fret?'fret '+position.fret:'open'):'');
 });
@@ -1230,6 +1236,7 @@ function toggleTutor(){
 function judgeTutorKey(pitch:number,location?:TutorLocation){
  const target=current.value,expected=tutorExpected.value;
  if(!target||!expected)return;
+ if(slideTarget.value.kind!=='note'){tutorFeedbackCorrect.value=false;accepted.value=false;heldProgress.value=0;tutorFeedback.value='Slide not assessed on screen · Skip';return;}
  const match=matchTutorPress(pitch,location,expected);
  tutorFeedbackCorrect.value=match==='correct';
  if(match!=='correct'){
@@ -1444,12 +1451,13 @@ onBeforeUnmount(()=>{disableTutor();midiRequest++;cancelMidiTimed();unsubscribeM
    <div class="learn-tuner-title"><div class="learn-navigation learn-practice-controls" role="group" aria-label="Note practice controls">
      <button v-if="microphoneSupported" type="button" class="learn-mic-toggle" :class="{'is-listening':listening}" :aria-label="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :title="busy?'Starting microphone':listening?'Stop microphone':'Start microphone'" :aria-pressed="listening" :disabled="busy||takeBeat!==null" @click="startMicrophone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
      <button type="button" class="secondary" :disabled="cursor===0||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(-1)" aria-label="Previous note" title="Previous note"><AppIcon name="arrow-left"/></button>
-     <button type="button" class="secondary" :disabled="cursor>=targets.length||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(1)" aria-label="Next note" title="Next note"><span class="learn-arrow-next"><AppIcon name="arrow-left"/></span></button>
+     <button type="button" class="secondary" :disabled="cursor>=targets.length||takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(1)" :aria-label="slideTarget.kind==='note'?'Next note':'Skip slide (unassessed)'" :title="slideTarget.kind==='note'?'Next note':'Skip slide (unassessed)'"><span class="learn-arrow-next"><AppIcon name="arrow-left"/></span></button>
      <button type="button" class="secondary" :disabled="takeBeat!==null||demoPlaying||midiTimed" @click="restart" aria-label="Restart" title="Restart"><AppIcon name="refresh-cw"/></button>
     </div>
     
     <button v-if="microphoneSupported" type="button" class="secondary learn-tuning-toggle" :class="{'primary':autoTuner}" :aria-pressed="autoTuner" :title="autoTuner?'Return to score-note intonation':'Automatic chromatic tuner'" :aria-label="autoTuner?'Switch to score-note tuner':family==='Guitar'?'Switch to guitar string tuner':'Switch to automatic chromatic tuner'" :disabled="takeBeat!==null" @click="autoTuner=!autoTuner;stableSince=0;heldProgress=0;accepted=false;armed=true"><AppIcon name="tuning-fork"/><span>{{autoTuner?'Practice pitch':'Tune'}}</span></button>
    </div>
+   <p v-if="!autoTuner&&slideTarget.kind!=='note'" class="hint">{{slidePrompt}} · <button type="button" class="secondary" :disabled="takeBeat!==null||demoPlaying||midiTimed" @click="moveCursor(1)">Skip slide</button></p>
    <div v-if="autoTuner&&family!=='Guitar'" class="learn-auto-tuner learn-active-bars">
     <div class="learn-hold-track">
      <div class="learn-bar-content"><strong aria-label="Detected note">{{autoMeterCents===null||autoTunerMidi===null?'—':pitchLabel(autoTunerMidi)}}</strong>

@@ -9,69 +9,85 @@ import {cloudAccount as account} from './cloudAccount';
 import {CloudError,type BandCommand,type BandCommandType} from './cloudClient';
 import {bandCommand,parseBand,parseBands,parseInvitations,parseLibrary,parseMembers,parsePublicationReceipt,parseSetlist,musicalReferenceUrl,canonicalRevisionLabel,songSearchText,type CanonicalPublishSelection,type ProgrammeEntry,type BandSummary,type BandInvitation,type BandLibrary,type BandMember,type BandRole,type BandSong,type BandSetlist} from './cloudBands';
 
+import {beginCueEdit,commitCueEdit,cueEditChanged,type CueEdit} from './domain/programmeCueDraft';
+import {matchesLibraryQuery} from './domain/librarySearch';
 import {programmeSaveRecovery} from './domain/programmeSaveRecovery';
 import {planProgrammeReview,type ProgrammeReviewRow} from './domain/libraryCapabilities';
 
-const props=defineProps<{visible:boolean;view:'bands'|'setlists';openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string;canonicalSource:CanonicalPublishSelection|null}>();
-const emit=defineEmits<{offlineSaved:[];publishSourceConsumed:[];canonicalSourceConsumed:[];openBandView:[view:'bands'|'setlists']}>();
+const props=defineProps<{visible:boolean;view:'bands'|'manage'|'setlists';repertoireQuery:string;openCopy:(bytes:Blob)=>Promise<void>;publishSourceId:string;canonicalSource:CanonicalPublishSelection|null}>();
+const emit=defineEmits<{offlineSaved:[];publishSourceConsumed:[];canonicalSourceConsumed:[];openBandView:[view:'bands'|'manage'|'setlists'];'update:repertoireQuery':[query:string]}>();
 const offlineSets=shallowRef<OfflineSetlistSummary[]|null>(null);
 const bands=shallowRef<BandSummary[]|null>(null),invitations=shallowRef<BandInvitation[]>([]);
 const selected=ref(''),library=shallowRef<BandLibrary|null>(null),members=ref<BandMember[]>([]);
 const openingSong=ref(false);
-const busy=ref(false),notice=ref(''),bandTab=ref<'repertoire'|'members'>('repertoire');
-const tab=computed(()=>props.view==='setlists'?'setlists':bandTab.value);
+const busy=ref(false),notice=ref('');
+const tab=computed(()=>props.view==='setlists'?'setlists':props.view==='manage'?'members':'repertoire');
 const pending=shallowRef<{command:BandCommand;description:string}|null>(null);
 const bandName=ref(''),founderRole=ref('');
 const inviteEmail=ref(''),inviteName=ref(''),inviteRole=ref<BandRole>('member'),inviteMusicalRole=ref('');
 const sourceId=ref(''),setName=ref(''),setId=ref(''),setRevision=ref(0),setEntries=ref<ProgrammeEntry[]>([]);
 const supportsProgrammes=ref(false),editingRich=ref(false),setConflict=ref(false);
-const repertoireQuery=ref(''),pickerQuery=ref(''),draggedEntry=ref<string|null>(null);
+const pickerQuery=ref(''),draggedEntry=ref<string|null>(null);
 const insertAfterId=ref('');
 const quickPieceTitle=ref(''),quickPieceRhythm=ref<ProgrammeEntry['rhythm']>(null);
-const expandedEntries=ref(new Set<string>());
+const cueEdit=ref<CueEdit|null>(null),cueError=ref(''),pickerOpen=ref(true);
+// An untitled scoreless occurrence is provisional until the cue is applied.
+const provisionalCue=ref<{id:string;previousAnchor:string}|null>(null);
+function openCue(entry:ProgrammeEntry){
+ if(!supportsProgrammes.value||!canPublish.value||busy.value||pending.value||cueEdit.value)return;
+ cueEdit.value=beginCueEdit(entry);cueError.value='';
+}
+function clearCue(){cueEdit.value=null;cueError.value='';provisionalCue.value=null;}
+function cancelCue(){
+ const draft=provisionalCue.value;
+ if(draft){
+  setEntries.value=setEntries.value.filter(entry=>entry.id!==draft.id);
+  if(insertAfterId.value===draft.id)insertAfterId.value=setEntries.value.some(entry=>entry.id===draft.previousAnchor)?draft.previousAnchor:'';
+ }
+ clearCue();
+}
+function applyCue(){
+ if(!cueEdit.value||!canPublish.value||busy.value||pending.value)return;
+ const result=commitCueEdit(setEntries.value,cueEdit.value,url=>!!musicalReferenceUrl(url));
+ if(result.ok){setEntries.value=result.entries;clearCue();}
+ else cueError.value=result.reason;
+}
 const bandSetupOpen=ref(false),editorOpen=ref(false),setlistQuery=ref('');
 // Browsing identities belong to the selected band, not the editor or search results.
 const selectedPublicationId=ref(''),selectedProgrammeId=ref('');
-watch(selected,()=>{selectedPublicationId.value='';selectedProgrammeId.value='';repertoireQuery.value='';setlistQuery.value='';},{flush:'sync'});
-const normalizeSearch=(value:string)=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-function matchesTitle(title:string,query:string){return normalizeSearch(query).trim().split(/\s+/).every(term=>normalizeSearch(title).includes(term));}
-const repertoireSongs=computed(()=>(library.value?.songs??[]).filter(s=>matchesTitle(songSearchText(s),repertoireQuery.value)));
+watch(selected,()=>{selectedPublicationId.value='';selectedProgrammeId.value='';setlistQuery.value='';},{flush:'sync'});
+const matchesTitle=matchesLibraryQuery;
+const repertoireSongs=computed(()=>(library.value?.songs??[]).filter(s=>matchesTitle(songSearchText(s),props.repertoireQuery)));
 const visibleSetlists=computed(()=>(library.value?.setlists??[]).filter(s=>matchesTitle(s.name,setlistQuery.value)));
 const selectedPublication=computed(()=>repertoireSongs.value.find(song=>song.id===selectedPublicationId.value));
 const selectedProgramme=computed(()=>visibleSetlists.value.find(set=>set.id===selectedProgrammeId.value));
 const pickerSongs=computed(()=>(library.value?.songs??[]).filter(s=>matchesTitle(songSearchText(s),pickerQuery.value)));
 const draftCounts=computed(()=>{const counts=new Map<string,number>();for(const entry of setEntries.value)if(entry.publicationId)counts.set(entry.publicationId,(counts.get(entry.publicationId)??0)+1);return counts;});
-const draftDirty=computed(()=>setSnapshot()!==savedSetSnapshot.value);
+const draftDirty=computed(()=>setSnapshot()!==savedSetSnapshot.value||!!(cueEdit.value&&cueEditChanged(cueEdit.value)));
 function appendPublication(id:string){
  if(!canPublish.value||busy.value||pending.value||setEntries.value.length>=100||!library.value?.songs.some(s=>s.id===id))return;
  insertEntry(newEntry(id));
 }
 function insertEntry(entry:ProgrammeEntry){
  if(setEntries.value.length>=100||!canPublish.value||busy.value||pending.value)return;
- const after=setEntries.value.findIndex(e=>e.id===insertAfterId.value);
+ if(!entry.title.trim()&&cueEdit.value)return;
+ const previousAnchor=insertAfterId.value;
+ const after=setEntries.value.findIndex(e=>e.id===previousAnchor);
  if(after<0)setEntries.value.push(entry);
  else {setEntries.value.splice(after+1,0,entry);insertAfterId.value=entry.id;}
- if(!entry.publicationId)expandedEntries.value.add(entry.id);
+ if(!entry.title.trim()){provisionalCue.value={id:entry.id,previousAnchor};openCue(entry);}
 }
 function duplicateEntry(index:number){
  if(setEntries.value.length>=100||!canPublish.value||busy.value||pending.value)return;
  const entry=setEntries.value[index];if(!entry)return;
  const duplicate={...entry,id:crypto.randomUUID(),references:entry.references.map(reference=>({...reference}))};
  setEntries.value.splice(index+1,0,duplicate);
- if(!duplicate.publicationId||expandedEntries.value.has(entry.id))expandedEntries.value.add(duplicate.id);
+ // The duplicate starts with the committed cue, never shares a mutable draft.
 }
 function removeEntry(index:number){
- const entry=setEntries.value[index];if(!entry)return;
+ const entry=setEntries.value[index];if(!entry||cueEdit.value?.id===entry.id)return;
  if(insertAfterId.value===entry.id)insertAfterId.value='';
- expandedEntries.value.delete(entry.id);setEntries.value.splice(index,1);
-}
-function trackEntryDetails(event:Event,id:string){
- const details=event.currentTarget as HTMLDetailsElement;
- if(details.open)expandedEntries.value.add(id);else expandedEntries.value.delete(id);
-}
-function revealInvalidEntry(event:Event){
- const details=(event.target as HTMLElement|null)?.closest('details');
- if(details)details.open=true;
+ setEntries.value.splice(index,1);
 }
 function entryStatus(entry:ProgrammeEntry){
  if(entry.kind==='intermission')return {state:'break',label:'Break'} as const;
@@ -114,8 +130,8 @@ async function refreshOffline(){
 }
 onMounted(()=>{void refreshOffline();});
 watch(()=>props.visible,visible=>{if(visible){void refreshOffline();if(!bands.value&&!busy.value)void refresh();}},{immediate:true});
-watch(()=>props.publishSourceId,id=>{if(id&&!props.canonicalSource){sourceId.value=id;bandTab.value='repertoire';}},{immediate:true});
-watch(()=>props.canonicalSource,source=>{if(source){sourceId.value='';bandTab.value='repertoire';}},{immediate:true});
+watch(()=>props.publishSourceId,id=>{if(id&&!props.canonicalSource){sourceId.value=id;}},{immediate:true});
+watch(()=>props.canonicalSource,source=>{if(source){sourceId.value='';}},{immediate:true});
 function offlineStatus(set:BandSetlist){
  const versions=offlineSets.value?.filter(item=>item.manifest.bandId===set.bandId&&item.manifest.setlistId===set.id);
  if(!versions?.length)return '';
@@ -176,13 +192,14 @@ async function loadOverview(){
 // Compare the editable content, not whether the editor has been opened.
 const setSnapshot=()=>JSON.stringify([setName.value,setEntries.value]);
 const savedSetSnapshot=ref(setSnapshot());
-const hasUnsavedSet=()=>setSnapshot()!==savedSetSnapshot.value;
+const hasUnsavedSet=()=>draftDirty.value;
+defineExpose({confirmReplaceSet});
 function confirmReplaceSet(){
  return !hasUnsavedSet()||window.confirm('Discard unsaved setlist changes? Choose Cancel to keep editing.');
 }
 function resetSet(){
  editorOpen.value=false;
- setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];pickerQuery.value='';quickPieceTitle.value='';quickPieceRhythm.value=null;draggedEntry.value=null;insertAfterId.value='';expandedEntries.value=new Set();editingRich.value=false;setConflict.value=false;
+ setName.value='';setId.value='';setRevision.value=0;setEntries.value=[];pickerQuery.value='';quickPieceTitle.value='';quickPieceRhythm.value=null;draggedEntry.value=null;insertAfterId.value='';clearCue();pickerOpen.value=true;editingRich.value=false;setConflict.value=false;
  savedSetSnapshot.value=setSnapshot();
 }
 function newSet(){if(!openingSong.value&&confirmReplaceSet()){resetSet();editorOpen.value=true;}}
@@ -210,14 +227,14 @@ async function loadBand(id:string){
  // Populate the initial selection only. A removed explicit selection never retargets a command.
  if(!selectedPublicationId.value)selectedPublicationId.value=library.value.songs[0]?.id??'';
  if(!selectedProgrammeId.value)selectedProgrammeId.value=library.value.setlists[0]?.id??'';
- if(props.publishSourceId&&!props.canonicalSource){sourceId.value=props.publishSourceId;bandTab.value='repertoire';}
+ if(props.publishSourceId&&!props.canonicalSource){sourceId.value=props.publishSourceId;}
 }
 function chooseBand(event:Event){
  const select=event.target as HTMLSelectElement;
  const id=select.value;
  if(id===selected.value)return;
  if(busy.value||pending.value||!confirmReplaceSet()){select.value=selected.value;return;}
- selected.value=id;library.value=null;members.value=[];sourceId.value=props.canonicalSource?'':props.publishSourceId;bandTab.value='repertoire';setlistQuery.value='';resetSet();
+ selected.value=id;library.value=null;members.value=[];sourceId.value=props.canonicalSource?'':props.publishSourceId;setlistQuery.value='';resetSet();
  if(id)void run(()=>loadBand(id));
 }
 async function refresh(){await run(async()=>{await loadOverview();if(!selected.value&&!hasUnsavedSet()&&bands.value?.length===1)selected.value=bands.value[0].id;if(selected.value)await loadBand(selected.value);});}
@@ -245,7 +262,7 @@ async function sendPending(){
   selected.value=band.id;library.value=null;members.value=[];resetSet();
  }else if(type==='PublishBandSong'||type==='PublishVariantRevision'){
   const song=parsePublicationReceipt(result,operation.command);selectedPublicationId.value=song.id;
-  if(!matchesTitle(songSearchText(song),repertoireQuery.value))repertoireQuery.value='';
+  if(!matchesTitle(songSearchText(song),props.repertoireQuery))emit('update:repertoireQuery','');
   if(type==='PublishBandSong'){sourceId.value='';emit('publishSourceConsumed');}
   else if(props.canonicalSource&&song.canonicalSource?.variantId===props.canonicalSource.variantId&&song.canonicalSource.revision===props.canonicalSource.revision)emit('canonicalSourceConsumed');
  }
@@ -314,7 +331,7 @@ function editSet(set:BandSetlist){
  setName.value=set.name;setId.value=set.id;setRevision.value=set.revision;editingRich.value=set.entries!==undefined;setConflict.value=false;
  quickPieceTitle.value='';quickPieceRhythm.value=null;
  setEntries.value=set.entries?JSON.parse(JSON.stringify(set.entries)) as ProgrammeEntry[]:set.songIds.map(id=>newEntry(id));
- insertAfterId.value='';expandedEntries.value=new Set(setEntries.value.filter(entry=>!entry.publicationId).map(entry=>entry.id));
+ insertAfterId.value='';clearCue();pickerOpen.value=false;
  savedSetSnapshot.value=setSnapshot();
 }
 function moveSong(index:number,delta:number){
@@ -333,7 +350,7 @@ function saveSetAsCopy(event:MouseEvent){
  if(button.form?.reportValidity())saveSet(true);
 }
 function saveSet(asNew=false){
- if(!canPublish.value||!setName.value.trim()||asNew!==setConflict.value)return;
+ if(!canPublish.value||!setName.value.trim()||asNew!==setConflict.value||cueEdit.value)return;
  const entries=setEntries.value.map(entry=>({...entry,title:entry.title.trim(),notes:entry.notes?.trim()||null,
   countInBy:entry.countInBy?.trim()||null,
   references:entry.references.map(reference=>({url:reference.url.trim(),label:reference.label?.trim()||null}))}));
@@ -353,7 +370,7 @@ function numericField(entry:ProgrammeEntry,key:'bpm'|'countInMeasures'|'upbeatBe
  entry[key]=input.value===''?null:input.valueAsNumber;
 }
 function addUnscoredPiece(cortina=false){
- if(!supportsProgrammes.value||!canPublish.value||busy.value||pending.value||setEntries.value.length>=100)return;
+ if(!supportsProgrammes.value||!canPublish.value||busy.value||pending.value||setEntries.value.length>=100||(!cortina&&!quickPieceTitle.value.trim()&&cueEdit.value))return;
  insertEntry({...newEntry(),title:quickPieceTitle.value.trim()||(cortina?'Cortina':''),rhythm:cortina?'cortina':quickPieceRhythm.value});
  quickPieceTitle.value='';quickPieceRhythm.value=null;
 }
@@ -437,7 +454,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
 
 <template>
  <section class="band-workspace" aria-labelledby="band-workspace-title">
-  <div class="band-workspace-heading"><div><h3 id="band-workspace-title">{{view==='setlists'?'Your setlists':'Your bands'}}</h3></div><button type="button" class="secondary" :disabled="busy" @click="refresh" aria-label="Refresh bands and invitations">↻ Refresh</button></div>
+  <div class="band-workspace-heading"><div><h3 id="band-workspace-title">{{view==='setlists'?'Your setlists':view==='manage'?'Manage bands':'Your bands'}}</h3></div><button type="button" class="secondary icon-action" :disabled="busy" @click="refresh" title="Refresh bands and invitations" aria-label="Refresh bands and invitations"><AppIcon name="refresh-cw"/></button></div>
   <div v-if="busy||notice" class="band-notices"><p v-if="busy" role="status">Contacting band service…</p><p v-if="notice" role="status">{{notice}}</p></div>
   <div v-if="pending" class="band-pending">
    <p>Unacknowledged action: {{pending.description}}. Retrying uses the same command ID.</p>
@@ -446,7 +463,7 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
   </div>
   <fieldset :disabled="busy||!!pending" class="band-fields band-context">
    <legend>{{view==='setlists'?'Programme band':'Band membership'}}</legend>
-   <div v-for="inv in (view==='bands'?invitations:[])" :key="inv.bandId" class="band-row">
+   <div v-for="inv in (view==='manage'?invitations:[])" :key="inv.bandId" class="band-row">
     <span><strong>{{inv.bandName}}</strong><small>Invited as {{inv.role}} · {{inv.musicalRole||'Unassigned'}}</small></span>
     <button type="button" class="secondary" @click="mutate('AcceptBandInvitation',{bandId:inv.bandId},'Accept invitation')">Accept invitation</button>
    </div>
@@ -456,12 +473,12 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
      <option v-for="band in bands" :key="band.id" :value="band.id">{{band.name}} · {{band.role}}</option>
     </select>
    </label>
-   <details v-if="view==='bands'" class="band-setup" :open="!bands?.length||bandSetupOpen" @toggle="bandSetupOpen=($event.target as HTMLDetailsElement).open"><summary>Create another band</summary><form class="band-actions" @submit.prevent="createBand">
+   <details v-if="view==='manage'" class="band-setup" :open="!bands?.length||bandSetupOpen" @toggle="bandSetupOpen=($event.target as HTMLDetailsElement).open"><summary>Create another band</summary><form class="band-actions" @submit.prevent="createBand">
     <label>New band name<input v-model="bandName" maxlength="120" required/></label>
     <label>Your musical assignment<input v-model="founderRole" maxlength="80"/></label>
     <button type="submit" class="secondary">Create band</button>
    </form></details>
-   <p v-if="view==='setlists'&&bands!==null&&!bands.length">Join or create a band before creating a shared setlist. <button type="button" class="secondary" @click="emit('openBandView','bands')">Go to bands</button></p>
+   <p v-if="view!=='manage'&&bands!==null&&!bands.length">Join or create a band to use shared music and programmes. <button type="button" class="secondary" @click="emit('openBandView','manage')">Manage bands</button></p>
    <p v-else-if="view==='setlists'&&!selected&&bands?.length">Choose the band whose programmes you want to manage.</p>
   </fieldset>
   <section v-if="view==='bands'&&canonicalSource" class="publish-box canonical-publish" aria-label="Publish selected revision">
@@ -473,19 +490,15 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
    <div class="band-actions"><button type="button" class="primary" :disabled="busy||!!pending||!canPublish" @click="publishCanonical"><AppIcon name="upload"/> Publish revision {{canonicalSource.revision}} to band</button><button type="button" class="secondary" :disabled="busy||!!pending" @click="emit('canonicalSourceConsumed')">Cancel sharing</button></div>
   </section>
   <template v-if="library">
-   <div v-if="view==='bands'" class="band-hero"><div><h3>{{library.band.name}}</h3><p>{{library.band.musicalRole||'Unassigned'}} · {{library.band.role}}</p></div><div class="band-stat"><strong>{{library.songs.length}}</strong><small>Published music</small></div><div class="band-stat"><strong>{{library.setlists.length}}</strong><small>Setlists</small></div></div>
-   <div v-if="view==='bands'" class="band-actions band-view-tabs" role="group" aria-label="Band views">
-    <button v-for="section in (['repertoire','members'] as const)" :key="section" type="button" class="secondary" :aria-pressed="bandTab===section" @click="bandTab=section">{{section[0].toUpperCase()+section.slice(1)}}</button>
-    <button type="button" class="secondary" @click="emit('openBandView','setlists')">Open setlists<span v-if="draftDirty"> · Draft</span></button>
-   </div>
-   <div v-else class="setlist-context"><div><strong>{{library.band.name}}</strong><small>{{library.setlists.length}} saved programmes · {{library.band.musicalRole||'Unassigned'}}</small></div><button type="button" class="secondary" @click="bandTab='repertoire';emit('openBandView','bands')">Band repertoire</button></div>
+   <div v-if="view==='manage'" class="band-context-caption"><small>{{library.band.musicalRole||'Unassigned'}} · {{library.band.role}}</small></div>
+   <div v-if="view==='bands'&&draftDirty" class="band-context-caption"><button type="button" class="secondary" @click="emit('openBandView','setlists')"><AppIcon name="pencil"/> Continue programme draft</button></div>
    <fieldset v-if="tab==='repertoire'" :disabled="busy||!!pending" class="band-fields">
     <legend>Published arrangements</legend>
-    <div class="repertoire-heading"><label>Search repertoire<input type="search" v-model="repertoireQuery" placeholder="Find a song"/></label><small>{{repertoireSongs.length}} of {{library.songs.length}} arrangements</small></div>
+    <small v-if="repertoireQuery">{{repertoireSongs.length}} of {{library.songs.length}} arrangements</small>
     <div v-if="repertoireSongs.length" class="band-collection-detail">
      <div class="band-collection" role="group" aria-label="Published arrangements">
       <button v-for="song in repertoireSongs" :key="song.id" type="button" class="band-choice" :aria-pressed="selectedPublicationId===song.id" @click="selectedPublicationId=song.id">
-       <span class="band-choice-copy"><strong>{{song.title}}</strong><small v-if="song.canonicalSource">{{canonicalRevisionLabel(song.canonicalSource)}}</small><small><LibraryStatus state="cloud" :label="'Published '+new Date(song.publishedAt).toLocaleDateString()+' · '+song.id.slice(0,8)"/></small></span><span v-if="selectedPublicationId===song.id" class="band-choice-mark" aria-hidden="true">✓</span>
+       <span class="band-choice-copy"><strong>{{song.title}}</strong><small v-if="song.canonicalSource">{{canonicalRevisionLabel(song.canonicalSource)}}</small><small v-if="library.songs.some(other=>other.id!==song.id&&other.title===song.title)">{{song.id.slice(0,8)}}</small></span><LibraryStatus compact state="cloud" :label="'Published '+new Date(song.publishedAt).toLocaleDateString()+' · '+song.id.slice(0,8)"/>
       </button>
      </div>
      <section v-if="selectedPublication" class="band-detail" aria-label="Selected arrangement">
@@ -552,64 +565,66 @@ function downloadSet(set:BandSetlist,offline=false){void run(async()=>{
      </section>
      <p v-else-if="visibleSetlists.length" class="band-selection-empty">Select a programme to see its running order and actions.</p>
     </div>
-    <form v-if="canPublish&&editorOpen" class="band-fields programme-editor" :inert="openingSong" @invalid.capture="revealInvalidEntry" @submit.prevent="saveSet()">
-     <div class="programme-section-heading"><div><small class="band-kicker">{{setId?'EDIT PROGRAMME':'NEW PROGRAMME'}}</small><h4>{{setName.trim()||'Untitled setlist'}}</h4></div><span class="draft-state"><LibraryStatus :state="setConflict?'different':pending?'pending':draftDirty||!setId?'draft':'cloud'" :label="setConflict?'Revision conflict':pending?'Awaiting cloud confirmation':draftDirty?'Unsaved changes':setId?'Saved · r'+setRevision:'Draft'"/></span><button type="button" class="secondary" @click="closeEditor">Close editor</button></div>
+    <form v-if="canPublish&&editorOpen" class="band-fields programme-editor" :inert="openingSong" @submit.prevent="saveSet()">
+     <div class="programme-section-heading"><span class="draft-state"><LibraryStatus :state="setConflict?'different':pending?'pending':draftDirty||!setId?'draft':'cloud'" :label="setConflict?'Revision conflict':pending?'Awaiting cloud confirmation':draftDirty?'Unsaved changes':setId?'Saved · r'+setRevision:'Draft'"/></span><button type="button" class="secondary icon-action" title="Close editor" aria-label="Close editor" @click="closeEditor"><AppIcon name="x"/></button></div>
      <label>Setlist name<input v-model="setName" required maxlength="120" placeholder="Rehearsal or concert name"/></label>
-     <div class="programme-picker"><div class="programme-section-heading"><h4>Add to programme</h4></div><label>Add entries at<select v-model="insertAfterId"><option value="">End of programme</option><option v-for="(entry,index) in setEntries" :key="entry.id" :value="entry.id">After {{index+1}}. {{entry.title||'Untitled piece'}}</option></select></label><div v-if="supportsProgrammes" class="programme-no-score" role="group" aria-label="Add without an arrangement">
+     <details class="programme-picker" :open="pickerOpen" @toggle="pickerOpen=($event.currentTarget as HTMLDetailsElement).open"><summary><AppIcon name="plus"/> Add to programme</summary><div class="programme-picker-content"><label>Add entries at<select v-model="insertAfterId"><option value="">End of programme</option><option v-for="(entry,index) in setEntries" :key="entry.id" :value="entry.id">After {{index+1}}. {{entry.title||'Untitled piece'}}</option></select></label><div v-if="supportsProgrammes" class="programme-no-score" role="group" aria-label="Add without an arrangement">
       <div class="programme-section-heading"><h5>Add without an arrangement</h5><LibraryStatus state="reference" label="Score optional"/></div>
       <div class="programme-quick-fields"><label>Song or cortina title<input v-model="quickPieceTitle" maxlength="250" placeholder="Name of the piece" @keydown.enter.prevent="addUnscoredPiece()"/></label><label>Music type<select v-model="quickPieceRhythm"><option :value="null">Not specified</option><option value="tango">Tango</option><option value="vals">Vals</option><option value="milonga">Milonga</option><option value="cortina">Cortina</option><option value="other">Other</option></select></label></div>
       <div class="band-actions programme-add-options">
-       <button type="button" class="primary" :disabled="busy||!!pending||setEntries.length>=100" @click="addUnscoredPiece()"><AppIcon name="plus"/> Add piece without arrangement</button>
+       <button type="button" class="primary" :disabled="busy||!!pending||setEntries.length>=100||!!cueEdit&&!quickPieceTitle.trim()" @click="addUnscoredPiece()"><AppIcon name="plus"/> Add piece without arrangement</button>
        <button type="button" class="secondary" :disabled="busy||!!pending||setEntries.length>=100" @click="addUnscoredPiece(true)"><AppIcon name="music"/> Add cortina</button>
        <button type="button" class="secondary" :disabled="busy||!!pending||setEntries.length>=100" @click="addBreak"><AppIcon name="pause"/> Add break</button>
        <button type="button" class="secondary" :disabled="busy||!!pending||setEntries.length>=100" @click="insertEntry({...newEntry(),title:'Announcement',kind:'announcement'})"><AppIcon name="info"/> Add announcement</button>
       </div>
-      <small>Add a title now or fill it in on the entry. References, tempo, count-in and notes can be added in its details.</small>
+       
      </div>
      <p v-else class="programme-capability-note"><LibraryStatus state="unknown" label="Scoreless entries unavailable"/> The connected backend only supports score-linked setlists. Deploy the current backend and refresh this band to add pieces without arrangements, cortinas, breaks and announcements.</p>
      <div class="programme-section-heading"><h5>Add a published arrangement</h5></div><label>Search songs to add<input type="search" v-model="pickerQuery" placeholder="Search band repertoire" @keydown.enter.prevent/></label>
       <div class="programme-picker-results"><button v-for="song in pickerSongs" :key="song.id" type="button" class="secondary picker-song" :disabled="setEntries.length>=100" :aria-label="'Add '+song.title+' to running order ('+song.id.slice(0,8)+')'" @click="appendPublication(song.id)"><span><strong>{{song.title}}</strong><small v-if="song.canonicalSource">{{canonicalRevisionLabel(song.canonicalSource)}}</small><small>{{new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}<template v-if="draftCounts.get(song.id)"> · In list: {{draftCounts.get(song.id)}}</template></small></span><AppIcon name="plus"/></button><p v-if="!pickerSongs.length">No matching published songs.</p></div>
-     </div>
+     </div></details>
      <div class="programme-section-heading"><h4>Running order</h4><small>{{setEntries.length}} entries · {{setEntries.filter(e=>e.kind==='piece').length}} pieces · {{setEntries.filter(e=>e.kind==='intermission').length}} breaks</small></div>
      <p v-if="!setEntries.length" class="programme-empty">Add music from your repertoire above, or create a reference-only piece or break.</p>
      <div v-for="(entry,index) in setEntries" :key="entry.id" class="band-fields programme-entry" :class="{'entry-break':entry.kind==='intermission','entry-announcement':entry.kind==='announcement','entry-dragging':draggedEntry===entry.id}" @dragover.prevent @drop.prevent="dropEntry(entry.id)">
       <small v-if="programmeSetNumber(setEntries,index)" class="programme-set-label">Set {{programmeSetNumber(setEntries,index)}}</small>
       <div class="band-row programme-entry-heading">
        <div class="entry-number" aria-hidden="true">{{index+1}}</div><div class="entry-identity"><strong>{{entry.title||'Untitled piece'}}</strong><LibraryStatus v-bind="entryStatus(entry)"/><small v-if="publicationRevision(entry.publicationId)">{{publicationRevision(entry.publicationId)}}</small><small v-if="timingSummary(entry)">{{timingSummary(entry)}}</small><small v-if="entry.references.length||entry.notes"><template v-if="entry.references.length">{{entry.references.length}} musical reference{{entry.references.length===1?'':'s'}}</template><template v-if="entry.references.length&&entry.notes"> · </template><template v-if="entry.notes">Notes: {{entry.notes}}</template></small></div>
-       <div class="entry-tools"><span class="drag-handle" draggable="true" aria-hidden="true" title="Drag to reorder" @dragstart="startEntryDrag($event,entry.id)" @dragend="draggedEntry=null"><AppIcon name="move"/></span>
+       <div class="entry-tools"><button v-if="supportsProgrammes" type="button" class="secondary icon-action" :aria-label="'Edit cue '+(index+1)" title="Edit cue" :aria-expanded="cueEdit?.id===entry.id" :disabled="!!cueEdit" @click="openCue(entry)"><AppIcon name="pencil"/></button><span class="drag-handle" draggable="true" aria-hidden="true" title="Drag to reorder" @dragstart="startEntryDrag($event,entry.id)" @dragend="draggedEntry=null"><AppIcon name="move"/></span>
        <button type="button" class="secondary" :disabled="index===0" :aria-label="'Move song '+(index+1)+' up'" title="Move up" @click="moveSong(index,-1)"><AppIcon name="arrow-up"/></button>
        <button type="button" class="secondary" :disabled="index===setEntries.length-1" :aria-label="'Move song '+(index+1)+' down'" title="Move down" @click="moveSong(index,1)"><AppIcon name="arrow-down"/></button>
-       <button type="button" class="secondary" :disabled="setEntries.length>=100" :aria-label="'Duplicate entry '+(index+1)" title="Duplicate entry" @click="duplicateEntry(index)"><AppIcon name="copy"/></button>
-       <button type="button" class="secondary" :aria-label="'Remove entry '+(index+1)" title="Remove entry" @click="removeEntry(index)"><AppIcon name="trash"/></button></div>
+       <button type="button" class="secondary" :disabled="setEntries.length>=100||cueEdit?.id===entry.id" :aria-label="'Duplicate entry '+(index+1)" title="Duplicate entry" @click="duplicateEntry(index)"><AppIcon name="copy"/></button>
+       <button type="button" class="secondary" :disabled="cueEdit?.id===entry.id" :aria-label="'Remove entry '+(index+1)" title="Remove entry" @click="removeEntry(index)"><AppIcon name="trash"/></button></div>
       </div>
-      <details v-if="supportsProgrammes" :open="expandedEntries.has(entry.id)" @toggle="trackEntryDetails($event,entry.id)">
-       <summary><AppIcon name="pencil"/> {{entry.kind==='piece'?'Edit music, timing & references':'Edit '+(entry.kind==='intermission'?'break':'announcement')}}</summary>
-       <label>Title<input v-model="entry.title" required maxlength="250"/></label>
-       <label>Entry type<select aria-label="Entry type" v-model="entry.kind" @change="changeKind(entry)"><option value="piece">Musical piece</option><option value="intermission">Intermission</option><option value="announcement">Announcement</option></select></label>
-       <label v-if="entry.kind==='piece'">Arrangement<select aria-label="Arrangement" v-model="entry.publicationId"><option :value="null">No arrangement linked</option><option v-if="entry.publicationId&&!publicationsById.has(entry.publicationId)" :value="entry.publicationId" disabled>Unavailable publication · {{entry.publicationId.slice(0,8)}}</option><option v-for="song in library.songs" :key="song.id" :value="song.id">{{song.title}} · {{song.canonicalSource?canonicalRevisionLabel(song.canonicalSource):new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}</option></select></label>
-       <div v-if="entry.kind==='piece'" class="band-actions">
-        <label>Rhythm<select aria-label="Rhythm" v-model="entry.rhythm"><option :value="null">Not specified</option><option value="tango">Tango</option><option value="vals">Vals</option><option value="milonga">Milonga</option><option value="cortina">Cortina</option><option value="other">Other</option></select></label>
-        <label>BPM<input type="number" min="20" max="400" step="any" :value="entry.bpm??''" @input="numericField(entry,'bpm',$event)"/></label>
-        <label>Count-in by<input v-model="entry.countInBy" list="programme-musicians" maxlength="120" placeholder="Piano / name / conductor"/></label>
-        <label>Count-in measures<input type="number" min="0" max="8" step="1" :value="entry.countInMeasures??''" @input="numericField(entry,'countInMeasures',$event)" placeholder="0 = none"/></label>
-        <label>Upbeat (beats)<input type="number" min="0" max="11.99" step="any" :value="entry.upbeatBeats??''" @input="numericField(entry,'upbeatBeats',$event)"/></label>
+      <div v-if="cueEdit&&cueEdit.id===entry.id" class="programme-cue-editor" role="group" :aria-label="'Edit cue '+(index+1)">
+       <label>Title<input v-model="cueEdit.draft.title" required maxlength="250"/></label>
+       <label>Entry type<select aria-label="Entry type" v-model="cueEdit.draft.kind" @change="changeKind(cueEdit.draft)"><option value="piece">Musical piece</option><option value="intermission">Intermission</option><option value="announcement">Announcement</option></select></label>
+       <label v-if="cueEdit.draft.kind==='piece'">Arrangement<select aria-label="Arrangement" v-model="cueEdit.draft.publicationId"><option :value="null">No arrangement linked</option><option v-if="cueEdit.draft.publicationId&&!publicationsById.has(cueEdit.draft.publicationId)" :value="cueEdit.draft.publicationId" disabled>Unavailable publication · {{cueEdit.draft.publicationId.slice(0,8)}}</option><option v-for="song in library.songs" :key="song.id" :value="song.id">{{song.title}} · {{song.canonicalSource?canonicalRevisionLabel(song.canonicalSource):new Date(song.publishedAt).toLocaleDateString()}} · {{song.id.slice(0,8)}}</option></select></label>
+       <div v-if="cueEdit.draft.kind==='piece'" class="band-actions">
+        <label>Rhythm<select aria-label="Rhythm" v-model="cueEdit.draft.rhythm"><option :value="null">Not specified</option><option value="tango">Tango</option><option value="vals">Vals</option><option value="milonga">Milonga</option><option value="cortina">Cortina</option><option value="other">Other</option></select></label>
+        <label>BPM<input type="number" min="20" max="400" step="any" :value="cueEdit.draft.bpm??''" @input="numericField(cueEdit.draft,'bpm',$event)"/></label>
+        <label>Count-in by<input v-model="cueEdit.draft.countInBy" list="programme-musicians" maxlength="120" placeholder="Piano / name / conductor"/></label>
+        <label>Count-in measures<input type="number" min="0" max="8" step="1" :value="cueEdit.draft.countInMeasures??''" @input="numericField(cueEdit.draft,'countInMeasures',$event)" placeholder="0 = none"/></label>
+        <label>Upbeat (beats)<input type="number" min="0" max="11.99" step="any" :value="cueEdit.draft.upbeatBeats??''" @input="numericField(cueEdit.draft,'upbeatBeats',$event)"/></label>
        </div>
-       <label v-if="entry.kind==='intermission'">Break duration (minutes)<input type="number" min="1" max="240" step="1" :value="entry.breakMinutes??''" @input="numericField(entry,'breakMinutes',$event)"/></label>
-       <label>Performance notes<textarea v-model="entry.notes" maxlength="500" rows="2"/></label>
-       <div v-for="(reference,refIndex) in entry.references" :key="refIndex" class="band-actions">
+       <label v-if="cueEdit.draft.kind==='intermission'">Break duration (minutes)<input type="number" min="1" max="240" step="1" :value="cueEdit.draft.breakMinutes??''" @input="numericField(cueEdit.draft,'breakMinutes',$event)"/></label>
+       <label>Performance notes<textarea v-model="cueEdit.draft.notes" maxlength="500" rows="2"/></label>
+       <div v-for="(reference,refIndex) in cueEdit.draft.references" :key="refIndex" class="band-actions">
         <label>Reference URL<input v-model="reference.url" type="url" required maxlength="1024" placeholder="https://…"/></label>
         <label>Reference label<input v-model="reference.label" maxlength="120" placeholder="Orchestra / recording / interpretation"/></label>
-        <button type="button" class="secondary" @click="entry.references.splice(refIndex,1)">Remove reference</button>
+        <button type="button" class="secondary" @click="cueEdit.draft.references.splice(refIndex,1)" title="Remove reference" aria-label="Remove reference"><AppIcon name="trash"/></button>
        </div>
-       <button type="button" class="secondary" :disabled="entry.references.length>=8" @click="entry.references.push({url:'',label:null})"><AppIcon name="link"/> Add musical reference</button>
-      </details>
+       <button type="button" class="secondary" :disabled="cueEdit.draft.references.length>=8" @click="cueEdit.draft.references.push({url:'',label:null})"><AppIcon name="link"/> Add musical reference</button>
+
+       <p v-if="cueError" role="alert">{{cueError}}</p>
+       <div class="cue-actions"><button type="button" class="primary icon-action" title="Apply cue" aria-label="Apply cue" @click="applyCue"><AppIcon name="check"/></button><button type="button" class="secondary icon-action" title="Cancel cue" aria-label="Cancel cue" @click="cancelCue"><AppIcon name="x"/></button></div>
+      </div>
      </div>
      <datalist id="programme-musicians"><option v-for="musician in musicianSuggestions" :key="musician" :value="musician"/></datalist>
      <div v-if="setConflict" class="band-pending" role="group" aria-label="Setlist revision conflict">
       <p>Your draft is still here. Refresh and open the current revision to review it, or save this draft as a separate setlist.</p>
-      <button type="button" class="secondary" @click="saveSetAsCopy">Save draft as a new setlist</button>
+      <button type="button" class="secondary" :disabled="!!cueEdit" @click="saveSetAsCopy">Save draft as a new setlist</button>
      </div>
-     <div class="band-actions programme-save-bar"><small>{{draftDirty?'Unsaved changes':setId?'Saved revision '+setRevision:'New draft'}}</small><button type="submit" class="primary" :disabled="setConflict||!setName.trim()"><AppIcon name="cloud"/> Save setlist</button></div>
+     <div class="band-actions programme-save-bar"><small>{{cueEdit?'Apply or cancel cue first':draftDirty?'Unsaved changes':setId?'Saved revision '+setRevision:'New draft'}}</small><button type="submit" class="primary" :disabled="setConflict||!setName.trim()||!!cueEdit"><AppIcon name="cloud"/> Save setlist</button></div>
     </form></div>
    </fieldset>
    <fieldset v-else :disabled="busy||!!pending" class="band-fields">
@@ -753,4 +768,21 @@ button.picker-song{justify-content:space-between;text-align:left;white-space:nor
 .programme-preview .programme-preview-break{border-block:1px dashed var(--band-edge);background:color-mix(in srgb,#b99768 8%,transparent)}
 .canonical-publish{display:grid;gap:8px;margin-block:12px;padding:14px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:12px;background:color-mix(in srgb,currentColor 4%,transparent)}
 .canonical-publish h4,.canonical-publish p{margin:0}.canonical-publish small{overflow-wrap:anywhere}
+
+/* Selected-occurrence editing is an isolated draft. No full-size editor until requested. */
+.programme-cue-editor{display:grid;gap:8px;border-top:1px solid var(--band-edge);padding-top:8px}
+.programme-cue-editor label{margin:0}
+.programme-cue-editor textarea{width:100%;min-width:0}
+.cue-actions{display:flex;justify-content:flex-end;gap:8px}
+.cue-actions button{min-width:44px;min-height:44px}
+.programme-picker>summary{cursor:pointer;display:flex;align-items:center;gap:8px;min-height:44px;font-weight:650}
+.programme-picker-content{display:grid;gap:8px;padding-top:8px}
+.programme-entry-heading{grid-template-columns:24px minmax(0,1fr) auto}
+.entry-number{min-width:24px;height:24px;border-radius:4px;font-size:.85rem}
+.programme-entry{padding:8px;gap:4px}
+.band-context{padding:8px;gap:4px}
+.band-context label{margin:0}
+.band-context-caption{display:flex;justify-content:flex-end;gap:8px}
+.programme-layout:not(.read-only){grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+@media(max-width:850px){.programme-layout:not(.read-only){grid-template-columns:minmax(0,1fr)}}
 </style>

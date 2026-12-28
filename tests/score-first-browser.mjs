@@ -21,12 +21,13 @@ test('Compact score tools, draft safety and a direct written-score stage focus a
  await page.goto('http://127.0.0.1:'+server.httpServer.address().port);
  await button('Open project file').click();
  await page.locator('#import-workflow-modal input[type=file]').setInputFiles({name:'score-focus.tango.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+ await page.getByRole('navigation',{name:'Main work areas'}).getByRole('button',{name:'Arrangement',exact:true}).click();
  const command=page.getByRole('group',{name:'Arrangement views and operations',exact:true});
  const representation=command.getByRole('group',{name:'Arrangement representation'});
  await representation.getByRole('button',{name:'Score',exact:true}).click();
  const score=page.getByRole('region',{name:'Full ensemble score'});
  await score.waitFor();
- const action=command.getByRole('combobox',{name:'Action',exact:true});
+ const action=command.locator('#arrangement-edit-actions select');
  assert.equal(await action.isVisible(),false);
  for(const viewport of [{width:390,height:844},{width:834,height:1194}]){
   await page.setViewportSize(viewport);
@@ -64,6 +65,11 @@ test('Compact score tools, draft safety and a direct written-score stage focus a
  await page.getByRole('button',{name:/^Expand Piano.* instrument$/}).click();
  await focused.waitFor();
  assert.equal(await mode('Both').getAttribute('aria-pressed'),'true','Explicit focus view remains selected when reopened');
+ await mode('Role & cues').click();
+ assert.equal(await mode('Role & cues').getAttribute('aria-pressed'),'true');
+ await focused.getByRole('button',{name:'Close instrument focus'}).click();
+ await page.getByRole('button',{name:/^Expand Piano.* instrument$/}).click();
+ assert.equal(await mode('Role & cues').getAttribute('aria-pressed'),'true','Explicit cues view does not revive the preceding score view');
  await focused.getByRole('button',{name:"Learn this instrument's notes"}).click();
  await focused.getByRole('region',{name:'Learn instrument notes'}).waitFor();
  const tuner=focused.getByRole('region',{name:'Target-aware pitch tuner'});

@@ -1,4 +1,4 @@
-import {parseChordSequence,sectionKey,soundingChord,transposeKeySignature,type AdaptiveTranspose,type Project} from './music';
+import {CURRENT_ADAPTIVE_TRANSPOSE_VERSION,parseChordSequence,sectionKey,soundingChord,transposeKeySignature,type AdaptiveTranspose,type Project} from './music';
 import {parseLeadLyrics} from './leadLyrics';
 import {smartHarmonyAt} from './smartHarmony';
 
@@ -53,7 +53,7 @@ export function soundingChordPreview(project:Project,measure:number){
 }
 /** Commit interval and adaptation in one immutable edit (one undo step).
  * The score itself stays in original written pitch coordinates. */
-export function withArrangementTranspose(project:Project,semitones:number,adaptive?:Omit<AdaptiveTranspose,'semitones'>):Project{
+export function withArrangementTranspose(project:Project,semitones:number,adaptive?:Omit<AdaptiveTranspose,'semitones'|'algorithmVersion'>):Project{
  validateInterval(semitones);
- return {...project,transposeSemitones:semitones,adaptiveTranspose:adaptive?{...adaptive,semitones}:undefined};
+ return {...project,transposeSemitones:semitones,adaptiveTranspose:adaptive?{...adaptive,semitones,algorithmVersion:CURRENT_ADAPTIVE_TRANSPOSE_VERSION}:undefined};
 }

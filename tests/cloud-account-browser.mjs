@@ -172,7 +172,7 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  await page.getByRole('button',{name:'Tango Arranger home',exact:true}).click();
  await enterLibrary();
  const local=page.getByRole('region',{name:'Songs on this device'});
- const search=local.getByRole('searchbox',{name:'Search music'});
+ const search=page.getByRole('searchbox',{name:'Search music'});
  await search.fill('no matching title');
  await local.getByText('No songs match your search.',{exact:false}).waitFor();
  await search.fill('FAROL DE PAPEL');
@@ -256,7 +256,7 @@ test('Cloud account confirms a scrubbed link explicitly, saves and retries an ex
  const first=canonical.getByRole('button',{name:/Pequeña.*Osmar Maderna/});
  const independent=canonical.getByRole('button',{name:/Pequeña.*Independent example/});
  await first.waitFor();await independent.waitFor();
- await canonical.getByRole('searchbox',{name:'Search works'}).fill('example arranger');
+ await page.getByRole('searchbox',{name:'Search music'}).fill('example arranger');
  await independent.waitFor({state:'hidden'});
  await first.click();
  await canonical.getByText('Reduced ensemble',{exact:true}).waitFor();

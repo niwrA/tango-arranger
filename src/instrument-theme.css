@@ -98,3 +98,34 @@
 @media (forced-colors:active) {
   .home-workspace button[aria-pressed=true] {border:2px solid Highlight}
 }
+
+/* Interaction-first Library: one scope and one search, not multiple nested toolbars. */
+.library-sr-only,.music-library-workspace .library-context-title:not(:focus-visible){
+ position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;
+}
+.music-library-workspace .library-scope-toolbar{display:flex;align-items:center;gap:8px;min-width:0}
+.music-library-workspace .library-scope-tabs{flex:0 0 auto;margin:0;padding:3px}
+.music-library-workspace .library-scope-tabs button{min-height:44px;padding:6px 12px}
+.music-library-workspace .library-scope-select{display:none}
+.music-library-workspace .library-scope-search{flex:1;min-width:0;margin:0}
+.music-library-workspace .library-scope-search input,.music-library-workspace .library-scope-select select,.music-library-workspace .library-sort select{margin:0;min-height:44px;width:100%}
+.music-library-workspace .compact-library-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.music-library-workspace .compact-library-tools .library-add-actions{margin:0;gap:4px;flex:0 0 auto}
+.music-library-workspace .compact-library-tools .library-sort{flex:1;min-width:110px;margin:0}
+.music-library-workspace .compact-library-tools .library-layout-switch{display:flex;gap:3px}
+.music-library-workspace button.icon-action{min-width:44px;min-height:44px;padding:7px;display:inline-flex;justify-content:center;align-items:center}
+.music-library-workspace .library-song-choice{align-items:center;padding:8px;gap:8px}
+.music-library-workspace .library-song-choice>.library-status{flex:0 0 auto}
+.music-library-workspace .library-song-copy{flex:1;min-width:0}
+.music-library-workspace .cloud-copy-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.music-library-workspace .cloud-copy-toolbar h3{margin:0}
+.music-library-workspace .home-main-tabs.programme-view-tabs{margin:0;gap:4px}
+.music-library-workspace .home-main-tabs.programme-view-tabs button{flex:1;min-height:44px}
+@media(max-width:760px){
+ .music-library-workspace .library-scope-tabs{display:none}
+ .music-library-workspace .library-scope-select{display:block;flex:0 0 auto;max-width:42%;min-width:100px;margin:0}
+ .music-library-workspace .library-scope-search{min-width:0}
+ .music-library-workspace .compact-library-tools{gap:4px}
+ .music-library-workspace .compact-library-tools .library-sort{flex:1 1 112px}
+ .music-library-workspace .home-main-tabs:not(.library-scope-tabs) button{padding:7px;flex:1;min-width:0}
+}

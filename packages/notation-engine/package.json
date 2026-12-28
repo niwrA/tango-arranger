@@ -1,0 +1,9 @@
+{
+  "name": "@smart-musician-studio/notation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure, offline-first written rhythm planning owned by Smart Musician Studio",
+  "exports": "./src/index.ts",
+  "sideEffects": false
+}

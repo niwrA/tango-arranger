@@ -110,7 +110,7 @@ const appDisplayBuild=appBuildId||'unknown build';
 import changelogMarkdown from '../CHANGELOG.md?raw';
 import {demoProject,blankProject,generate,mergeScores,INSTRUMENTS,FACTORY_INSTRUMENTS,projectInstruments,syncActiveInstruments,setProjectRoster,INSTRUMENT_GROUPS,instrumentsForGroup,type InstrumentGroup,pianoStaffForPitch,partUsesGrandStaff,midiName,editorPitchName,parsePitch,scoreStats,type Project,type Note,type Instrument,type Role,defaultOrchestration,type ViolinTechnique,type BassTechnique,BASS_TECHNIQUES,bassTechniqueFor,type ArpeggioDirection,violinMarcatoBeatsFor,type FollowTarget,type FollowMethod,type Difficulty,type DynamicMark,DYNAMIC_MARKS,defaultInstrumentSettings,defaultExpression,convertTwoFourToFour,parseChordSequence,chordSequenceFromBeats,chordAt,chordTones,chordCompletions,completeChordToken,changeSectionKey,type SectionKeyChangeMode,instrumentActivity,transposeScore,defaultArticulation,measureArticulation,type Articulation,MAJOR_KEYS,MINOR_KEYS,sectionKey,soundingChord,stageHarmonyAt,transposeKeySignature,parseKeySignature,inferSectionKeys,sectionSpans,openingPickupBeats,sectionLetter,resizeSections,copySectionChords,noteEditorContext,noteEditorPitchClass,newNoteWrittenDuration,suggestedEditorNote,replaceInstrumentMeasure,resetInstrumentMeasure,instrumentRange,instrumentPitchPlayable,writtenInstrumentRange,writtenInstrumentPitchPlayable,editablePitchRange,adaptTransposedScore,planAdaptiveTransposition,planRegisterTransposition,instrumentFamily,noteSoundingDuration,noteSoundingVelocity,stringGlissandoPlayback,stringPitchAtBeat,ARTICULATION_GATES,figureMeasure,FIGURE_KINDS,assessPianoPlayability,type FigureKind} from './music';
 import {listRosterPresets,saveRosterPreset,removeRosterPreset,getDefaultRoster,setDefaultRoster,type RosterPreset} from './rosterPresets';
-import {download,exportProjectZip,exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,exportAbc,exportMobileSheetsBundle,validateMusicXmlDurations,saveProject,loadProject,isPortableProjectFileName,importMusicXml,importMidi,scoreFromParts,exportEditionPrintPack} from './io';
+import {download,exportProjectZip,exportMusicXml,exportCompressedMusicXml,exportMuseScoreMscz,writtenTimingNotice,exportAbc,exportMobileSheetsBundle,validateMusicXmlDurations,saveProject,loadProject,isPortableProjectFileName,importMusicXml,importMidi,scoreFromParts,exportEditionPrintPack} from './io';
 import {newLocalSongId,saveLocalSong,listLocalSongs,readLocalSong,deleteLocalSong,lastOpenedSongId,rememberOpenedSongId,type LocalSongSummary} from './localProjects';
 import {measureLoopEvents} from './measureLoop';
 import {noteGridSpan,noteGridViewport,NOTE_GRID_CELL_PX,NOTE_GRID_LABEL_PX,type NoteGridViewport} from './noteGridWindow';
@@ -168,9 +168,19 @@ import {previewLeadSheetImport,projectFromLeadSheet,arrangeImportedSections,type
 // Local-first autosave: each song has a stable ID independent of its (editable) title.
 const localSongId=ref('');
 const homeOpen=ref(true);
+const cloudPanel=ref<InstanceType<typeof CloudAccountPanel>|null>(null);
+function confirmProgrammeDeparture(){return cloudPanel.value?.confirmProgrammeDeparture()??true;}
 const homeSection=ref<'home'|'library'|'account'>('home');
-const libraryTab=ref<'songs'|'bands'|'setlists'|'offline'>('songs');
+type LibraryScope='songs'|'bands'|'manage';
+type LibraryView=LibraryScope|'setlists'|'offline';
+const libraryTab=ref<LibraryView>('songs');
+const lastLibraryScope=ref<LibraryScope>('songs');
+const lastProgrammeView=ref<'setlists'|'offline'>('setlists');
+const programmeView=computed(()=>libraryTab.value==='setlists'||libraryTab.value==='offline');
 const librarySearch=ref('');
+const bandSearch=ref('');
+const scopeSearch=computed({get:()=>libraryTab.value==='bands'?bandSearch.value:librarySearch.value,set:value=>{if(libraryTab.value==='bands')bandSearch.value=value;else librarySearch.value=value;}});
+function changeLibraryScope(event:Event){const value=(event.target as HTMLSelectElement).value;if(value==='songs'||value==='bands'||value==='manage')openLibrary(value);}
 const librarySort=ref<LibrarySort>('recent');
 const libraryLayout=ref<'list'|'cards'>('list');
 const librarySelectedSongId=ref('');
@@ -190,7 +200,7 @@ function showLibraryCollection(){
 const publishSourceId=ref('');
 const cloudSignedIn=cloudAccount.expiresAt;
 const cloudBusy=cloudAccount.busy;
-const libraryCloudView=computed(()=>homeSection.value!=='library'?'account':libraryTab.value==='bands'||libraryTab.value==='setlists'?libraryTab.value:'songs');
+const libraryCloudView=computed(()=>homeSection.value!=='library'?'account':libraryTab.value==='offline'?'songs':libraryTab.value);
 watch(cloudAccount.sessionGeneration,()=>{publishSourceId.value='';});
 const libraryLoading=ref(true);
 const homeBusy=ref(false);
@@ -844,7 +854,9 @@ function openPerformanceInstrument(inst:Instrument,event:MouseEvent,initialView?
  performanceExpandTrigger=event.currentTarget as HTMLElement;
  instrumentLearnMode.value=false;
  performanceExpandedInstrument.value=inst;
- setPerformanceFocusView(initialView??preferredFocusViews.get(inst)??'off');
+ // Do not reopen an empty written score after switching to another song.
+ const remembered=initialView??preferredFocusViews.get(inst)??'off';
+ setPerformanceFocusView((practiceScore.value[inst]??[]).length?remembered:'off');
  void nextTick(()=>document.querySelector<HTMLElement>('.instrument-focus-close')?.focus());
 }
 function closePerformanceInstrument(){
@@ -5556,31 +5568,34 @@ function setRole(inst:Instrument,e:Event){
     : `${inst} role updated in section ${sec}; unprotected parts regenerated.`;
 }
 function setProtected(inst:Instrument,b:number,v:boolean){project.value.protectedBars[`${inst}:${b}`]=v;}
+const notationExportNotice=(onlyInstrument?:Instrument)=>{const notice=writtenTimingNotice(project.value,score.value,onlyInstrument);return notice?' '+notice:'';};
 async function exportMxl(){
   try{
+    const timingNotice=notationExportNotice();
     const xml=exportMusicXml(project.value,score.value);
     const problems=validateMusicXmlDurations(xml,project.value.beats,activeRoster.value.length,pickupBeats.value);
     if(problems.length){message.value='MusicXML validation failed: '+problems.slice(0,3).join('; ');return;}
     const blob=await exportCompressedMusicXml(project.value,score.value);
     download(blob,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}.mxl`,'application/vnd.recordare.musicxml');
-    message.value='Compressed MusicXML (.mxl) exported. This is not a native MuseScore .mscz file.';
+    message.value='Compressed MusicXML (.mxl) exported. This is not a native MuseScore .mscz file.'+timingNotice;
   }catch(err){message.value=`MXL export failed: ${String(err)}`;}
 }
 async function exportMscz(onlyInstrument?:string){
   try{
+    const timingNotice=notationExportNotice(onlyInstrument);
     const blob=await exportMuseScoreMscz(project.value,score.value,onlyInstrument);
     download(blob,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}${onlyInstrument?'-'+onlyInstrument.replace(/[^a-z0-9-]+/gi,'-'):''}.mscz`,'application/vnd.musescore.mscz');
-    message.value='Experimental MuseScore .mscz exported. Check notation in MuseScore; complex rhythms and overlapping voices may not be preserved.';
+    message.value='Experimental MuseScore .mscz exported. Check engraving in MuseScore.'+timingNotice;
   }catch(err){message.value=`MSCZ export failed: ${String(err)}`;}
 }
-function exportXml(){try{const xml=exportMusicXml(project.value,score.value);const problems=validateMusicXmlDurations(xml,project.value.beats,activeRoster.value.length,pickupBeats.value);if(problems.length){message.value='MusicXML validation failed: '+problems.slice(0,3).join('; ');return;}download(xml,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}.musicxml`,'application/vnd.recordare.musicxml+xml');message.value='MusicXML exported; all instrument-measures passed rhythmic validation.';}catch(err){message.value=`Export failed: ${String(err)}`;}}
+function exportXml(){try{const xml=exportMusicXml(project.value,score.value);const problems=validateMusicXmlDurations(xml,project.value.beats,activeRoster.value.length,pickupBeats.value);if(problems.length){message.value='MusicXML validation failed: '+problems.slice(0,3).join('; ');return;}download(xml,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}.musicxml`,'application/vnd.recordare.musicxml+xml');message.value='MusicXML exported; all instrument-measures passed rhythmic validation.'+notationExportNotice();}catch(err){message.value=`Export failed: ${String(err)}`;}}
 function exportGuitarTabXml(){
  try{
   const xml=exportMusicXml(project.value,score.value,{guitarTab:true});
   const problems=validateMusicXmlDurations(xml,project.value.beats,activeRoster.value.length,pickupBeats.value);
   if(problems.length){message.value='MusicXML validation failed: '+problems.slice(0,3).join('; ');return;}
   download(xml,`${project.value.title.replace(/[^a-z0-9-]+/gi,'-')}-with-guitar-tab.musicxml`,'application/vnd.recordare.musicxml+xml');
-  message.value='MusicXML exported with guitar TAB where the score has a playable string assignment.';
+  message.value='MusicXML exported with guitar TAB where the score has a playable string assignment.'+notationExportNotice();
  }catch(err){message.value=`Export failed: ${String(err)}`;}
 }
 function exportAbcLead(){try{const filename=(project.value.title.replace(/[^a-z0-9-]+/gi,'-')||'tango').toLowerCase();download(exportAbc(project.value,score.value),filename+'-lead-sheet.abc','text/vnd.abc');message.value='ABC lead sheet exported.';}catch(err){message.value='ABC export failed: '+String(err);}}
@@ -8287,7 +8302,7 @@ async function choosePracticeInstrument(inst:Instrument){
  finally{homeBusy.value=false;}
 }
 async function switchActivity(activity:Activity,event?:MouseEvent){
- if(homeBusy.value||directPracticePick.value||!localSongId.value||(!homeOpen.value&&currentActivity.value===activity))return;
+ if(homeBusy.value||directPracticePick.value||!localSongId.value||(!homeOpen.value&&currentActivity.value===activity)||!confirmProgrammeDeparture())return;
  const trigger=event?.currentTarget instanceof HTMLElement?event.currentTarget:null;
  homeBusy.value=true;homeError.value='';
  try{
@@ -8460,7 +8475,7 @@ async function openOfflineSetlistSong(index:number,activity:'practice'|'perform'
  finally{setlistOpening.value=false;homeBusy.value=false;}
 }
 function startOfflineSetlist(set:OfflineSetlist,activity:'practice'|'perform'){
- if(homeBusy.value||!libraryReady.value)return;
+ if(homeBusy.value||!libraryReady.value||!confirmProgrammeDeparture())return;
  activeSetlist.value=set;setlistCopies.clear();setlistIndex.value=0;setlistInterlude.value=false;setlistActivity.value=activity;setlistPreferred.value=undefined;
  void openOfflineSetlistSong(0,activity);
 }
@@ -8498,12 +8513,12 @@ function showHome(section:'home'|'library'|'account'='home'){
  // Finish any pending edit without waiting for the normal autosave debounce.
  if(localSongId.value)void flushAutosave().catch(error=>{homeError.value='Could not save the current song: '+String(error);});
 }
-function openLibrary(tab:'songs'|'bands'|'setlists'|'offline'='songs'){
+function openLibrary(tab:LibraryView=lastLibraryScope.value){
  if(!homeOpen.value){showHome('library');if(!homeOpen.value)return;}
  else {homeSection.value='library';homePracticePick.value=false;}
  libraryTab.value=tab;
- libraryDetailOpen.value=false;
- libraryDetailTrigger=null;
+ if(tab==='songs'||tab==='bands'||tab==='manage')lastLibraryScope.value=tab;
+ else lastProgrammeView.value=tab;
  if(tab==='songs'&&cloudSignedIn.value&&!cloudAccount.library.value&&!cloudBusy.value)void cloudAccount.refreshLibrary();
 }
 function publishCloudSong(id:string){publishSourceId.value=id;openLibrary('bands');}
@@ -8524,9 +8539,9 @@ async function openVerifiedCloudCopy(bytes:Blob){
  catch(error){homeError.value='Could not open cloud copy: '+String(error);throw error;}
  finally{homeBusy.value=false;}
 }
-function startHomeSong(method:'blank'|'score'){homePracticePick.value=false;newSongStart.value=method;newSongOpen.value=true;}
+function startHomeSong(method:'blank'|'score'){if(!confirmProgrammeDeparture())return;homePracticePick.value=false;newSongStart.value=method;newSongOpen.value=true;}
 async function homeChooseSong(id:string,activity:Activity){
- if(homeBusy.value)return;homeBusy.value=true;homeError.value='';
+ if(homeBusy.value||!confirmProgrammeDeparture())return;homeBusy.value=true;homeError.value='';
  try{
   rememberActivity();const previous=localSongId.value;
   await openSongById(id);
@@ -8844,7 +8859,7 @@ async function homePractise(inst:Instrument){
   </div>
  </section>
  <section v-else-if="homeOpen&&!newSongOpen" class="home-workspace" :class="{'music-library-workspace':homeSection==='library'}" aria-labelledby="home-title">
-  <div class="home-intro"><div><h1 id="home-title" tabindex="-1">{{homeSection==='library'?'Music library':'Your tango workspace'}}</h1><p v-if="homeSection==='home'">Arrange, practise and perform.</p><p v-if="offlineLaunch!=='unsupported'" role="status" class="offline-launch-status">
+  <div class="home-intro"><div><h1 id="home-title" tabindex="-1" :class="{'library-context-title':homeSection==='library'}">{{homeSection==='library'?(programmeView?'Programme':'Music library'):'Your tango workspace'}}</h1><p v-if="homeSection==='home'">Arrange, practise and perform.</p><p v-if="offlineLaunch!=='unsupported'" role="status" class="offline-launch-status">
    {{offlineLaunch==='ready'?'Ready for offline launch':offlineLaunch==='preparing'?'Preparing offline launch…':'Offline launch not ready. Reopen while connected.'}}
   </p></div><div class="home-intro-actions"><button v-if="canInstall" type="button" class="secondary" @click="installApp">Install Tango Arranger</button><details class="home-display-settings" @keydown.esc.stop="closeHomeDisplaySettings"><summary aria-label="Display preferences" title="Display preferences"><AppIcon name="settings"/><span>Settings</span></summary><div class="home-settings-popover"><strong>Display preferences</strong><p v-if="!wakeSupported">Screen wake lock is unavailable in this browser or connection. Your device's display timeout still applies.</p><div v-else><p><label><input type="checkbox" v-model="keepPracticeAwake"/> Keep screen awake during practice</label></p><p><label><input type="checkbox" v-model="keepPerformanceAwake"/> Keep screen awake during performance</label></p><p><label><input type="checkbox" v-model="keepEditingAwake"/> Keep screen awake while arranging</label></p></div><small class="hint">Preferences are saved on this device. Battery saving may override screen wake lock. Fullscreen is available from the practice and performance toolbars.</small></div></details></div></div>
   
@@ -8853,7 +8868,8 @@ async function homePractise(inst:Instrument){
   <p v-if="homeError" role="alert">{{homeError}}</p>
   <nav v-if="!homePracticePick" class="home-main-tabs" aria-label="Workspace sections">
    <button type="button" class="secondary" :aria-pressed="homeSection==='home'" @click="showHome()">Home</button>
-   <button type="button" class="secondary" :aria-pressed="homeSection==='library'" @click="openLibrary()"> <AppIcon name="folder-open"/> Library</button>
+   <button type="button" class="secondary" :aria-pressed="homeSection==='library'&&!programmeView" @click="openLibrary()"> <AppIcon name="folder-open"/> Library</button>
+   <button type="button" class="secondary" :aria-pressed="homeSection==='library'&&programmeView" @click="openLibrary(lastProgrammeView)"><AppIcon name="list-check"/> Programme</button>
    <button v-if="cloudAccount.configured" type="button" class="secondary" :aria-pressed="homeSection==='account'" @click="showHome('account')">{{cloudSignedIn?'Account':'Sign in'}}</button>
   </nav>
   <MidiDiagnostics v-if="!homePracticePick&&homeSection==='home'"/>
@@ -8865,34 +8881,49 @@ async function homePractise(inst:Instrument){
     <article class="editor home-activity-card"><div class="home-activity-heading"><span class="home-activity-icon"><AppIcon name="graduation-cap"/></span><div><h2>Practice</h2><p>Rehearse your own part.</p></div></div><div class="home-actions"><button v-if="localSongId" class="primary" :disabled="homeBusy" aria-describedby="home-current-song-name" @click="homeChooseSong(localSongId,'practice')">Choose your part <AppIcon name="play"/></button><a class="home-other-song" href="#home-songs">Choose another song</a></div></article>
     <article class="editor home-activity-card"><div class="home-activity-heading"><span class="home-activity-icon"><AppIcon name="presentation"/></span><div><h2>Perform</h2><p>Play with the stage display.</p></div></div><div class="home-actions"><button v-if="localSongId" class="primary" :disabled="homeBusy" aria-describedby="home-current-song-name" @click="homeChooseSong(localSongId,'perform')">Open stage <AppIcon name="play"/></button><a class="home-other-song" href="#home-songs">Choose another song</a></div></article>
    </div>
-   <section v-if="homeSection==='library'" class="library-heading">
-    
-    <nav class="home-main-tabs library-tabs" aria-label="Library views">
-     <button v-for="tab in (['songs','bands','setlists','offline'] as const)" :key="tab" type="button" class="secondary" :aria-pressed="libraryTab===tab" @click="openLibrary(tab)">{{tab==='songs'?'My songs':tab==='bands'?'Bands':tab==='setlists'?'Setlists':'Offline setlists'}}</button>
-    </nav>
+   <section v-if="homeSection==='library'&&!programmeView" class="library-heading">
+    <div class="library-scope-toolbar">
+     <nav class="library-scope-tabs home-main-tabs" aria-label="Library views">
+      <button v-for="scope in (['songs','bands','manage'] as const)" :key="scope" type="button" class="secondary" :aria-pressed="libraryTab===scope" @click="openLibrary(scope)">{{scope==='songs'?'Personal':scope==='bands'?'Band':'Manage'}}</button>
+     </nav>
+     <label class="library-scope-select"><span class="library-sr-only">Library scope</span><select :value="libraryTab" aria-label="Library scope" @change="changeLibraryScope"><option value="songs">Personal</option><option value="bands">Band</option><option value="manage">Manage</option></select></label>
+     <label v-if="libraryTab!=='manage'" class="library-scope-search"><span class="library-sr-only">Search music</span><input type="search" v-model="scopeSearch" aria-label="Search music" :placeholder="libraryTab==='bands'?'Search repertoire':'Search music'"/></label>
+    </div>
    </section>
-   <section v-show="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">{{homeSection==='library'?'Songs on this device':'Your songs'}}</h2><div v-if="homeSection==='library'" class="home-actions library-add-actions"><button type="button" class="primary" :disabled="homeBusy" @click="startHomeSong('blank')">New song</button><button type="button" class="secondary" :disabled="homeBusy" @click="startHomeSong('score')">Import score</button><button type="button" class="secondary" :disabled="homeBusy" @click="openContextImport('project')">Open project file</button></div><div v-if="homeSection==='library'" class="library-toolbar"><label class="library-search"><span>Search music</span><input type="search" v-model="librarySearch" placeholder="Search saved song titles"/></label><label>Sort by<select v-model="librarySort"><option value="recent">Recently edited</option><option value="title">Title A–Z</option></select></label><div class="library-layout-switch" role="group" aria-label="Music layout"><button type="button" class="secondary" :aria-pressed="libraryLayout==='list'" @click="libraryLayout='list'">List</button><button type="button" class="secondary" :aria-pressed="libraryLayout==='cards'" @click="libraryLayout='cards'">Cards</button></div></div><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><p v-else-if="!visibleLocalSongs.length" role="status">No songs match your search. <button type="button" class="secondary" @click="librarySearch=''">Clear search</button></p><div v-if="homeSection==='library'&&visibleLocalSongs.length" class="library-collection-detail" :class="{'phone-detail':libraryDetailOpen&&!!visibleSelectedLibrarySong}">
+   <nav v-if="homeSection==='library'&&programmeView" class="home-main-tabs programme-view-tabs" aria-label="Programme views">
+    <button type="button" class="secondary" :aria-pressed="libraryTab==='setlists'" @click="openLibrary('setlists')">Band programmes</button>
+    <button type="button" class="secondary" :aria-pressed="libraryTab==='offline'" @click="openLibrary('offline')">Offline setlists</button>
+   </nav>
+   <section v-show="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" id="home-songs" class="editor" aria-labelledby="home-songs-title"><h2 id="home-songs-title">{{homeSection==='library'?'Songs on this device':'Your songs'}}</h2><div v-if="homeSection==='library'" class="library-toolbar compact-library-tools">
+    <div class="home-actions library-add-actions" role="group" aria-label="Add local music">
+     <button type="button" class="primary icon-action" title="New song" aria-label="New song" :disabled="homeBusy" @click="startHomeSong('blank')"><AppIcon name="plus"/></button>
+     <button type="button" class="secondary icon-action" title="Import score" aria-label="Import score" :disabled="homeBusy" @click="startHomeSong('score')"><AppIcon name="upload"/></button>
+     <button type="button" class="secondary icon-action" title="Open project file" aria-label="Open project file" :disabled="homeBusy" @click="openContextImport('project')"><AppIcon name="folder-open"/></button>
+    </div>
+    <label class="library-sort"><span class="library-sr-only">Sort by</span><select v-model="librarySort" aria-label="Sort by"><option value="recent">Recently edited</option><option value="title">Title A–Z</option></select></label>
+    <div class="library-layout-switch" role="group" aria-label="Music layout"><button type="button" class="secondary icon-action" title="List" aria-label="List" :aria-pressed="libraryLayout==='list'" @click="libraryLayout='list'"><AppIcon name="list-check"/></button><button type="button" class="secondary icon-action" title="Cards" aria-label="Cards" :aria-pressed="libraryLayout==='cards'" @click="libraryLayout='cards'"><AppIcon name="layers"/></button></div>
+   </div><p v-if="!localSongs.length">No saved songs yet. Create one or explore an example below.</p><p v-else-if="!visibleLocalSongs.length" role="status">No songs match your search. <button type="button" class="secondary" @click="librarySearch=''">Clear search</button></p><div v-if="homeSection==='library'&&visibleLocalSongs.length" class="library-collection-detail" :class="{'phone-detail':libraryDetailOpen&&!!visibleSelectedLibrarySong}">
     <div class="library-song-collection" :class="'layout-'+libraryLayout" role="group" aria-label="Saved songs">
      <button v-for="song in visibleLocalSongs" :key="song.id" type="button" class="library-song-choice" :aria-pressed="selectedLibrarySong?.id===song.id" :disabled="homeBusy" @click="selectLibrarySong(song.id,$event)">
       <span class="library-song-icon" aria-hidden="true"><AppIcon name="music"/></span>
-      <span class="library-song-copy"><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures<span v-if="song.id===localSongId"> · Current song</span></small><small v-if="song.updatedAt">Edited {{new Date(song.updatedAt).toLocaleDateString()}} {{new Date(song.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}}</small><LibraryStatus state="local" label="On this device"/></span>
+      <span class="library-song-copy"><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures<span v-if="song.id===localSongId"> · Current song</span></small></span><LibraryStatus compact state="local" label="On this device"/>
      </button>
     </div>
     <aside v-if="visibleSelectedLibrarySong" class="library-song-detail" aria-label="Selected song actions">
      <button type="button" class="secondary library-detail-back" @click="showLibraryCollection"><AppIcon name="arrow-left"/> Back to songs</button><div class="library-detail-heading"><LibraryStatus state="local" label="On this device"/><h3 ref="libraryDetailHeading" tabindex="-1">{{visibleSelectedLibrarySong.title||'Untitled tango'}}</h3><p>{{visibleSelectedLibrarySong.measures}} measures · Local project<span v-if="visibleSelectedLibrarySong.id===localSongId"> · Current song</span></p></div>
-     <div class="library-detail-group"><h4>Open song</h4><div class="home-actions">
+     <div class="library-detail-group"><div class="home-actions" role="group" aria-label="Open song">
       <button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" :class="activity==='arrange'?'primary':'secondary'" :disabled="homeBusy" :aria-label="activity+' '+visibleSelectedLibrarySong.title" @click="homeChooseSong(visibleSelectedLibrarySong.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button>
      </div></div>
-     <div v-if="cloudSignedIn" class="library-detail-group"><h4>Cloud and band</h4><div class="home-actions">
-      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Save '+visibleSelectedLibrarySong.title+' to cloud'" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id)"><AppIcon name="cloud"/> Save to cloud</button>
-      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Share '+visibleSelectedLibrarySong.title+' with band'" title="Save a private copy, then choose the band and confirm publication" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id,true)"><AppIcon name="upload"/> Share with band</button>
-     </div><p class="hint">Sharing prepares an independent copy. Choose the band and confirm publication separately.</p></div>
+     <div v-if="cloudSignedIn" class="library-detail-group"><div class="home-actions" role="group" aria-label="Cloud and band">
+      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Save '+visibleSelectedLibrarySong.title+' to cloud'" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id)"><AppIcon name="cloud"/></button>
+      <button type="button" class="secondary" :disabled="homeBusy||cloudBusy||!!cloudAccount.pendingCopyTitle.value" :aria-label="'Share '+visibleSelectedLibrarySong.title+' with band'" title="Save a private copy, then choose the band and confirm publication" @click="saveLocalCloudCopy(visibleSelectedLibrarySong.id,true)"><AppIcon name="upload"/></button>
+     </div> </div>
     </aside>
     <aside v-else class="library-song-detail"><h3>Choose a song</h3><p>The selected song is outside your search results. Select a visible song or clear the search.</p></aside>
    </div>
    <div v-else-if="homeSection==='home'"><div v-for="song in visibleLocalSongs" :key="song.id" class="home-song-row"><div><strong>{{song.title||'Untitled tango'}}</strong><small>{{song.measures}} measures</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></div></section>
-   <p v-if="homeSection==='library'&&(libraryTab==='bands'||libraryTab==='setlists')&&!cloudAccount.configured" class="editor">Band music and shared setlists are not available in this build. You can still use music and saved setlists on this device.</p>
-   <CloudAccountPanel v-show="homeSection==='account'||(homeSection==='library'&&libraryTab!=='offline')" :view="libraryCloudView" :current-project="localSongId ? project : undefined" :open-copy="openVerifiedCloudCopy" :publish-source-id="publishSourceId" @publish-song="publishCloudSong" @publish-source-consumed="publishSourceId=''" @offline-saved="offlineLibraryRevision++" @open-band-view="openLibrary($event)"/>
+   <p v-if="homeSection==='library'&&(libraryTab==='bands'||libraryTab==='manage'||libraryTab==='setlists')&&!cloudAccount.configured" class="editor">Band music and shared setlists are not available in this build. You can still use music and saved setlists on this device.</p>
+   <CloudAccountPanel ref="cloudPanel" v-show="homeSection==='account'||(homeSection==='library'&&libraryTab!=='offline')" :view="libraryCloudView" :personal-query="librarySearch" :band-query="bandSearch" @update:band-query="bandSearch=$event" @update:personal-query="librarySearch=$event" :current-project="localSongId ? project : undefined" :open-copy="openVerifiedCloudCopy" :publish-source-id="publishSourceId" @publish-song="publishCloudSong" @publish-source-consumed="publishSourceId=''" @offline-saved="offlineLibraryRevision++" @open-band-view="openLibrary($event)"/>
    <OfflineSetlistPanel v-show="homeSection==='library'&&libraryTab==='offline'" :disabled="homeBusy||!libraryReady" :revision="offlineLibraryRevision" @open="startOfflineSetlist"/>
    <section v-if="homeSection==='home'||(homeSection==='library'&&libraryTab==='songs')" class="editor library-examples"><h2>Explore example songs</h2><p>Open an independent editable copy. The built-in original stays unchanged.</p><div v-for="song in homeExamples" :key="song.id" class="home-song-row"><div><strong>{{song.title}}</strong><small>{{song.description}}</small></div><div class="home-actions"><button v-for="activity in (['arrange','practice','perform'] as const)" :key="activity" class="secondary" :disabled="homeBusy" :aria-label="activity+' '+song.title" @click="homeChooseSong(song.id,activity)">{{activity[0].toUpperCase()+activity.slice(1)}}</button></div></div></section>
    <details v-if="homeSection==='home'" class="editor"><summary>Getting started</summary><p>Start with an example to listen to a complete arrangement. Arrange lets you edit melody, harmony, orchestration and individual notes. Practice opens instrument learning, and Perform opens the stage display. Your songs are saved in this browser; export a portable backup to move them to another device.</p></details>
@@ -8984,7 +9015,7 @@ async function homePractise(inst:Instrument){
              <button type="button" :class="{selected:!focusShowsScore&&cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&cardShowsDiagram(part.inst)" @click="setPerformanceFocusView('off');setPerformanceCardMode(part.inst,'diagram')" aria-label="Diagram" title="Diagram"><AppIcon name="fingerboard"/></button>
              <button type="button" :class="{selected:performanceScoreView==='score'}" :aria-pressed="performanceScoreView==='score'" @click="setPerformanceFocusView('score')" aria-label="Score" title="Score"><AppIcon name="staff"/></button>
              <button type="button" :class="{selected:performanceScoreView==='both'}" :aria-pressed="performanceScoreView==='both'" @click="setPerformanceFocusView('both')" aria-label="Both" title="Score and diagram"><AppIcon name="split-view"/></button>
-             <button type="button" :class="{selected:!focusShowsScore&&!cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&!cardShowsDiagram(part.inst)" @click="performanceScoreView='off';setPerformanceCardMode(part.inst,'cues')">Role &amp; cues</button>
+             <button type="button" :class="{selected:!focusShowsScore&&!cardShowsDiagram(part.inst)}" :aria-pressed="!focusShowsScore&&!cardShowsDiagram(part.inst)" @click="setPerformanceFocusView('off');setPerformanceCardMode(part.inst,'cues')">Role &amp; cues</button>
            </div>
            <button v-if="!instrumentLearnMode&&freePlayFamily" type="button" class="secondary"
             :disabled="playing" :aria-pressed="performanceFreePlay" @click="togglePerformanceFreePlay">{{performanceFreePlay?'✓ Free Play':'Free Play'}}</button>
@@ -9072,7 +9103,7 @@ async function homePractise(inst:Instrument){
            :active-measure="performanceBar+1" :playing-notes="performanceScorePlayingNotes" expanded follow-measure :interactive="false" @range="selectFocusScoreRange" @edit-range="(first,last)=>editScoreRange(part.inst,first,last)" />
          <PianoFocusView v-if="!part.vocalRest && performanceScoreView!=='score' && part.inst==='Piano' && (focusShowsScore||cardShowsDiagram(part.inst))"
            :active-pitches="part.activePitches" :active-string-notes="part.activeStringNotes" :measure-pitches="part.measurePitches" :range-pitches="part.registerPitches"
-           :chord="performanceHarmony.chord" :split-pitch="pianoSplit" @switch-mode="performanceScoreView==='both'?performanceScoreView='score':flipPerformanceCard(part.inst)"/>
+           :chord="performanceHarmony.chord" :split-pitch="pianoSplit" @switch-mode="performanceScoreView==='both'?setPerformanceFocusView('score'):flipPerformanceCard(part.inst)"/>
          <GuitarFretboardView v-else-if="part.guitarCue&&performanceScoreView==='off'&&cardShowsDiagram(part.inst)"
            :cue="part.guitarCue" :beats="project.beats" :live="playing&&!arrangementCountingIn" :tab="performanceGuitarTab" focused/>
          <button v-else-if="!part.vocalRest&&performanceScoreView==='off'&&cardShowsDiagram(part.inst)" type="button" class="instrument-focus-switch-area" @click="flipPerformanceCard(part.inst)"
@@ -9388,7 +9419,7 @@ async function homePractise(inst:Instrument){
  <label><input type="checkbox" v-model="transposeAdapt"/> Suggest nearest playable octaves</label>
  <label><input type="checkbox" v-model="transposeChordSubstitution" :disabled="!transposeAdapt"/> Consider chord tones for rhythm/accompaniment (manual review)</label>
  <h4>Register strategy per instrument</h4>
- <p class="hint">Automatic prefers a whole-part octave when possible, then phrase-level corrections. Exact keeps the selected interval without register adaptation.</p>
+ <p class="hint">Automatic compares whole-part, phrase and local octave changes, including configured physical constraints. Exact keeps the selected interval without register adaptation.</p>
  <div v-for="inst in activeRoster" :key="inst" class="transpose-preview-part">
   <label>{{rosterDisplayName(inst)}} <select :value="transposePartStrategy(inst)" @change="setTransposePartStrategy(inst,($event.target as HTMLSelectElement).value)"><option v-for="option in transposeStrategies" :key="option.value" :value="option.value">{{option.label}}</option></select></label>
   <label v-if="transposePartStrategy(inst)==='whole'">Octaves <select :value="transposePartSettings[inst]?.octaves??12" @change="setTransposePartOctaves(inst,Number(($event.target as HTMLSelectElement).value))"><option v-for="shift in [-24,-12,0,12,24]" :key="shift" :value="shift">{{shift===0?'No shift':(shift>0?'+':'')+shift+' semitones'}}</option></select></label>
@@ -9397,12 +9428,19 @@ async function homePractise(inst:Instrument){
  <button type="button" class="secondary" :disabled="!Number.isInteger(transposePreviewSemitones)||Math.abs(transposePreviewSemitones)>24" @click="transposePreviewOpen=true">Analyze &amp; preview adaptations</button></div>
  <div v-if="transposePreviewOpen" role="region" aria-label="Transposition analysis">
   <p class="hint">Preview only — no changes have been applied. Corrections preserve the transposed pitch class when a playable octave exists.</p>
-  <p><strong>{{transposeCorrections.length}}</strong> out-of-range notes · <strong>{{transposeCorrections.filter(c=>c.strategy==='unresolved').length}}</strong> unresolved</p>
+  <p><strong>{{transposePlan.decisions.reduce((sum,d)=>sum+d.outOfRange,0)}}</strong> initially out of range · <strong>{{transposeCorrections.filter(c=>c.strategy!=='unresolved').length}}</strong> proposed changes · <strong>{{transposePlan.decisions.reduce((sum,d)=>sum+d.unresolved+(d.physicalIssues?.length??0),0)}}</strong> unresolved note/group constraints</p>
   <div v-for="inst in activeRoster" :key="inst" class="transpose-preview-part">
    <strong>{{rosterDisplayName(inst)}}</strong>
    <span>{{transposePlan.decisions.find(d=>d.instrument===inst)?.strategy}} · {{transposePlan.decisions.find(d=>d.instrument===inst)?.outOfRange}} initially out of range · {{transposePlan.decisions.find(d=>d.instrument===inst)?.unresolved}} unresolved</span>
+   <details v-if="transposePlan.decisions.find(d=>d.instrument===inst)?.handReassignments">
+    <summary>{{transposePlan.decisions.find(d=>d.instrument===inst)?.handReassignments}} proposed hand reassignments (review before applying)</summary>
+    <ul><li v-for="(change,index) in transposeCorrections.filter(c=>c.instrument===inst&&c.staffOverride)" :key="index">Measure {{change.measure+1}}, beat {{Math.round((change.start%project.beats+1)*100)/100}}: {{change.staffOverride===1?'right':'left'}} hand</li></ul>
+   </details>
+   <ul v-if="transposePlan.decisions.find(d=>d.instrument===inst)?.physicalIssues?.length">
+    <li v-for="(issue,index) in transposePlan.decisions.find(d=>d.instrument===inst)?.physicalIssues" :key="index">Measure {{Math.floor(issue.start/project.beats)+1}}, beat {{Math.round((issue.start%project.beats+1)*100)/100}}: {{issue.reason}}</li>
+   </ul>
   </div>
-  <p v-if="transposeCorrections.some(c=>c.strategy==='unresolved')" role="alert">Some notes cannot be corrected within their configured range. Review those instrument parts after applying.</p>
+  <p v-if="transposePlan.decisions.some(d=>d.unresolved||d.physicalIssues?.length)" role="alert">Some note or group constraints remain. Review the affected instruments; piano estimates are advisory and depend on the player.</p>
   <button type="button" class="primary" @click="applyAdaptiveTranspose">Apply transposition with selected adaptations</button><p class="hint">Original notes remain unchanged; adaptations are recalculated from the original pitches.</p>
  </div>
 </div>
@@ -12422,6 +12460,7 @@ async function homePractise(inst:Instrument){
 .arrangement-commandbar .arrangement-operation select{min-height:44px}
 .arrangement-commandbar .arrangement-selection-menu summary{box-sizing:border-box;display:flex;align-items:center}
 .performance-live .performance-instrument-expand{width:44px;height:44px;min-width:44px;min-height:44px}
+.performance-live .performance-cue-card-wrap .performance-cue-identity{padding-right:48px}
 .performance-live .performance-cue-card-wrap:has(.performance-instrument-score) .performance-cue-identity{padding-right:92px}
 .performance-live .performance-instrument-score{right:54px}
 .instrument-focus-mode-switch button{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}

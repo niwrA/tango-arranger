@@ -62,6 +62,35 @@ console.log('PASS bellows guidance on concert pitches, shared staves, beat offse
  assert.equal((mscx.match(/\[(?:Push|Pull)\]/g)||[]).length,2);
  const headers=[...mscx.matchAll(/<Clef><concertClefType>([FG])<\/concertClefType><transposingClefType>([FG])<\/transposingClefType><isHeader>1<\/isHeader><\/Clef><KeySig>/g)];
  assert.deepEqual(headers.map(m=>[m[1],m[2]]),[['G','G'],['F','F']],'MuseScore should give each staff a single clef before its signatures');
+ const documentOf=async(project,score,only)=>{
+  const zip=await JSZip.loadAsync(await (await exportMuseScoreMscz(project,score,only)).arrayBuffer());
+  return new (require('@xmldom/xmldom').DOMParser)().parseFromString(await zip.file('score.mscx').async('string'),'application/xml');
+ };
+ const children=(el,tag)=>Array.from(el.childNodes).filter(n=>n.nodeName===tag);
+ const inspect=(doc)=>{
+  const root=doc.getElementsByTagName('Score')[0];
+  const defs=children(root,'Part').flatMap(p=>children(p,'Staff')).map(st=>[st.getAttribute('id'),st.getElementsByTagName('defaultClef')[0]?.textContent]);
+  const staffs=children(root,'Staff').map(st=>[st.getAttribute('id'),Array.from(st.getElementsByTagName('concertClefType')).map(c=>c.textContent),Array.from(st.getElementsByTagName('pitch')).map(p=>Number(p.textContent))]);
+  return {defs,staffs};
+ };
+ // Import may carry a second staff without an explicit grand-staff flag.
+ // Empty first bars still have a header, and the staff IDs of following
+ // instruments must not shift incorrectly.
+ const imported={...project,bandoneonGrandStaff:undefined};
+ const importedScore={[inst]:[note(34,4,1,{xmlStaff:2}),note(70,4,1,{xmlStaff:1})],Piano:[note(58,4),note(62,4)]};
+ const source=JSON.stringify({imported,importedScore});
+ const part=inspect(await documentOf(imported,importedScore,inst));
+ assert.deepEqual(part.defs,[['1','G'],['2','F']]);
+ assert.deepEqual(part.staffs,[['1',['G'],[72]],['2',['F'],[36]]]);
+ assert.match(exportMusicXml(imported,importedScore,{onlyInstrument:inst}),/<staves>2<\/staves><clef number="1"><sign>G<\/sign><line>2<\/line><\/clef><clef number="2"><sign>F<\/sign>/);
+ const ensemble=inspect(await documentOf(imported,importedScore));
+ assert.deepEqual(ensemble.defs,[['1','G'],['2','F'],['3','G'],['4','F']]);
+ assert.deepEqual(ensemble.staffs.map(s=>s.slice(0,2)),[['1',['G']],['2',['F']],['3',['G']],['4',['F']]]);
+ const single=inspect(await documentOf(imported,{[inst]:[note(34,4)]},inst));
+ assert.deepEqual(single.defs,[['1','G']]);
+ assert.deepEqual(single.staffs,[['1',['G'],[36]]]);
+ assert.equal(JSON.stringify({imported,importedScore}),source);
+ console.log('PASS native staff defaults and headers agree on explicit and inferred grand staves, single staff, ensemble, empty opening and transposition');
  console.log('PASS compressed MusicXML and native MSCZ include bracketed bellows advice');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 if(process.env.BELLOWS_BROWSER_FIXTURE){
