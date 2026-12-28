@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {chromium} from 'playwright';
 import {preview} from 'vite';
+import {createHash,randomUUID} from 'node:crypto';
+import JSZip from 'jszip';
 
 // Use a minimal existing review-test note fixture; the test never starts audio.
 const note=(pitch,start,duration,velocity=75)=>({pitch,start,duration,velocity,source:'imported'});
@@ -82,4 +84,56 @@ test('Compact score tools, draft safety and a direct written-score stage focus a
  await focused.getByRole('button',{name:'Start microphone'}).waitFor();
  await focused.getByRole('button',{name:'Settings',exact:true}).waitFor();
  assert.deepEqual(errors,[]);
+});
+
+// Two disposable native snapshots, no external score or audio. A scoreless
+// part inside a scored programme entry is distinct from an announcement stop.
+test('A cue-only programme entry cannot erase an explicit written-score preference',async t=>{
+ const server=await preview({preview:{host:'127.0.0.1',port:0,strictPort:true}});
+ t.after(()=>server.close());
+ const origin='http://127.0.0.1:'+server.httpServer.address().port;
+ const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
+ t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:834,height:1194},serviceWorkers:'block'});t.after(()=>context.close());
+ await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+ const archive=new JSZip(),songs=[];
+ for(const [index,p] of [ {...project,title:'Disposable written Piano'},
+  {...project,title:'Disposable cue-only Piano',roles:{A:{Piano:'rest'}},generatedScore:{Piano:[]}} ].entries()){
+  const inner=new JSZip();inner.file('project.json',JSON.stringify(p));
+  const bytes=await inner.generateAsync({type:'nodebuffer',compression:'STORE'}),file='fixture-'+index+'.tango.zip';
+  archive.file(file,bytes);songs.push({id:randomUUID(),title:p.title,file,sha256:createHash('sha256').update(bytes).digest('hex')});
+ }
+ const name='Disposable focus preference programme';
+ const entries=songs.map(song=>({id:randomUUID(),title:song.title,kind:'piece',publicationId:song.id,references:[],notes:null,rhythm:null,bpm:null,countInBy:null,countInMeasures:null,upbeatBeats:null,breakMinutes:null}));
+ archive.file('setlist.json',JSON.stringify({version:2,bandId:randomUUID(),setlistId:randomUUID(),name,revision:1,songs,entries}));
+ const buffer=await archive.generateAsync({type:'nodebuffer',compression:'STORE'});
+ const page=await context.newPage();page.setDefaultTimeout(20000);
+ await page.goto(origin);
+ await page.getByRole('navigation',{name:'Workspace sections'}).getByRole('button',{name:'Programme',exact:true}).click();
+ await page.getByRole('navigation',{name:'Programme views'}).getByRole('button',{name:'Offline setlists',exact:true}).click();
+ const panel=page.getByRole('region',{name:'Offline setlists'});
+ await panel.locator('input[type=file]').setInputFiles({name:'focus-preference.tango-setlist.zip',mimeType:'application/zip',buffer});
+ await panel.getByText('Verified setlist saved on this device.',{exact:false}).waitFor();
+ await panel.locator('.home-song-row').filter({hasText:name}).getByRole('button',{name:'Perform setlist',exact:true}).click();
+ const nav=page.getByRole('group',{name:'Offline setlist navigation',exact:true});
+ await nav.getByText(name+' · 1/2',{exact:true}).waitFor();
+ const focused=page.getByRole('dialog',{name:/^Focused Piano/});
+ const mode=text=>focused.getByRole('group',{name:/Piano view/}).getByRole('button',{name:text,exact:true});
+ const shortcut=page.getByRole('button',{name:/^Focus written score for Piano/}),expand=page.getByRole('button',{name:/^Expand Piano.* instrument$/});
+ const close=()=>focused.getByRole('button',{name:'Close instrument focus'}).click();
+ await shortcut.click();await mode('Both').click();assert.equal(await mode('Both').getAttribute('aria-pressed'),'true');await close();
+ await nav.getByRole('button',{name:'Next setlist song',exact:true}).click();
+ await nav.getByText(name+' · 2/2',{exact:true}).waitFor();
+ await page.locator('.performance-topbar-song-title').getByText('Disposable cue-only Piano',{exact:true}).waitFor();
+ await expand.waitFor();
+ assert.equal(await shortcut.count(),0,'The second Piano part genuinely has no written score available');
+ await expand.click();await focused.waitFor();
+ assert.equal(await focused.locator('.score-preview').count(),0,'No empty written score is opened');
+ assert.equal(await mode('Score').getAttribute('aria-pressed'),'false');
+ assert.equal(await mode('Both').getAttribute('aria-pressed'),'false');
+ await close();
+ await nav.getByRole('button',{name:'Previous setlist song',exact:true}).click();
+ await nav.getByText(name+' · 1/2',{exact:true}).waitFor();await shortcut.waitFor();await expand.click();
+ assert.equal(await mode('Both').getAttribute('aria-pressed'),'true','Automatic cue-only fallback preserves the explicit scored view');
+ await focused.locator('.score-preview').waitFor();
 });

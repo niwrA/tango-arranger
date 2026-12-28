@@ -856,7 +856,10 @@ function openPerformanceInstrument(inst:Instrument,event:MouseEvent,initialView?
  performanceExpandedInstrument.value=inst;
  // Do not reopen an empty written score after switching to another song.
  const remembered=initialView??preferredFocusViews.get(inst)??'off';
- setPerformanceFocusView((practiceScore.value[inst]??[]).length?remembered:'off');
+ // A scoreless song is a transient display fallback, not an explicit
+ // replacement of the user's remembered score/diagram preference.
+ if((practiceScore.value[inst]??[]).length)setPerformanceFocusView(remembered);
+ else performanceScoreView.value='off';
  void nextTick(()=>document.querySelector<HTMLElement>('.instrument-focus-close')?.focus());
 }
 function closePerformanceInstrument(){
