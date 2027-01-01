@@ -3,6 +3,7 @@
  * but cannot change a note's position in musical quarter-note beats.
  */
 import {Midi} from '@tonejs/midi';
+import {readCompressedMusicXml,MAX_SCORE_BYTES} from './mxlImport';
 import {parseMusicXmlDetailed,type ParsedMusicXml,type XmlMeasure,type XmlPart} from './musicXmlImport';
 import type {Note} from './music';
 
@@ -58,6 +59,11 @@ export function parseMidiDetailed(buffer:ArrayBuffer,title='Imported MIDI'):Pars
 export async function readScoreImport(file:File):Promise<ScoreImportResult>{
  const name=file.name.toLowerCase();
  if(/\.(mid|midi)$/.test(name))return {parsed:parseMidiDetailed(await file.arrayBuffer(),file.name.replace(/\.(mid|midi)$/i,'')),sourceXml:'',format:'midi'};
- if(/\.(xml|musicxml)$/.test(name)){const sourceXml=await file.text();return {parsed:parseMusicXmlDetailed(sourceXml),sourceXml,format:'musicxml'};}
- throw Error('Choose a MusicXML (.xml, .musicxml) or MIDI (.mid, .midi) file');
+ if(/\.(xml|musicxml|mxl)$/.test(name)){
+  if(!name.endsWith('.mxl')&&file.size>MAX_SCORE_BYTES)throw Error('MusicXML exceeds 16 MiB');
+  const sourceXml=name.endsWith('.mxl')?await readCompressedMusicXml(file):await file.text();
+  if(/<!ENTITY\b|<!DOCTYPE[^>]*\[/i.test(sourceXml))throw Error('MusicXML must not declare custom XML entities');
+  return {parsed:parseMusicXmlDetailed(sourceXml),sourceXml,format:'musicxml'};
+ }
+ throw Error('Choose a MusicXML (.xml, .musicxml, .mxl) or MIDI (.mid, .midi) file');
 }

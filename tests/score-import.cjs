@@ -50,11 +50,12 @@ check('both score formats use the same import review in new and existing songs',
  assert.ok(!app.includes('pending.value=importMidi(await file.arrayBuffer())'));
 });
 check('project picker exposes standard ZIP and JSON types to native file browsers',()=>{
- const picker=app.match(/:accept="importContext==='project'\?'([^']+)':'([^']+)'"/);
+ const picker=app.match(/:accept="importContext==='project'\?'([^']+)':undefined"/);
  assert.ok(picker);
  const accepted=picker[1].split(',');
  for(const type of ['.tango','.zip','.json','application/zip','application/json'])assert.ok(accepted.includes(type),type);
- assert.ok(!picker[2].split(',').includes('.zip'),'Score import must not offer project archives');
+ // Score picking is deliberately unrestricted on native mobile browsers.
+ // The parser still actively rejects portable projects and unsupported suffixes.
  assert.ok(app.includes("await loadProject(file)"));
 });
 check('portable project names allow duplicate counters without accepting unrelated files',()=>{
@@ -67,6 +68,7 @@ check('portable project names allow duplicate counters without accepting unrelat
 console.log(n+' unified score import checks passed');
 
 (async()=>{
+ await require('./score-import-formats.cjs').verifyScoreImportFormats();
  const {exportProjectZip,loadProject}=load('src/io.ts');
  const {snapshotActiveEditions}=load('src/editions.ts');
  const project=blankProject({measures:4,beats:4});project.title='Compressed backup';
