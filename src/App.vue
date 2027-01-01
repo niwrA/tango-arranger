@@ -4198,6 +4198,9 @@ const newSongOpen=ref(false);
 const newSongStart=ref<'blank'|'lead'|'score'|'complete'|'ensemble'>('blank');
 const completeScorePreview=ref<import('./musicXmlImport').ParsedMusicXml|null>(null);
 const completeScoreSource=ref('');
+let completeScoreRequest=0;
+function resetCompleteScore(){completeScoreRequest++;completeScorePreview.value=null;completeScoreSource.value='';if(message.value.startsWith('Cannot preview complete score')||message.value.startsWith('Complete-score import failed'))message.value='';}
+watch([newSongOpen,newSongStart],([open,start])=>{if(!open||start!=='complete')resetCompleteScore();},{flush:'sync'});
 const newEnsembleFiles=ref<{name:string;parsed:ParsedMusicXml}[]>([]);
 const newEnsembleError=ref('');
 const newEnsembleBusy=ref(false);
@@ -4281,16 +4284,17 @@ async function createSongFromLeadSheet(){
  }catch(error){newLeadSheetError.value=String(error);message.value='Lead sheet import failed: '+String(error);}
 }
 async function previewCompleteScore(event:Event){
- const input=event.target as HTMLInputElement,file=input.files?.[0];if(!file)return;
+ const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';if(!file)return;
+ resetCompleteScore();const request=completeScoreRequest;
  try{
   const result=await readScoreImport(file),parsed=result.parsed;
+  if(request!==completeScoreRequest)return;
   if(parsed.parts.length>32||!parsed.parts.length)throw Error('A complete score must have 1–32 parts');
   if(parsed.measureCount<1||parsed.measureCount>512)throw Error('Score must have 1–512 measures');
   if(new Set(parsed.measures.map(m=>m.beats.toFixed(6))).size>1)throw Error('Changing measure lengths are not yet supported for complete-score projects');
   if(![2,3,4].includes(parsed.measures[0]?.beats))throw Error('Complete-score projects currently require 2, 3 or 4 quarter beats per measure');
   completeScorePreview.value=parsed;completeScoreSource.value=file.name;
- }catch(error){message.value='Cannot preview complete score: '+String(error);}
- finally{input.value='';}
+ }catch(error){if(request===completeScoreRequest)message.value='Cannot preview complete score: '+String(error);}
 }
 function romanPart(index:number):string{
  let n=index+1,result='';
@@ -8826,7 +8830,7 @@ async function homePractise(inst:Instrument){
   <section id="import-workflow-modal" class="app-modal" :class="{'musicxml-merge-modal':(importMode==='merge'&&pendingParsed)||pendingEnsemble.length}" role="dialog" aria-modal="true" aria-labelledby="import-workflow-title">
     <div class="app-modal-heading"><div><h2 id="import-workflow-title">{{importContext==='project'?'Open project file':importContext==='lead'?'Import lead sheet':importContext==='instrument'?'Import instrument part':'Import / merge instrument parts'}}</h2><p>{{importContext==='project'?'Open a portable song as a separate local song.':'Review musical material before applying it to the current song.'}}</p></div><button class="secondary icon-action modal-close" type="button" title="Close import" aria-label="Close import" @click="closeImportDialog"><AppIcon name="x"/></button></div>
     <div class="app-modal-content">
-      <label class="file-picker">{{importContext==='project'?'Choose a portable song (.tango.zip, .tango.json or .tango)':'Choose MusicXML / MIDI score files'}}<input type="file" :multiple="importContext==='arrange'" :accept="importContext==='project'?'.tango,.zip,.json,application/zip,application/x-zip-compressed,application/json':'.xml,.musicxml,.mxl,.mid,.midi'" @change="importFile"/></label>
+      <label class="file-picker">{{importContext==='project'?'Choose a portable song (.tango.zip, .tango.json or .tango)':'Choose MusicXML / MXL / MIDI score files'}}<input type="file" :multiple="importContext==='arrange'" :accept="importContext==='project'?'.tango,.zip,.json,application/zip,application/x-zip-compressed,application/json':undefined" @change="importFile"/></label>
       <EnsembleImportReview v-if="pendingEnsemble.length" :project="project" :files="pendingEnsemble" @apply="applyEnsembleImport" @cancel="closeImportDialog"/>
       <div v-else-if="pending.length" class="import-panel" aria-label="Import track selection">
         <p class="hint">{{pending.length}} part(s) detected. Choose how to apply them.</p>
@@ -9161,7 +9165,7 @@ async function homePractise(inst:Instrument){
   </div>
   <div v-else-if="newSongStart==='ensemble'" class="new-song-ensemble-import">
    <div class="two"><label>Song title<input v-model="newSongTitle" :disabled="newEnsembleBusy"/></label><label>Tempo (BPM)<input v-model.number="newSongBpm" type="number" min="40" max="240" :disabled="newEnsembleBusy"/></label></div>
-   <label class="file-picker">Choose multiple MusicXML / MIDI instrument files<input type="file" multiple accept=".xml,.musicxml,.mid,.midi" :disabled="newEnsembleBusy" @change="previewNewEnsemble"/></label>
+   <label class="file-picker">Choose multiple MusicXML / MXL / MIDI instrument files<input type="file" multiple :disabled="newEnsembleBusy" @change="previewNewEnsemble"/></label>
    <p v-if="newEnsembleBusy" role="status">Working…</p>
    <p v-if="newEnsembleError" role="alert">{{newEnsembleError}}</p>
    <EnsembleImportReview v-if="newEnsembleDraft" :project="newEnsembleDraft" :files="newEnsembleFiles" :busy="newEnsembleBusy" apply-label="Create song from ensemble" @apply="createSongFromEnsemble" @cancel="resetNewEnsemble"/>
@@ -9169,8 +9173,8 @@ async function homePractise(inst:Instrument){
   </div>
   <div v-else-if="newSongStart==='complete'">
    <label>Tempo (BPM) <input v-model.number="newSongBpm" type="number" min="40" max="240"/></label>
-   <label class="file-picker">Choose complete MusicXML (.xml or .musicxml)<input type="file" accept=".xml,.musicxml" @change="previewCompleteScore"/></label>
-   <CompleteScoreImportReview v-if="completeScorePreview" :parsed="completeScorePreview" :source-name="completeScoreSource" @create="createCompleteScore" @cancel="completeScorePreview=null"/>
+   <label class="file-picker">Choose complete score (.xml, .musicxml, .mxl, .mid, .midi)<input type="file" @change="previewCompleteScore"/></label>
+   <CompleteScoreImportReview v-if="completeScorePreview" :parsed="completeScorePreview" :source-name="completeScoreSource" @create="createCompleteScore" @cancel="resetCompleteScore"/>
    <p v-if="message.startsWith('Cannot preview complete score')||message.startsWith('Complete-score import failed')" role="alert">{{message}}</p>
   </div>
   <div v-else-if="newSongStart==='lead'" class="new-song-lead-import">
@@ -9226,7 +9230,7 @@ async function homePractise(inst:Instrument){
   </div>
   <div v-else class="new-song-xml-import">
     <label>Song title<input v-model="newSongTitle"/></label>
-    <label class="file-picker">Select MusicXML or MIDI (.xml, .musicxml, .mid, .midi)<input type="file" accept=".xml,.musicxml,.mid,.midi" @change="createSongFromScore"/></label>
+    <label class="file-picker">Select MusicXML or MIDI (.xml, .musicxml, .mxl, .mid, .midi)<input type="file" @change="createSongFromScore"/></label>
     <p class="hint">The source will be reviewed before it changes the newly created song. Your current arrangement remains in your local library.</p>
   </div>
 </div>
